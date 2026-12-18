@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ArrowUpRight, Check, Clapperboard, Flag, House, Medal, RotateCcw, Trophy } from '@lucide/vue'
 import { useSession } from '../session'
-import { cars, courses, difficultyNames, modes } from '../game/catalog'
+import { cars, competitive, courses, difficultyNames, modes } from '../game/catalog'
 import { points, standings } from '../game/championship'
 import { intText, timeText, two } from '../game/math'
 import { level } from '../game/profile'
@@ -15,15 +15,23 @@ const p = game.profile
 const season = game.inCup ? p.cup : null
 const ended = season?.rounds.length === courses.length
 const rank = season ? standings(season).findIndex(d => d.id === 0) + 1 : 0
-const isRace = mode === 'race',
+const isRace = competitive(mode),
   isTime = mode === 'time'
 const car = cars[r.model]
 const track = courses[course]
 const prev = reward.prev
+const sectors = race.sectorReport
+const cuts = race.events.filter(e => e.type === 'elimination')
+const pass = race.keyPass
+const win = r.position === 1
 const stats = [
-  ['完赛用时', timeText(r.total)],
+  [race.elimination ? '存活时间' : race.duel ? '对决用时' : '完赛用时', timeText(r.total)],
   isRace
-    ? ['最快单圈', timeText(race.bestLap)]
+    ? race.elimination
+      ? ['累计赛程', intText(r.distance) + ' m']
+      : race.duel
+        ? ['冲线差距', (race.duelGap < 1 ? race.duelGap.toFixed(2) : intText(race.duelGap)) + ' m']
+        : ['最快单圈', timeText(race.bestLap)]
     : isTime
       ? ['上次最佳', prev ? timeText(prev.time) : '—']
       : ['最高连击', intText(r.peakChain) + ' 分'],
@@ -37,7 +45,10 @@ const goal =
       : intText(track.scores[2 - r.medal]) + ' 分'
     : ''
 const medalTitle = ['完赛', '铜牌', '银牌', '金牌']
-const delta = prev && (isTime || (isRace && prev.value === r.value)) ? (r.total - prev.time).toFixed(3) : ''
+const delta =
+  !race.elimination && !race.duel && prev && (isTime || (isRace && prev.value === r.value))
+    ? (r.total - prev.time).toFixed(3)
+    : ''
 </script>
 <template>
   <main data-page class="results page">
@@ -54,11 +65,14 @@ const delta = prev && (isTime || (isRace && prev.value === r.value)) ? (r.total 
         {{ modes.find(m => m.id === mode)!.name }}
         <template v-if="isRace">
           <span>·</span>
-          {{ difficultyNames[difficulty] }} {{ laps }} 圈
+          {{ difficultyNames[difficulty] }}
+          <template v-if="!race.elimination">{{ laps }} 圈</template>
+          <template v-if="race.duel">· {{ race.rivals[0].name }}</template>
         </template>
       </div>
       <div class="final-score" :class="{ lap: isTime, points: mode === 'drift' }">
-        <h1 v-if="isRace">
+        <h1 v-if="race.duel" class="duel-title">{{ win ? '胜利' : '惜败' }}</h1>
+        <h1 v-else-if="isRace">
           <small>第</small>
           {{ r.position }}
           <small>名</small>
@@ -80,7 +94,7 @@ const delta = prev && (isTime || (isRace && prev.value === r.value)) ? (r.total 
         </b>
         <b v-else-if="reward.record">
           <Trophy />
-          {{ prev ? '刷新个人最佳' : '首次完赛' }}
+          {{ prev ? '刷新个人最佳' : (race.elimination || race.duel) && !win ? '首次参赛' : '首次完赛' }}
         </b>
         <span v-else>
           个人最佳　{{
@@ -88,6 +102,8 @@ const delta = prev && (isTime || (isRace && prev.value === r.value)) ? (r.total 
           }}
         </span>
         <span v-if="season">本站 +{{ points[r.position - 1] }} 积分</span>
+        <span v-else-if="race.elimination">{{ win ? '最后幸存者' : '第 ' + cuts.length + ' 轮出局' }}</span>
+        <span v-else-if="race.duel">{{ win ? '率先冲线' : race.rivals[0].name + ' 率先冲线' }}</span>
         <span v-else-if="delta" :class="{ faster: +delta < 0 }">{{ +delta > 0 ? '+' : '' }}{{ delta }} s</span>
         <span v-else-if="goal">{{ medalTitle[r.medal + 1] }}目标　{{ goal }}</span>
         <span v-else-if="!r.hits">
@@ -101,17 +117,49 @@ const delta = prev && (isTime || (isRace && prev.value === r.value)) ? (r.total 
           <dd>{{ v }}</dd>
         </div>
       </dl>
-      <div class="splits" v-if="isRace && laps > 1">
+      <div v-if="race.duel" class="splits duel-decision">
+        <button v-if="pass" @click="game.openReplay(pass.time)">
+          <Clapperboard />
+          {{ pass.type === 'pass' ? '关键超车' : '被反超' }} · {{ timeText(pass.time) }} ·
+          {{ intText(pass.distance) }} m
+        </button>
+        <span v-else>{{ win ? '你' : race.rivals[0].name }} 从发车一直领先</span>
+      </div>
+      <div v-else-if="race.elimination" class="splits cut-list">
+        <button
+          v-for="cut in cuts"
+          :key="cut.driver"
+          @click="game.openReplay(cut.time)"
+          :title="cut.time + ' 秒淘汰，点击回放'"
+        >
+          <small>P{{ cut.value }}</small>
+          {{ race.all.find(v => v.id === cut.driver)?.name }}
+        </button>
+      </div>
+      <div class="splits" v-else-if="isRace && laps > 1">
         <span v-for="(t, i) in r.lapTimes" :key="i" :class="{ fastest: t === race.bestLap }">
           L{{ i + 1 }}
           <b>{{ timeText(t) }}</b>
         </span>
       </div>
-      <div class="splits" v-else-if="isTime">
-        <span v-for="(t, i) in race.sectors" :key="i">
-          S{{ i + 1 }}
-          <b>{{ timeText(t - (race.sectors[i - 1] ?? 0)) }}</b>
-        </span>
+      <div class="splits sector-times" v-else-if="isTime">
+        <button
+          v-for="(t, i) in sectors"
+          :key="i"
+          :class="{ lost: t.worst }"
+          :disabled="t.delta === undefined"
+          @click="game.openReplay(t.start)"
+          :title="t.delta === undefined ? '本圈分段' : '回放 S' + (i + 1) + ' 起点前 3 秒'"
+        >
+          <span>
+            S{{ i + 1 }}
+            <b>{{ timeText(t.duration) }}</b>
+          </span>
+          <small v-if="t.delta !== undefined" :class="{ gain: t.delta <= 0 }">
+            <Clapperboard v-if="t.worst" />
+            {{ t.delta > 0 ? '+' : '' }}{{ t.delta.toFixed(3) }} s
+          </small>
+        </button>
       </div>
       <div class="xp-summary">
         <div class="xp-label">
@@ -304,6 +352,95 @@ const delta = prev && (isTime || (isRace && prev.value === r.value)) ? (r.total 
 }
 .splits b {
   margin-left: 0.25em;
+}
+.final-score h1.duel-title {
+  font: 900 italic calc(80 * var(--u)) / 1 var(--ui);
+  letter-spacing: 0.05em;
+}
+.splits button {
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 0.34em;
+  min-height: 2.3em;
+}
+.splits button:not(:disabled):hover {
+  color: var(--acid);
+}
+.splits button svg {
+  width: 1.18em;
+  height: 1.18em;
+}
+.duel-decision button,
+.cut-list button {
+  font-family: var(--mono), var(--ui);
+  color: #e8f5ff;
+}
+.duel-decision button svg,
+.cut-list small {
+  color: var(--acid);
+}
+.splits.cut-list,
+.splits.sector-times {
+  justify-content: space-between;
+  gap: 5px;
+}
+.cut-list button {
+  flex: 1;
+  justify-content: center;
+  background: #cddffe12;
+}
+.sector-times button {
+  padding: 0.36em 0.1em;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  background: #d5eeff0a;
+  color: #d9e3f9;
+}
+.sector-times button:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.sector-times button.lost {
+  background: #ff58731c;
+  box-shadow: inset 0 -2px #ff6c87;
+}
+.sector-times small {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  font-size: 1em;
+  color: #ff90a7;
+}
+.sector-times small.gain {
+  color: #9dfb88;
+}
+@media (max-height: 520px) and (min-aspect-ratio: 27/25) {
+  .result-panel:has(.splits) .xp-summary {
+    margin: 2vh 0 2.6vh;
+  }
+  .result-panel .splits {
+    margin-top: 6px;
+  }
+  .final-score h1.duel-title {
+    font-size: 12vh;
+  }
+}
+@media (max-width: 420px) {
+  .sector-times button {
+    gap: 3px;
+    font-size: 10px;
+  }
+  .sector-times button span {
+    display: grid;
+    text-align: center;
+  }
+  .cut-list button {
+    flex-direction: column;
+    line-height: 1.2;
+    padding: 4px;
+  }
 }
 .xp-summary {
   margin: calc(36 * var(--u)) 0 calc(47 * var(--u));

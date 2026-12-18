@@ -154,7 +154,7 @@ export class Powertrain {
     const pedal = idle ? 0.23 + 0.14 * Math.sin(now * 9.6) : player.throttle
     const gate = player.shiftTimer > 0.089 ? 0.37 : 1
     const targetRpm = idle ? 0.19 + pedal * 0.35 : player.rpm
-    const gas = player.boosting || player.padBoost > 0
+    const gas = player.powered
     this.rpm = damp(this.rpm || targetRpm, targetRpm, gate < 1 ? 52 : 27, dt)
     const rev = clamp(this.rpm, 0.137, 1)
     const frequency = (rev * engine.limit) / 120
@@ -194,7 +194,7 @@ export class Powertrain {
       const dx = rival ? rival.x - player.x : 0,
         dz = rival ? rival.z - player.z : 0
       const d2 = dx * dx + dz * dz
-      if (!rival || d2 > 68 ** 2) {
+      if (!rival || rival.eliminatedAt || d2 > 68 ** 2) {
         smoothParam(v.gain.gain, 0, now, 0.08)
         continue
       }

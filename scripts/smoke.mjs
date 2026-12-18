@@ -2,28 +2,63 @@
 // Each scenario uses a private browser context. All saves are discarded on close.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
+import sharp from 'sharp'
 import { preview } from 'vite'
 
 const server = await preview({ preview: { port: 0, host: '127.0.0.1', open: false } })
 let browser
 const faults = []
-async function setup(size, hasTouch = false) {
+async function setup(size, hasTouch = false, previous) {
   const page = await browser.newPage({ viewport: { width: size[0], height: size[1] }, hasTouch })
   page.setDefaultTimeout(8000)
   page.on('pageerror', e => faults.push(e.message))
   page.on('console', m => {
     if (m.type() === 'error') faults.push(m.text())
   })
+  if (previous)
+    await page.addInitScript(save => {
+      if (!localStorage.getItem('nightrush.v1')) localStorage.setItem('nightrush.v1', save)
+    }, previous)
   await page.goto(server.resolvedUrls.local[0])
   await page.waitForSelector('.home', { timeout: 25000 })
   const click = name => page.getByRole('button', { name, exact: true }).click()
   const key = k => page.keyboard.press(k)
   const text = selector => page.locator(selector).first().innerText()
   const visible = selector => page.waitForSelector(selector, { timeout: 20000 })
-  const profile = () => page.evaluate(() => JSON.parse(localStorage.getItem('nightrush.v1')))
+  const profile = () => page.evaluate(() => JSON.parse(localStorage.getItem('nightrush.v1.r12')))
   const running = () =>
     page.waitForFunction(() => !document.querySelector('.ready') && !!document.querySelector('.race-clock'))
   return { page, key, visible, click, text, profile, running }
+}
+
+async function upgrade() {
+  const old = JSON.stringify({
+    name: '同源旧档',
+    xp: 3210,
+    car: 1,
+    records: { '0-time': { time: 41, value: 41, car: 1, medal: 2, date: 123 } },
+  })
+  const { page, click, profile, visible, text, key } = await setup([1280, 720], false, old)
+  assert.match(await text('.identity'), /同源旧档/)
+  await click('车手档案')
+  await click('旧版纪录')
+  assert.match(await text('.archive-table'), /00:41\.000/)
+  await click('编辑车手名')
+  await page.getByRole('textbox').fill('新规则车手')
+  await key('Enter')
+  const latest = await profile()
+  assert.equal(latest.archive['0-time'].time, 41)
+  assert.deepEqual(latest.records, {})
+  assert.equal(await page.evaluate(() => localStorage.getItem('nightrush.v1')), old)
+  // Simulate pagehide from an older browser tab at the same origin.
+  await page.evaluate(() => localStorage.setItem('nightrush.v1', JSON.stringify({ name: '旧窗口', xp: 8 })))
+  await page.reload()
+  await visible('.home')
+  assert.match(await text('.identity'), /新规则车手/)
+  assert.deepEqual(await profile(), latest)
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('nightrush.v1')).xp), 8)
+  await page.close()
+  console.log('PASS same-origin upgrade, archive and old-tab writes remain isolated')
 }
 
 async function checkSpeedReadout(page) {
@@ -33,6 +68,23 @@ async function checkSpeedReadout(page) {
   }))
   assert.equal(digits.value, '000')
   assert.equal(digits.oneLine, true, 'All digits should share the same baseline at rest')
+}
+
+// The HUD stays in cockpit layout during a rear check. Compare the actual
+// dashboard before, during and after Q, while the car waits on the grid.
+async function checkRearView(page) {
+  async function dashboard() {
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
+    const image = await page.screenshot({ clip: { x: 435, y: 536, width: 410, height: 168 } })
+    return sharp(image).removeAlpha().raw().toBuffer()
+  }
+  const front = await dashboard()
+  const difference = image => image.reduce((sum, v, i) => sum + Math.abs(v - front[i]), 0) / image.length
+  await page.keyboard.down('q')
+  const rear = difference(await dashboard())
+  await page.keyboard.up('q')
+  const returned = difference(await dashboard())
+  assert.ok(rear > 3 && returned < rear * 0.65, 'Rear view and cockpit differences: ' + rear + ', ' + returned)
 }
 
 async function keyboard() {
@@ -80,7 +132,26 @@ async function keyboard() {
   await page.keyboard.up('w')
   await page.keyboard.up('Shift')
   await click('游戏设置')
+  const reduced = page.getByRole('switch', { name: '减少动态效果' })
+  const rain = page.getByRole('switch', { name: '雨线、雨滴与雨刷' })
+  if (!saved.settings.minimalMotion) await reduced.click()
+  assert.equal(await rain.isEnabled(), true)
+  assert.equal(await page.getByRole('switch', { name: '速度模糊' }).isEnabled(), false)
+  await rain.click()
+  assert.equal(await rain.isChecked(), !saved.settings.rain)
+  await rain.click()
+  assert.equal(await rain.isChecked(), saved.settings.rain)
+  if (!saved.settings.minimalMotion) await reduced.click()
   await page.locator('.tab-list button').last().click()
+  await click('驾驶舱')
+  for (const [label, seat] of [
+    ['开阔', 0],
+    ['沉浸', 2],
+    ['均衡', 1],
+  ]) {
+    await click(label)
+    assert.equal((await profile()).settings.seat, seat)
+  }
   await click('远景')
   await key('Escape')
   await click('拍照模式')
@@ -107,12 +178,18 @@ async function keyboard() {
   await click('继续比赛')
   await key('c')
   assert.equal((await profile()).settings.camera, 2)
+  await key('c')
+  await visible('.hud.cockpit')
+  assert.equal((await profile()).settings.camera, 3)
   await key('r')
   await visible('.notice')
   await key('p')
   await click('重新开始')
   await visible('.hud-ready')
   assert.equal(await text('.race-clock'), '00:00.000')
+  await visible('.hud-ready.cockpit')
+  await checkRearView(page)
+  assert.equal((await profile()).settings.camera, 3)
   await key('Escape')
   await click('退出比赛')
   await click('取消')
@@ -145,6 +222,7 @@ async function keyboard() {
   assert.deepEqual((await profile()).cup, { model: 1, difficulty: 0, rounds: [] })
   await page.reload()
   await visible('.home')
+  assert.equal((await profile()).settings.camera, 3)
   await page.locator('.stack-item').nth(1).click()
   await click('重置赛季')
   await key('Escape')
@@ -156,11 +234,11 @@ async function keyboard() {
   assert.equal((await profile()).event.course, 3)
   await page.close()
   console.log('PASS championship save/resume and reset isolation')
-  console.log('PASS keyboard, profile, 4 circuits, restart, camera, pause, capture and exit')
+  console.log('PASS keyboard, profile, 4 circuits, cockpit, rear view, restart, pause, capture and exit')
 }
 
 async function touch() {
-  const { page, running, visible, text } = await setup([390, 844], true)
+  const { page, running, visible, text, profile } = await setup([390, 844], true)
   const tap = name => page.getByRole('button', { name, exact: true }).tap()
   await tap('我的车库')
   await tap('双条纹')
@@ -169,7 +247,18 @@ async function touch() {
   await tap('开始比赛')
   await visible('.touch-controls .accelerate')
   await checkSpeedReadout(page)
+  for (const camera of [1, 2, 0, 1, 2]) {
+    await tap('切换镜头')
+    assert.equal((await profile()).settings.camera, camera)
+  }
   await page.setViewportSize({ width: 844, height: 390 })
+  await tap('切换镜头')
+  await visible('.hud.cockpit')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await visible('.hud:not(.cockpit)')
+  assert.equal((await profile()).settings.camera, 3)
+  await page.setViewportSize({ width: 844, height: 390 })
+  await visible('.hud.cockpit')
   await running()
   const cdp = await page.context().newCDPSession(page)
   const points = []
@@ -211,12 +300,16 @@ async function touch() {
   await visible('.photo-actions')
   await tap('返回')
   await visible('.pause-menu')
+  await tap('重新开始')
+  await visible('.hud-ready.cockpit')
+  assert.equal(await text('.race-clock'), '00:00.000')
+  assert.equal((await profile()).stats.starts, 0)
   await page.close()
-  console.log('PASS portrait and landscape, 3-point touch drift, boost and touch cancel')
+  console.log('PASS portrait fallback, cockpit restore, 3-point touch drift, boost, touch cancel and retry')
 }
 
 async function controller() {
-  const { page, visible, running } = await setup([1060, 640])
+  const { page, visible, running, profile } = await setup([1060, 640])
   await page.evaluate(() => {
     const pad = { connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ value: 0 })) }
     Object.defineProperty(navigator, 'getGamepads', { value: () => [pad, null, null, null] })
@@ -238,7 +331,19 @@ async function controller() {
   await running()
   await press(7, 850)
   await page.waitForFunction(() => +document.querySelector('.speed').textContent > 18)
+  for (const camera of [1, 2, 3]) {
+    await press(3, 240)
+    assert.equal((await profile()).settings.camera, camera)
+  }
+  await visible('.hud.cockpit')
   await press(9, 760)
+  await visible('.pause-menu')
+  await press(13, 180)
+  assert.equal(await page.evaluate(() => document.activeElement.innerText.trim()), '重新开始')
+  await press(0, 300)
+  await visible('.hud-ready.cockpit')
+  assert.equal((await profile()).stats.starts, 0)
+  await press(9, 360)
   await visible('.pause-menu')
   await press(0, 510)
   await visible('.hud')
@@ -252,7 +357,21 @@ async function controller() {
   await visible('.pause-menu')
   assert.match(await page.locator('.pause-menu').innerText(), /00:00\.000/)
   await page.close()
-  console.log('PASS simulated gamepad, accelerator trigger, long press and blur')
+  console.log('PASS simulated gamepad, accelerator trigger, Y cockpit, long press, retry and blur')
+}
+
+function seconds(value) {
+  const [, minutes, remainder] = value.match(/(\d+):(\d+\.\d+)/)
+  return 60 * Number(minutes) + Number(remainder)
+}
+
+async function checkReplayJump(page, at) {
+  await page.waitForSelector('.replay')
+  await page.keyboard.press('Space')
+  const time = Number(await page.getByRole('slider', { name: '回放进度' }).inputValue())
+  const start = Math.max(0, at - 3)
+  assert.ok(time >= start - 0.005 && time < start + 1.5, 'Expected replay near ' + start + ', got ' + time)
+  await page.getByRole('button', { name: '播放回放', exact: true }).waitFor()
 }
 
 // Opt-in real-time lap, using the same steering assistance and automatic throttle
@@ -271,6 +390,7 @@ async function timeTrial() {
   await page.waitForSelector('.results', { timeout: 160000 })
   const saved = await profile()
   assert.equal(saved.stats.starts, 1)
+  assert.equal(await page.locator('.sector-times button:disabled').count(), 3)
   const best = saved.records['0-time'].time
   assert.ok(best > 0 && best < 120)
   await click('赛事回放')
@@ -294,8 +414,140 @@ async function timeTrial() {
   await key('Space')
   await visible('.time-gap')
   assert.deepEqual(await profile(), saved)
+  // Deliberately lose time in sector two against the stored personal ghost.
+  await page.waitForFunction(
+    () => parseInt(document.querySelector('.solo-figure b').textContent) >= 40,
+    undefined,
+    { timeout: 80000 }
+  )
+  await page.keyboard.down('s')
+  await page.waitForTimeout(1350)
+  await page.keyboard.up('s')
+  await page.waitForSelector('.results', { timeout: 160000 })
+  const second = await profile()
+  assert.equal(second.stats.starts, 2)
+  assert.deepEqual(second.records, saved.records)
+  const sectors = page.locator('.sector-times button')
+  assert.equal(await sectors.locator('small').count(), 3)
+  const lost = page.locator('.sector-times .lost')
+  assert.match(await lost.innerText(), /S2[\s\S]*\+/)
+  const first = seconds(await sectors.first().innerText())
+  await lost.click()
+  await checkReplayJump(page, first)
+  await key('Escape')
+  await visible('.results')
+  assert.deepEqual(await profile(), second)
   await page.close()
-  console.log('PASS timed lap ' + best.toFixed(3) + 's, replay controls, photo mode, single reward and ghost')
+  console.log(
+    'PASS timed lap ' + best.toFixed(3) + 's, replay controls, photo mode, ghost and second-lap sector review'
+  )
+}
+
+// Both new events deliberately share one clean profile, to catch collisions
+// between their records. Event selection and retry go through the real menus.
+async function formats() {
+  const { page, key, visible, click, text, profile } = await setup([1280, 720])
+  async function review(selector, at, label, saved) {
+    await page.locator(selector).click()
+    await checkReplayJump(page, at)
+    await click('关键时刻')
+    const moment = page.locator('.moment-sheet [data-stack] button').filter({ hasText: label }).last()
+    assert.ok(Math.abs(seconds(await moment.innerText()) - at) < 0.002)
+    await moment.click()
+    const cursor = page.getByRole('slider', { name: '回放进度' })
+    assert.ok(Math.abs(Number(await cursor.inputValue()) - at) < 0.002)
+    await key('Escape')
+    await visible('.results')
+    assert.deepEqual(await profile(), saved)
+    await click('再跑一次')
+    await visible('.hud-ready')
+    assert.equal(await text('.race-clock'), '00:00.000')
+    assert.deepEqual(await profile(), saved)
+    await key('Escape')
+    await click('退出比赛')
+    await click('返回赛事选择')
+    await visible('.event-screen')
+    assert.deepEqual(await profile(), saved)
+  }
+
+  await click('开始竞速')
+  await click('末位淘汰赛')
+  assert.match(await text('.cut-rules'), /30 · 50 · 70 · 90 · 110/)
+  await click('开始比赛')
+  await visible('.hud.knockout')
+  assert.deepEqual(await page.locator('.rankings i').allTextContents(), ['04', '05', '06'])
+  // Wait on the grid, so the first warning and P6 cut are deterministic.
+  await page.waitForSelector('.cut-warning.danger', { timeout: 80000 })
+  assert.match(await text('.cut-warning'), /你 末位[\s\S]*距安全位 \d+ m/)
+  assert.match(await text('.cut-timer.urgent b'), /^0[1-5]$/)
+  await visible('.results')
+  assert.match(await text('.pb-status'), /第 1 轮出局/)
+  const knockout = await profile()
+  assert.equal(knockout.stats.starts, 1)
+  assert.deepEqual(Object.keys(knockout.records), ['0-elimination-1'])
+  const cut = knockout.records['0-elimination-1']
+  assert.equal(cut.value, 6)
+  assert.equal(cut.time, 30)
+  await review('.cut-list button', 30, /你 淘汰 · P6/, knockout)
+  console.log('PASS elimination warning, P6 cut, replay marker, retry and single reward')
+
+  await page.locator('.track-button').nth(1).click()
+  await click('宿敌对决')
+  for (const name of ['KIRA', '零介', '阿焰', 'VEX', 'SORA']) {
+    await click(name)
+    assert.equal(await text('.rival-picker strong'), name)
+  }
+  assert.match(await text('.rival-picker p'), /末段桥面/)
+  await page.locator('.track-button').nth(2).click()
+  assert.doesNotMatch(await text('.rival-picker p'), /末段桥面/)
+  await click('零介')
+  assert.match(await text('.rival-picker p'), /隧道连续变向/)
+  await page.locator('.track-button').nth(1).click()
+  await click('SORA')
+  await click('1 圈')
+  await click('开始比赛')
+  await visible('.duel-gap')
+  assert.match(await text('.duel-gap'), /SORA[\s\S]*并排/)
+  assert.deepEqual(await page.locator('.rankings i').allTextContents(), ['01', '02'])
+  // Take the lead under boost, then lift so SORA has to pass on the road.
+  await page.keyboard.down('w')
+  await page.keyboard.down('Shift')
+  await page.waitForFunction(() => +document.querySelector('.speed').textContent > 140, undefined, {
+    timeout: 25000,
+  })
+  assert.match(await text('.duel-gap'), /领先 SORA/)
+  await page.keyboard.up('Shift')
+  await page.keyboard.up('w')
+  await page.locator('.duel-gap').filter({ hasText: '落后 SORA' }).waitFor({ timeout: 25000 })
+  await page.waitForSelector('.results', { timeout: 160000 })
+  assert.match(await text('.result-caption'), /赤霞湾[\s\S]*宿敌对决[\s\S]*SORA/)
+  assert.equal(await text('.duel-title'), '惜败')
+  const decision = await text('.duel-decision button')
+  assert.match(decision, /被反超/)
+  const duel = await profile()
+  assert.equal(duel.stats.starts, 2)
+  assert.ok(duel.xp > knockout.xp)
+  assert.equal(duel.records['1-duel-1-1-3'].value, 2)
+  assert.equal(Object.keys(duel.records).length, 2)
+  assert.deepEqual(duel.records['0-elimination-1'], cut)
+  assert.equal(duel.cup, null)
+  await review('.duel-decision button', seconds(decision), /SORA 反超/, duel)
+  await page.reload()
+  await visible('.home')
+  assert.deepEqual(await profile(), duel)
+  await click('车手档案')
+  assert.equal(await page.locator('.pb-track .has-score').count(), 0)
+  await click('对抗赛事')
+  assert.equal(await page.locator('.pb-track .has-score').count(), 2)
+  const entry = page.getByRole('button', { name: '赤霞湾 · 宿敌对决 · 惜败', exact: true })
+  assert.match(await entry.innerText(), /SORA · 标准 · 1 圈/)
+  await click('霓虹中环 · 末位淘汰赛 · 第 6 名')
+  await visible('.event-screen')
+  assert.equal((await profile()).event.mode, 'elimination')
+  assert.equal((await profile()).event.course, 0)
+  assert.deepEqual((await profile()).records, duel.records)
+  await page.close()
+  console.log('PASS five opponents, SORA lead change, replay marker, separate records and retry')
 }
 
 try {
@@ -304,10 +556,16 @@ try {
     headless: true,
     args: ['--enable-gpu', '--mute-audio'],
   })
-  await keyboard()
-  await touch()
-  await controller()
-  if (process.argv.includes('--lap')) await timeTrial()
+  const lap = process.argv.includes('--lap')
+  const onlyFormats = process.argv.includes('--formats') && !lap
+  if (!onlyFormats) {
+    await upgrade()
+    await keyboard()
+    await touch()
+    await controller()
+  }
+  if (lap) await timeTrial()
+  if (lap || onlyFormats) await formats()
   assert.deepEqual(faults, [])
 } finally {
   if (faults.length) console.error(faults)

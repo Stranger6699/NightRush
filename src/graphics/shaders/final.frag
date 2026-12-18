@@ -11,6 +11,9 @@ uniform float uSpeed;
 uniform float uBlur;
 uniform float uBloom;
 uniform float uAA;
+uniform float uExposure;
+uniform float uMist;
+uniform float uCockpit;
 
 float luma(vec3 c){return dot(c,vec3(.263,.63,.107));}
 vec3 sampleScreen(vec2 uv){return texture2D(uScreen,uv).rgb;}
@@ -36,23 +39,35 @@ void main(){
   vec2 dir=uv-.5;
   float fall=dot(dir,dir)*2.;
   float radius=length(dir);
-  vec3 color=sampleScreen(uv);
+  vec4 scene=texture2D(uScreen,uv);
+  vec3 color=scene.rgb;
   if(uAA>.5) color=smoothEdges(uv,color);
+  // The opaque interior writes zero alpha into this offscreen render target.
+  // Follow the actual silhouettes of the wheel, headliner and mirror glass.
+  float glass=uCockpit>.5 ? smoothstep(.1,.92,scene.a) : 1.;
   float rush=uSpeed*.29+uBoost;
-  if(uBlur>.01 && rush>.035) {
+  if(uBlur>.01 && rush>.035 && glass>.01) {
     vec2 d=dir*(.027+.061*uBoost)*smoothstep(.15,.63,radius);
     vec3 blur=vec3(0.);
     for(int i=1;i<=6;i++) blur+=sampleScreen(uv-d*float(i)*.1667);
-    color=mix(color,blur*.1667,min(.73,rush)*uBlur*smoothstep(.13,.57,radius));
+    color=mix(color,blur*.1667,min(.73,rush)*uBlur*smoothstep(.13,.57,radius)*glass);
   }
-  vec2 aberration=dir*(.001+uHit*.021+uBoost*.005)*fall;
+  vec2 aberration=dir*(.001+uHit*.021+uBoost*.005)*fall*glass;
   color.rb=mix(color.rb,vec2(sampleScreen(uv-aberration).r,sampleScreen(uv+aberration).b),.42);
-  vec3 halo=texture2D(uHalo,uv).rgb;
-  vec3 glow=texture2D(uGlow,uv).rgb;
-  vec3 soft=texture2D(uSoft,uv).rgb;
-  color+=(halo*.36+glow*.44+soft*.46)*uBloom;
-  color+=vec3(.02,.105,.18)*uBoost*fall;
-  color+=vec3(.68,.036,.041)*uHit*fall;
+  vec3 soft=vec3(0.);
+  if(uBloom>.0) {
+    vec3 halo=texture2D(uHalo,uv).rgb;
+    vec3 glow=texture2D(uGlow,uv).rgb;
+    soft=texture2D(uSoft,uv).rgb;
+    color+=(halo*.36+glow*.44+soft*.46)*uBloom;
+  }
+  color+=vec3(.02,.105,.18)*uBoost*fall*glass;
+  color+=vec3(.68,.036,.041)*uHit*fall*glass;
+  if(uMist>.001) {
+    float density=.04+.095*smoothstep(.12,.52,radius);
+    color=mix(color, vec3(.60,.73,.89)+soft*.32, uMist*glass*density);
+  }
+  color*=mix(1.,uExposure,glass);
   color*=1.024-.286*fall;
   // Preserve saturated LEDs but compress the shoulder softly.
   color=max(vec3(.0),(color-.063)*1.085+.055);

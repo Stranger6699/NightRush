@@ -1,19 +1,32 @@
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { lstat, mkdir, readdir, realpath, rm } from 'node:fs/promises'
+import { lstat, mkdir, readdir, readFile, realpath, rm } from 'node:fs/promises'
 import { basename, dirname, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const base = await realpath(fileURLToPath(new URL('../', import.meta.url)))
-export const release = join(base, 'release')
+export const { version } = JSON.parse(await readFile(join(base, 'package.json'), 'utf8'))
+const root = join(base, 'release')
+
+// Never let an invalid version silently fall back to the stable package.
+export function releaseFor(value) {
+  const parts = /^\d+\.\d+\.\d+(-[0-9a-z-]+(?:\.[0-9a-z-]+)*)?(?:\+[0-9a-z-]+(?:\.[0-9a-z-]+)*)?$/i.exec(value)
+  if (!parts || typeof value !== 'string') throw new Error('无效的发行版本号 ' + value)
+  return parts[1] ? join(root, 'v' + value) : root
+}
+
+export const release = releaseFor(version)
 export const gameDirectory = 'NightRush-win32-x64'
 export const destination = join(release, gameDirectory)
 export const stamp = 'build.sha256'
 
 export async function ensureRelease() {
-  await mkdir(release, { recursive: true })
-  if ((await lstat(release)).isSymbolicLink() || (await realpath(release)) !== release) {
-    throw new Error('发行目录不能是重定向路径。')
+  // Check the parent before creating a candidate directory beneath it.
+  for (const dir of new Set([root, release])) {
+    await mkdir(dir, { recursive: true })
+    if ((await lstat(dir)).isSymbolicLink() || (await realpath(dir)) !== dir) {
+      throw new Error('发行目录不能是重定向路径。')
+    }
   }
 }
 

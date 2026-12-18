@@ -100,6 +100,12 @@ export class Cues {
 
   countdown(value: number) {
     this.pitch = 1
+    if (value > 0 && value < 1) {
+      // Short pickup at the amber light. Leave space for the green downbeat.
+      this.pulse(740, 880, 0.127, 0.139, 0, 'triangle', 0.003, 0.021)
+      this.burst(3340, 1850, 0.068, 0.138)
+      return
+    }
     const go = value === 0
     this.burst(2797, 832, 0.163, 0.16)
     this.pulse(go ? 138 : 103, 47, 0.228, 0.18)
@@ -113,9 +119,37 @@ export class Cues {
   }
 
   event(name: Trigger, value = 1, model = 0, side = 0) {
-    if (!this.allow(name, name === 'shift' ? 0.115 : 0.171)) return
+    if (!this.allow(name, name === 'shift' ? 0.115 : name === 'draft' ? 0.6 : 0.171)) return
     this.pitch = 1
     switch (name) {
+      case 'launch':
+      case 'exit':
+        this.burst(445, 2880, 0.52, 0.404, 0, 0.56)
+        this.chord(name === 'launch' ? [64, 71, 76] : [67, 71, 76], 0.117, 0.05, 0.036)
+        break
+      case 'draft':
+        this.chord([76, 83], 0.112, 0.047)
+        this.burst(750, 2870, 0.31, 0.19)
+        break
+      case 'turn': {
+        const grade = Math.abs(value)
+        const pan = 0.76 * Math.sign(value)
+        this.burst(2600, 1250, 0.19, 0.32, 0, 1.9, pan)
+        const f = (grade === 3 ? 880 : grade === 2 ? 740 : 660) * 2 ** (transpose[this.song] / 12)
+        this.pulse(f, f, 0.24, 0.135, 0, 'triangle', 0.005, 0.027)
+        if (grade === 3) this.pulse(f, f, 0.19, 0.13, 0.128, 'triangle')
+        break
+      }
+      case 'warning': {
+        const hz = value <= 2 ? 1175 : 784
+        this.pulse(hz, hz, 0.25, 0.191, 0, 'triangle', 0.005, 0.06)
+        this.burst(1700, 630, 0.17, 0.213)
+        break
+      }
+      case 'elimination':
+        this.pulse(295, 86, 0.38, 0.209, 0, 'triangle')
+        this.burst(2070, 144, 0.41, 0.265)
+        break
       case 'boost':
       case 'pad':
         this.pulse(156, 45, 0.63, 0.282)

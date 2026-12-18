@@ -11,14 +11,17 @@ const rows = [
   ['氮气加速', 'Shift', 'LB'],
   ['向后看', 'Q', 'RB'],
   ['切换视角', 'C', 'Y'],
+  ['跳过尾流练习', 'H', '方向键 ↑'],
   ['车辆复位', 'R', 'View'],
   ['暂停 / 继续', 'Esc / P', 'Menu'],
 ]
 </script>
 <template>
   <main class="page screen shade guide" data-page>
-    <TopBar title="操作指南" en="How to play" />
-    <div class="guide-content">
+    <TopBar title="操作指南" en="How to play">
+      <span class="guide-cabin">横屏可切至驾驶舱</span>
+    </TopBar>
+    <div class="guide-content" data-scroll="page">
       <section class="key-table">
         <div>
           <b>驾驶操作</b>
@@ -42,10 +45,16 @@ const rows = [
       <section class="tips">
         <div
           v-for="(pair, index) in [
-            ['过弯与漂移', '黄箭头指向出弯方向。入弯前收油或点刹，打方向时按住手刹甩尾，出弯松开并回正。'],
-            ['氮气与尾流', '压过青色加速带可补充氮气。漂移或贴近前车跟跑也会充能，出弯时再加速。'],
-            ['连击与计时', '漂移时变向可以延续连击，重撞只保留三成分数。计时挑战会保存最快一圈的幽灵车。'],
-            ['回放与拍照', '完赛后可回放。比赛或回放中按 V 拍照，拖动旋转，滚轮或双指缩放，按 X 保存。'],
+            ['完美起步', '最后一灯变黄时首次踩下油门，保持到绿灯。抓住这 0.20 秒，免费加速 0.6 秒。'],
+            ['尾流超车', '跟在前车正后方，氮气表亮起时开始充能。切到一侧再喷射，青色加速带也能补能。'],
+            [
+              '漂移出弯',
+              '按住手刹有效漂移 0.6 秒，松开后 0.4 秒内回正到 8° 以内。反打可续连击，重撞只保留三成分数。',
+            ],
+            [
+              '回放与拍照',
+              '点计时结算的红色分段回看失时处，或在回放中选「关键时刻」。按 V 拍照，拖动旋转，按 X 保存。',
+            ],
           ]"
           :key="pair[0]"
         >
@@ -58,7 +67,7 @@ const rows = [
       </section>
     </div>
     <footer class="guide-footer">
-      <span>触屏设备可使用虚拟按键，横屏体验更佳。</span>
+      <span>横屏可切到第 4 个视角「驾驶舱」。触屏可同时按下多个按钮。</span>
       <button class="action primary" data-default @click="game.back()">
         知道了
         <ChevronRight />
@@ -67,13 +76,18 @@ const rows = [
   </main>
 </template>
 <style>
+.guide-cabin {
+  display: none;
+  font-size: 12px;
+  color: var(--soft);
+}
 .guide-content {
   flex: 1;
   min-height: 0;
   display: grid;
   grid-template-columns: 1.24fr 1fr;
   gap: 6vw;
-  align-items: center;
+  align-items: safe center;
   overflow-y: auto;
   width: min(100%, 1190 * var(--u));
   margin: auto;

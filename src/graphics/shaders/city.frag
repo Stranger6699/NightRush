@@ -4,6 +4,22 @@ varying vec4 vData;
 varying vec2 vUV;
 uniform sampler2D uSigns;
 uniform sampler2D uAds;
+// A staggered, soft scan across the four existing billboard designs. Do
+// not animate the track signs, storefronts or directional graphics this way.
+vec3 billboard() {
+  float tile=floor(4.*vUV.x);
+  float stepTime=uTheme==0. && uStudio<.5 ? uTime*.21+tile*.177 : 0.;
+  vec2 uv=vec2(fract(vUV.x+.25*floor(stepTime)),vUV.y);
+  vec3 current=texture2D(uAds,uv).rgb;
+  float phase=fract(stepTime);
+  if (phase>.72) {
+    vec3 nextAd=texture2D(uAds,vec2(fract(uv.x+.25),uv.y)).rgb;
+    float scan=1.18*smoothstep(.72,1.,phase)-.09;
+    float mask=.89*vUV.y+.11*fract(4.*vUV.x)-scan;
+    current=mix(nextAd,current,smoothstep(-.065,.065,mask))+.18*(1.-smoothstep(.0,.022,abs(mask)));
+  }
+  return current;
+}
 vec3 tower(vec3 base,float sun, float dist) {
   vec2 id=floor(vUV*vec2(1.64,1.05));
   vec2 local=fract(vUV*vec2(1.64,1.05));
@@ -44,7 +60,7 @@ void main() {
   }else if(type==2. || type==9.) {
     if(type==9.) c*=.61+.39*smoothstep(.16,.73,sin(uTime*3.2+.015*vWorld.x));
   }else if(type==3. || type==4.) {
-    vec3 tex=type==3.?texture2D(uAds,vUV).rgb:texture2D(uSigns,vUV).rgb;
+    vec3 tex=type==3.?billboard():texture2D(uSigns,vUV).rgb;
     float pixel=mix(.895+.105*sin(vUV.y*1263.),1.,smoothstep(10.,46.,dist));
     float scan=.91+.085*sin(vUV.y*7.+uTime*.8);
     c=tex*c*scan*pixel;
@@ -53,6 +69,10 @@ void main() {
     float lit=1.-smoothstep(.103,.16,abs(pattern-.5));
     float a=fract(vUV.x*.089-uTime*.6);
     c=mix(vec3(.046,.058,.105),c*(1.03+.61*smoothstep(.45,.9,a)),lit);
+  }else if(type==11.) {
+    // Three rotor blades on each of the aerial camera's four motors.
+    vec2 q=vUV*2.-1.;
+    if(dot(q,q)>1. || cos(atan(q.y,q.x)*3.+uTime*35.)<.43) discard;
   }else {
     vec3 p=vWorld;
     vec2 st=vec2(p.x+p.z,p.y)*.25;

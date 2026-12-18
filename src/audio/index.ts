@@ -17,6 +17,7 @@ export class GameAudio {
   private active = true
   private closed = false
   private phase: AudioPhase = 'menu'
+  private finale = false
   private race: Race | null = null
   private gear = 1
   private settings = { volume: 68, music: 43, sound: 74, muted: false, song: 0, rain: true }
@@ -54,11 +55,13 @@ export class GameAudio {
     const s = this.settings
     this.mixer?.levels(s.volume, s.music, s.sound, this.active && !s.muted, this.phase)
     if (this.cues) this.cues.song = s.song
-    if (this.active && !s.muted && s.volume > 0 && s.music > 0) this.music?.select(s.song)
+    if (this.active && !s.muted && s.volume > 0 && s.music > 0) this.music?.select(s.song, this.finale)
   }
 
   update(race: Race | null, phase: AudioPhase, dt: number): void {
-    if (phase !== this.phase) {
+    const finale = phase === 'paused' ? this.finale : phase === 'race' && !!race?.finalStage
+    if (phase !== this.phase || finale !== this.finale) {
+      this.finale = finale
       this.phase = phase
       this.levels()
     }
@@ -76,7 +79,9 @@ export class GameAudio {
 
   event(name: Trigger, value?: number): void {
     if (!this.active || this.settings.muted || !this.settings.sound) return
-    if (name === 'boost' || name === 'pad') this.music?.accent(0.24, 0.117)
+    if (name === 'boost' || name === 'pad' || name === 'exit') this.music?.accent(0.24, 0.117)
+    if (name === 'turn' || name === 'warning') this.music?.accent(0.33, 0.149)
+    if (name === 'draft') this.music?.accent(0.19, 0.108)
     if (name === 'impact' && (value ?? 0) > 0.41) this.music?.accent(0.39, 0.084)
     if (name === 'finish') this.music?.accent(0.64, 1)
     this.cues?.event(name, value, this.race?.player.model, this.race?.player.impactSide)

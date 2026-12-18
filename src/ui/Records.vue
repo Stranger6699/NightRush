@@ -2,7 +2,7 @@
 import { computed, nextTick, ref } from 'vue'
 import { ArrowUpRight, Check, PencilLine, Medal, X, Trophy } from '@lucide/vue'
 import { useSession } from '../session'
-import { cars, courses, modes, difficultyNames, type Mode } from '../game/catalog'
+import { cars, courses, modes, difficultyNames, opponents, type Mode } from '../game/catalog'
 import { intText, timeText, two } from '../game/math'
 import { bestFor, level, medals, type Best } from '../game/profile'
 import TopBar from './TopBar.vue'
@@ -30,7 +30,22 @@ function closeEdit(save: boolean) {
   editing.value = false
   void nextTick(() => editButton.value?.focus())
 }
-const counts = computed(() => medals(p))
+const group = ref<'standard' | 'versus' | 'archive'>('standard')
+const archived = computed(() => group.value === 'archive')
+const counts = computed(() => medals(p, archived.value))
+const visibleModes = computed(() => (group.value === 'versus' ? modes.slice(3) : modes.slice(0, 3)))
+const maxMedals = computed(() => courses.length * (archived.value ? 3 : modes.length))
+const history = Object.entries(p.archive)
+  .sort(([a], [b]) => a.localeCompare(b))
+  .map(([key, best]) => {
+    const [track, id, level, laps] = key.split('-')
+    const mode = modes.find(m => m.id === id)!
+    const detail =
+      id === 'race'
+        ? difficultyNames[+level] + ' · ' + laps + ' 圈'
+        : cars[best.car].make + ' ' + cars[best.car].code
+    return { key, best, course: courses[+track].name, title: mode.name, detail, result: display(mode.id, best) }
+  })
 const stats = computed(() => {
   const s = p.stats
   return [
@@ -48,31 +63,35 @@ function display(mode: Mode, best: Best | undefined) {
   if (!best) return '—'
   if (mode === 'time') return timeText(best.value)
   if (mode === 'drift') return intText(best.value) + ' 分'
+  if (mode === 'duel') return best.value === 1 ? '胜利' : '惜败'
   return '第 ' + best.value + ' 名'
 }
 const rows = computed(() =>
   courses.map((course, i) => ({
     name: course.name,
-    cells: modes.map(m => {
+    cells: visibleModes.value.map(m => {
       const best = bestFor(p, i, m.id)
       const key = best && Object.keys(p.records).find(id => p.records[id] === best)
-      const [difficulty, laps] = key?.split('-').slice(2).map(Number) ?? []
+      const [difficulty, laps, rival] = key?.split('-').slice(2).map(Number) ?? []
       const note = best
         ? m.id === 'race'
           ? difficultyNames[difficulty] + ' · ' + laps + ' 圈'
-          : cars[best.car].make + ' ' + cars[best.car].code
+          : m.id === 'duel'
+            ? opponents[rival - 1].name + ' · ' + difficultyNames[difficulty] + ' · ' + laps + ' 圈'
+            : m.id === 'elimination'
+              ? difficultyNames[difficulty] + ' · ' + intText(best.distance ?? 0) + ' m'
+              : cars[best.car].make + ' ' + cars[best.car].code
         : ''
-      return { mode: m.id, title: m.name, difficulty, laps, text: display(m.id, best), best, note }
+      return { mode: m.id, title: m.name, difficulty, laps, rival, text: display(m.id, best), best, note }
     }),
   }))
 )
-function challenge(course: number, mode: Mode, difficulty?: number, laps?: number) {
+function challenge(course: number, mode: Mode, difficulty?: number, laps?: number, rival?: number) {
   p.event.course = course
-  p.event.mode = mode
-  if (difficulty !== undefined && laps !== undefined) {
-    p.event.difficulty = difficulty
-    p.event.laps = laps
-  }
+  game.mode(mode)
+  if (difficulty !== undefined) p.event.difficulty = difficulty
+  if (laps !== undefined) p.event.laps = laps
+  if (rival !== undefined) p.event.rival = rival
   game.go('events')
 }
 </script>
@@ -133,9 +152,32 @@ function challenge(course: number, mode: Mode, difficulty?: number, laps?: numbe
           </div>
         </dl>
       </section>
-      <section class="pb-table">
+      <section class="pb-table" :class="{ versus: group === 'versus' }">
         <div class="trophy-case">
-          <div class="eyebrow">赛道纪录</div>
+          <div class="segment score-tabs" role="group" aria-label="赛道纪录">
+            <button
+              :class="{ selected: group === 'standard' }"
+              :aria-pressed="group === 'standard'"
+              @click="group = 'standard'"
+            >
+              经典赛事
+            </button>
+            <button
+              :class="{ selected: group === 'versus' }"
+              :aria-pressed="group === 'versus'"
+              @click="group = 'versus'"
+            >
+              对抗赛事
+            </button>
+            <button
+              v-if="history.length"
+              :class="{ selected: archived }"
+              :aria-pressed="archived"
+              @click="group = 'archive'"
+            >
+              旧版纪录
+            </button>
+          </div>
           <div class="collection">
             <span v-for="i in [3, 2, 1]" :key="i" :aria-label="['', '铜牌', '银牌', '金牌'][i] + counts[i]">
               <Medal :class="'medal-' + i" />
@@ -143,48 +185,64 @@ function challenge(course: number, mode: Mode, difficulty?: number, laps?: numbe
             </span>
           </div>
         </div>
-        <div class="pb-heading record-grid">
-          <span>赛道</span>
-          <span v-for="mode in modes" :key="mode.id">{{ mode.name }}</span>
-        </div>
-        <div v-for="(row, i) in rows" :key="i" class="pb-track record-grid">
-          <div
-            class="pb-cover"
-            :style="{
-              backgroundImage: 'linear-gradient(90deg,#060a14cd,#0b102738),url(./covers/track-' + i + '.webp)',
-            }"
-          >
-            <i>{{ two(i + 1) }}</i>
-            <b>{{ row.name }}</b>
-          </div>
-          <button
-            v-for="(cell, n) in row.cells"
-            :key="cell.mode"
-            :data-default="!i && !n ? '' : undefined"
-            :aria-label="row.name + ' · ' + cell.title + ' · ' + (cell.best ? cell.text : '未参赛')"
-            :title="
-              cell.best
-                ? new Date(cell.best.date).toLocaleDateString() + ' · ' + timeText(cell.best.time)
-                : '前往赛事选择'
-            "
-            @click="challenge(i, cell.mode, cell.difficulty, cell.laps)"
-            :class="{ 'has-score': !!cell.best }"
-          >
+        <div v-if="archived" class="archive-table" tabindex="0" aria-label="旧版纪录" data-scroll>
+          <p>V1.1 及更早版本 · 旧规则成绩与幽灵车单独保留，不参与本版排名。</p>
+          <div v-for="row in history" :key="row.key">
+            <b>{{ row.course }}</b>
             <span>
-              <Medal v-if="cell.best?.medal" :class="'medal-' + cell.best.medal" />
-              {{ cell.text }}
+              {{ row.title }}
+              <small>{{ row.detail }}</small>
             </span>
-            <small v-if="cell.note">{{ cell.note }}</small>
-            <ArrowUpRight class="challenge-icon" />
-          </button>
+            <span :class="'medal-' + row.best.medal">
+              {{ row.result }}
+              <small v-if="row.best.time !== row.best.value">{{ timeText(row.best.time) }}</small>
+            </span>
+          </div>
         </div>
+        <template v-else>
+          <div class="pb-heading record-grid">
+            <span>赛道</span>
+            <span v-for="mode in visibleModes" :key="mode.id">{{ mode.name }}</span>
+          </div>
+          <div v-for="(row, i) in rows" :key="i" class="pb-track record-grid">
+            <div
+              class="pb-cover"
+              :style="{
+                backgroundImage: 'linear-gradient(90deg,#060a14cd,#0b102738),url(./covers/track-' + i + '.webp)',
+              }"
+            >
+              <i>{{ two(i + 1) }}</i>
+              <b>{{ row.name }}</b>
+            </div>
+            <button
+              v-for="(cell, n) in row.cells"
+              :key="cell.mode"
+              :data-default="!i && !n ? '' : undefined"
+              :aria-label="row.name + ' · ' + cell.title + ' · ' + (cell.best ? cell.text : '未参赛')"
+              :title="
+                cell.best
+                  ? new Date(cell.best.date).toLocaleDateString() + ' · ' + timeText(cell.best.time)
+                  : '前往赛事选择'
+              "
+              @click="challenge(i, cell.mode, cell.difficulty, cell.laps, cell.rival)"
+              :class="{ 'has-score': !!cell.best }"
+            >
+              <span>
+                <Medal v-if="cell.best?.medal" :class="'medal-' + cell.best.medal" />
+                {{ cell.text }}
+              </span>
+              <small v-if="cell.note">{{ cell.note }}</small>
+              <ArrowUpRight class="challenge-icon" />
+            </button>
+          </div>
+        </template>
         <div class="pb-foot">
           <span>
             <Trophy />
             已获奖牌
-            <b>{{ 12 - counts[0] }} / 12</b>
+            <b>{{ maxMedals - counts[0] }} / {{ maxMedals }}</b>
           </span>
-          <span>
+          <span v-if="!archived">
             选择纪录前往对应赛事
             <ArrowUpRight />
           </span>
@@ -355,6 +413,59 @@ function challenge(course: number, mode: Mode, difficulty?: number, laps?: numbe
   grid-template-columns: 1.34fr 1fr 1.22fr 1fr;
   text-align: center;
   align-items: stretch;
+}
+.pb-table.versus .record-grid {
+  grid-template-columns: 1fr 1.2fr 1.35fr;
+}
+.score-tabs button {
+  font-size: max(11px, calc(14 * var(--u)));
+  padding: 0 0.7em;
+}
+.archive-table {
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+  max-height: 54vh;
+}
+.archive-table p {
+  padding: 1em;
+  color: var(--soft);
+  font-size: 0.86em;
+}
+.archive-table > div {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr 1fr;
+  align-items: center;
+  padding: 0.8em;
+  background: #1d253b99;
+  border-bottom: 1px solid var(--line);
+}
+.archive-table small {
+  display: block;
+  color: var(--soft);
+}
+.archive-table span:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 720px) {
+  .score-tabs {
+    padding: 2px;
+    gap: 1px;
+  }
+  .score-tabs button {
+    padding: 0 0.4em;
+  }
+  .pb-table .collection {
+    gap: 6px;
+  }
+  .pb-table .collection > span {
+    gap: 0.1em;
+    font-size: 12px;
+  }
+  .archive-table {
+    font-size: 12px;
+  }
 }
 .pb-heading {
   font-size: max(12px, calc(14 * var(--u)));

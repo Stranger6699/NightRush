@@ -84,6 +84,18 @@ fn startup_error(error: tauri::Error) -> ! {
     std::process::exit(1);
 }
 
+fn game_context() -> tauri::Context<tauri::Wry> {
+    let mut context = tauri::generate_context!();
+    // The WebView2 directory and single-instance mutex both use this ID.
+    // Candidates of one minor version share a profile, separate from stable.
+    let version = &context.package_info().version;
+    if !version.pre.is_empty() {
+        let suffix = format!(".rc{}{}", version.major, version.minor);
+        context.config_mut().identifier.push_str(&suffix);
+    }
+    context
+}
+
 fn main() {
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -102,7 +114,7 @@ fn main() {
             }
             Ok(())
         })
-        .run(tauri::generate_context!());
+        .run(game_context());
     if let Err(error) = result {
         startup_error(error);
     }
@@ -111,6 +123,25 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn desktop_version_and_profile_match_the_cargo_release_channel() {
+        let context = game_context();
+        assert_eq!(
+            context.package_info().version.to_string(),
+            env!("CARGO_PKG_VERSION")
+        );
+        let expected = if env!("CARGO_PKG_VERSION_PRE").is_empty() {
+            "com.nightrush.game"
+        } else {
+            concat!(
+                "com.nightrush.game.rc",
+                env!("CARGO_PKG_VERSION_MAJOR"),
+                env!("CARGO_PKG_VERSION_MINOR")
+            )
+        };
+        assert_eq!(context.config().identifier, expected);
+    }
 
     #[test]
     fn only_the_bundled_entry_can_navigate_or_reload() {

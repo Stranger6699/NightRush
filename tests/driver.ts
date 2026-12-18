@@ -109,3 +109,10 @@ export function expertDriver() {
     return held
   }
 }
+
+// Neon Central, R7, standard two-lap grid. Press gas 100 ms before green,
+// draft before boosting, then use the handbrake in the first lap's left bend.
+export function centralPursuitDriver(race: Race) {
+  const s = race.player.s
+  return testDriver(race, s >= 850 && s < 1050, race.elapsed >= 4)
+}

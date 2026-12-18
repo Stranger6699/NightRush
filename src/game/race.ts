@@ -1,17 +1,47 @@
 import type { EventSetup } from './catalog'
-import { medalFor, opponents } from './catalog'
+import { competitive, grids, medalFor, opponents } from './catalog'
 import { angleDiff, clamp, damp, mix, smooth } from './math'
-import { trackFor, type Track } from './track'
+import { trackFor, type Track, type Turn } from './track'
+import { DriftExit, Miss } from './techniques'
+import { wakeStrength } from './strategy'
 import { type Emit, type Input, Rival, Vehicle } from './vehicle'
 
 export const STEP = 1 / 120
-const SAMPLE_RATE = 15
-const FIELDS = 5
+export const cutTimes = [30, 50, 70, 90, 110] as const
+export const lastCut = cutTimes[cutTimes.length - 1]
+/** Live race log. Time is in seconds since green, distance is the player's
+ * cumulative route position in metres. Driver is a stable roster id (0 for
+ * the player), independent of grid position. A draft event accumulates actual
+ * charge until the tow ends. A drift records metres when the chain closes.
+ * Sector values count gates from 1 across laps, elimination values are ranks.
+ * Read the finished race for rewards, never the seekable replay view. */
+export type RaceEvent = {
+  type:
+    | 'launch'
+    | 'exit'
+    | 'miss'
+    | 'pad'
+    | 'draft'
+    | 'drift'
+    | 'pass'
+    | 'lostLead'
+    | 'sector'
+    | 'elimination'
+    | 'impact'
+    | 'turn'
+  time: number
+  distance: number
+  driver: number
+  value: number
+}
+export const SAMPLE_RATE = 15
+export const FIELDS = 5
 export const ghostsLimit = 6 * 60 * SAMPLE_RATE * FIELDS
 export interface GhostData {
   model: number
   time: number
   samples: number[]
+  splits?: number[]
 }
 
 export type RaceResult = {
@@ -23,6 +53,7 @@ export type RaceResult = {
   score: number
   medal: number
   maxSpeed: number
+  distance: number
   driftDistance: number
   peakChain: number
   hits: number
@@ -36,13 +67,23 @@ export class Race {
   readonly track: Track
   readonly player: Vehicle
   readonly all: Vehicle[]
+  readonly active: Vehicle[]
+  readonly duel: boolean
+  duelGap = 0
+  readonly elimination: boolean
+  keyPass?: RaceEvent
   readonly rivals: Rival[] = []
   readonly length: number
   readonly laps: number
   readonly ghost?: Vehicle
   readonly history: number[] = []
-  readonly sectors: number[] = []
+  get sectors() {
+    return this.player.splits
+  }
   readonly previous?: GhostData
+  readonly events: RaceEvent[] = []
+  readonly driftExit = new DriftExit()
+  private started = false
 
   position = 1
   elapsed = 0
@@ -52,6 +93,7 @@ export class Race {
   lapStart = 0
   maxSpeed = 0
   driftDistance = 0
+  private chainDistance = 0
   score = 0
   chain = 0
   combo = 1
@@ -67,10 +109,35 @@ export class Race {
   ghostActive = false
   ghostDelta = 0
   draft = 0
+  wake = 0
+  draftTarget = 0
+  lastDraft?: RaceEvent
+  lastPass?: RaceEvent
+  private chargedAt = -Infinity
+  private practiceDone = -Infinity
+  get practice() {
+    if (!this.rivals.length || this.wrongWay || this.elapsed < 1.5) return
+    if (this.practiceDone > 0) return this.elapsed - this.practiceDone < 1.8 ? 'passed' : undefined
+    if (this.elapsed > 25) return
+    if (this.lastDraft && this.elapsed - this.chargedAt < 3 && this.lastDraft.value >= 2) {
+      if (this.wake > 0) return 'pull'
+      return this.player.powered ? 'pass' : 'boost'
+    }
+    if (this.draft) return 'hold'
+    if (
+      !this.player.powered &&
+      this.player.nitro < 100 &&
+      this.active.some(d => !d.finish && d.s > this.player.s + 5 && d.s < this.player.s + 68)
+    )
+      return 'follow'
+  }
+  turn?: Turn & { distance: number }
+  private called = -Infinity
   result?: RaceResult
   onEvent: Emit = () => {}
   private frame = 0
   private overtakeLock = 0
+  private duelLeaderEstablished = false
   private readonly passArmed: boolean[] = []
   private readonly before: number[] = []
   private readonly ghostProgress: number[] = []
@@ -80,30 +147,40 @@ export class Race {
   constructor(
     readonly setup: EventSetup,
     model: number,
-    ghost?: GhostData
+    ghost?: GhostData,
+    { grid = grids[setup.course], showGhost = true }: { grid?: readonly number[]; showGhost?: boolean } = {}
   ) {
     const t = (this.track = trackFor(setup.course))
-    this.laps = setup.mode === 'race' ? setup.laps : 1
-    this.length = this.laps * t.length
+    this.duel = setup.mode === 'duel'
+    this.elimination = setup.mode === 'elimination'
+    this.laps = this.duel ? clamp(setup.laps, 1, 2) : setup.mode === 'race' ? setup.laps : 1
+    this.length = this.elimination ? Infinity : this.laps * t.length
     this.player = new Vehicle(t, model, 0, '你')
-    this.player.place(0)
+    this.player.place(0, this.duel ? -3.15 : 0)
     this.all = [this.player]
-    if (setup.mode === 'race') {
+    if (competitive(setup.mode)) {
+      const chosen = setup.rival && opponents[setup.rival - 1] ? setup.rival : 3
       for (let i = 1; i <= opponents.length; i++) {
+        if (this.duel && chosen !== i) continue
         const { model, name } = opponents[i - 1]
         const ai = new Rival(t, model, i, name)
-        ai.place(9 + (5 - i) * 6.3, i % 2 === 0 ? -3.15 : 3.15)
+        const slot = this.duel ? 0 : grid.indexOf(i)
+        ai.gridSlot = slot
+        ai.place(this.duel ? 0 : 9 + (4 - slot) * 6.3, slot % 2 ? -3.15 : 3.15)
         ai.targetLane = ai.offset
         this.rivals.push(ai)
-        this.passArmed[i] = true
+        this.passArmed[i] = !this.duel
         this.all.push(ai)
       }
-      this.position = this.all.length
+      this.player.gridSlot = this.duel ? 0 : opponents.length
+      this.position = this.duel ? 1 : this.all.length
     } else if (setup.mode === 'time' && ghost && ghost.samples.length > FIELDS) {
       this.previous = ghost
-      this.ghost = new Vehicle(t, ghost.model, -1, '个人最佳')
-      this.ghost.place(0)
-      this.ghostActive = true
+      if (showGhost) {
+        this.ghost = new Vehicle(t, ghost.model, -1, '个人最佳')
+        this.ghost.place(0)
+        this.ghostActive = true
+      }
       // Keep an index of the first time the ghost reached each distance.
       // This remains monotonic even if it stopped or reversed during a run.
       let furthest = -Infinity
@@ -113,9 +190,32 @@ export class Race {
         this.ghostProgress.push(i)
       }
     }
+    this.active = this.all.slice()
+  }
+
+  private mark(type: RaceEvent['type'], value = 0, driver = 0, time = this.elapsed) {
+    const event = { type, value, driver, time, distance: this.player.s }
+    this.events.push(event)
+    return event
+  }
+
+  greenLight(miss: Miss) {
+    if (this.started || this.frame) return
+    this.started = true
+    if (miss) this.emit('miss', miss)
+    else {
+      this.player.skillBoost = 0.6
+      this.emit('launch')
+    }
+  }
+
+  interruptSkills() {
+    this.driftExit.interrupt()
   }
 
   private emit: Emit = (name, value) => {
+    if (name === 'launch' || name === 'exit' || name === 'miss' || name === 'pad' || name === 'impact')
+      this.mark(name, value)
     if (name === 'impact' && (value || 0) > 0.28) {
       this.hits++
       this.endChain(true)
@@ -125,6 +225,8 @@ export class Race {
   }
 
   private endChain(lost: boolean) {
+    if (this.chainDistance > 0) this.mark('drift', this.chainDistance)
+    this.chainDistance = 0
     if (this.chain > 30) {
       const value = Math.round(this.chain * this.combo * (lost ? 0.3 : 1))
       this.peakChain = Math.max(this.peakChain, value)
@@ -135,19 +237,54 @@ export class Race {
     this.combo = 1
   }
 
-  private driftScore() {
+  private callTurn() {
+    const p = this.player
+    if (this.wrongWay || p.speed < 14) {
+      this.turn = undefined
+      return
+    }
+    if (this.turn && p.s <= this.turn.s && this.turn.s - p.s < 220) {
+      this.turn.distance = this.turn.s - p.s
+      return
+    }
+    this.turn = undefined
+    const t = this.track,
+      local = p.s % t.length
+    const bend = t.turns.find(b => b.s >= local) ?? t.turns[0]
+    if (!bend) return
+    const distance = bend.s - local + (bend.s < local ? t.length : 0)
+    const at = p.s + distance
+    if (distance > clamp(p.speed * 2.42, 65, 187) || at > this.length) return
+    this.turn = { ...bend, s: at, distance }
+    if (at > this.called + 0.5) {
+      this.called = at
+      const direction = Math.sign(bend.k) * bend.grade
+      this.mark('turn', direction)
+      this.emit('turn', direction)
+    }
+  }
+
+  private driftScore(input: Input) {
     const p = this.player
     const factor = smooth(0.06, 0.4, Math.abs(p.slip))
     // Award each stretch of road once. A reset or driving back through a
     // corner cannot be used to farm additional chains on the same section.
     const distance = Math.min(p.speed * STEP, p.s - this.maxProgress)
-    if (distance > 0 && factor > 0.14 && p.drift > 0.2 && p.speed > 11 && p.collision < 0.18 && !this.wrongWay) {
+    const valid =
+      distance > 0 && factor > 0.14 && p.drift > 0.2 && p.speed > 11 && p.collision < 0.18 && !this.wrongWay
+    const exit = this.driftExit.step(p, input, valid, this.wrongWay, STEP)
+    if (exit === 'exit') {
+      p.skillBoost = Math.max(p.skillBoost, 0.45)
+      this.emit('exit')
+    } else if (exit) this.emit('miss', exit)
+    if (valid) {
       if (this.driftTimer <= 0) this.emit('drift')
       if (this.lastDriftDir && Math.sign(p.slip) !== this.lastDriftDir) this.combo = Math.min(5, this.combo + 0.35)
       this.lastDriftDir = Math.sign(p.slip)
       this.driftTimer = 1.35
       this.driftTime += STEP
       this.driftDistance += distance
+      this.chainDistance += distance
       this.combo = clamp(this.combo + STEP * 0.29, 1, 5)
       this.chain += distance * factor * 13.5
     } else if (this.driftTimer > 0) {
@@ -159,17 +296,22 @@ export class Race {
   resetCar() {
     if (this.result) return
     const p = this.player
+    this.interruptSkills()
     this.endChain(true)
     const s = clamp(Math.max(p.s, this.maxProgress - 100), 0, this.length - 0.5)
     const lane = [0, -3.4, 3.4, -6.8, 6.8].find(x =>
-      this.rivals.every(r => Math.abs(this.track.delta(s, r.s)) > 6 || Math.abs(r.offset - x) > 2.8)
+      this.rivals.every(
+        r => r.eliminatedAt || Math.abs(this.track.delta(s, r.s)) > 6 || Math.abs(r.offset - x) > 2.8
+      )
     )
     p.place(s, lane ?? 0)
     p.speed = clamp(p.speed * 0.25, 0, 13)
     p.immunity = 1.8
     this.wallTimer = 0
     this.wrongWay = false
-    this.draft = 0
+    this.draft = this.wake = this.draftTarget = 0
+    this.lastDraft = undefined
+    this.turn = undefined
     this.emit('reset')
   }
 
@@ -177,9 +319,9 @@ export class Race {
     // Repeat only for cars touching a barrier or multiple opponents.
     for (let pass = 0; pass < 8; pass++) {
       let moved = false
-      for (let i = 0; i < this.all.length - 1; i++) {
-        for (let j = i + 1; j < this.all.length; j++) {
-          if (resolvePair(this.all[i], this.all[j], this.emit)) moved = true
+      for (let i = 0; i < this.active.length - 1; i++) {
+        for (let j = i + 1; j < this.active.length; j++) {
+          if (resolvePair(this.active[i], this.active[j], this.emit)) moved = true
         }
       }
       if (!moved) return
@@ -194,17 +336,13 @@ export class Race {
       Math.round(p.offset * 100) | 0,
       Math.round(p.yaw * 1000) | 0,
       Math.round(p.speed * 10) | 0,
-      Number(p.boosting || p.padBoost > 0)
+      Number(p.powered)
     )
   }
 
-  private updateGhost() {
-    if (this.frame % (120 / SAMPLE_RATE) === 0) this.sampleCar()
-    const g = this.ghost,
-      prev = this.previous
-    if (!g || !prev) return
+  private referenceTime(distance: number, prev: GhostData) {
     const samples = prev.samples
-    const target = this.player.s * 100
+    const target = distance * 100
     let lo = 0,
       hi = this.ghostProgress.length
     while (lo < hi) {
@@ -213,14 +351,38 @@ export class Race {
       else hi = mid
     }
     const next = this.ghostProgress[lo]
-    let reference = prev.time
-    if (next === 0) reference = 0
-    else if (next !== undefined) {
-      const start = next - FIELDS
-      const fraction = clamp((target - samples[start]) / (samples[next] - samples[start]))
-      reference = mix(start / FIELDS / SAMPLE_RATE, Math.min(prev.time, next / FIELDS / SAMPLE_RATE), fraction)
+    if (next === 0) return 0
+    if (next === undefined) return prev.time
+    const start = next - FIELDS
+    const fraction = clamp((target - samples[start]) / (samples[next] - samples[start]))
+    return mix(start / FIELDS / SAMPLE_RATE, Math.min(prev.time, next / FIELDS / SAMPLE_RATE), fraction)
+  }
+
+  get sectorReport() {
+    const g = this.previous
+    const prior =
+      g &&
+      (g.splits ?? [this.referenceTime(this.length / 3, g), this.referenceTime((this.length * 2) / 3, g), g.time])
+    const rows = this.sectors.map((time, i) => {
+      const start = this.sectors[i - 1] ?? 0
+      const duration = time - start
+      const delta = prior ? duration - (prior[i] - (prior[i - 1] ?? 0)) : undefined
+      return { start, duration, delta, worst: false }
+    })
+    if (prior && rows.length) {
+      const loss = rows.reduce((a, b) => (a.delta! >= b.delta! ? a : b))
+      loss.worst = loss.delta! >= 0.0005
     }
-    this.ghostDelta = this.elapsed - reference
+    return rows
+  }
+
+  private updateGhost() {
+    if (this.frame % (120 / SAMPLE_RATE) === 0) this.sampleCar()
+    const g = this.ghost,
+      prev = this.previous
+    if (!g || !prev) return
+    const samples = prev.samples
+    this.ghostDelta = this.elapsed - this.referenceTime(this.player.s, prev)
     const time = this.elapsed * SAMPLE_RATE
     const index = Math.floor(time) * FIELDS
     this.ghostActive = index + FIELDS < samples.length && this.elapsed < prev.time
@@ -243,8 +405,12 @@ export class Race {
     const p = this.player
     const finish = p.s >= this.length ? this.crossing(previousS, p.s, this.length) : Infinity
     let position = 1,
-      wake = 0
+      wake = 0,
+      target = 0
     for (const r of this.rivals) {
+      if (r.eliminatedAt) continue
+      const split = ((r.splits.length + 1) * this.track.length) / 3
+      if (!r.finish && r.s >= split) r.splits.push(this.crossing(this.before[r.id], r.s, split))
       const nextLap = (r.lapTimes.length + 1) * this.track.length
       if (!r.finish && r.s >= nextLap) {
         const time = this.crossing(this.before[r.id], r.s, nextLap)
@@ -252,24 +418,61 @@ export class Race {
         if (r.s >= this.length) r.finish = time
       }
       const gap = r.s - p.s
-      if (r.finish ? r.finish < finish : gap > 0) {
+      const ahead = r.finish ? r.finish < finish : gap === 0 ? compareDrivers(r, p) < 0 : gap > 0
+      if (this.duel) {
+        const winningTime = Math.min(finish, r.finish || Infinity)
+        if (Number.isFinite(winningTime)) {
+          const fraction = clamp(1 - (this.elapsed - winningTime) / STEP)
+          const lead = mix(this.before[r.id] - previousS, gap, fraction)
+          this.duelGap = Math.abs(lead)
+        }
+        // The two grid lanes project onto the centre line with a few mm of
+        // error. Wait for a visible lead before counting changes, then keep
+        // full precision for every pass, including a photo finish.
+        const wasAhead = this.before[r.id] - previousS
+        if (Math.abs(wasAhead) >= 0.5 || Number.isFinite(winningTime)) this.duelLeaderEstablished = true
+        if (this.duelLeaderEstablished) {
+          if (wasAhead < 0 && ahead) this.keyPass = this.mark('lostLead', 0, r.id)
+          if (wasAhead > 0 && !ahead && !this.wrongWay) this.passArmed[r.id] = true
+        }
+      }
+      if (ahead) {
         position++
         if (gap > 7) this.passArmed[r.id] = true
       } else if (this.passArmed[r.id] && !this.wrongWay) {
         this.passArmed[r.id] = false
         this.overtakes++
+        this.lastPass = this.mark('pass', 0, r.id)
+        if (this.lastDraft?.driver === r.id && this.lastDraft.value >= 2 && this.elapsed - this.chargedAt < 3)
+          this.practiceDone = this.elapsed
+        if (this.duel) this.keyPass = this.lastPass
       }
-      if (gap > 4 && gap < 42 && Math.min(r.speed, p.speed) > 20 && !this.wrongWay) {
-        const sameLane = 1 - smooth(0.95, 3.15, Math.abs(r.offset - p.offset))
-        wake = Math.max(wake, sameLane * (1 - smooth(14, 42, gap)))
+      const strength = this.wrongWay ? 0 : wakeStrength(p, r)
+      if (strength > wake) {
+        wake = strength
+        target = r.id
       }
     }
-    this.draft = damp(this.draft, wake, 7, STEP)
-    if (!p.boosting && !p.padBoost && p.s > this.maxProgress) {
-      p.nitro = Math.min(100, p.nitro + 13 * this.draft * STEP)
-    }
+    this.wake = wake
+    this.draftTarget = target
+    // A physical wake can still throw spray with a full tank. The lamp,
+    // chime and mission event require fuel actually transferred this tick.
+    if (wake && !p.powered && p.nitro < 100 && p.s > this.maxProgress) {
+      if (!this.draft) this.emit('draft', target)
+      // A wheel crossing the edge of the wake may interrupt charging for a
+      // few ticks. Keep the meter exact but record a single drafting manoeuvre.
+      if (this.lastDraft?.driver !== target || this.elapsed - this.chargedAt > 0.25) {
+        this.lastDraft = this.mark('draft', 0, target)
+      }
+      this.draft = damp(this.draft, wake, 7, STEP)
+      const amount = Math.min(100 - p.nitro, 13 * this.draft * STEP)
+      p.nitro += amount
+      this.lastDraft.value += amount
+      this.chargedAt = this.elapsed
+      if (p.nitro >= 100) this.draft = 0
+    } else this.draft = 0
     this.overtakeLock -= STEP
-    if (position < this.position && this.overtakeLock < 0) {
+    if (position < this.position && this.overtakeLock < 0 && (!this.duel || this.duelLeaderEstablished)) {
       this.emit('pass', position)
       this.overtakeLock = 0.7
     }
@@ -289,8 +492,9 @@ export class Race {
     this.timeInLap = this.elapsed - this.lapStart
     p.step(STEP, input, assist, this.emit)
     for (const driver of this.rivals) {
+      if (driver.eliminatedAt) continue
       this.before[driver.id] = driver.s
-      driver.drive(STEP, this.elapsed, this.all, this.setup.difficulty)
+      driver.drive(STEP, this.elapsed, this.active, this.setup.difficulty, this.duel)
     }
     if (this.rivals.length) this.contacts()
     this.maxSpeed = Math.max(p.kmh, this.maxSpeed)
@@ -300,12 +504,18 @@ export class Race {
     else this.wallTimer = 0
     if (this.wallTimer > 2 || p.s < -90 || p.s < this.maxProgress - 185) this.resetCar()
     if (this.rivals.length) this.standings(previousS)
-    this.driftScore()
+    this.callTurn()
+    this.driftScore(input)
     this.maxProgress = Math.max(p.s, this.maxProgress)
+    if (this.duel && this.rivals[0].finish && this.position === 2) {
+      this.complete(this.rivals[0].finish)
+      return
+    }
     const nextSplit = ((this.sectors.length + 1) / 3) * t.length
     if (p.s >= nextSplit) {
       const time = this.crossing(previousS, p.s, nextSplit)
       this.sectors.push(time)
+      this.mark('sector', this.sectors.length, 0, time)
       if (this.sectors.length % 3 !== 0) {
         this.sectorDelta =
           this.lap > 1
@@ -323,48 +533,113 @@ export class Race {
       this.bestLap = Math.min(this.bestLap || Infinity, lapTime)
       this.lapStart = time
       this.timeInLap = this.elapsed - time
-      if (this.lap < this.laps) {
+      if (this.elimination || this.lap < this.laps) {
         this.lap++
         this.emit('lap', lapTime)
       } else {
         p.finish = time
-        this.elapsed = time
         this.timeInLap = lapTime
-        if (this.previous) this.ghostDelta = time - this.previous.time
-        this.ghostActive = false
-        this.endChain(false)
-        const mode = this.setup.mode
-        if (mode === 'time') this.sampleCar()
-        const value = mode === 'race' ? this.position : mode === 'time' ? time : this.score
-        this.result = {
-          setup: { ...this.setup },
-          model: p.model,
-          lapTimes: [...p.lapTimes],
-          total: time,
-          position: this.position,
-          score: this.score,
-          medal: medalFor(this.setup, value),
-          maxSpeed: this.maxSpeed,
-          driftDistance: Math.round(this.driftDistance),
-          peakChain: this.peakChain,
-          value,
-          hits: this.hits,
-          pads: this.pads,
-          overtakes: this.overtakes,
-          ghost:
-            mode === 'time' && this.history.length < ghostsLimit
-              ? { time, samples: this.history, model: p.model }
-              : undefined,
-        }
-        this.emit('finish', this.position)
+        this.complete(time)
       }
     }
+    if (this.elimination) this.eliminate()
   }
+
+  get order() {
+    return this.active.slice().sort(compareDrivers)
+  }
+
+  get nextCut() {
+    return cutTimes[this.all.length - this.active.length] ?? lastCut
+  }
+
+  get finalStage() {
+    if (this.elimination) return this.active.length <= 2
+    return this.laps > 1 ? this.lap === this.laps : this.sectors.length >= 2
+  }
+
+  get danger() {
+    if (!this.elimination || this.result || this.active.length < 2) return
+    const order = this.order
+    const driver = order.at(-1)!
+    return {
+      driver,
+      gap: order.at(-2)!.s - driver.s,
+      seconds: Math.ceil(this.nextCut - this.elapsed),
+      final: order.length === 2,
+    }
+  }
+
+  private eliminate() {
+    const left = this.nextCut / STEP - this.frame
+    if (left > 0) {
+      if (left <= 5 / STEP && left % (1 / STEP) === 0) this.emit('warning', left * STEP)
+      return
+    }
+    const order = this.order
+    const out = order.at(-1)!
+    out.eliminatedAt = this.elapsed
+    this.active.splice(this.active.indexOf(out), 1)
+    this.mark('elimination', order.length, out.id)
+    this.emit('elimination', out.id)
+    this.position = order.indexOf(this.player) + 1
+    if (out.id === this.draftTarget) this.draft = this.wake = this.draftTarget = 0
+    if (out === this.player || this.active.length === 1) this.complete(this.elapsed)
+  }
+
+  private complete(time: number) {
+    const p = this.player,
+      mode = this.setup.mode
+    this.elapsed = time
+    // The final sample may be a fraction of a physics step. Keep its events
+    // on the playable timeline, including an overtake just before the line.
+    for (let i = this.events.length - 1; i >= 0 && this.events[i].time >= time - STEP; i--)
+      this.events[i].time = Math.min(this.events[i].time, time)
+    if (this.previous) this.ghostDelta = time - this.previous.time
+    this.ghostActive = false
+    this.endChain(false)
+    if (mode === 'time') this.sampleCar()
+    const value = competitive(mode) ? this.position : mode === 'time' ? time : this.score
+    this.result = {
+      setup: { ...this.setup, ...(this.duel ? { laps: this.laps, rival: this.rivals[0].id } : {}) },
+      model: p.model,
+      lapTimes: [...p.lapTimes],
+      total: time,
+      position: this.position,
+      score: this.score,
+      medal: medalFor(this.setup, value),
+      maxSpeed: this.maxSpeed,
+      distance: this.duel
+        ? Math.max(0, this.length - (this.position === 1 ? 0 : this.duelGap))
+        : clamp(p.s, 0, this.length),
+      driftDistance: Math.round(this.driftDistance),
+      peakChain: this.peakChain,
+      value,
+      hits: this.hits,
+      pads: this.pads,
+      overtakes: this.overtakes,
+      ghost:
+        mode === 'time' && this.history.length < ghostsLimit
+          ? { time, samples: this.history, model: p.model, splits: [...this.sectors] }
+          : undefined,
+    }
+    this.emit('finish', this.position)
+  }
+}
+
+// Use the same order for the leaderboard and elimination. At a dead heat,
+// compare the first crossing of the common sector, then the actual grid.
+function compareDrivers(a: Vehicle, b: Vehicle) {
+  if (a.finish || b.finish) return (a.finish || Infinity) - (b.finish || Infinity)
+  if (a.s !== b.s) return b.s - a.s
+  const split = Math.floor((a.s * 3) / a.track.length) - 1
+  return (a.splits[split] ?? 0) - (b.splits[split] ?? 0) || a.gridSlot - b.gridSlot
 }
 
 // The separating axes are the lateral and forward vectors of both chassis.
 // Use the actual slip angle so a sliding tail can contact a rival independently
 // of where that vehicle's centre projects onto the road.
+const silentImpact: Emit = () => {}
 function resolvePair(a: Vehicle, b: Vehicle, emit: Emit) {
   const dx = b.x - a.x,
     dz = b.z - a.z
@@ -412,7 +687,9 @@ function resolvePair(a: Vehicle, b: Vehicle, emit: Emit) {
     const impulse = Math.min(50, 1.12 * closing)
     a.bump(-nx * impulse * massFraction, -nz * impulse * massFraction)
     b.bump(nx * impulse * (1 - massFraction), nz * impulse * (1 - massFraction))
-    if (a.id === 0 && !a.immunity) a.impact(clamp(closing / 30 + 0.025), ar > 0 ? 1 : -1, emit)
+    const force = clamp(closing / 30 + 0.025)
+    if (!a.immunity) a.impact(force, ar > 0 ? 1 : -1, a.id === 0 ? emit : silentImpact)
+    if (!b.immunity) b.impact(force, br > 0 ? -1 : 1, silentImpact)
   }
   const push = depth + 0.003
   a.separate(-nx * push * massFraction, -nz * push * massFraction)

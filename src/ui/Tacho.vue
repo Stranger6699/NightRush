@@ -8,12 +8,17 @@ const props = defineProps<{
   nitro: number
   boost: boolean
   draft: boolean
+  fuel?: string
 }>()
 const ticks = Array.from({ length: 55 }, (_, i) => ({ angle: -118 + i * 4.45, long: i % 6 === 0, red: i > 45 }))
 const charge = computed(() => Math.round(props.nitro))
 </script>
 <template>
-  <div class="tacho" :class="{ boost }" :aria-label="'车速 ' + speed + ' 公里每小时，氮气 ' + charge + '%'">
+  <div
+    class="tacho"
+    :class="{ boost, charging: draft }"
+    :aria-label="'车速 ' + speed + ' 公里每小时，氮气 ' + charge + '%'"
+  >
     <svg viewBox="0 0 280 250" class="dial">
       <defs>
         <radialGradient id="dial-halo">
@@ -48,7 +53,7 @@ const charge = computed(() => Math.round(props.nitro))
     <div class="nitro">
       <div class="nitro-label">
         <Zap :fill="charge ? 'currentColor' : 'none'" />
-        <span>{{ draft ? '尾流充能' : 'NITRO' }}</span>
+        <span>{{ fuel || (draft ? '尾流充能' : 'NITRO') }}</span>
         <b>{{ charge }}%</b>
       </div>
       <div class="nitro-meter">
@@ -117,9 +122,10 @@ const charge = computed(() => Math.round(props.nitro))
 }
 .nitro-label {
   display: flex;
+  white-space: nowrap;
   align-items: center;
   gap: calc(6 * var(--u));
-  font: 900 italic max(10px, calc(14 * var(--u))) var(--display);
+  font: 900 italic max(10px, calc(14 * var(--u))) / 1.1 var(--display);
   letter-spacing: 0.053em;
 }
 .nitro-label svg {
@@ -151,6 +157,16 @@ const charge = computed(() => Math.round(props.nitro))
 }
 .boost .gear {
   background: var(--ice);
+}
+.charging .nitro {
+  color: var(--acid);
+  text-shadow: 0 0 12px #b6ff3b88;
+}
+.charging .nitro-meter {
+  box-shadow: 0 0 14px #cfff2b85;
+}
+.charging .nitro-label svg {
+  transform: scale(1.24);
 }
 .boost .nitro-meter em {
   box-shadow: 0 0 19px #00eefe;

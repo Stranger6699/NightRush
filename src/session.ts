@@ -12,8 +12,10 @@ import {
   navigate,
 } from './game/controls'
 import { clamp, intText, mod, timeText } from './game/math'
-import { finishEvent, personalGhost, loadProfile, type Rewards, saveProfile } from './game/profile'
-import { Race, STEP } from './game/race'
+import { drivingCamera, finishEvent, personalGhost, loadProfile, type Rewards, saveProfile } from './game/profile'
+import { Race } from './game/race'
+import { RaceClock } from './game/clock'
+import { Miss } from './game/techniques'
 import { RaceTape } from './game/replay'
 import { replayCameras } from './graphics/replayCamera'
 import type { Trigger } from './game/vehicle'
@@ -37,6 +39,19 @@ export type Screen =
   | 'replay'
   | 'exit'
   | 'leave'
+const missText: Record<Miss, string> = {
+  [Miss.None]: '',
+  [Miss.Early]: '油门过早',
+  [Miss.Released]: '未保持油门',
+  [Miss.Late]: '错过黄灯',
+  [Miss.Paused]: '倒计时已中断',
+  [Miss.ShortDrift]: '有效漂移不足 0.6 秒',
+  [Miss.WideExit]: '未及时回正',
+  [Miss.Impact]: '发生重撞',
+  [Miss.Reverse]: '逆向行驶',
+  [Miss.Brake]: '踩下刹车',
+}
+type Area = 'notice' | 'pass' | 'fuel' | 'drift' | 'skill'
 type Notice = { text: string; detail: string; until: number; priority: number }
 const nextFrame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
 const inRace = (screen: Screen) => screen === 'playing'
@@ -50,7 +65,7 @@ export class Session {
   readonly rewards = shallowRef<Rewards | null>(null)
   readonly pulse = ref(0)
   tape?: RaceTape
-  readonly playback = reactive({ time: 0, playing: false, rate: 1, camera: 0, ui: true })
+  readonly playback = reactive({ moments: false, time: 0, playing: false, rate: 1, camera: 0, ui: true })
   private fromReplay = false
   inCup = false
   cupDifficulty = ref(this.profile.cup?.difficulty ?? this.profile.event.difficulty)
@@ -63,7 +78,9 @@ export class Session {
     loadingText: '启动引擎',
     error: '',
     toast: '',
-    notice: null as Notice | null,
+    messages: {} as Partial<Record<Area, Notice>>,
+    skipped: false,
+    landscape: innerWidth > innerHeight,
     fullscreen: false,
     countdown: 0,
     go: 0,
@@ -80,7 +97,7 @@ export class Session {
   private raf = 0
   private currentTime = 0
   private frameTime = 0
-  private accumulator = 0
+  private clock?: RaceClock
   private lastFrame = 0
   private fpsInterval = 0
   private frameCount = 0
@@ -104,15 +121,17 @@ export class Session {
       })
     } else document.addEventListener('fullscreenchange', syncFullscreen, { signal })
     this.controls = new Controls(
-      (a, d) => this.command(a, d),
+      (a, d, at) => this.command(a, d, at),
       d => {
         this.state.device = d
       },
-      () => this.unlock()
+      () => this.unlock(),
+      time => this.sampleControls(time)
     )
     window.addEventListener(
       'resize',
       () => {
+        this.state.landscape = innerWidth > innerHeight
         this.renderer?.resize(this.profile.settings)
         this.dirty = true
       },
@@ -223,11 +242,11 @@ export class Session {
       this.state.toast = ''
     }, duration)
   }
-  private hint(text: string, detail = '', duration = 1.4, priority = 1) {
-    const n = this.state.notice
+  private hint(text: string, detail = '', duration = 1.4, priority = 1, area: Area = 'notice') {
+    const n = this.state.messages[area]
     const r = this.race.value
     if (!r || (n && n.priority > priority && r.elapsed < n.until)) return
-    this.state.notice = { text, detail, until: r.elapsed + duration, priority }
+    this.state.messages[area] = { text, detail, until: r.elapsed + duration, priority }
   }
 
   private trigger = (kind: Trigger, value = 0) => {
@@ -237,17 +256,35 @@ export class Session {
       case 'impact':
         this.renderer?.impact(value)
         break
+      case 'launch':
+        this.hint('完美起步', '免费加速', 1.8, 2, 'skill')
+        break
+      case 'miss':
+        this.hint(value <= Miss.Paused ? '普通起步' : '出弯未命中', missText[value as Miss], 1.75, 1, 'skill')
+        break
+      case 'exit':
+        this.hint('完美出弯', '免费加速', 1.45, 2, 'skill')
+        break
+      case 'elimination':
+        this.hint('淘汰', r.all.find(d => d.id === value)?.name ?? '你', 1.65, 5, 'pass')
+        break
       case 'pass':
-        this.hint(value === 1 ? '领跑' : '超越', 'P' + String(value), 0.93)
+        this.hint(
+          value === 1 ? '领跑' : '超越',
+          r.rivals.find(v => v.id === r.lastPass?.driver)?.name ?? 'P' + value,
+          0.93,
+          1,
+          'pass'
+        )
         break
       case 'lap':
-        this.hint(r.lap === r.laps ? '最后一圈' : '第 ' + r.lap + ' 圈', timeText(value), 2.1, 5)
+        this.hint(!r.elimination && r.lap === r.laps ? '最后一圈' : '第 ' + r.lap + ' 圈', timeText(value), 2.1, 5)
         break
       case 'pad':
-        this.hint('加速带', '氮气 +24', 1.04, 2)
+        this.hint('加速带', Math.round(value) > 0 ? '氮气 +' + Math.round(value) : '氮气已满', 1.15, 2, 'fuel')
         break
       case 'bank':
-        this.hint(value < 0 ? '连击中断' : '漂移得分', '+' + intText(Math.abs(value)), 1.37, 3)
+        this.hint(value < 0 ? '连击中断' : '漂移得分', '+' + intText(Math.abs(value)), 1.37, 3, 'drift')
         break
       case 'sector':
         if (r.sectorDelta !== 0)
@@ -261,6 +298,7 @@ export class Session {
   }
 
   private open(screen: Screen, effect = true) {
+    if (this.state.screen === 'playing' && screen !== 'playing' && !this.race.value?.result) this.clock?.pause()
     this.state.screen = screen
     this.dirty = true
     if (effect) this.sound('select')
@@ -294,6 +332,10 @@ export class Session {
       return
     }
     if (now === 'replay') {
+      if (this.playback.moments) {
+        this.showMoments(false)
+        return
+      }
       this.playback.playing = false
       this.renderer?.setRaceView(this.race.value!)
       this.open('result', false)
@@ -326,18 +368,26 @@ export class Session {
     this.open('pause', false)
   }
   resume() {
-    this.controls.clear()
+    this.controls.enterRace(this.state.screen === 'loading')
     this.lastFrame = 0
+    const now = performance.now()
+    this.clock?.resume(now)
     this.open('playing', false)
+    this.sampleControls(now)
+  }
+  resetCar(at: number) {
+    if (this.state.screen === 'playing') this.clock?.input(at, 'reset')
   }
   leave(destination: 'home' | 'events' | 'cup' = 'home') {
     this.inCup = false
+    this.clock = undefined
     this.tape = undefined
     this.playback.playing = false
     this.race.value = null
     this.rewards.value = null
     this.state.countdown = this.state.go = 0
-    this.state.notice = null
+    this.state.messages = {}
+    this.state.skipped = false
     this.renderer?.showStudio(this.profile)
     this.open(destination, false)
   }
@@ -354,6 +404,11 @@ export class Session {
   }
   mode(mode: Mode) {
     this.profile.event.mode = mode
+    if (mode === 'duel') {
+      const ev = this.profile.event
+      ev.rival ??= 3
+      ev.laps = Math.min(2, ev.laps)
+    }
     this.sound('change')
   }
   cycleSong(dir = 1) {
@@ -395,27 +450,31 @@ export class Session {
       ? { course: cup.rounds.length, mode: 'race', difficulty: cup.difficulty, laps: 1 }
       : { ...this.profile.event }
     const model = cup?.model ?? this.profile.car
-    const ghost =
-      setup.mode === 'time' && this.profile.settings.ghost ? personalGhost(this.profile, setup.course) : undefined
+    const ghost = setup.mode === 'time' ? personalGhost(this.profile, setup.course) : undefined
     this.open('loading', false)
-    this.state.notice = null
+    this.state.messages = {}
+    this.state.skipped = false
     this.rewards.value = null
     try {
       await this.loading(0.03, courses[setup.course].name)
-      const race = new Race(setup, model, ghost)
+      const race = new Race(setup, model, ghost, { showGhost: this.profile.settings.ghost })
       this.tape = new RaceTape(race)
       this.playback.playing = false
       race.onEvent = this.trigger
       this.race.value = race
       await this.renderer.loadRace(race, this.profile.garage[model], x => this.loading(x))
-      this.accumulator = 0
-      this.state.countdown = 3.14
+      this.clock = new RaceClock(
+        race,
+        r => this.tape?.capture(r),
+        n => this.audio.countdown(n)
+      )
+      this.state.countdown = this.clock.countdown
       this.state.go = 0
       this.pulse.value++
       this.render(0)
       await this.loading(1)
       this.lastFrame = 0
-      this.open('playing', false)
+      this.resume()
       this.audio.countdown(3)
       if (!this.active || document.hidden) this.pause()
     } catch (e) {
@@ -423,21 +482,38 @@ export class Session {
     }
   }
 
+  get drivingCamera() {
+    return drivingCamera(this.profile.settings.camera, this.state.landscape)
+  }
+  get launchSignal() {
+    return this.clock?.signal ?? 'wait'
+  }
   camera() {
     const settings = this.profile.settings
-    settings.camera = mod(settings.camera + 1, 3)
-    this.toast(['跟车视角', '远景视角', '引擎盖视角'][settings.camera], 1250)
+    settings.camera = mod(this.drivingCamera + 1, this.state.landscape ? 4 : 3)
+    this.toast(['跟车视角', '远景视角', '引擎盖视角', '驾驶舱视角'][settings.camera], 1250)
   }
-  openReplay() {
+  openReplay(at?: number) {
     if (!this.tape || this.state.screen !== 'result') return
+    const time = at === undefined ? this.tape.start : Math.max(0, at - 3)
+    if (time < this.tape.start || time > this.tape.end) {
+      this.toast('该片段已超出回放范围')
+      return
+    }
     const camera = this.profile.settings.minimalMotion ? 1 : 0
-    Object.assign(this.playback, { time: this.tape.start, playing: true, rate: 1, camera, ui: true })
-    this.renderer?.setRaceView(this.tape.seek(this.tape.start))
+    Object.assign(this.playback, { moments: false, time, playing: true, rate: 1, camera, ui: true })
+    this.renderer?.setRaceView(this.tape.seek(time))
     this.renderer?.resetOrbit()
     this.lastFrame = 0
     this.open('replay')
   }
+  showMoments(visible: boolean) {
+    this.playback.moments = visible
+    if (visible) this.playback.playing = false
+    void nextTick(focusPrimary)
+  }
   toggleReplay() {
+    this.playback.moments = false
     if (!this.tape) return
     if (this.playback.time >= this.tape.end) this.seekReplay(this.tape.start)
     this.playback.playing = !this.playback.playing
@@ -502,7 +578,7 @@ export class Session {
     }
   }
 
-  private command(action: Action, source: Device) {
+  private command(action: Action, source: Device, at: number) {
     const page = this.state.screen
     this.state.keyboard = true
     if (page === 'loading') return
@@ -532,7 +608,7 @@ export class Session {
         return
       }
     }
-    if (page === 'replay') {
+    if (page === 'replay' && !this.playback.moments) {
       if (action === 'accept' && !this.playback.ui) {
         this.playback.ui = true
         return
@@ -570,9 +646,10 @@ export class Session {
       }
     }
     if (page === 'playing') {
+      if (action === 'guide' || (source === 'pad' && action === 'up')) this.state.skipped = true
       if (action === 'pause') this.pause()
       if (action === 'camera') this.camera()
-      if (action === 'reset' && this.state.countdown === 0) this.race.value?.resetCar()
+      if (action === 'reset') this.resetCar(at)
       if (action === 'photo') this.go('photo')
       return
     }
@@ -625,33 +702,24 @@ export class Session {
     }
   }
 
-  private simulate(dt: number) {
+  private sampleControls(time: number) {
+    if (this.state.screen === 'playing') this.clock?.input(time, this.controls.read(this.profile.settings))
+  }
+
+  private simulate(time: number) {
     const race = this.race.value
-    if (!race || this.state.screen !== 'playing') return
-    const settings = this.profile.settings
-    if (this.state.countdown > 0) {
-      const before = this.state.countdown
-      this.state.countdown = Math.max(0, before - dt)
-      if (Math.ceil(this.state.countdown) !== Math.ceil(before) && before <= 3) {
-        this.audio.countdown(Math.ceil(this.state.countdown))
-      }
-      if (this.state.countdown > 0) return
-      this.state.go = 0.92
-      dt -= before
-    }
-    this.state.go = Math.max(0, this.state.go - dt)
-    const input = this.controls.read(settings)
-    this.accumulator += dt
-    while (this.accumulator >= STEP && !race.result) {
-      race.step(input, settings.assist)
-      this.tape?.capture(race)
-      this.accumulator -= STEP
-    }
+    if (!race || !this.clock || this.state.screen !== 'playing') return
+    this.sampleControls(time)
+    this.clock.advance(time, this.profile.settings.assist)
+    this.state.countdown = this.clock.countdown
+    this.state.go = this.state.countdown ? 0 : Math.max(0, 0.92 - race.elapsed)
     this.pulse.value++
-    if (this.state.notice && race.elapsed >= this.state.notice.until) this.state.notice = null
+    const messages = this.state.messages
+    for (const key of Object.keys(messages) as Area[])
+      if (race.elapsed >= messages[key]!.until) delete messages[key]
     if (race.result) {
       const bonus = this.inCup ? completeRound(this.profile, race) : 0
-      this.rewards.value = finishEvent(this.profile, race.result, race.length, undefined, bonus)
+      this.rewards.value = finishEvent(this.profile, race.result, race.result.distance, undefined, bonus)
       if (!this.rewards.value.saved) this.toast('存档空间不足，本次纪录可能无法保存')
       this.open('result', false)
     }
@@ -669,7 +737,7 @@ export class Session {
     const replay = screen === 'replay' ? this.playback : undefined
     const frozen = replay ? !replay.playing : !!r && screen !== 'playing' && screen !== 'result'
     this.renderer?.draw(
-      { mode, countdown, lookBack: this.controls.rear, frozen, replay },
+      { mode, countdown, lookBack: this.controls.rear, touch: this.state.device === 'touch', frozen, replay },
       this.profile.settings,
       dt
     )
@@ -682,7 +750,7 @@ export class Session {
       this.currentTime += dt
       this.controls.poll(time, inRace(this.state.screen))
       if (this.state.screen !== 'loading' && !document.hidden) {
-        this.simulate(dt)
+        this.simulate(time)
         const screen = this.state.screen
         if (screen === 'replay') this.advanceReplay(dt)
         const replaying = screen === 'replay' && this.playback.playing

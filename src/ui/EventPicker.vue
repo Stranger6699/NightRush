@@ -14,9 +14,10 @@ import {
   CircleGauge,
 } from '@lucide/vue'
 import { useSession } from '../session'
-import { cars, courses, difficultyNames, modes } from '../game/catalog'
+import { cars, competitive, courses, difficultyNames, modes, opponents } from '../game/catalog'
 import { intText, timeText, two } from '../game/math'
 import { bestFor, recordKey } from '../game/profile'
+import { cutTimes } from '../game/race'
 import { trackFor } from '../game/track'
 import TopBar from './TopBar.vue'
 import TrackMap from './TrackMap.vue'
@@ -27,10 +28,22 @@ const config = p.event
 const car = computed(() => cars[p.car])
 const course = computed(() => courses[config.course])
 const mode = computed(() => modes.find(m => m.id === config.mode)!)
+const rival = computed(() => opponents[(config.rival ?? 3) - 1])
+const tactic = computed(() => {
+  const driver = rival.value
+  return 'specialty' in driver && driver.specialty.track === course.value.id ? driver.specialty.hint : driver.habit
+})
 const pb = computed(() => p.records[recordKey(config)])
 const pbText = computed(() => {
   const best = pb.value
   if (!best) return '暂无纪录'
+  if (config.mode === 'duel')
+    return best.value === 1
+      ? '胜利  /  ' + timeText(best.time)
+      : '惜败  /  距终点 ' +
+          intText(Math.max(0, trackFor(config.course).length * config.laps - (best.distance ?? 0))) +
+          ' m'
+  if (config.mode === 'elimination') return '第 ' + best.value + ' 名  /  ' + intText(best.distance ?? 0) + ' m'
   if (config.mode === 'race') return '第 ' + best.value + ' 名  /  ' + timeText(best.time)
   return config.mode === 'time' ? timeText(best.value) : intText(best.value) + ' 分'
 })
@@ -47,7 +60,7 @@ function choose(i: number) {
     game.sound('change')
   }
 }
-function select(key: 'laps' | 'difficulty', val: number) {
+function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
   config[key] = val
   game.sound('change')
 }
@@ -67,7 +80,7 @@ function select(key: 'laps' | 'difficulty', val: number) {
       </button>
     </TopBar>
     <div class="event-center">
-      <section class="event-summary">
+      <section class="event-summary" :class="{ 'is-duel': config.mode === 'duel' }">
         <div class="course-num">
           <b>{{ two(config.course + 1) }}</b>
           <span>/ 04</span>
@@ -101,9 +114,26 @@ function select(key: 'laps' | 'difficulty', val: number) {
               {{ m.name }}
             </button>
           </div>
-          <p>{{ mode.desc }}</p>
+          <div v-if="config.mode === 'duel'" class="rival-picker">
+            <div class="option-buttons" role="group" aria-label="选择宿敌">
+              <button
+                v-for="(driver, i) in opponents"
+                :key="driver.name"
+                :aria-pressed="i + 1 === config.rival"
+                :class="{ picked: i + 1 === config.rival }"
+                @click="select('rival', i + 1)"
+              >
+                {{ driver.name }}
+              </button>
+            </div>
+            <p>
+              <strong>{{ rival.name }}</strong>
+              · {{ cars[rival.model].code }}　{{ tactic }}
+            </p>
+          </div>
+          <p v-else>{{ mode.desc }}</p>
         </div>
-        <div v-if="config.mode === 'race'" class="race-options">
+        <div v-if="competitive(config.mode)" class="race-options">
           <div class="event-option">
             <span>
               <CircleGauge />
@@ -121,14 +151,21 @@ function select(key: 'laps' | 'difficulty', val: number) {
               </button>
             </div>
           </div>
-          <div class="event-option">
+          <div v-if="config.mode === 'elimination'" class="event-option cut-rules">
+            <span>
+              <Flag />
+              淘汰时刻
+            </span>
+            <b>{{ cutTimes.join(' · ') }} 秒</b>
+          </div>
+          <div v-else class="event-option">
             <span>
               <Flag />
               比赛圈数
             </span>
             <div class="option-buttons">
               <button
-                v-for="n in 3"
+                v-for="n in config.mode === 'duel' ? 2 : 3"
                 :key="n"
                 :class="{ picked: config.laps === n }"
                 :aria-pressed="config.laps === n"
@@ -222,7 +259,7 @@ function select(key: 'laps' | 'difficulty', val: number) {
   position: relative;
 }
 .event-summary {
-  width: calc(465 * var(--u));
+  width: min(57vw, 580 * var(--u));
   margin-left: calc(15 * var(--u));
 }
 .course-num {
@@ -289,6 +326,26 @@ function select(key: 'laps' | 'difficulty', val: number) {
 }
 .event-mode {
   margin-top: calc(40 * var(--u));
+}
+.event-mode .segment button {
+  padding: 0 0.5em;
+}
+.rival-picker {
+  margin-top: calc(14 * var(--u));
+}
+.rival-picker .option-buttons button {
+  flex: 1;
+  min-width: 0;
+}
+.rival-picker p strong,
+.cut-rules b {
+  color: var(--ice);
+}
+.cut-rules b {
+  font-family: var(--mono), var(--ui);
+}
+.event-summary.is-duel .event-mode {
+  margin-top: calc(14 * var(--u));
 }
 .event-mode p {
   font-size: max(12px, calc(14 * var(--u)));

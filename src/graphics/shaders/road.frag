@@ -1,4 +1,5 @@
 varying vec3 vWorld;
+varying vec4 vData;
 varying vec2 vUV;
 uniform sampler2D uMirror;
 uniform mat4 uMirrorVP;
@@ -29,7 +30,7 @@ void main(){
   float grain=(c.b-.5)*.49+(c.g-.49)*.55+(g.a-.5)*.39+(b.a-.5)*.075;
   float patches=sat((a.r-.4)*1.3+(b.r-.39)*.8+(b.g-.43)*.21+.13);
   float pool=smoothstep(.25,.625,patches+grain*.064);
-  float night=float(uTheme==0.);
+  float night=vData.r;
   float wet=mix(.10,.93,night)*mix(.69,1.,pool);
   float rough=(.16+.7*(1.-pool))*(.5+.5*(1.-eye.y));
   float fresnel=pow(1.-sat(eye.y),3.);
@@ -107,31 +108,46 @@ void main(){
     reflection*=smoothstep(.0,.06,min(uv.x,1.-uv.x))*smoothstep(.0,.12,min(uv.y,1.-uv.y));
   } else {
     reflection=mix(uSky,uHorizon,fresnel);
+    if(night>.0 && uStudio<.5) {
+      // Intersect a rippled ray with the rail and staggered overhead lamps
+      // in road coordinates. Reuse the asphalt samples, no mirror texture.
+      vec2 ray=vec2(dot(-eye.xz,vData.gb)+ripple.x,dot(-eye.xz,vec2(vData.b,-vData.g)));
+      float rise=max(.02,eye.y+ripple.y*.82);
+      float h=(uWidth+.26-sign(ray.x)*x)*rise/max(.01,abs(ray.x));
+      float rail=1.-smoothstep(.022,.37+rough*.23,abs(h-.656));
+      vec2 lamp=vUV+ray*(8.2/rise);
+      float period=vData.a;
+      float along=mod(lamp.y+step(0.,lamp.x)*period*.5,period)-period*.5;
+      float glow=hotspot(vec2(abs(lamp.x)-uWidth+1.32,along),vec2(1.68,3.5));
+      vec3 strip=mix(uPrimary,uSecondary,step(.0,ray.x));
+      reflection+=(strip*.79*rail+vec3(.55,.79,1.)*glow)*night*(.38+.69*pool);
+    }
   }
   reflection*=mix(.25,.81,wet)*(.72+.26*fresnel)*(.78+grain*.61);
   float occlusion=1.;
   for(int i=0;i<6;i++) {
     if(i>=uCount) break;
     vec4 car=uCars[i];vec2 delta=q-car.xy;
-    if(dot(delta,delta)>970.)continue;
+    float visible=uMotion[i].y;
+    if(dot(delta,delta)>970. || visible<=.0)continue;
     vec2 t=vec2(dot(delta,car.zw),dot(delta,vec2(-car.w,car.z)));
     vec2 local=vec2(abs(t.x),t.y);
     vec2 shadow=max(abs(t)-vec2(.83,1.908),vec2(0.));
     float shade=hotspot(shadow,vec2(.62,.86));
-    occlusion*=1.-shade*.95;
+    occlusion*=1.-shade*.95*visible;
     float under=hotspot(max(abs(t)-vec2(.74,1.86),vec2(.0)),vec2(.76,.79));
-    radiation+=uGlow[i].rgb*under*(.27+.46*sat(abs(t.x)));
+    radiation+=uGlow[i].rgb*under*(.27+.46*sat(abs(t.x)))*visible;
     float contact=hotspot(vec2(local.x-.94,abs(t.y)-1.39),vec2(.21,.56));
-    occlusion*=1.-.98*contact;
+    occlusion*=1.-.98*contact*visible;
     float tail=hotspot(local-vec2(.68,2.54),vec2(.57,1.04));
     tail+=hotspot(local-vec2(.73,3.92),vec2(.46,2.9))*.27;
-    radiation+=vec3(1.,.024,.072)*tail*(.45+.72*uGlow[i].a);
-    radiation+=vec3(.14,.65,1.)*hotspot(local-vec2(.63,3.1),vec2(.62,2.54))*uMotion[i].x*.67;
+    radiation+=vec3(1.,.024,.072)*tail*(.45+.72*uGlow[i].a)*visible;
+    radiation+=vec3(.14,.65,1.)*hotspot(local-vec2(.63,3.1),vec2(.62,2.54))*uMotion[i].x*.67*visible;
     float z=-local.y;
     float beam=hotspot(vec2(local.x-.68,z-5.1),vec2(.94+max(.0,z)*.22,6.2));
     float spill=smoothstep(1.94,3.56,z);
     float light=beam*spill;
-    radiation+=vec3(.575,.768,1.)*light*(.38+.49*markings+.42*grain);
+    radiation+=vec3(.575,.768,1.)*light*(.38+.49*markings+.42*grain)*visible;
   }
   vec3 color=diffuse*(.54+.46*occlusion)+reflection*occlusion*(1.-.61*markings);
   color+=radiation*(.85+grain*.73)*tar;

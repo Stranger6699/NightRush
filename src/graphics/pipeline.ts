@@ -5,6 +5,7 @@ import {
   Mesh,
   OrthographicCamera,
   PerspectiveCamera,
+  Points,
   ShaderMaterial,
   Uniform,
   UnsignedByteType,
@@ -15,9 +16,13 @@ import {
   type Texture,
   type RenderTargetOptions,
 } from 'three'
+import { randomSource } from '../game/math'
 import type { World } from './world'
 import type { Road } from './road'
+import { wiperMount } from './weather'
 import final from './shaders/final.frag?raw'
+import dropsVertex from './shaders/drops.vert?raw'
+import dropsFragment from './shaders/drops.frag?raw'
 
 const screenVert = `varying vec2 vUv;
   void main(){vUv=.5*position.xy+.5;gl_Position=vec4(position,1.);}`
@@ -75,9 +80,32 @@ export class Pipeline {
       uBlur: new Uniform(0),
       uBloom: new Uniform(1),
       uAA: new Uniform(1),
+      uExposure: new Uniform(1),
+      uMist: new Uniform(0),
+      uCockpit: new Uniform(0),
     },
   })
   private readonly tri = new Mesh(new BufferGeometry(), this.filter)
+  private readonly drops = new Points(
+    new BufferGeometry(),
+    new ShaderMaterial({
+      vertexShader: dropsVertex,
+      fragmentShader: dropsFragment,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      uniforms: {
+        uPixel: this.finish.uniforms.uPixel,
+        uScreen: this.finish.uniforms.uScreen,
+        uCockpit: this.finish.uniforms.uCockpit,
+        uSpeed: this.finish.uniforms.uSpeed,
+        uTravel: new Uniform(0),
+        uWipe: new Uniform([0, 0, 0, 0]),
+        uMount: new Uniform(wiperMount),
+        uStrength: new Uniform(0),
+      },
+    })
+  )
   private grade: RenderGrade = 'auto'
   private scale = 1
   private mirrorQuality = 1
@@ -111,6 +139,16 @@ export class Pipeline {
     this.bloom = Array.from({ length: 5 }, () => new WebGLRenderTarget(4, 4, { ...opts, depthBuffer: false }))
     this.tri.geometry.setAttribute('position', new Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3))
     this.tri.frustumCulled = false
+    const rng = randomSource(53128)
+    const seeds = new Float32Array(420 * 3)
+    for (let i = 0; i < seeds.length; i += 3) {
+      seeds[i] = rng() * 2 - 1
+      seeds[i + 1] = rng()
+      seeds[i + 2] = rng()
+    }
+    this.drops.geometry.setAttribute('position', new Float32BufferAttribute(seeds, 3))
+    this.drops.frustumCulled = false
+    this.tri.add(this.drops)
     this.renderer.info.autoReset = false
     this.renderer.setPixelRatio(1)
   }
@@ -211,7 +249,6 @@ export class Pipeline {
 
   draw(world: World, road: Road, camera: PerspectiveCamera, anchor: Vector3, normal: Vector3, fx: Effects) {
     const r = this.renderer
-    r.info.reset()
     world.uniforms.uPlane.value.set(normal.x, normal.y, normal.z, anchor.dot(normal))
     road.reflected.value = this.mirrorQuality > 0 ? 1 : 0
     if (this.mirrorQuality > 0) this.reflect(world, road, camera, anchor, normal)
@@ -220,6 +257,7 @@ export class Pipeline {
     this.calls = r.info.render.calls
     this.tris = r.info.render.triangles
     const uni = this.finish.uniforms
+    this.drops.visible = false
     if (fx.bloom > 0.001) {
       this.tri.material = this.filter
       for (let i = 0; i < this.bloom.length; i++) {
@@ -243,6 +281,18 @@ export class Pipeline {
     uni.uSpeed.value = fx.speed
     uni.uBlur.value = fx.blur
     uni.uBloom.value = fx.bloom
+    uni.uExposure.value = world.lens.exposure
+    uni.uMist.value = world.lens.mist
+    uni.uCockpit.value = Number(world.lens.cockpit)
+    // The transparent point sprites render after the final opaque triangle.
+    // They refract the same HDR target without an extra full-screen pass.
+    this.drops.visible = world.lens.drops > 0.001
+    if (this.drops.visible) {
+      this.drops.geometry.setDrawRange(0, this.grade === 'low' || world.uniforms.uReduced.value ? 170 : 420)
+      this.drops.material.uniforms.uTravel.value = world.lens.travel
+      this.drops.material.uniforms.uWipe.value = world.lens.wipers
+      this.drops.material.uniforms.uStrength.value = world.lens.drops
+    }
     r.setRenderTarget(null)
     r.render(this.tri, this.ortho)
   }
@@ -252,6 +302,8 @@ export class Pipeline {
     this.bloom.forEach(t => t.dispose())
     this.mirror.dispose()
     this.tri.geometry.dispose()
+    this.drops.geometry.dispose()
+    this.drops.material.dispose()
     this.filter.dispose()
     this.finish.dispose()
     this.renderer.dispose()

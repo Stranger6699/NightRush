@@ -4,6 +4,7 @@ import { type Track } from '../game/track'
 import { Batch, type V } from './mesh'
 import { CarModel, createMaterial, srgb, type World } from './world'
 import roadFrag from './shaders/road.frag?raw'
+import { wetRoad } from './weather'
 
 export class Road {
   private cars = Array.from({ length: 6 }, () => new Vector4())
@@ -51,6 +52,17 @@ export class Road {
       b.quad([-300, 0, 300], [300, 0, 300], [300, 0, -300], [-300, 0, -300], 0xffffff, [-300, -300, 300, 300])
     }
     this.mesh = b.mesh(this.mat)
+    if (track) {
+      // Store wetness, the road's right vector and the distance between lamp
+      // posts. Low quality can reflect the rails without drawing a mirror.
+      const material = this.mesh.geometry.getAttribute('surface')
+      const uv = this.mesh.geometry.getAttribute('uv')
+      for (let i = 0; i < material.count; i++) {
+        const s = uv.getY(i)
+        const node = track.node(s)
+        material.setXYZW(i, Number(wetRoad(track, s)), node.rx, node.rz, track.step * 16)
+      }
+    }
     this.mesh.renderOrder = 1
     this.mesh.frustumCulled = false
     world.road.add(this.mesh)
@@ -64,7 +76,7 @@ export class Road {
       this.cars[i].set(root.position.x, root.position.z, Math.cos(yaw), Math.sin(yaw))
       const glow = srgb(glows[car.paintJob.glow].hex)
       this.glow[i].set(glow.r, glow.g, glow.b, car.material.uniforms.uBrake.value)
-      this.motion[i].set(boosts[i] || 0, 0, 0, 0)
+      this.motion[i].set(boosts[i] || 0, car.visibility, 0, 0)
     }
     this.mat.uniforms.uCount.value = count
   }

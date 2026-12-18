@@ -1,7 +1,17 @@
 import { existsSync } from 'node:fs'
 import { lstat, mkdir, mkdtemp, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { base, destination, ensureRelease, fingerprint, release, removeStaging, stamp } from './distribution.mjs'
+import { NtExecutable, NtExecutableResource, Resource } from 'resedit'
+import {
+  base,
+  destination,
+  ensureRelease,
+  fingerprint,
+  release,
+  removeStaging,
+  stamp,
+  version,
+} from './distribution.mjs'
 import { collectLicenses } from './licenses.mjs'
 
 const binary = join(base, 'src-tauri/target/release/nightrush.exe')
@@ -10,15 +20,18 @@ const binary = join(base, 'src-tauri/target/release/nightrush.exe')
 async function bundle(output) {
   if (!(await lstat(binary)).isFile()) throw new Error('需要构建好的 Windows x64 可执行文件。')
   const exe = await readFile(binary)
-  const pe = exe.length >= 64 ? exe.readUInt32LE(60) : 0
-  if (
-    exe.toString('latin1', 0, 2) !== 'MZ' ||
-    pe < 64 ||
-    pe + 6 > exe.length ||
-    exe.readUInt32LE(pe) !== 0x4550 ||
-    exe.readUInt16LE(pe + 4) !== 0x8664
-  ) {
-    throw new Error('请使用 Windows x64 目标编译 NightRush。')
+  const image = NtExecutable.from(exe)
+  if (image.newHeader.fileHeader.machine !== 0x8664) throw new Error('请使用 Windows x64 目标编译 NightRush。')
+  // Windows' numeric VERSIONINFO omits the prerelease label. Check its text
+  // fields so a stale release build cannot be shipped as a candidate.
+  const { entries } = NtExecutableResource.from(image)
+  const [info] = Resource.VersionInfo.fromEntries(entries)
+  const matches = info?.getAllLanguagesForStringValues().some(language => {
+    const fields = info.getStringValues(language)
+    return fields.FileVersion === version && fields.ProductVersion === version
+  })
+  if (!matches) {
+    throw new Error('桌面程序版本与 package.json 不一致，请重新编译 ' + version)
   }
   await mkdir(output)
   const game = join(output, 'NightRush.exe')

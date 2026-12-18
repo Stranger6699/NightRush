@@ -13,6 +13,8 @@ uniform float uBrake;
 uniform float uStreet;
 uniform float uGhost;
 uniform float uCapture;
+uniform vec2 uDamage;
+uniform float uBodyFade;
 
 vec3 env(vec3 r, float rough) {
   vec2 uv=vec2(.5+atan(r.z,r.x)*.15915494, .5+asin(clamp(r.y,-1.,1.))*.31830989);
@@ -23,6 +25,8 @@ vec3 env(vec3 r, float rough) {
 }
 
 void main(){
+  // Screen-door fade preserves depth on overlapping panels, tyres and glass.
+  if (uBodyFade<1. && hash21(floor(gl_FragCoord.xy))>=uBodyFade) discard;
   vec3 n=normalize(vNormal);
   vec3 eye=normalize(cameraPosition-vWorld);
   if(dot(n,eye)<0.) n=-n;
@@ -85,6 +89,29 @@ void main(){
       c+=uStudio*vec3(.38,.025,.075)*pow(sat(dot(n,normalize(vec3(-.28,.09,.93)))),4.);
       float deckShadow=smoothstep(1.56,1.97,p.z)*smoothstep(.8,.9,p.y)*(1.-smoothstep(.90,1.,p.y));
       c*=1.-.20*deckShadow;
+      float damage=p.x<0.?uDamage.x:uDamage.y;
+      if(damage>0. && abs(p.x)>.77 && p.y<.75) {
+        // Long scrapes on the door continue around the rear corner. Break the
+        // paint back to a dark primer with thin exposed metal at the cut.
+        float along=p.z+smoothstep(2.1,2.34,p.z)*(1.-abs(p.x));
+        float y=p.y+.026*along+.006*sin(along*7.+sign(p.x))-.493;
+        vec4 chips=texture2D(uNoise,vec2(along*.042,y*.465));
+        vec4 fleck=texture2D(uNoise,vec2(along*.014,y*.293));
+        float depth=sat((chips.a*.46+fleck.b*.54)*1.53-.32);
+        float y1=abs(y+.018);
+        float y2=abs(y-.036+.047*along)+.083*smoothstep(.16,.89,abs(along+.19));
+        float y3=abs(y+.091-.024*along)+.066*smoothstep(.23,.95,abs(along-.37));
+        float gouge=min(y1,min(y2,y3));
+        float aa=max(.001,fwidth(y));
+        float width=.003+damage*.006+chips.g*.006;
+        float cut=1.-smoothstep(width-aa,width+aa,gouge);
+        float steel=(1.-smoothstep(-aa,.004+aa,gouge))*sat(chips.b+.31);
+        float edge=smoothstep(.77,.91,abs(p.x))*(1.-smoothstep(.09,.14,abs(y)));
+        float scuff=smoothstep(.19,.68,depth-gouge*6.);
+        float wear=sat(scuff*(.54+.46*damage)+cut*depth);
+        vec3 scratch=mix(vec3(.071,.063,.086),vec3(.94,1.,1.09)+envLight*.36,sat(steel+.48*step(.84,depth)));
+        c=mix(c,scratch,edge*wear*(.69+.31*damage));
+      }
       ao=.34+.66*smoothstep(.08,.76,p.y);
     } else if(type==2. || type==12.) {
       c=c*.25+envLight*(.39+.53*rim)+vec3(.038,.067,.096)*sky;

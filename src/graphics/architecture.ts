@@ -117,9 +117,11 @@ export function tower(
 export class City {
   readonly material: ShaderMaterial
   readonly meshes: Mesh[] = []
+  readonly clock = new Uniform(0)
   private signs = signMap()
   constructor(readonly world: World) {
     this.material = createMaterial(world, cityFrag, {
+      uTime: this.clock,
       uAds: new Uniform(world.ads),
       uSigns: new Uniform(this.signs),
     })
@@ -129,6 +131,7 @@ export class City {
     const mesh = b.mesh(this.material)
     this.meshes.push(mesh)
     this.world.city.add(mesh)
+    return mesh
   }
   skyline(cx: number, cz: number, radius: number, floor: number, seed: number, count = 225) {
     const rand = randomSource(seed)
@@ -152,6 +155,7 @@ export class City {
     }
   }
   clear() {
+    this.clock.value = 0
     for (const m of this.meshes) {
       m.removeFromParent()
       m.geometry.dispose()

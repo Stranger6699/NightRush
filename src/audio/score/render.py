@@ -230,14 +230,48 @@ class Master:
                   lp(self.rng.normal(size=len(tail)), 546))
         self.add(self.music, impact * attack(tail, .0034) * np.exp(-tail * 3.49), bar * 16, .242)
 
-    def render(self):
+    def sprint(self, bar, k, chord):
+        # Three new counter-rhythms. Leave the downbeat to the kit and the
+        # centre to the hook, with a different reply in the middle eight.
+        start, reply = bar * 16, 8 <= bar < 16
+        _, a, b, c, d = chord
+        if self.song == 0:
+            # A wide, galloping answer above the straight eighth-note bass.
+            pattern = (c, d, b, a + 12, c, d) if reply else (a, c, b, c, d, b)
+            for j, tick in enumerate((2, 3, 6, 10, 11, 14)):
+                self.play(start + tick, 'stab', pattern[j], .87, .142, (-1)**j * .35, .16)
+            if k % 2 == 0:
+                self.beat(start + 15, 'open', .122, .33, k % 3)
+        elif self.song == 1:
+            # Broken sixteenths between the heavy snares, then half-time stabs.
+            for j, tick in enumerate((1.07, 5.07, 7, 9.07, 11, 13.07, 15)):
+                self.beat(start + tick, 'rim' if j % 3 == 0 else 'shake',
+                          .114 if j % 2 else .154, .29 * (-1)**j, j % 3)
+            for j, tick in enumerate((2, 7, 13) if reply else (3, 9, 11, 15)):
+                self.play(start + tick, 'pluck', (b, a, c, d)[j] + 12, .8, .176, .26, .24)
+        else:
+            # A swung bell figure above the electric piano with a second kick.
+            for j, tick in enumerate((1.14, 3.14, 6, 9.14, 11.14, 14)):
+                pitch = (d, c, a, c, b, a)[j] if reply else (a, c, d, b, c, d)[j]
+                self.play(start + tick, 'keys', pitch + 12, 1.34, .15, -.44 + j * .15, .35)
+            if k % 2 == 0:
+                self.beat(start + 14, 'kick', .54)
+        if k == 7:
+            for j in range(6):
+                self.beat(start + 13 + j * .5, 'snare', .062 + .028 * j, .39 - j * .14, j % 3)
+
+    def render(self, finale=False):
         for i in range(self.bars):
             section, k = divmod(i, 8)
+            if finale:
+                section = (-2, SECTIONS[self.song].index('answer'), -1)[section]
             part = SECTIONS[self.song][section]
             chord = CHORDS[self.song][CYCLES[self.song][section][k]]
             self.drums(i, part, k)
             self.rhythm(i, part, k, chord)
             self.lead(i, part, k)
+            if finale:
+                self.sprint(i, k, chord)
             if k == 0:
                 self.transition(i, part)
         synth.cache_clear()
@@ -263,10 +297,10 @@ class Master:
         return x.T
 
 
-def render(song, bars=0, out=None):
-    title = TITLES[song]
+def render(song, bars=0, out=None, finale=False):
+    title = TITLES[song] + ('-finale' if finale else '')
     print('Render', title, flush=True)
-    result = Master(song, bars).render()
+    result = Master(song, bars or (24 if finale else 0)).render(finale)
     out = out or Path(__file__).resolve().parent.parent / 'music'
     out.mkdir(exist_ok=True, parents=True)
     path = out / (title + '.ogg')
@@ -286,9 +320,12 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--song', type=int, choices=[0, 1, 2])
     parser.add_argument('--bars', type=int, default=0)
+    parser.add_argument('--finale', action='store_true', help='Render the 24-bar final-lap loops')
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
     if args.bars and not args.output:
         parser.error('Choose a separate --output directory for previews')
+    if args.finale and args.bars > 24:
+        parser.error('The final-lap arrangement lasts 24 bars')
     for track in [0, 1, 2] if args.song is None else [args.song]:
-        render(track, args.bars, args.output)
+        render(track, args.bars, args.output, args.finale)

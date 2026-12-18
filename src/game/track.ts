@@ -13,7 +13,10 @@ export interface RoadPoint {
   rz: number
 }
 
+export type Turn = { s: number; k: number; grade: 1 | 2 | 3 }
+
 export class Track {
+  readonly turns: Turn[] = []
   readonly course: Course
   readonly length: number
   readonly count: number
@@ -58,6 +61,23 @@ export class Track {
         angleDiff(nodes[mod(i - 2, nodes.length)].yaw, nodes[(i + 2) % nodes.length].yaw) / (4 * this.step)
     }
     this.pads = c.pads.map(([s, o]) => ({ s: s * length, offset: o * this.half }))
+    // Use the peak direction change through the bend, not just the first
+    // threshold crossing. This keeps the arrow stable as the car approaches.
+    let bend: Turn | undefined
+    for (let i = 0; i < nodes.length; i++) {
+      const s = i * this.step
+      const k = angleDiff(nodes[i].yaw, this.node(s + 52).yaw)
+      if (Math.abs(k) < 0.31) {
+        bend = undefined
+        continue
+      }
+      if (!bend || bend.k * k < 0) {
+        bend = { s: s + 16, k, grade: 1 }
+        this.turns.push(bend)
+      }
+      if (Math.abs(k) > Math.abs(bend.k)) bend.k = k
+      bend.grade = Math.abs(bend.k) >= 0.59 ? 3 : Math.abs(bend.k) >= 0.4 ? 2 : 1
+    }
     const x = nodes.map(n => n.x)
     const z = nodes.map(n => n.z)
     this.mapX = (Math.max(...x) + Math.min(...x)) / 2

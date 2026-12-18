@@ -1,16 +1,20 @@
 import { gain, Mixer, smoothParam } from './graph'
 
 export const songs = ['Chrome Horizon', 'Redline District', 'Afterimage']
+const tempos = [126, 147, 114]
 
 // Vite fingerprints the pre-rendered local tracks. No CDN or live synthesis
-// work on the main thread. Only the selected track has a decoded PCM buffer.
+// work on the main thread. Decode only the requested arrangement.
 const files = [
   new URL('./music/chrome-horizon.ogg', import.meta.url),
   new URL('./music/redline-district.ogg', import.meta.url),
   new URL('./music/afterimage.ogg', import.meta.url),
+  new URL('./music/chrome-horizon-finale.ogg', import.meta.url),
+  new URL('./music/redline-district-finale.ogg', import.meta.url),
+  new URL('./music/afterimage-finale.ogg', import.meta.url),
 ]
 
-type Playing = { id: number; source: AudioBufferSourceNode; volume: GainNode }
+type Playing = { id: number; start: number; source: AudioBufferSourceNode; volume: GainNode }
 
 export class Soundtrack {
   private current?: Playing
@@ -24,9 +28,10 @@ export class Soundtrack {
     this.duck = gain(mixer.ctx, mixer.scoreTone, 1)
   }
 
-  select(track: number) {
-    if (this.closed || this.requested === track || !files[track]) return
-    this.requested = track
+  select(track: number, finale = false) {
+    const id = track + (finale ? songs.length : 0)
+    if (this.closed || this.requested === id || !songs[track]) return
+    this.requested = id
     this.controller?.abort()
     if (!this.loading) void this.load()
   }
@@ -66,14 +71,27 @@ export class Soundtrack {
       source.disconnect()
       volume.disconnect()
     }
-    const now = ctx.currentTime
-    smoothParam(volume.gain, 1, now, this.current ? 0.065 : 0.016)
-    source.start(now)
-    if (this.current) {
-      smoothParam(this.current.volume.gain, 0, now, 0.052)
-      this.current.source.stop(now + 0.31)
+    const now = ctx.currentTime,
+      previous = this.current
+    let start = now
+    if (previous) {
+      if (previous.start > now) {
+        // A restart or radio change beat a scheduled transition. The original
+        // track is still audible until that beat, so replace only its successor.
+        start = previous.start
+        previous.source.stop(now)
+      } else {
+        if (id === previous.id + songs.length) {
+          const beat = 60 / tempos[previous.id]
+          start = previous.start + Math.ceil((now + 0.02 - previous.start) / beat) * beat
+        }
+        smoothParam(previous.volume.gain, 0, start, 0.052)
+        previous.source.stop(start + 0.31)
+      }
     }
-    this.current = { id, source, volume }
+    smoothParam(volume.gain, 1, start, previous ? 0.045 : 0.016)
+    source.start(start)
+    this.current = { id, start, source, volume }
   }
 
   accent(depth: number, hold: number) {

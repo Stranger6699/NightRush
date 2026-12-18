@@ -14,6 +14,7 @@ import {
   SphereGeometry,
   Texture,
   Uniform,
+  Vector2,
   Vector3,
   Vector4,
   WebGLCubeRenderTarget,
@@ -22,6 +23,7 @@ import {
 } from 'three'
 import { courses, cars, paints, type PaintJob } from '../game/catalog'
 import type { Vehicle } from '../game/vehicle'
+import { smooth } from '../game/math'
 import { carGeometry, profiles } from './body'
 import { asphaltMap, carDecals, lightMap } from './textures'
 import vert from './shaders/mesh.vert?raw'
@@ -40,6 +42,7 @@ function shared() {
     uTheme: u(0),
     uReflection: u(0),
     uTunnel: u(0),
+    uReduced: u(0),
     uStreet: u(0),
     uPlane: u(new Vector4(0, 1, 0, 0)),
     uSky: u(new Color()),
@@ -59,6 +62,7 @@ export class World {
   fleet = new Group()
   fx = new Group()
   uniforms = shared()
+  readonly lens = { drops: 0, travel: 0, mist: 0, exposure: 1, cockpit: false, wipers: new Vector4(0, 0, 0, 0) }
   private sky = new Mesh(
     new SphereGeometry(1, 32, 16),
     new ShaderMaterial({
@@ -151,11 +155,14 @@ export class CarModel {
       uDesign: u(carDecals(model)),
       uBrake: u(0),
       uGhost: u(ghost ? 1 : 0),
+      uBodyFade: u(1),
+      uDamage: u(new Vector2()),
       uDecals: u(0),
       uPaint: u(new Color()),
       uWheels: u(new Color()),
       ...world.carLights,
     })
+    this.material.defines.CAR = 1
     this.setPaint(this.paintJob)
     if (ghost) {
       this.material.transparent = true
@@ -183,12 +190,19 @@ export class CarModel {
     mat.uWheels.value = srgb(wheelColors[job.wheels])
     mat.uDecals.value = job.decals
   }
-  update(driver: Vehicle) {
+  get visibility() {
+    return this.material.uniforms.uBodyFade.value as number
+  }
+  update(driver: Vehicle, elapsed = 0) {
     this.root.position.set(driver.x, driver.y + 0.003, driver.z)
     this.root.rotation.set(driver.pitch, -driver.yaw, 0, 'YXZ')
     this.frame.rotation.z = driver.lean
     this.frame.rotation.x = driver.suspension
     this.material.uniforms.uBrake.value = driver.brake
+    this.material.uniforms.uDamage.value.set(driver.damageLeft, driver.damageRight)
+    const visibility = driver.eliminatedAt ? 1 - smooth(0, 0.72, elapsed - driver.eliminatedAt) : 1
+    this.material.uniforms.uBodyFade.value = visibility
+    if (!visibility) this.root.visible = false
     this.wheels.forEach((w, i) => {
       w.rotation.x = -driver.spin
       w.rotation.y = i < 2 ? -driver.steering * 0.31 + driver.slip * 0.77 : 0

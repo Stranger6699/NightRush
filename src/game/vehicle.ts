@@ -1,17 +1,27 @@
 import { cars } from './catalog'
 import { angleDiff, clamp, damp, mix, smooth, wrap, TAU } from './math'
 import type { Track } from './track'
+import { burstDuration, draftLine, racingLine, strategies, wakeStrength } from './strategy'
 
 export type Input = {
   gas: number
+  manualGas?: boolean
   brake: number
   steer: number
+  steerRate?: number
   handbrake: boolean
   nitro: boolean
 }
 export const idleInput = (): Input => ({ gas: 0, brake: 0, steer: 0, handbrake: false, nitro: false })
 
 export type Trigger =
+  | 'launch'
+  | 'exit'
+  | 'miss'
+  | 'draft'
+  | 'turn'
+  | 'warning'
+  | 'elimination'
   | 'pad'
   | 'boost'
   | 'impact'
@@ -27,9 +37,9 @@ export type Emit = (name: Trigger, value?: number) => void
 const ratios = [0.21, 0.35, 0.5, 0.66, 0.83, 1.1]
 const halfLengths = [2.34, 2.39, 2.31] // Body, including exposed bumpers and splitters.
 const paceLevels = [
-  { pace: 0.828, corner: 58, launch: 1.91, duration: 1.2 },
-  { pace: 0.95, corner: 60.5, launch: 1.27, duration: 1.72 },
-  { pace: 1.023, corner: 68, launch: 0.71, duration: 1.9 },
+  { pace: 0.828, duel: 0.89, corner: 58, launch: 1.91, duration: 1.2 },
+  { pace: 0.928, duel: 1.02, corner: 60.5, launch: 1.27, duration: 1.72 },
+  { pace: 1.023, duel: 1.043, corner: 68, launch: 0.71, duration: 1.9 },
 ]
 
 /** SI units, with yaw zero looking down -Z. Angles increase clockwise on the map.
@@ -60,6 +70,10 @@ export class Vehicle {
   rpm = 0.15
   shiftTimer = 0
   padBoost = 0
+  skillBoost = 0
+  damageLeft = 0
+  damageRight = 0
+  eliminatedAt = 0
   immunity = 0
   collision = 0
   impactSide = 0
@@ -70,7 +84,12 @@ export class Vehicle {
   private recovery = 0
   private depleted = false
   finish = 0
+  gridSlot = 0
+  readonly splits: number[] = []
   lapTimes: number[] = []
+  get powered() {
+    return this.boosting || this.padBoost > 0 || this.skillBoost > 0
+  }
   get yaw() {
     return this.heading + this.slip
   }
@@ -102,7 +121,7 @@ export class Vehicle {
     this.heading = p.yaw
     this.pitch = p.pitch
     this.slip = this.drift = this.steering = this.yawRate = 0
-    this.lean = this.suspension = this.padBoost = this.collision = 0
+    this.lean = this.suspension = this.padBoost = this.skillBoost = this.collision = 0
     this.boosting = false
     this.recovery = this.reverseHold = this.railDelay = this.impactDelay = 0
   }
@@ -113,9 +132,10 @@ export class Vehicle {
     for (const pad of this.track.pads) {
       if (Math.abs(this.track.delta(pad.s, this.s)) > 5.6 || Math.abs(this.offset - pad.offset) > 2.9) continue
       this.padBoost = 1.2
-      this.nitro = Math.min(100, this.nitro + 24)
+      const before = this.nitro
+      this.nitro = Math.min(100, before + 24)
       this.lastPad = this.s
-      emit('pad')
+      emit('pad', this.nitro - before)
       break
     }
   }
@@ -123,6 +143,12 @@ export class Vehicle {
   impact(force: number, side: number, emit: Emit) {
     this.collision = Math.max(this.collision, clamp(force))
     this.impactSide = side
+    // Cosmetic only. Sixteen levels per side fit in one replay byte.
+    if (force > 0.09 && side) {
+      const panel = side < 0 ? 'damageLeft' : 'damageRight'
+      const depth = force > 0.28 ? Math.max(9, Math.round(force * 15)) : 3
+      this[panel] = Math.max(this[panel], depth / 15)
+    }
     if (this.impactDelay <= 0 && force > 0.09) {
       emit('impact', force)
       this.impactDelay = 0.34
@@ -146,7 +172,7 @@ export class Vehicle {
     this.shiftTimer -= dt
     const targetSteer = clamp(input.steer, -1, 1)
     const centering = !targetSteer || targetSteer * this.steering < 0
-    this.steering = damp(this.steering, targetSteer, centering ? 14 : 8.4, dt)
+    this.steering = damp(this.steering, targetSteer, centering ? 14 : 8.4 * (input.steerRate ?? 1), dt)
     this.recovery = Math.max(this.recovery * Math.exp(-dt * 1.92), clamp(Math.abs(targetSteer) * 1.5))
     const angle = angleDiff(road.yaw, this.heading)
     const hand = input.handbrake && this.speed > 9
@@ -156,7 +182,7 @@ export class Vehicle {
     // Brakes take precedence over automatic acceleration and road boosts.
     // Riding a pad with the boost button held does not waste a second charge.
     const stopping = input.handbrake && !drifting
-    if (pedal || stopping) this.padBoost = 0
+    if (pedal || stopping) this.padBoost = this.skillBoost = 0
     if (!input.nitro || this.nitro >= 18) this.depleted = false
     const boost =
       input.nitro &&
@@ -165,10 +191,14 @@ export class Vehicle {
       this.speed > 3 &&
       !pedal &&
       !stopping &&
-      !this.padBoost
+      !this.padBoost &&
+      !this.skillBoost
     if (boost && !this.boosting) emit('boost')
     this.boosting = boost
-    const power = boost || this.padBoost > 0
+    // The three sources share one thrust limit. Free power takes priority
+    // over draining the tank while the button is held.
+    const power = this.powered
+    this.skillBoost = this.skillBoost <= dt + 1e-9 ? 0 : this.skillBoost - dt
     if (boost) {
       this.nitro = Math.max(0, this.nitro - 29 * dt)
       this.depleted = !this.nitro
@@ -248,7 +278,8 @@ export class Vehicle {
           this.railDelay = 0.34
         }
         this.speed *= Math.exp(-dt * 1.4)
-        this.impact(force, side, emit)
+        const contactSide = Math.cos(this.yaw - p.yaw) < 0 ? -side : side
+        this.impact(force, contactSide, emit)
         const travel = Math.cos(rel) >= 0 ? 0 : Math.PI
         this.heading = p.yaw + travel - side * Math.sign(this.speed) * (travel ? -1 : 1) * (0.025 + 0.12 * force)
         this.yawRate *= 0.3
@@ -302,6 +333,7 @@ export class Vehicle {
 // Opponents use a forward curvature scan and individual lines. The lane change
 // is applied before contact, so cars can overtake each other as well as the player.
 export class Rival extends Vehicle {
+  private readonly style = strategies[this.id - 1]
   targetLane = 0
   passing = 0
   laneSpeed = 0
@@ -316,14 +348,10 @@ export class Rival extends Vehicle {
     const side = this.id % 2 ? 1 : -1
     const limit = t.half - 2.56
     const home = side * (3.19 + Math.sin(0.53 * time + this.id * 2) * 1.14)
-    let apex = clamp(home + curvature * 141, -limit, limit)
-    if (difficulty > 0)
-      for (const pad of t.pads) {
-        const gap = t.delta(this.s, pad.s)
-        if (gap > -2 && gap < Math.max(24, this.speed * 1.34) && Math.abs(apex - pad.offset) < 2.8 + difficulty) {
-          apex = mix(apex, pad.offset, 0.78)
-        }
-      }
+    const wake = this.style.name === 'VEX' ? draftLine(this, drivers) : undefined
+    const apex = wake ?? racingLine(this.style.name, this, home, curvature, difficulty)
+    const player = drivers[0]
+    const lateralSpeed = player.speed * Math.sin(player.heading - t.node(player.s).yaw)
     let choice = this.targetLane,
       best = Infinity
     for (const lane of [this.targetLane, apex, home, 0, -3.42, 3.42, -6.84, 6.84]) {
@@ -338,12 +366,16 @@ export class Rival extends Vehicle {
         const closest = Math.abs(gap - relative * when)
         if (closest >= 13) continue
         const lateral = other.offset - this.offset
-        const otherLane = other instanceof Rival ? mix(other.offset, other.targetLane, when * 0.56) : other.offset
-        const spacing = Math.abs(lane - otherLane)
+        const otherLane =
+          other instanceof Rival
+            ? mix(other.offset, other.targetLane, when * 0.56)
+            : other.offset + clamp(lateralSpeed * Math.min(0.45, when + 0.18), -3.2, 3.2)
+        const spacing = Math.min(Math.abs(lane - otherLane), Math.abs(lane - other.offset))
         const risk = 1 - smooth(5, 13, closest)
         const cuttingAcross = (lane - other.offset) * lateral > 0 && Math.abs(lateral) > 1.4 && Math.abs(gap) < 11
         if (cuttingAcross) cost += 22
-        cost += risk * Math.max(0, 3.44 - spacing) ** 2 * 5
+        const room = other.id === 0 ? 4.8 - 0.68 * difficulty : 3.44
+        cost += risk * Math.max(0, room - spacing) ** 2 * 5
       }
       if (cost < best) {
         best = cost
@@ -359,16 +391,23 @@ export class Rival extends Vehicle {
     this.laneSpeed = clamp(this.laneSpeed + dx * p.rx + dz * p.rz, -7, 7)
   }
 
-  drive(dt: number, time: number, drivers: Vehicle[], difficulty: number) {
+  drive(dt: number, time: number, drivers: Vehicle[], difficulty: number, duel = false) {
     const t = this.track
     const level = paceLevels[difficulty]
-    const skill = level.pace * (1 - (this.id - 1) * 0.022)
     const v = this.speed
     const ahead = t.node(this.s + Math.max(v * 0.42, 8))
-    const lead = clamp((drivers[0].s - this.s) / 90, -1, 1)
-    const pace = skill * (1 + lead * 0.043 + 0.018 * Math.sin(time * 0.51 + 3 * this.id))
+    const gap = drivers[0].s - this.s
+    // In the standard pack, use more of the available grip when trailing.
+    // Ease off before reaching the player. Duels run at sustained high pace.
+    const chase = !duel && difficulty === 1 ? this.style.pursuit * smooth(9, 59, gap) : 0
+    const skill = duel ? level.duel * this.style.duel : level.pace * this.style.pace * (1 + chase)
+    const lead = clamp(gap / 90, -1, 1)
+    const variation = this.style.name === 'KIRA' ? 0.004 : 0.018
+    const pace = skill * (1 + lead * 0.043 + variation * Math.sin(time * 0.51 + 3 * this.id))
     const limit = this.spec.top / 3.6
-    const top = Math.min(limit, mix(82, limit, 0.65) * pace)
+    // A lone VX has clean air for the whole straight. Narrow the spread in
+    // cruising speeds for a duel so a GT can contest it with well-timed boosts.
+    const top = Math.min(limit, mix(82, limit, duel ? 0.2 : 0.65) * pace)
     let desired = top
     for (let i = 0; i < v * 1.9 + 30; i += 12) {
       const k = Math.abs(t.node(this.s + i).curvature)
@@ -384,23 +423,28 @@ export class Rival extends Vehicle {
       this.chooseLane(drivers, time, ahead.curvature, difficulty)
       this.passing = 0.099
     }
-    if (!this.launched && time >= level.launch + (this.id - 1) * 0.29) {
+    if (!this.launched && time >= level.launch + (duel ? 0 : this.style.launchDelay)) {
       this.boostTime = level.duration
       this.launched = true
-    } else if (this.boostTime < -4.8 - this.id * 0.51 && v > 29 && desired >= top * 0.95 && this.nitro > 27) {
-      this.boostTime = Math.min(1.98, this.nitro / 29)
+    } else if (this.boostTime < -this.style.cooldown && v > 29 && !this.padBoost && this.nitro > 27) {
+      const burst = burstDuration(this.style.name, this, desired / top, -this.boostTime)
+      if (burst > 0) this.boostTime = burst
     }
     this.boosting = this.boostTime > 0 && this.nitro > 0 && this.padBoost <= 0
     const power = this.boosting || this.padBoost > 0
     if (power) desired += 14
     if (this.boosting) this.nitro = Math.max(0, this.nitro - 29 * dt)
     else this.nitro = Math.min(100, this.nitro + (1.5 + this.drift * 24) * dt)
+    let wake = 0
     for (const other of drivers) {
       if (other === this) continue
+      if (this.style.name === 'VEX' && !power) wake = Math.max(wake, wakeStrength(this, other))
       const ds = t.delta(this.s, other.s),
         dl = other.offset - this.offset
-      if (ds > 0 && ds < 8 && Math.abs(dl) < 2.6) desired = Math.min(desired, Math.max(8, other.speed - 1.8))
+      if (ds > 0 && ds < 8 + 0.42 * Math.max(0, v - other.speed) && Math.abs(dl) < 2.6)
+        desired = Math.min(desired, Math.max(8, other.speed - 1.8))
     }
+    if (wake) this.nitro = Math.min(100, this.nitro + wake * 13 * dt)
     this.brake = v > desired + 1 ? 1 : 0
     this.throttle = v < desired ? 1 : 0
     this.speed += clamp(

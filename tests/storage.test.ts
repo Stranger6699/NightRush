@@ -2,14 +2,17 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   defaultProfile,
+  drivingCamera,
   finishEvent,
   getGhost,
+  ghostKey,
   loadProfile,
   personalGhost,
   saveProfile,
   type LocalData,
 } from '../src/game/profile'
-import { Race } from '../src/game/race'
+import { FIELDS, Race } from '../src/game/race'
+import { idleInput } from '../src/game/vehicle'
 import { testDriver } from './driver'
 
 function memory(): LocalData {
@@ -45,6 +48,23 @@ test('quota failure cannot show a stale ghost as the personal best', () => {
   assert.equal(finishEvent(p, first, race.length, disk).saved, true)
   assert.deepEqual(personalGhost(p, 0, disk), first.ghost)
 
+  const time = first.total - 0.15
+  const faster = { ...first, total: time, value: time, ghost: { ...first.ghost, time } }
+  const writes: string[] = []
+  const fullProfile: LocalData = {
+    getItem: disk.getItem,
+    setItem(key, data) {
+      writes.push(key)
+      if (key === 'nightrush.v1.r12') throw new Error('quota')
+      disk.setItem(key, data)
+    },
+  }
+  assert.equal(finishEvent(loadProfile(false, disk), faster, race.length, fullProfile).saved, false)
+  assert.deepEqual(writes, ['nightrush.v1.r12'])
+  const previous = loadProfile(false, disk)
+  assert.deepEqual(previous, p)
+  assert.deepEqual(personalGhost(previous, 0, disk), first.ghost)
+
   const partial: LocalData = {
     getItem: disk.getItem,
     setItem(key, data) {
@@ -52,12 +72,54 @@ test('quota failure cannot show a stale ghost as the personal best', () => {
       disk.setItem(key, data)
     },
   }
-  const time = first.total - 0.15
-  const faster = { ...first, total: time, value: time, ghost: { ...first.ghost, time } }
   assert.equal(finishEvent(p, faster, race.length, partial).saved, false)
   const reloaded = loadProfile(false, disk)
   assert.equal(reloaded.records['0-time'].time, time)
   assert.equal(personalGhost(reloaded, 0, disk), undefined)
+})
+
+test('a current ghost must cover the lap, allowing long stops, reverse and reset', () => {
+  const disk = memory(),
+    p = defaultProfile()
+  const r = new Race({ ...p.event, mode: 'time' }, 2)
+  const idle = idleInput(),
+    reverse = { ...idle, brake: 1 }
+  while (r.elapsed < 300) r.step(idle)
+  while (r.elapsed < 302) r.step(reverse)
+  assert.ok(r.player.s < 0)
+  r.resetCar()
+  while (!r.result && r.elapsed < 360) r.step(testDriver(r))
+  assert.ok(r.result?.ghost)
+  assert.ok(finishEvent(p, r.result, r.length, disk).saved)
+  const lap = r.result.ghost
+  const profile = loadProfile(false, disk)
+  assert.deepEqual(personalGhost(profile, 0, disk), lap)
+  const samples = lap.samples
+  const altered = (index: number, value: number) => {
+    const copy = samples.slice()
+    copy[index] = value
+    return copy
+  }
+  const corrupt = [
+    new Array(FIELDS * 2).fill(0),
+    samples.slice(0, -2 * FIELDS),
+    altered(samples.length - FIELDS, 0),
+    altered(0, 9000),
+    altered(FIELDS, samples[samples.length - FIELDS]),
+    altered(FIELDS + 1, 99999),
+    altered(FIELDS + 4, 2),
+  ]
+  for (const damaged of corrupt) {
+    disk.setItem(ghostKey(0), JSON.stringify({ ...lap, samples: damaged, splits: undefined }))
+    const reloaded = loadProfile(false, disk)
+    assert.deepEqual(reloaded, profile)
+    assert.equal(personalGhost(reloaded, 0, disk), undefined)
+  }
+  disk.setItem(ghostKey(0), JSON.stringify({ ...lap, splits: [0, 0, 0] }))
+  const usable = personalGhost(profile, 0, disk)
+  assert.ok(usable)
+  assert.equal(usable.splits, undefined)
+  assert.deepEqual(usable.samples, lap.samples)
 })
 
 test('unavailable storage is recoverable and saves report failure', () => {
@@ -71,6 +133,36 @@ test('unavailable storage is recoverable and saves report failure', () => {
   assert.deepEqual(p, defaultProfile(true))
   assert.equal(saveProfile(p, invalid), false)
 })
+test('the saved cockpit position survives rotation and independent input adjustments', () => {
+  const disk = memory(),
+    p = defaultProfile()
+  Object.assign(p.settings, { camera: 3, seat: 0, stick: 140, steering: 60 })
+  saveProfile(p, disk)
+  const s = loadProfile(false, disk).settings
+  assert.deepEqual(s, p.settings)
+  assert.equal(drivingCamera(s.camera, false), 0)
+  assert.equal(drivingCamera(s.camera, true), 3)
+  assert.equal(defaultProfile().settings.seat, 1)
+})
+test('a faster rival finish cannot replace a closer duel, but a win always can', () => {
+  const p = defaultProfile(),
+    disk = memory()
+  const run = (remaining: number, speed: number) => {
+    const r = new Race({ ...p.event, mode: 'duel', laps: 1, rival: 3 }, 0)
+    r.player.place(r.length - remaining, -3)
+    r.player.speed = 50
+    r.rivals[0].place(r.length - 1, 3)
+    r.rivals[0].speed = speed
+    while (!r.result && r.elapsed < 1) r.step({ gas: 1, steer: 0, brake: 0, handbrake: false, nitro: false })
+    assert.ok(r.result)
+    return finishEvent(p, r.result, r.length, disk).record
+  }
+  assert.ok(run(9, 40))
+  assert.ok(!run(30, 70))
+  assert.ok(run(4, 44))
+  assert.ok(run(0.9, 20))
+  assert.ok(!run(7, 60))
+})
 test('invalid car, map, paint and volume settings cannot break a launch', () => {
   const data = {
     getItem: () =>
@@ -78,7 +170,7 @@ test('invalid car, map, paint and volume settings cannot break a launch', () => 
         car: 999,
         event: { course: -1 },
         garage: [{ paint: -1 }],
-        settings: { volume: 130, quality: 'impossible' },
+        settings: { volume: 130, quality: 'impossible', seat: 4 },
       }),
     setItem: () => {},
   }
@@ -88,4 +180,53 @@ test('invalid car, map, paint and volume settings cannot break a launch', () => 
   assert.equal(p.garage[0].paint, 0)
   assert.equal(p.settings.volume, 100)
   assert.equal(p.settings.quality, 'auto')
+  assert.equal(p.settings.seat, 2)
+})
+
+test('a V1.1 save keeps its season, paint, XP, records and ghosts separate across a slower V1.2 lap and reload', () => {
+  const disk = memory()
+  const key = 'nightrush.v1'
+  const cup = { model: 2, difficulty: 2, rounds: [[2, 0, 3, 1, 4, 5]] }
+  const lap = { time: 35, model: 2, samples: [0, 0, 0, 0, 0, 100, 20, 10, 40, 1] }
+  const best = { time: 35, value: 35, car: 2, date: 123, medal: 3 }
+  disk.setItem(
+    key,
+    JSON.stringify({
+      name: '旧档车手',
+      xp: 3220,
+      car: 2,
+      garage: [{ paint: 6, glow: 2, decals: 0, wheels: 2 }],
+      settings: { camera: 2, steering: 80, muted: true },
+      cup,
+      records: { '0-time': best, 'bad-id': best },
+    })
+  )
+  disk.setItem(key + '.ghost.0', JSON.stringify(lap))
+  const original = disk.getItem(key)
+  const p = loadProfile(false, disk)
+  assert.deepEqual(p.records, {})
+  assert.deepEqual(p.archive, { '0-time': best })
+  assert.equal(p.xp, 3220)
+  assert.equal(p.garage[0].paint, 6)
+  assert.equal(p.settings.steering, 80)
+  assert.equal(p.settings.camera, 2)
+  assert.deepEqual(p.cup, cup)
+  assert.equal(personalGhost(p, 0, disk), undefined)
+  assert.deepEqual(personalGhost(p, 0, disk, true), lap)
+  const r = new Race({ ...p.event, mode: 'time' }, 0)
+  while (!r.result && r.elapsed < 100) r.step(testDriver(r))
+  assert.ok(r.result && r.result.total > 35)
+  const reward = finishEvent(p, r.result, r.length, disk)
+  assert.ok(reward.record && !reward.prev)
+  const reloaded = loadProfile(false, disk)
+  assert.deepEqual(reloaded, p)
+  assert.deepEqual(personalGhost(reloaded, 0, disk), r.result.ghost)
+  assert.deepEqual(personalGhost(reloaded, 0, disk, true), lap)
+  assert.deepEqual(reloaded.archive['0-time'], best)
+  assert.equal(reloaded.xp, 3220 + reward.xp)
+  assert.equal(disk.getItem(key), original, 'V1.1 must still be able to read its original records')
+  // A second window with an older build saves its own data on pagehide.
+  disk.setItem(key, JSON.stringify({ name: '老版本', xp: 500, records: {} }))
+  assert.deepEqual(loadProfile(false, disk), p)
+  assert.deepEqual(personalGhost(p, 0, disk), r.result.ghost)
 })

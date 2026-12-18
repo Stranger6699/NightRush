@@ -1,0 +1,266 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Controls, type Action } from '../src/game/controls'
+import { RaceClock } from '../src/game/clock'
+import { defaultSettings } from '../src/game/profile'
+import { Race } from '../src/game/race'
+import { Miss } from '../src/game/techniques'
+
+// Drive the same DOM events, Gamepad polling and fixed steps used by Session.
+function driver() {
+  const pad = {
+    connected: true,
+    timestamp: 0,
+    axes: [0, 0, 0, 0],
+    buttons: Array.from({ length: 17 }, () => ({ value: 0 })),
+  }
+  const bus = new EventTarget()
+  const globals = { window: bus, navigator: { getGamepads: () => [pad] }, HTMLInputElement: class {} }
+  const restore = Object.entries(globals).map(([key, value]) => {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, key)
+    Object.defineProperty(globalThis, key, { configurable: true, value })
+    return () => {
+      if (previous) Object.defineProperty(globalThis, key, previous)
+      else Reflect.deleteProperty(globalThis, key)
+    }
+  })
+  const race = new Race({ mode: 'time', course: 0, laps: 1, difficulty: 1 }, 0)
+  const clock = new RaceClock(race)
+  const settings = defaultSettings()
+  const actions: Action[] = []
+  const sample = (at: number): void => clock.input(at, controls.read(settings))
+  const controls = new Controls(
+    (action, _, at) => {
+      actions.push(action)
+      if (action === 'reset') clock.input(at, 'reset')
+    },
+    () => {},
+    () => {},
+    sample
+  )
+  function key(code: string, timeStamp: number, repeat = false) {
+    const e = new Event('keydown', { cancelable: true })
+    Object.defineProperties(e, {
+      code: { value: code },
+      timeStamp: { value: timeStamp },
+      repeat: { value: repeat },
+    })
+    bus.dispatchEvent(e)
+  }
+  function button(i: number, value: number, at: number) {
+    pad.buttons[i].value = value
+    pad.timestamp = at
+  }
+  function touch(type: 'pointerdown' | 'pointercancel', timeStamp: number) {
+    const e = new Event(type)
+    Object.defineProperties(e, {
+      pointerId: { value: 1 },
+      timeStamp: { value: timeStamp },
+      currentTarget: { value: bus },
+    })
+    if (type === 'pointerdown') controls.touch(e as PointerEvent, 'gas')
+    else bus.dispatchEvent(e)
+  }
+  function resume(at = 0, starting = true) {
+    controls.enterRace(starting)
+    clock.resume(at)
+    sample(at)
+  }
+  function draw(at: number) {
+    controls.poll(at, true)
+    sample(at)
+    clock.advance(at, 1)
+  }
+  return {
+    pad,
+    controls,
+    settings,
+    key,
+    button,
+    touch,
+    draw,
+    resume,
+    clock,
+    race,
+    actions,
+    dispose() {
+      controls.dispose()
+      for (const reset of restore) reset()
+    },
+  }
+}
+
+function simulate<T>(run: (d: ReturnType<typeof driver>) => T) {
+  const d = driver()
+  try {
+    return run(d)
+  } finally {
+    d.dispose()
+  }
+}
+
+test('RT launch uses the gamepad timestamp across render rates even with automatic gas', () => {
+  for (const hz of [30, 60, 120])
+    for (const press of [2780, 2799, 2800, 2970, 2990, 3000, Infinity]) {
+      simulate(({ settings, button, draw, resume, race }) => {
+        settings.autoGas = true
+        resume()
+        for (let i = 1; i <= 3 * hz; i++) {
+          const at = (i * 1000) / hz
+          if (at >= press) button(7, 1, press)
+          draw(at)
+        }
+        const miss = press < 2800 ? Miss.Early : press >= 3000 ? Miss.Late : Miss.None
+        assert.deepEqual(
+          race.events.map(e => [e.type, e.value]),
+          [[miss ? 'miss' : 'launch', miss]],
+          `${hz} Hz, press at ${press} ms`
+        )
+      })
+    }
+})
+
+test('missing, stale and out-of-clock pad timestamps fall back to the current paint', () => {
+  for (const stamp of [0, Number.NaN, 2300, 1e12]) {
+    simulate(({ button, draw, resume, race }) => {
+      resume()
+      for (let ms = 100; ms <= 2900; ms += 100) draw(ms)
+      button(7, 1, stamp)
+      draw(2950)
+      draw(3000)
+      assert.deepEqual(
+        race.events.map(e => e.type),
+        ['launch']
+      )
+    })
+  }
+})
+
+test('a cancelled touch cannot be retried on the keyboard between two paints', () => {
+  simulate(({ settings, touch, key, draw, resume, race }) => {
+    settings.autoGas = true
+    resume()
+    for (let ms = 100; ms <= 2900; ms += 100) draw(ms)
+    touch('pointerdown', 2902)
+    touch('pointercancel', 2904)
+    key('KeyW', 2906)
+    draw(2920)
+    draw(3000)
+    assert.deepEqual(
+      race.events.map(e => [e.type, e.value]),
+      [['miss', Miss.Released]]
+    )
+  })
+})
+
+test('keyboard and gamepad reset apply once at the same tick, with the pedal still held', () => {
+  const outcomes = []
+  for (const hz of [30, 60, 120])
+    for (const device of ['keys', 'pad']) {
+      outcomes.push(
+        simulate(({ race, draw, resume, key, button, clock }) => {
+          const resets: number[] = []
+          race.onEvent = e => {
+            if (e === 'reset') resets.push(race.elapsed)
+          }
+          key('KeyW', 0)
+          resume()
+          for (let i = 1; i <= 6 * hz; i++) {
+            const at = (i * 1000) / hz
+            if (i === hz) clock.input(at, 'reset') // still on the grid
+            if (at >= 5018) {
+              if (device === 'pad') button(8, 1, 5018)
+              else key('KeyR', 5018, ((i - 1) * 1000) / hz >= 5018)
+            }
+            draw(at)
+          }
+          assert.deepEqual(resets, [242 / 120])
+          assert.ok(race.player.speed > 13)
+          clock.input(6001, 'reset')
+          clock.pause()
+          resume(6100, false)
+          draw(6125)
+          assert.equal(resets.length, 1)
+          return [race.player.s, race.player.speed]
+        })
+      )
+    }
+  for (const o of outcomes) assert.deepEqual(o, outcomes[0])
+})
+
+test('focus restoration ignores menu buttons and steering held while away until released', () => {
+  simulate(({ controls, settings, actions, key, pad, button, resume }) => {
+    controls.poll(10, false)
+    controls.setActive(false)
+    key('Escape', 20)
+    button(9, 1, 20)
+    button(0, 1, 20)
+    button(7, 1, 20)
+    pad.axes[0] = 1
+    controls.setActive(true)
+    controls.poll(30, false)
+    controls.poll(600, false)
+    assert.deepEqual(actions, [])
+    assert.equal(controls.read(settings).steer, 0)
+    assert.equal(controls.read(settings).manualGas, false)
+    for (const i of [0, 7, 9]) button(i, 0, 610)
+    pad.axes[0] = 0
+    controls.poll(620, false)
+    button(9, 1, 630)
+    button(7, 1, 630)
+    key('KeyW', 630)
+    controls.poll(640, false)
+    assert.deepEqual(actions, ['up', 'pause'])
+    resume(650, false)
+    key('KeyW', 655, true)
+    controls.poll(660, true)
+    assert.equal(controls.read(settings).manualGas, false)
+    button(7, 0, 670)
+    controls.poll(680, true)
+    button(7, 0.85, 690)
+    controls.poll(700, true)
+    assert.equal(controls.read(settings).gas, 0.85)
+    assert.deepEqual(actions, ['up', 'pause'])
+  })
+})
+
+test('the grid preserves driving inputs from loading and isolates menu activation', () => {
+  simulate(({ controls, settings, key, draw, resume, clock }) => {
+    key('Enter', 2)
+    key('Space', 3)
+    key('KeyW', 4)
+    key('ArrowRight', 5)
+    resume(10)
+    draw(35)
+    const input = controls.read(settings)
+    assert.equal(input.steer, 1)
+    assert.equal(input.gas, 1)
+    assert.equal(input.handbrake, false)
+    assert.equal(clock.signal, 'normal') // early manual gas
+  })
+  simulate(({ controls, settings, key, button, pad, draw, resume, clock }) => {
+    key('Space', 2)
+    key('Enter', 3)
+    button(0, 1, 4)
+    button(2, 1, 5)
+    pad.axes[0] = -1
+    resume(10)
+    draw(35)
+    const input = controls.read(settings)
+    assert.equal(input.steer, -1)
+    assert.equal(input.manualGas, false)
+    assert.equal(input.handbrake, false)
+    assert.equal(clock.signal, 'wait')
+    button(7, 0.75, 36)
+    draw(60)
+    assert.equal(controls.read(settings).gas, 0.75)
+  })
+  simulate(({ controls, settings, button, resume }) => {
+    button(0, 1, 4)
+    button(7, 0.8, 5)
+    button(15, 1, 6)
+    resume(10)
+    assert.equal(controls.read(settings).gas, 0.8)
+    assert.equal(controls.read(settings).steer, 1)
+  })
+})

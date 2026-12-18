@@ -8,7 +8,7 @@ const start = computed(() => t.value.map(t.value.nodes[0]))
 const drivers = computed(() => {
   if (!props.race || props.pulse === undefined) return []
   const r = props.race
-  const all = r.all.map(v => ({ ...t.value.map(v), id: v.id, yaw: (v.yaw * 180) / Math.PI }))
+  const all = r.active.map(v => ({ ...t.value.map(v), id: v.id, yaw: (v.yaw * 180) / Math.PI }))
   if (r.ghost && r.ghostActive) all.push({ ...t.value.map(r.ghost), id: -1, yaw: 0 })
   return all.reverse()
 })

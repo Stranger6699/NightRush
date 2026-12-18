@@ -1,4 +1,4 @@
-//! Read Electron's file:// localStorage from a private, in-memory LevelDB copy.
+//! Read only NightRush storage keys from a private, in-memory LevelDB copy.
 use rusty_leveldb::{in_memory, DB};
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
@@ -8,6 +8,34 @@ use std::path::Path;
 const MEMORY_DB: &str = ".nightrush-legacy-memory";
 const MAX_BYTES: u64 = 32 * 1024 * 1024;
 const PROFILE: &str = "nightrush.v1";
+
+#[derive(Clone, Copy)]
+enum Source {
+    Electron,
+    Stable,
+}
+
+impl Source {
+    fn path(self) -> &'static [&'static str] {
+        match self {
+            Self::Electron => &["NightRush", "Local Storage", "leveldb"],
+            Self::Stable => &[
+                "com.nightrush.game",
+                "EBWebView",
+                "Default",
+                "Local Storage",
+                "leveldb",
+            ],
+        }
+    }
+
+    fn origin(self) -> &'static str {
+        match self {
+            Self::Electron => "file://",
+            Self::Stable => "https://tauri.localhost",
+        }
+    }
+}
 
 fn db_file(name: &str) -> bool {
     let number = name
@@ -31,12 +59,12 @@ fn is_link(meta: &fs::Metadata) -> bool {
     }
 }
 
-fn snapshot(app_data: &Path) -> Option<DB> {
+fn snapshot(app_data: &Path, source: Source) -> Option<DB> {
     if !app_data.is_absolute() || is_link(&app_data.symlink_metadata().ok()?) {
         return None;
     }
     let mut dir = app_data.to_owned();
-    for component in ["NightRush", "Local Storage", "leveldb"] {
+    for component in source.path() {
         dir.push(component);
         let meta = dir.symlink_metadata().ok()?;
         if !meta.is_dir() || is_link(&meta) {
@@ -45,7 +73,7 @@ fn snapshot(app_data: &Path) -> Option<DB> {
     }
 
     // LevelDB needs writable files for recovery. Only its memory Env ever sees
-    // a DB open, a lock, or a write. The original may be in use by Electron.
+    // a DB open, a lock, or a write. The original may still be in use.
     let mut options = in_memory();
     options.create_if_missing = false;
     let mut remaining = MAX_BYTES;
@@ -100,12 +128,12 @@ fn decode(value: &[u8]) -> Option<String> {
     }
 }
 
-fn read_saves(app_data: &Path) -> Option<BTreeMap<String, String>> {
-    let mut db = snapshot(app_data)?;
+fn read_saves(app_data: &Path, source: Source) -> Option<BTreeMap<String, String>> {
+    let mut db = snapshot(app_data, source)?;
     let mut saves = BTreeMap::new();
     for suffix in ["", ".ghost.0", ".ghost.1", ".ghost.2", ".ghost.3"] {
         let key = format!("{PROFILE}{suffix}");
-        let raw_key = format!("_file://\0\x01{key}");
+        let raw_key = format!("_{}\0\x01{key}", source.origin());
         if let Some(value) = db.get(raw_key.as_bytes()).and_then(|raw| decode(&raw)) {
             saves.insert(key, value);
         }
@@ -114,11 +142,23 @@ fn read_saves(app_data: &Path) -> Option<BTreeMap<String, String>> {
 }
 
 #[tauri::command]
-pub async fn legacy_saves() -> Option<BTreeMap<String, String>> {
-    tauri::async_runtime::spawn_blocking(|| read_saves(Path::new(&std::env::var_os("APPDATA")?)))
-        .await
-        .ok()
-        .flatten()
+pub async fn legacy_saves(stable: bool) -> Option<BTreeMap<String, String>> {
+    // The frontend checks the WebView profile before requesting Electron.
+    // A stable upgrade already sees its own localStorage at the same origin.
+    let (root, source) = if stable {
+        if env!("CARGO_PKG_VERSION_PRE").is_empty() {
+            return None;
+        }
+        ("LOCALAPPDATA", Source::Stable)
+    } else {
+        ("APPDATA", Source::Electron)
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        read_saves(Path::new(&std::env::var_os(root)?), source)
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 #[cfg(test)]
@@ -140,24 +180,37 @@ mod tests {
 
     #[test]
     fn reads_only_live_game_keys_without_writing_to_electron() {
+        verify_storage(Source::Electron)
+    }
+
+    #[test]
+    fn candidates_can_copy_v11_without_touching_the_stable_webview() {
+        verify_storage(Source::Stable)
+    }
+
+    fn verify_storage(source: Source) {
         let root = tempdir().unwrap();
-        let dir = root.path().join("NightRush/Local Storage/leveldb");
+        let dir = root.path().join(source.path().join("/"));
         fs::create_dir_all(&dir).unwrap();
         let mut options = in_memory();
         options.compressor = 1; // Snappy, used by Chromium in compacted tables.
         let memory = Path::new(MEMORY_DB);
         {
             let mut db = DB::open(memory, options.clone()).unwrap();
-            let key = b"_file://\0\x01nightrush.v1";
+            let prefix = match source {
+                Source::Electron => "_file://\0\x01nightrush.v1",
+                Source::Stable => "_https://tauri.localhost\0\x01nightrush.v1",
+            };
+            let key = prefix.as_bytes();
             db.put(key, b"\x01old").unwrap();
-            db.put(b"_file://\0\x01nightrush.v1.ghost.0", b"\x01lap")
+            db.put(format!("{prefix}.ghost.0").as_bytes(), b"\x01lap")
                 .unwrap();
-            let deleted = b"_file://\0\x01nightrush.v1.ghost.1";
-            db.put(deleted, b"\x01stale").unwrap();
+            let deleted = format!("{prefix}.ghost.1");
+            db.put(deleted.as_bytes(), b"\x01stale").unwrap();
             db.compact_range(b"_", b"z").unwrap();
             db.put(key, b"\x01new").unwrap();
-            db.delete(deleted).unwrap();
-            db.put(b"_file://\0\x01nightrush.v1.ghost.4", b"\x01skip")
+            db.delete(deleted.as_bytes()).unwrap();
+            db.put(format!("{prefix}.ghost.4").as_bytes(), b"\x01skip")
                 .unwrap();
             db.put(b"_https://example.com\0\x01nightrush.v1", b"\x01skip")
                 .unwrap();
@@ -176,7 +229,7 @@ mod tests {
                 expected.insert(name, data);
             }
         }
-        let saves = read_saves(root.path()).unwrap();
+        let saves = read_saves(root.path(), source).unwrap();
         assert_eq!(saves.len(), 2);
         assert_eq!(saves[PROFILE], "new");
         assert_eq!(saves["nightrush.v1.ghost.0"], "lap");
@@ -186,6 +239,6 @@ mod tests {
         }
         let huge = fs::File::create(dir.join("000777.ldb")).unwrap();
         huge.set_len(MAX_BYTES + 1).unwrap();
-        assert!(read_saves(root.path()).is_none());
+        assert!(read_saves(root.path(), source).is_none());
     }
 }

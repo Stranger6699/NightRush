@@ -29,7 +29,7 @@ const qualityHints = {
 }
 const toggles = [
   { key: 'bloom', name: '霓虹泛光' },
-  { key: 'rain', name: '雨线粒子' },
+  { key: 'rain', name: '雨线、雨滴与雨刷' },
   { key: 'blur', name: '速度模糊' },
   { key: 'shake', name: '镜头震动' },
   { key: 'minimalMotion', name: '减少动态效果' },
@@ -42,17 +42,22 @@ const volume = [
 ] as const
 const reduced = computed(() => s.minimalMotion)
 const assists = ['关闭', '标准', '增强']
-const cameras = ['跟车', '远景', '引擎盖']
+const cameras = ['跟车', '远景', '引擎盖', '驾驶舱']
+const seats = ['开阔', '均衡', '沉浸']
 const keys: (keyof Settings)[][] = [
   ['quality', 'bloom', 'rain', 'blur', 'shake', 'minimalMotion', 'fps'],
   ['volume', 'music', 'sound', 'muted', 'song'],
-  ['camera', 'assist', 'steering', 'autoGas', 'ghost'],
+  ['camera', 'seat', 'assist', 'steering', 'stick', 'coach', 'autoGas', 'ghost'],
 ]
+const sensitivities = [
+  { key: 'steering', name: '按键与触屏', hint: '数值越高，打满方向越快' },
+  { key: 'stick', name: '摇杆灵敏度', hint: '调整小幅转向的响应，保留满舵' },
+] as const
 function chooseTab(index: number) {
   tab.value = index
   game.sound('change')
 }
-function choose<K extends 'quality' | 'camera' | 'assist'>(key: K, value: Settings[K]) {
+function choose<K extends 'quality' | 'camera' | 'seat' | 'assist'>(key: K, value: Settings[K]) {
   s[key] = value
   game.sound('change')
 }
@@ -62,12 +67,14 @@ function restore() {
   game.sound('change')
   game.toast('已恢复本页默认设置')
 }
-function toggle(k: 'shake' | 'blur' | 'rain' | 'bloom' | 'fps' | 'minimalMotion' | 'muted' | 'autoGas' | 'ghost') {
+function toggle(
+  k: 'shake' | 'blur' | 'rain' | 'bloom' | 'fps' | 'minimalMotion' | 'muted' | 'autoGas' | 'coach' | 'ghost'
+) {
   s[k] = !s[k]
   game.sound('change')
 }
 function disabled(key: string) {
-  return reduced.value && ['rain', 'blur', 'shake'].includes(key)
+  return reduced.value && ['blur', 'shake'].includes(key)
 }
 </script>
 <template>
@@ -128,7 +135,8 @@ function disabled(key: string) {
           <div v-for="t in toggles" :key="t.key" class="setting-row">
             <span>
               {{ t.name }}
-              <small v-if="t.key === 'minimalMotion'">关闭镜头晃动、雨线和动态模糊</small>
+              <small v-if="t.key === 'rain' && reduced">仅保留静态雨滴和轮胎水雾</small>
+              <small v-if="t.key === 'minimalMotion'">关闭镜头晃动、雨线、雨刷和动态模糊</small>
             </span>
             <button
               class="toggle"
@@ -188,10 +196,29 @@ function disabled(key: string) {
               <button
                 v-for="(m, i) in cameras"
                 :key="i"
-                :class="{ selected: s.camera === i }"
+                :class="{ selected: game.drivingCamera === i }"
+                :aria-pressed="game.drivingCamera === i"
+                :disabled="i === 3 && !game.state.landscape"
                 @click="choose('camera', i)"
               >
                 {{ m }}
+              </button>
+            </div>
+          </div>
+          <p v-if="!game.state.landscape" class="pref-text">
+            驾驶舱仅在横屏可用{{ s.camera === 3 ? '，横屏后自动恢复' : '' }}。
+          </p>
+          <div v-if="game.drivingCamera === 3" class="setting-row">
+            <span>座舱视野</span>
+            <div class="segment">
+              <button
+                v-for="(label, i) in seats"
+                :key="label"
+                :class="{ selected: s.seat === i }"
+                :aria-pressed="s.seat === i"
+                @click="choose('seat', i)"
+              >
+                {{ label }}
               </button>
             </div>
           </div>
@@ -217,18 +244,22 @@ function disabled(key: string) {
               ][s.assist]
             }}
           </p>
-          <label class="setting-row">
-            <span>转向灵敏度</span>
+          <label v-for="item in sensitivities" :key="item.key" class="setting-row">
+            <span>
+              {{ item.name }}
+              <small>{{ item.hint }}</small>
+            </span>
             <span class="range-wrap">
               <input
-                v-model.number="s.steering"
+                v-model.number="s[item.key]"
+                :aria-label="item.name"
                 type="range"
                 min="60"
                 max="140"
                 step="5"
-                :style="{ '--level': (s.steering - 60) * 1.25 + '%' }"
+                :style="{ '--level': (s[item.key] - 60) * 1.25 + '%' }"
               />
-              <b>{{ s.steering }}%</b>
+              <b>{{ s[item.key] }}%</b>
             </span>
           </label>
           <div class="setting-row">
@@ -248,6 +279,21 @@ function disabled(key: string) {
           </div>
           <div class="setting-row">
             <span>
+              尾流练习
+              <small>比赛中可跳过跟车引导</small>
+            </span>
+            <button
+              class="toggle"
+              role="switch"
+              aria-label="尾流练习"
+              :aria-checked="s.coach"
+              @click="toggle('coach')"
+            >
+              <i></i>
+            </button>
+          </div>
+          <div class="setting-row">
+            <span>
               计时赛幽灵车
               <small>与本机最佳成绩同跑</small>
             </span>
@@ -261,7 +307,7 @@ function disabled(key: string) {
               <i></i>
             </button>
           </div>
-          <p class="pref-text">幽灵车设置将在下次计时挑战生效。</p>
+          <p class="pref-text">下次计时挑战生效。隐藏幽灵车仍可在赛后对比分段。</p>
         </template>
       </div>
     </section>
@@ -354,6 +400,15 @@ function disabled(key: string) {
 }
 .setting-row .segment button {
   padding: 0 calc(18 * var(--u));
+}
+.setting-row .segment button:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+.setting-row:has(.range-wrap) small {
+  display: block;
+  margin: 3px 0 0;
+  letter-spacing: 0;
 }
 .pref-text {
   font-size: max(12px, calc(14 * var(--u)));

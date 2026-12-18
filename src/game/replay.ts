@@ -9,7 +9,8 @@ const WINDOW = 8 * 60
 const CAPACITY = Math.round(WINDOW / INTERVAL) + 1
 const PAGE = 96 // Allocate four seconds at a time.
 const BOOST = 1,
-  PAD = 2
+  PAD = 2,
+  SKILL = 128
 const PACKET = 3 // Gear and switches, brake pressure, throttle opening.
 const INPUTS = TICKS * PACKET
 
@@ -47,7 +48,7 @@ const SPEED = linear.indexOf('speed'),
   HIT = linear.indexOf('collision'),
   RESET = linear.indexOf('immunity')
 
-// A full six-car recording uses 11,521 × (30 + 6 × (23 × 4 + 15)) bytes.
+// A full six-car recording uses 11,521 × (34 + 6 × (23 × 4 + 16)) bytes.
 function page(cars: number, frames: number) {
   return {
     time: new Float64Array(frames),
@@ -56,6 +57,8 @@ function page(cars: number, frames: number) {
     speed: new Float32Array(frames * TICKS),
     poses: new Float32Array(frames * cars * STRIDE),
     controls: new Uint8Array(frames * cars * INPUTS),
+    damage: new Uint8Array(frames * cars),
+    wake: new Uint8Array(frames * 4),
   }
 }
 
@@ -81,6 +84,11 @@ export class RaceTape {
   private readonly controls: Uint8Array
   private readonly pending: Float32Array
   private readonly speed = new Float32Array(TICKS)
+  private readonly damage: Uint8Array
+  private readonly wake = new Uint8Array(4)
+  // Exact timing survives Float32 pose quantisation and the shortened
+  // final tick. Even two cars crossing in the same tick have a stable order.
+  private readonly timing: { splits: number[]; finish: number; out: number }[] = []
   private first = 0
   private size = 0
   private ticks = 0
@@ -91,9 +99,12 @@ export class RaceTape {
     this.view = new Race({ ...race.setup }, race.player.model)
     this.controls = new Uint8Array(race.all.length * INPUTS)
     this.pending = new Float32Array(race.all.length * STRIDE)
+    this.damage = new Uint8Array(race.all.length)
     for (const [i, car] of race.all.entries()) {
+      this.timing.push({ splits: [], finish: 0, out: 0 })
       this.view.all[i].model = car.model
       this.view.all[i].name = car.name
+      this.view.all[i].gridSlot = car.gridSlot
     }
     this.capture(race)
     this.seek(this.start)
@@ -123,6 +134,12 @@ export class RaceTape {
       for (let i = 0; i < cars.length; i++) {
         const v = cars[i],
           j = i * STRIDE
+        if (
+          Math.round(15 * v.damageLeft) !== (this.damage[i] & 15) ||
+          Math.round(15 * v.damageRight) !== this.damage[i] >> 4 ||
+          (v.eliminatedAt && !this.timing[i].out)
+        )
+          impact = true
         const dx = v.x - this.pending[j + X],
           dz = v.z - this.pending[j + Z]
         // Resets can move a car sideways only, or jump back to the track after
@@ -139,6 +156,10 @@ export class RaceTape {
     // starts slowing and turning away before it actually reaches the wall.
     if ((impact || cuts) && this.ticks) this.commit(this.lastTick, 0)
     this.speed[this.ticks] = race.player.speed
+    this.wake[0] = race.draftTarget
+    this.wake[1] = Math.round(255 * race.wake)
+    this.wake[2] = Math.round(255 * race.draft)
+    this.wake[3] = Math.round(race.player.skillBoost / STEP)
     for (let i = 0; i < cars.length; i++) {
       const v = cars[i],
         base = i * STRIDE
@@ -146,10 +167,19 @@ export class RaceTape {
       this.pending[base + HEADING] = v.heading
       this.pending[base + SHIFT] = v.shiftTimer
       this.pending[base + PAD_TIME] = v.padBoost
+      this.damage[i] = Math.round(15 * v.damageLeft) | (Math.round(15 * v.damageRight) << 4)
+      const timing = this.timing[i]
+      timing.out = v.eliminatedAt
+      timing.finish = v.finish
+      while (timing.splits.length < v.splits.length) timing.splits.push(v.splits[timing.splits.length])
       const input = i * INPUTS + this.ticks * PACKET
-      // Two boost switches, three gear bits (-1 to 6), two impact-side bits.
+      // Three boost switches, three gear bits (-1 to 6), two impact-side bits.
       this.controls[input] =
-        (v.boosting ? BOOST : 0) | (v.padBoost > 0 ? PAD : 0) | ((v.gear + 1) << 2) | ((v.impactSide + 1) << 5)
+        (v.boosting ? BOOST : 0) |
+        (v.padBoost > 0 ? PAD : 0) |
+        ((v.gear + 1) << 2) |
+        ((v.impactSide + 1) << 5) |
+        (v.skillBoost > 0 ? SKILL : 0)
       this.controls[input + 1] = Math.round(clamp(v.brake) * 255)
       this.controls[input + 2] = Math.round(clamp(v.throttle) * 255)
     }
@@ -182,6 +212,8 @@ export class RaceTape {
     data.speed.set(this.speed, frame * TICKS)
     data.controls.set(this.controls, frame * this.controls.length)
     data.poses.set(this.pending, frame * this.pending.length)
+    data.damage.set(this.damage, frame * this.damage.length)
+    data.wake.set(this.wake, frame * 4)
     this.ticks = 0
     this.latest = time
     this.size++
@@ -209,6 +241,10 @@ export class RaceTape {
     const fraction = phase(time - from, to - from, b.ticks[ib])
     const cars = this.view.all
     this.view.elapsed = time
+    this.view.draftTarget = a.wake[ia * 4]
+    this.view.wake = a.wake[ia * 4 + 1] / 255
+    this.view.draft = a.wake[ia * 4 + 2] / 255
+    this.view.active.length = 0
     for (let i = 0; i < cars.length; i++) {
       const car = cars[i],
         ca = ia * cars.length + i,
@@ -236,7 +272,24 @@ export class RaceTape {
       car.brake = pedal(car.brake, inputs[input + 1])
       car.throttle = pedal(car.throttle, inputs[input + 2])
       car.gear = gear(state)
-      car.impactSide = (state >> 5) - 1
+      car.impactSide = ((state >> 5) & 3) - 1
+      car.skillBoost =
+        state & SKILL
+          ? Math.max(STEP, a.wake[ia * 4 + 3] * STEP - (time - from), b.wake[ib * 4 + 3] * STEP + (to - time))
+          : 0
+      car.damageLeft = (a.damage[ca] & 15) / 15
+      car.damageRight = (a.damage[ca] >> 4) / 15
+      const timing = this.timing[i]
+      car.eliminatedAt = timing.out <= time ? timing.out : 0
+      car.finish = timing.finish <= time ? timing.finish : 0
+      // Reversing over a split does not undo it. Seeking backwards does.
+      car.splits.length = car.lapTimes.length = 0
+      for (const at of timing.splits) {
+        if (at > time) break
+        const n = car.splits.push(at)
+        if (n % 3 === 0) car.lapTimes.push(at - (car.splits[n - 4] ?? 0))
+      }
+      if (!car.eliminatedAt) this.view.active.push(car)
       const oldGear = gear(a.controls[previous])
       if (oldGear === gear(b.controls[next])) car.shiftTimer = mix(a.poses[x + SHIFT], b.poses[y + SHIFT], k)
       else if (car.gear === oldGear) car.shiftTimer = a.poses[x + SHIFT] - (time - from)
@@ -249,6 +302,13 @@ export class RaceTape {
       else if (padA) car.padBoost = Math.max(0.0001, padA - (time - from))
       else car.padBoost = padB ? padB + (to - time) : 1.2
     }
+    const player = this.view.player
+    this.view.lap = 1 + player.lapTimes.length
+    if (!this.view.elimination) this.view.lap = Math.min(this.view.lap, this.view.laps)
+    this.view.lapStart = player.splits[3 * (this.view.lap - 1) - 1] ?? 0
+    this.view.timeInLap = time - this.view.lapStart
+    this.view.bestLap = player.lapTimes.length ? Math.min(...player.lapTimes) : 0
+    this.view.position = player.eliminatedAt ? this.view.active.length + 1 : this.view.order.indexOf(player) + 1
     return this.view
   }
 }

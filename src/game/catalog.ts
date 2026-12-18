@@ -50,11 +50,30 @@ export const cars = [
 ]
 
 export const opponents = [
-  { name: 'KIRA', model: 0 },
-  { name: '零介', model: 2 },
-  { name: 'SORA', model: 1 },
-  { name: '阿焰', model: 0 },
-  { name: 'VEX', model: 1 },
+  { name: 'KIRA', model: 0, habit: '连续弯走线稳定。提前回正，出弯加速超过她。' },
+  {
+    name: '零介',
+    model: 2,
+    habit: '入弯会往内线切。松油门让他先转，再加速出弯。',
+    specialty: { track: 'underground', hint: '擅长隧道连续变向。提前减速，抢下一弯内侧。' },
+  },
+  {
+    name: 'SORA',
+    model: 1,
+    habit: '偏爱在直道喷射。跟车蓄能，等他收油再超车。',
+    specialty: { track: 'sunset', hint: '会留氮气冲刺末段桥面。先跟车，再借桥上加速带反超。' },
+  },
+  { name: '阿焰', model: 0, habit: '喜欢抢内线，出弯容易走宽。入弯让出内侧，交叉反超。' },
+  { name: 'VEX', model: 1, habit: '紧跟前车蓄能，擅长末段反击。留一次氮气防守。' },
+] as const
+
+// The IDs also identify championship drivers. Grid position is independent
+// of personality, pace, cosmetics and stored season standings.
+export const grids = [
+  [1, 2, 3, 4, 5],
+  [3, 5, 1, 2, 4],
+  [2, 4, 5, 1, 3],
+  [5, 1, 4, 3, 2],
 ] as const
 
 export const paints = [
@@ -83,6 +102,13 @@ export const modes = [
   { id: 'race', name: '街头竞速', title: 'CIRCUIT', desc: '与五名车手同场竞速，争夺第一。' },
   { id: 'time', name: '计时挑战', title: 'TIME ATTACK', desc: '单圈冲刺，挑战自己的最快幽灵车。' },
   { id: 'drift', name: '漂移挑战', title: 'DRIFT', desc: '连续甩尾获得高分，碰撞会打断连击。' },
+  {
+    id: 'elimination',
+    name: '末位淘汰赛',
+    title: 'KNOCKOUT',
+    desc: '30 秒后淘汰末位，此后每 20 秒淘汰一辆，存活到最后。',
+  },
+  { id: 'duel', name: '宿敌对决', title: 'DUEL', desc: '与一名宿敌并排发车，先冲线者胜。' },
 ] as const
 export type Mode = (typeof modes)[number]['id']
 export type Theme = 'night' | 'sunset' | 'underground' | 'sky'
@@ -320,11 +346,13 @@ export const courses: Course[] = [
   },
 ]
 export const difficultyNames = ['轻松', '标准', '专家']
-export type EventSetup = { course: number; mode: Mode; laps: number; difficulty: number }
+export type EventSetup = { course: number; mode: Mode; laps: number; difficulty: number; rival?: number }
+export const competitive = (mode: Mode) => mode === 'race' || mode === 'elimination' || mode === 'duel'
 
 export function medalFor(setup: EventSetup, value: number) {
   const c = courses[setup.course]
-  const limits = setup.mode === 'race' ? [1, 2, 3] : setup.mode === 'time' ? c.targets : c.scores
+  if (setup.mode === 'duel') return value === 1 ? 3 : 0
+  const limits = competitive(setup.mode) ? [1, 2, 3] : setup.mode === 'time' ? c.targets : c.scores
   const i = limits.findIndex(target => (setup.mode === 'drift' ? value >= target : value <= target))
   return i < 0 ? 0 : 3 - i
 }

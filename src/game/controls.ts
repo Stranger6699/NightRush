@@ -1,5 +1,5 @@
 import type { Input } from './vehicle'
-import { clamp, smooth } from './math'
+import { smooth } from './math'
 import type { Settings } from './profile'
 
 export type Button = 'gas' | 'brake' | 'left' | 'right' | 'handbrake' | 'nitro' | 'rear'
@@ -62,6 +62,7 @@ const keyBindings: Record<Button, string[]> = {
   nitro: ['ShiftLeft', 'ShiftRight'],
   rear: ['KeyQ'],
 }
+const startingKeys = new Set([...keyBindings.gas, ...keyBindings.left, ...keyBindings.right])
 const padKeys: Partial<Record<Action, number>> = {
   up: 12,
   down: 13,
@@ -74,23 +75,42 @@ const padKeys: Partial<Record<Action, number>> = {
   reset: 8,
 }
 
+// Digital buttons always have full travel. Only the rate of application
+// changes. The stick keeps its dead zone and both end stops at any setting.
+export function steeringInput(buttons: number, axis: number, cfg: Pick<Settings, 'steering' | 'stick'>) {
+  if (buttons) return { steer: buttons, steerRate: cfg.steering / 100 }
+  const travel = smooth(0.09, 0.99, Math.abs(axis))
+  return { steer: travel ? Math.sign(axis) * travel ** (100 / cfg.stick) : 0, steerRate: 1 }
+}
+
 export class Controls {
   private held = new Set<string>()
   private touched = new Map<number, Button>()
   private pad?: Gamepad
+  private lastPoll = 0
+  private syncPad = false
+  private blockedButtons = new Set<number>()
+  private blockedAxes = new Set<number>()
   private lastPadKeys = new Set<Action>()
   private repeatAfter = 0
   private active = true
   private abort = new AbortController()
 
   constructor(
-    private command: (action: Action, source: Device) => void,
+    private command: (action: Action, source: Device, at: number) => void,
     private device: (d: Device) => void,
-    private unlock: () => void
+    private unlock: () => void,
+    private sample: (time: number) => void
   ) {
     const { signal } = this.abort
     window.addEventListener('keydown', this.keyDown, { signal })
-    window.addEventListener('keyup', e => this.held.delete(e.code), { signal })
+    window.addEventListener(
+      'keyup',
+      e => {
+        if (this.held.delete(e.code)) this.sample(e.timeStamp)
+      },
+      { signal }
+    )
     window.addEventListener(
       'pointerdown',
       e => {
@@ -100,11 +120,17 @@ export class Controls {
       { signal, capture: true }
     )
     for (const evt of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
-      window.addEventListener(evt, e => this.touched.delete(e.pointerId), { signal, capture: true })
+      window.addEventListener(
+        evt,
+        e => {
+          if (this.touched.delete(e.pointerId)) this.sample(e.timeStamp)
+        },
+        { signal, capture: true }
+      )
     }
   }
   private keyDown = (e: KeyboardEvent) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return
+    if (!this.active || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return
     if (e.target instanceof HTMLInputElement && e.target.type === 'text') return
     if (e.code === 'Tab') {
       this.device('keys')
@@ -118,16 +144,41 @@ export class Controls {
     this.device('keys')
     if (!e.repeat) this.unlock()
     this.held.add(e.code)
-    if (cmd) this.command(cmd, 'keys')
+    if (!e.repeat) this.sample(e.timeStamp)
+    if (cmd) this.command(cmd, 'keys', e.timeStamp)
   }
 
-  poll(time: number, inRace: boolean) {
-    if (!this.active) return
+  private readPad() {
     this.pad = navigator.getGamepads?.().find((p): p is Gamepad => !!p && p.connected)
     if (!this.pad) {
       this.lastPadKeys.clear()
+      this.blockedButtons.clear()
+      this.blockedAxes.clear()
+      this.syncPad = false
       return
     }
+    if (this.syncPad) {
+      this.blockHeldPad(false)
+      this.syncPad = false
+    }
+    for (const i of this.blockedButtons) {
+      if ((this.pad.buttons[i]?.value ?? 0) <= 0.02) this.blockedButtons.delete(i)
+    }
+    for (const i of this.blockedAxes) {
+      if (Math.abs(this.pad.axes[i] ?? 0) <= 0.09) this.blockedAxes.delete(i)
+    }
+  }
+  poll(time: number, inRace: boolean) {
+    if (!this.active) return
+    const previous = this.lastPoll
+    this.lastPoll = time
+    this.readPad()
+    if (!this.pad) return
+    // Use the controller's sample time when available. Zero, stale or
+    // out-of-clock timestamps fall back to the normal sample at this paint.
+    const stamp = this.pad.timestamp
+    const at = stamp > previous && stamp < time ? stamp : time
+    if (inRace && at < time) this.sample(at)
     const pressed = new Set<Action>()
     for (const action of Object.keys(padKeys) as Action[]) {
       if (this.button(padKeys[action]!) > 0.52) pressed.add(action)
@@ -140,12 +191,13 @@ export class Controls {
     }
     if (inRace && (Math.abs(this.axis(0)) > 0.2 || this.button(7) > 0.1)) this.device('pad')
     for (const cmd of pressed) {
+      if (this.blockedButtons.has(padKeys[cmd]!)) continue
       const repeat = this.lastPadKeys.has(cmd)
       if (repeat && (inRace || !['left', 'right', 'up', 'down'].includes(cmd) || time < this.repeatAfter)) continue
       this.repeatAfter = time + (repeat ? 162 : 346)
       this.device('pad')
       this.unlock()
-      this.command(cmd, 'pad')
+      this.command(cmd, 'pad', at)
     }
     this.lastPadKeys = pressed
   }
@@ -154,6 +206,7 @@ export class Controls {
     const target = e.currentTarget as HTMLElement
     if (target.setPointerCapture) target.setPointerCapture(e.pointerId)
     this.touched.set(e.pointerId, action)
+    this.sample(e.timeStamp)
     this.device('touch')
   }
   private on(action: Button) {
@@ -162,25 +215,25 @@ export class Controls {
     return false
   }
   private axis(i: number) {
-    return this.pad?.axes[i] ?? 0
+    return this.blockedAxes.has(i) ? 0 : (this.pad?.axes[i] ?? 0)
   }
   private button(i: number) {
-    return this.pad?.buttons[i]?.value ?? 0
+    return this.blockedButtons.has(i) ? 0 : (this.pad?.buttons[i]?.value ?? 0)
   }
   get rear() {
     return this.on('rear') || this.button(5) > 0.5
   }
   read(cfg: Settings): Input {
-    const k = this.axis(0)
-    const analog = Math.sign(k) * smooth(0.09, 0.99, Math.abs(k))
     const keyboard =
       Number(this.on('right') || this.button(15) > 0.5) - Number(this.on('left') || this.button(14) > 0.5)
     const brake = this.on('brake') ? 1 : this.button(6)
-    const gas = this.on('gas') || cfg.autoGas || this.button(0) > 0.5 ? 1 : this.button(7)
+    const manual = this.on('gas') || this.button(0) > 0.5 ? 1 : this.button(7)
+    const gas = cfg.autoGas ? 1 : manual
     return {
+      manualGas: manual > 0.1,
       gas: brake > 0.02 ? 0 : gas,
       brake,
-      steer: clamp((keyboard || analog) * cfg.steering * 0.01, -1, 1),
+      ...steeringInput(keyboard, this.axis(0), cfg),
       handbrake: this.on('handbrake') || this.button(2) > 0.5,
       nitro: this.on('nitro') || this.button(4) > 0.5,
     }
@@ -189,11 +242,35 @@ export class Controls {
     this.held.clear()
     this.touched.clear()
   }
+  private blockHeldPad(starting: boolean) {
+    if (!this.pad) return
+    for (const [i, button] of this.pad.buttons.entries()) {
+      // Keep RT and directional steering on the grid. A selects menus too.
+      if (starting && (i === 7 || i === 14 || i === 15)) continue
+      if (button.value > 0.02) this.blockedButtons.add(i)
+    }
+    for (const i of [0, 1]) {
+      if (starting && i === 0) continue
+      if (Math.abs(this.pad.axes[i] ?? 0) > 0.09) this.blockedAxes.add(i)
+    }
+  }
+  enterRace(starting: boolean) {
+    // Keep deliberate acceleration and steering pressed during loading.
+    // On resume, require a fresh press from every device.
+    for (const key of this.held) {
+      if (!starting || !startingKeys.has(key)) this.held.delete(key)
+    }
+    this.touched.clear()
+    if (this.active) this.readPad()
+    this.blockHeldPad(starting)
+  }
   setActive(on: boolean) {
     this.active = on
     if (!on) {
       this.clear()
       this.pad = undefined
+      this.syncPad = true
+      this.lastPadKeys.clear()
     }
   }
   dispose() {
@@ -214,6 +291,20 @@ export function acceptFocus() {
 }
 
 export function navigate(action: 'up' | 'down' | 'left' | 'right') {
+  const xAxis = action === 'left' || action === 'right'
+  const sign = action === 'left' || action === 'up' ? -1 : 1
+  // Up/down normally moves focus. A long, read-only guide or a focused
+  // archive also needs to be readable without a mouse or touchscreen.
+  if (!xAxis) {
+    const scroll = document.querySelector<HTMLElement>(
+      '[data-page] [data-scroll="page"], [data-page] [data-scroll]:focus'
+    )
+    if (scroll) {
+      const before = scroll.scrollTop
+      scroll.scrollTop += sign * scroll.clientHeight * 0.65
+      if (before !== scroll.scrollTop) return
+    }
+  }
   const all = [
     ...document.querySelectorAll<HTMLElement>(
       '[data-page] button:not(:disabled),[data-page] input:not(:disabled),[data-page] [tabindex="0"]'
@@ -224,8 +315,6 @@ export function navigate(action: 'up' | 'down' | 'left' | 'right') {
     focusPrimary()
     return
   }
-  const xAxis = action === 'left' || action === 'right'
-  const sign = action === 'left' || action === 'up' ? -1 : 1
   if (el instanceof HTMLInputElement && el.type === 'range' && xAxis) {
     if (sign === 1) el.stepUp()
     else el.stepDown()

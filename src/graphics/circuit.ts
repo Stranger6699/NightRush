@@ -4,6 +4,7 @@ import { angleDiff, randomSource } from '../game/math'
 import { billboard, City, dark, neon, offset, panel, steel, tower, wall } from './architecture'
 import { Batch, fromHex, type Surface, type V } from './mesh'
 import { buildBay, buildSky, buildPlants, buildWater } from './districts'
+import { StreetScene } from './streets'
 
 export const place = (p: RoadPoint, lateral: number, h: number, back = 0): V => [
   p.x + p.rx * lateral - p.rz * back,
@@ -170,6 +171,7 @@ function overhead(b: Batch, t: Track, s: number, color: number, wide = false) {
     }
     b.box(...pt(0, h + 2.36, d * edge), w * 5.37, 0.13, 0.19, steel, r)
   }
+  return { origin: pt(0, h + 0.6), yaw: r }
 }
 
 function clearance(t: Track, x: number, z: number, r: number) {
@@ -259,10 +261,13 @@ function districts(city: City, t: Track) {
 
 export class Circuit {
   private water?: Mesh
+  readonly street: StreetScene
   constructor(
     readonly city: City,
     readonly track: Track
-  ) {}
+  ) {
+    this.street = new StreetScene(city, track)
+  }
   async build(report: (v: number) => Promise<void>) {
     const city = this.city,
       t = this.track,
@@ -337,8 +342,11 @@ export class Circuit {
     const special = new Batch()
     if (theme === 0 || theme === 2) {
       for (const f of [0.044, 0.209, 0.324, 0.425, 0.534, 0.616, 0.736, 0.892, 0.95]) {
-        if (!t.inTunnel(t.length * f))
-          overhead(special, t, t.length * f, rand() < 0.5 ? primary : secondary, rand() > 0.5)
+        const at = t.length * f
+        if (t.inTunnel(at)) continue
+        const rail = overhead(special, t, at, rand() < 0.5 ? primary : secondary, rand() > 0.5)
+        if (theme === 0 && (f === 0.044 || f === 0.425 || f === 0.736))
+          this.street.train(special, at, rail.origin, rail.yaw, f === 0.425 ? -1 : 1)
       }
     }
     city.batch(special)

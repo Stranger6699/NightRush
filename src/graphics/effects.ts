@@ -11,11 +11,14 @@ import {
   Uniform,
   Vector3,
 } from 'three'
-import { clamp, randomSource } from '../game/math'
+import { clamp, damp, randomSource, smooth } from '../game/math'
 import type { Race } from '../game/race'
+import type { Vehicle } from '../game/vehicle'
 import { profiles } from './body'
+import { Airflow } from './airflow'
 import type { CarModel, World } from './world'
 import { type V } from './mesh'
+import { portalLight, tireWater, wetRoad } from './weather'
 
 const rainVertex = `attribute float atEnd;
   uniform float uTime;
@@ -36,20 +39,39 @@ const rainFrag = `varying float vAlpha;void main(){gl_FragColor=vec4(.59,.75,1.,
 
 const particleVertex = `
   uniform float uHeight;
+  uniform vec3 uVelocity;
+  uniform float uReduced;
   attribute vec4 tint;
   attribute vec2 shape;
+  attribute vec3 velocity;
   varying vec4 vTint;
   varying float vShape;
+  varying vec3 vStreak;
   void main() {
     vec4 eye=modelViewMatrix*vec4(position,1.);
     vTint=tint;
     vShape=shape.y;
-    gl_PointSize=clamp(shape.x*uHeight*projectionMatrix[1][1]*.5/max(.04,-eye.z),1.,600.);
+    float size=shape.x;
+    vStreak=vec3(1.,0.,1.);
+    if (shape.y==2. && eye.z<-.05 && uReduced<.5) {
+      // Project the motion relative to the camera through the lens. Each
+      // spark or splash forms one continuous streak, even on a slow frame.
+      vec3 rel=mat3(viewMatrix)*(velocity-uVelocity);
+      vec2 travel=rel.xy-rel.z*eye.xy/eye.z;
+      float distance=length(travel);
+      if(distance>.1){
+        size+=min(6.*size,distance*.0039);
+        vStreak=vec3(travel/distance,size/shape.x);
+      }
+    }
+    gl_PointSize=clamp(size*uHeight*projectionMatrix[1][1]*.5/max(.04,-eye.z),1.,600.);
     gl_Position=projectionMatrix*eye;
   }`
 const particleFrag = `
+  uniform sampler2D uNoise;
   varying vec4 vTint;
   varying float vShape;
+  varying vec3 vStreak;
   void main(){
     vec2 q=2.*gl_PointCoord-1.;
     float r=length(q);
@@ -57,13 +79,28 @@ const particleFrag = `
     if (vShape<.5) k=exp(-r*r*4.)*(1.-smoothstep(.72,1.,r));
     else if(vShape<1.5) {
       k=pow(max(0.,1.-r),3.)+.34*exp(-abs(q.y)*79.)*max(0.,1.-abs(q.x));
-    } else if(vShape<2.5) k=pow(k,.83);
-    else k=exp(-r*4.)*(1.-smoothstep(.5,.94,r));
-    gl_FragColor=vec4(vTint.rgb,k*vTint.a);
+    } else if(vShape<2.5) {
+      q.y=-q.y;
+      float along=dot(q,vStreak.xy);
+      float across=dot(q,vec2(-vStreak.y,vStreak.x));
+      float end=max(0.,abs(along)-1.+1./vStreak.z);
+      float width=length(vec2(across,end))*vStreak.z;
+      k=(1.-smoothstep(.08,1.,width))*(.67+.33*along);
+    }
+    else {
+      vec2 turbulence=texture2D(uNoise,q*.19+vShape).rg;
+      float cloud=length(q+(turbulence-.5)*.69);
+      k=(1.-smoothstep(.0,.98,cloud))*(1.-smoothstep(.61,.98,r));
+      k*=1.-smoothstep(.17,.68,q.y);
+    }
+    // Premultiplied colour keeps vapour translucent, lamps and fire additive.
+    float alpha=k*vTint.a;
+    gl_FragColor=vec4(vTint.rgb*alpha,vShape>2.5 ? alpha : 0.);
   }`
 
 const capacity = 1536
-const maxTracks = 960
+const maxTracks = 2048
+const footprint = () => Array.from({ length: 4 }, () => new Vector3())
 const attr = (n: number, sz: number) => new BufferAttribute(new Float32Array(n * sz), sz).setUsage(DynamicDrawUsage)
 
 interface Puff {
@@ -80,6 +117,9 @@ interface Puff {
 }
 const blue: V = [0.22, 0.64, 1.9],
   red: V = [1.5, 0.019, 0.041],
+  ember: V = [2.3, 1.13, 0.27],
+  spray: V = [0.42, 0.66, 1],
+  vapor: V = [0.67, 0.71, 0.85],
   white: V = [0.46, 0.74, 1.1]
 
 export class EffectsSystem {
@@ -87,33 +127,45 @@ export class EffectsSystem {
   private xyz = attr(capacity, 3)
   private tint = attr(capacity, 4)
   private shape = attr(capacity, 2)
+  private velocity = attr(capacity, 3)
+  private readonly motion = new Uniform(new Vector3())
   private readonly points: Points<BufferGeometry, ShaderMaterial>
+  private readonly airflow: Airflow
   private readonly particles: Puff[] = []
   private readonly rain: LineSegments<BufferGeometry, ShaderMaterial>
   private readonly skids: Mesh<BufferGeometry, ShaderMaterial>
   private readonly lines = attr(maxTracks * 6, 3)
   private readonly life = attr(maxTracks * 6, 1)
   private readonly tracks = attr(maxTracks * 6, 2)
-  private prevSkid: Vector3[] = []
+  private readonly previous = Array.from({ length: 6 }, () => ({ points: footprint(), time: -1, hit: 0 }))
+  private next = footprint()
+  private readonly temp = new Vector3()
+  private live = 0
   private lineIndex = 0
   private count = 0
   private hitFrame = 0
-  private prevTime = 0
 
   constructor(private world: World) {
+    this.airflow = new Airflow(world)
     const g = new BufferGeometry()
     g.setAttribute('position', this.xyz)
     g.setAttribute('tint', this.tint)
     g.setAttribute('shape', this.shape)
+    g.setAttribute('velocity', this.velocity)
     this.points = new Points(
       g,
       new ShaderMaterial({
         vertexShader: particleVertex,
         fragmentShader: particleFrag,
         transparent: true,
-        blending: AdditiveBlending,
+        premultipliedAlpha: true,
         depthWrite: false,
-        uniforms: { uHeight: new Uniform(768) },
+        uniforms: {
+          uHeight: new Uniform(768),
+          uNoise: world.uniforms.uNoise,
+          uVelocity: this.motion,
+          uReduced: world.uniforms.uReduced,
+        },
       })
     )
     const rain = new BufferGeometry()
@@ -134,7 +186,7 @@ export class EffectsSystem {
         blending: AdditiveBlending,
         vertexShader: rainVertex,
         fragmentShader: rainFrag,
-        uniforms: { uVelocity: new Uniform(new Vector3()), uTime: world.uniforms.uTime, uRain: new Uniform(1) },
+        uniforms: { uVelocity: this.motion, uTime: world.uniforms.uTime, uRain: new Uniform(1) },
       })
     )
     const skid = new BufferGeometry()
@@ -152,7 +204,7 @@ export class EffectsSystem {
         vertexShader: `attribute float birth;attribute vec2 tread;uniform float uTime;
         varying float vAlpha;varying vec3 vRubber;
         void main(){
-          vAlpha=tread.y*(1.-smoothstep(.96,5.,uTime-birth));
+          vAlpha=tread.y*(1.-smoothstep(1.6,6.5,uTime-birth));
           vRubber=vec3(position.xz,tread.x);
           gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
         }`,
@@ -162,7 +214,7 @@ export class EffectsSystem {
           float edge=1.-smoothstep(.61,1.,w);
           float groove=smoothstep(.036,.135,abs(w-.38));
           float textureMix=texture2D(uNoise,vRubber.xy*.74).a;
-          gl_FragColor=vec4(.011,.012,.024,vAlpha*(.42+.51*textureMix)*edge*(.61+.39*groove));
+          gl_FragColor=vec4(.011,.012,.024,vAlpha*(.62+.38*textureMix)*edge*(.64+.36*groove));
         }`,
       })
     )
@@ -178,8 +230,13 @@ export class EffectsSystem {
 
   reset() {
     this.hitFrame = 0
-    this.prevSkid.length = this.particles.length = this.count = this.lineIndex = 0
-    this.prevTime = 0
+    this.world.lens.travel = this.world.lens.drops = this.world.lens.mist = 0
+    this.world.lens.exposure = 1
+    this.live = this.count = this.lineIndex = 0
+    for (const state of this.previous) {
+      state.time = -1
+      state.hit = 0
+    }
     this.life.array.fill(-20)
     this.life.needsUpdate = true
     this.skids.geometry.setDrawRange(0, 0)
@@ -193,20 +250,22 @@ export class EffectsSystem {
     this.count++
   }
 
-  private skidMarks(car: CarModel, time: number, strength: number) {
-    const next: Vector3[] = []
+  private skidMarks(car: CarModel, i: number, time: number, strength: number) {
+    const prev = this.previous[i]
+    const elapsed = time - prev.time
+    if (prev.time >= 0 && elapsed < (i === 0 ? 1 / 45 : 1 / 21)) return
     const z = profiles[car.model].rearAxle
-    for (const side of [-1, 1])
-      for (const w of [0.762, 1.01]) {
-        next.push(new Vector3(w * side, 0.018, z).applyMatrix4(car.root.matrixWorld))
-      }
-    if (this.prevSkid.length) {
-      const distance = next[0].distanceTo(this.prevSkid[0])
-      if (distance < 0.21) return
-      if (distance < 10)
+    const next = this.next
+    for (let k = 0; k < 4; k++) {
+      next[k].set((k < 2 ? -1 : 1) * (k % 2 ? 1.046 : 0.752), 0.023, z).applyMatrix4(car.root.matrixWorld)
+    }
+    if (prev.time >= 0 && elapsed < 0.15) {
+      const distance = next[0].distanceTo(prev.points[0])
+      if (distance < 0.18) return
+      if (distance < Math.min(10, 126 * elapsed + 0.6))
         for (const k of [0, 2]) {
-          const a = this.prevSkid[k],
-            b = this.prevSkid[k + 1],
+          const a = prev.points[k],
+            b = prev.points[k + 1],
             c = next[k + 1],
             d = next[k]
           let j = (this.lineIndex % maxTracks) * 6
@@ -218,45 +277,199 @@ export class EffectsSystem {
           }
           this.lineIndex++
           this.skids.geometry.setDrawRange(0, Math.min(maxTracks, this.lineIndex) * 6)
-          this.lines.needsUpdate = this.life.needsUpdate = this.tracks.needsUpdate = true
+          for (const attribute of [this.lines, this.life, this.tracks]) {
+            attribute.addUpdateRange((j - 6) * attribute.itemSize, 6 * attribute.itemSize)
+            attribute.needsUpdate = true
+          }
         }
     }
-    this.prevSkid = next
+    this.next = prev.points
+    prev.points = next
+    prev.time = time
+  }
+
+  private particle() {
+    // Reuse the high-water mark of the pool across retries and replay seeks.
+    return (this.particles[this.live++] ??= {
+      p: new Vector3(),
+      v: new Vector3(),
+      tint: white,
+      age: 0,
+      life: 0,
+      radius: 0,
+      expand: 0,
+      alpha: 0,
+      kind: 0,
+      gravity: 0,
+    })
+  }
+
+  private tirePlume(
+    car: CarModel,
+    driver: Vehicle,
+    side: number,
+    dt: number,
+    level: number,
+    rain: boolean,
+    skid: number,
+    front = false
+  ) {
+    const speed = smooth(10, 78, driver.speed)
+    const z = front ? profiles[car.model].frontAxle : profiles[car.model].rearAxle
+    const at = this.temp.set(0.899 * side, 0.084, z).applyMatrix4(car.root.matrixWorld)
+    const water = tireWater(driver.track, driver.s - z, at.x, at.z, this.world.uniforms.uNoise.value)
+    if ((water && !rain) || (front && water < 0.47)) return
+    const rate = water ? speed * (68 + 128 * water) + 58 * skid : 100 * skid
+    if (rate < 1) return
+    const count = Math.floor(this.rng() + dt * level * rate)
+    for (let k = 0; k < count && this.live < capacity; k++) {
+      const f = this.particle()
+      const droplet = water && this.rng() < 0.42
+      const lag = (dt * (k + this.rng())) / count
+      // Spread emissions along the actual wheel path between rendered poses.
+      f.p.copy(at)
+      if (!droplet) f.p.y += 0.13
+      f.p.x -= lag * driver.speed * Math.sin(driver.heading)
+      f.p.z += lag * driver.speed * Math.cos(driver.heading)
+      const spread = water ? (droplet ? 3 : 1.8) + this.rng() * (3.1 + 4 * speed) : this.rng() * 2.2
+      const height = water ? 0.86 + this.rng() * (droplet ? 5.2 : 2.53) : 1.07 + this.rng() * 1.76
+      f.v.set(side * spread, height, this.rng() * 2).applyQuaternion(car.root.quaternion)
+      // The plume is carried forward before the surrounding air slows it.
+      const carry = driver.speed * (water ? 0.68 : 0.41)
+      f.v.x += carry * Math.sin(driver.heading)
+      f.v.z -= carry * Math.cos(driver.heading)
+      f.age = lag - dt
+      f.life = (water ? 0.21 : 0.42) + this.rng() * 0.18
+      f.tint = water ? spray : vapor
+      f.radius = droplet ? 0.013 + this.rng() * 0.032 : water ? 0.48 : 0.57
+      f.expand = droplet ? 0.015 : water ? 4.8 : 5.1
+      f.alpha = droplet ? 1.28 : water ? 0.26 + 0.09 * water : 0.43
+      f.kind = droplet ? 2 : 3 + this.rng()
+      f.gravity = droplet ? 13 : water ? 3 : 0
+    }
+  }
+
+  private sparks(car: CarModel, driver: Vehicle, force: number, level: number) {
+    const side = driver.impactSide
+    const angle = driver.yaw - driver.track.node(driver.s).yaw
+    const corner = -1.5 * clamp(side * Math.sin(angle) * 4, -1, 1)
+    const count = Math.ceil((6 + 28 * force) * level)
+    for (let k = 0; k < count && this.live < capacity; k++) {
+      const f = this.particle()
+      f.p.set(side * 1.075, 0.17 + this.rng() * 0.46, corner + this.rng() - 0.5).applyMatrix4(car.root.matrixWorld)
+      f.v
+        .set(-side * this.rng() * 5, 1.6 + this.rng() * 5.2, 3 + this.rng() * 14)
+        .applyQuaternion(car.root.quaternion)
+      f.tint = ember
+      f.age = 0
+      f.life = 0.16 + this.rng() * 0.31
+      f.radius = 0.026 + this.rng() * 0.033
+      f.expand = -0.039
+      f.alpha = 1.7
+      f.kind = 2
+      f.gravity = 16
+    }
   }
 
   impact(strength: number) {
     this.hitFrame = clamp(this.hitFrame + strength)
   }
 
-  update(models: CarModel[], race: Race | null, h: number, rain: boolean, dt: number, level: number) {
+  update(
+    models: CarModel[],
+    race: Race | null,
+    h: number,
+    rain: boolean,
+    dt: number,
+    level: number,
+    reduced = false,
+    cockpit = false
+  ) {
     this.count = 0
     const time = this.world.uniforms.uTime.value
     const player = race?.player
     const wet = this.world.theme === 0
-    this.rain.visible = rain && wet && this.world.uniforms.uTunnel.value < 0.98
+    const light = race ? portalLight(race.track, race.player.s, reduced) : { cover: 0, exposure: 1 }
+    this.world.uniforms.uTunnel.value = light.cover
+    this.world.uniforms.uReduced.value = Number(reduced)
+    this.airflow.update(race?.result ? null : race)
+    const lens = this.world.lens
+    lens.exposure = light.exposure
+    lens.cockpit = cockpit
+    lens.drops = rain && wet && race ? (1 - light.cover) * (reduced ? 0.42 : 1) : 0
+    lens.travel = reduced || !race ? 0 : race.player.s + race.elapsed * 3.4
+    const lead = race?.draftTarget ? race.rivals.find(r => r.id === race.draftTarget) : undefined
+    const wake = race && !race.result && lead && wetRoad(race.track, lead.s) ? race.wake : 0
+    lens.mist = lens.drops ? damp(lens.mist, wake * lens.drops, wake ? 7 : 5, dt) : 0
+    this.rain.visible = rain && !reduced && wet && light.cover < 0.98
+    const v = player?.speed || 0,
+      yaw = player?.heading || 0
+    this.motion.value.set(Math.sin(yaw) * v, 0, -Math.cos(yaw) * v)
     if (this.rain.visible) {
-      const v = player?.speed || 0,
-        yaw = player?.heading || 0
       this.rain.geometry.setDrawRange(0, Math.floor(2350 * level) * 2)
-      this.rain.material.uniforms.uVelocity.value.set(Math.sin(yaw) * v, 0, -Math.cos(yaw) * v)
       this.rain.material.uniforms.uRain.value =
         (1 - this.world.uniforms.uTunnel.value) * (player?.speed ? 0.82 : 0.72)
     }
     this.points.material.uniforms.uHeight.value = h
     for (let i = 0; i < models.length; i++) {
       const car = models[i]
-      if (!car.root.visible || i >= 6) continue
+      const prev = this.previous[i]
+      if (!car.root.visible && i !== 0) {
+        prev.time = -1
+        continue
+      }
       car.root.updateMatrixWorld()
       const driver = race?.all[i]
-      const pos = (x: number, y: number, z: number) => new Vector3(x, y, z).applyMatrix4(car.root.matrixWorld)
+      if (driver && player) {
+        const near = i === 0 || Math.abs(driver.track.delta(driver.s, player.s)) < (level < 1 ? 58 : 110)
+        const gripLoss = driver.drift * smooth(0.065, 0.24, Math.abs(driver.slip))
+        const skid = Math.max(gripLoss, smooth(0.82, 0.99, driver.brake) * 0.72)
+        const moving = near && !race?.result && !driver.finish && !driver.eliminatedAt && driver.speed > 10
+        if (dt > 0) {
+          if (moving) {
+            const amount = level * (i === 0 ? 1 : 0.66) * (reduced ? 0.52 : 1)
+            this.tirePlume(car, driver, -1, dt, amount, rain, skid)
+            this.tirePlume(car, driver, 1, dt, amount, rain, skid)
+            if (wet && rain && !reduced && level === 1 && driver.speed > 24) {
+              this.tirePlume(car, driver, -1, dt, amount * 0.42, rain, skid, true)
+              this.tirePlume(car, driver, 1, dt, amount * 0.42, rain, skid, true)
+            }
+          }
+          if (moving && skid > 0.12 && driver.immunity === 0) {
+            const wet = wetRoad(driver.track, driver.s)
+            this.skidMarks(car, i, time, (0.43 + 0.5 * skid) * (wet ? 0.64 : 1))
+          } else prev.time = -1
+          // Replay plays the recorded rise in collision force without firing
+          // a race event. Seeking to a single pose never emits new particles.
+          const rise = driver.collision > prev.hit + 0.05 ? driver.collision : 0
+          const force = i === 0 ? Math.max(rise, this.hitFrame) : rise
+          if (force && driver.impactSide) this.sparks(car, driver, force, level)
+          if (i === 0) this.hitFrame = 0
+        }
+        prev.hit = driver.collision
+      }
+      if (!car.root.visible) continue
+      const pos = (x: number, y: number, z: number) => this.temp.set(x, y, z).applyMatrix4(car.root.matrixWorld)
       const { length: len } = profiles[car.model]
-      const fast = driver && (driver.boosting || driver.padBoost > 0.04)
+      const fast = driver?.powered
       const throttle = driver?.throttle ?? 0
       const shift = !!driver && driver.shiftTimer > 0.116 && driver.gear > 1 && throttle > 0.75
       for (const side of [-1, 1]) {
-        this.point(pos(side * 0.651, 0.706, len + 0.147), 1.34, red, 0.28 + (driver?.brake || 0) * 0.26, 1)
-        this.point(pos(side * 0.716, profiles[car.model].nose - 0.079, -len - 0.145), 1.48, white, 0.41, 1)
-        if (fast || shift) {
+        this.point(
+          pos(side * 0.651, 0.706, len + 0.147),
+          1.34,
+          red,
+          (0.28 + (driver?.brake || 0) * 0.26) * car.visibility,
+          1
+        )
+        this.point(
+          pos(side * 0.716, profiles[car.model].nose - 0.079, -len - 0.145),
+          1.48,
+          white,
+          0.41 * car.visibility,
+          1
+        )
+        if ((fast || shift) && !race?.result && !driver?.eliminatedAt) {
           const burst = fast ? 1 : 0.41
           const jet = fast ? blue : ([1.9, 0.38, 0.063] as V)
           for (const x of car.model === 2 ? [0.704] : [0.578, 0.747]) {
@@ -274,78 +487,28 @@ export class EffectsSystem {
           }
           this.point(pos(side * 0.653, 0.23, len + 0.31), 1.48, jet, 0.49, 1)
         }
-        if (driver && dt > 0 && !driver.finish && driver.speed > 14) {
-          const drift = driver.drift > 0.21 && Math.abs(driver.slip) > 0.08
-          const spray = wet && this.world.uniforms.uTunnel.value < 0.45
-          if ((drift || spray) && this.rng() < dt * level * (drift ? 120 : 22)) {
-            const tint: V = drift ? [0.682, 0.69, 0.94] : [0.53, 0.69, 1]
-            const at = pos(side * 0.91, 0.112, len - 0.48)
-            const v = new Vector3(
-              side * (this.rng() - 0.4) * 2,
-              0.37 + this.rng() * 1.43,
-              0.3 + this.rng() * 1.91
-            ).applyQuaternion(car.root.quaternion)
-            this.particles.push({
-              p: at,
-              v,
-              tint,
-              age: 0,
-              life: drift ? 0.59 : 0.27,
-              radius: 0.47,
-              expand: drift ? 3.4 : 2.87,
-              alpha: drift ? 0.36 : 0.17,
-              kind: 0,
-              gravity: 0,
-            })
-          }
-        }
-      }
-      if (i === 0) {
-        if (
-          driver &&
-          !driver.finish &&
-          (driver.drift > 0.26 || driver.brake > 0.86) &&
-          driver.speed > 10 &&
-          time > this.prevTime
-        ) {
-          this.skidMarks(car, time, (0.36 + 0.35 * driver.drift) * (wet ? 0.8 : 1))
-        } else if (!driver || driver.brake < 0.81) this.prevSkid.length = 0
-        if (driver && this.hitFrame > 0) {
-          const side = driver.impactSide
-          for (let n = 0; n < Math.ceil(28 * this.hitFrame * level); n++) {
-            const v = new Vector3(
-              -side * this.rng() * 6,
-              1.6 + this.rng() * 6,
-              3 + this.rng() * 14
-            ).applyQuaternion(car.root.quaternion)
-            this.particles.push({
-              p: pos(side * 1.092, 0.18 + this.rng() * 0.52, 0.32 + this.rng() * 1.6),
-              v,
-              tint: [2.3, 1.13, 0.27],
-              age: 0,
-              life: 0.2 + this.rng() * 0.38,
-              radius: 0.068 + this.rng() * 0.068,
-              expand: -0.04,
-              alpha: 2,
-              kind: 2,
-              gravity: 15.6,
-            })
-          }
-          this.hitFrame = 0
-        }
       }
     }
-    for (let j = this.particles.length - 1; j >= 0; j--) {
+    for (let j = this.live - 1; j >= 0; j--) {
       const f = this.particles[j]
       f.age += dt
-      if (f.age >= f.life) {
-        this.particles[j] = this.particles[this.particles.length - 1]
-        this.particles.pop()
+      if (f.age >= f.life || (!rain && f.tint === spray)) {
+        this.particles[j] = this.particles[--this.live]
+        this.particles[this.live] = f
         continue
       }
-      f.v.y -= f.gravity * dt
-      f.p.addScaledVector(f.v, dt)
-      this.point(f.p, f.radius + f.expand * f.age, f.tint, f.alpha * (1 - f.age / f.life), f.kind)
+      const ageStep = Math.min(dt, f.age)
+      if (f.kind > 2.5) {
+        const drag = Math.exp(-ageStep * 3)
+        f.v.x *= drag
+        f.v.z *= drag
+      }
+      f.v.y -= f.gravity * ageStep
+      f.p.addScaledVector(f.v, ageStep)
+      const radius = f.radius + f.expand * f.age,
+        alpha = f.alpha * (1 - f.age / f.life)
+      if (f.kind === 2 && this.count < capacity) this.velocity.setXYZ(this.count, f.v.x, f.v.y, f.v.z)
+      this.point(f.p, radius, f.tint, alpha, f.kind)
     }
     if (!race) {
       // Distant soft pools of light and street-lamp flares in the paddock.
@@ -362,10 +525,15 @@ export class EffectsSystem {
       }
     }
     this.points.geometry.setDrawRange(0, this.count)
-    this.xyz.needsUpdate = this.tint.needsUpdate = this.shape.needsUpdate = true
-    this.prevTime = time
+    if (this.count > 0) {
+      for (const attribute of [this.xyz, this.tint, this.shape, this.velocity]) {
+        attribute.addUpdateRange(0, this.count * attribute.itemSize)
+        attribute.needsUpdate = true
+      }
+    }
   }
   dispose() {
+    this.airflow.dispose()
     for (const m of [this.points, this.skids, this.rain]) {
       m.removeFromParent()
       m.geometry.dispose()
