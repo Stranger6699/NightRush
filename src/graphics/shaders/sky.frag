@@ -1,0 +1,30 @@
+varying vec3 vDirection;
+void main() {
+  vec3 d=normalize(vDirection);
+  float v=max(.0,d.y);
+  float night=float(uTheme==0. || uTheme==2.);
+  vec2 cloud=d.xz/(abs(d.y)+.085);
+  vec2 p=cloud*.068+uTime*vec2(.00073,.00031);
+  float noise=texture2D(uNoise,p).r+.26*texture2D(uNoise,p*2.6).r+.08*texture2D(uNoise,p*4.6).g;
+  float sun=sat(dot(uSun,d));
+  float hot=float(uTheme==1.);
+  vec3 lightColor=mix(vec3(.35,.6,1.),vec3(1.,.47,.18),hot);
+  vec3 color=mix(uHorizon,uSky,pow(sat(v*1.56),.71));
+  color+=pow(sun,12.)*lightColor*(.135+.14*hot);
+  float wisps=smoothstep(.5,.83,noise-.20*sun*sun*sun*sun);
+  vec3 clouds=mix(uSky*.54,uHorizon*(.71+.24*hot),exp(-v*2.3));
+  clouds+=lightColor*pow(sun,8.)*(.17+.19*hot);
+  color=mix(color,clouds,wisps*.84);
+  color+=lightColor*pow(sun,47.)*(.17+hot*.11);
+  float ang=acos(clamp(dot(d,uSun),-1.,1.));
+  float sunSize=mix(.056,.112,hot);
+  float core=1.-smoothstep(sunSize-.001,sunSize+.001,ang);
+  float bands=mix(1.,smoothstep(.025,.074,fract(d.y*41.))+.003,hot*sat((.161-d.y)*11.));
+  color+=mix(vec3(.89,.94,1.2),vec3(1.32,.89,.56),hot)*core*bands;
+  color+=lightColor*.078*exp(-33.*abs(ang-sunSize));
+  vec2 stars=vec2(atan(d.x,d.z),d.y)*480.;
+  float point=hash21(floor(stars));
+  color+=smoothstep(.997,.999,point)*night*smoothstep(.18,.55,v)*(1.-smoothstep(.0,.48,length(fract(stars)-.5)))*.82;
+  if(d.y<0.) color=mix(uHorizon,uSky*.38,smoothstep(.0,.44,-d.y));
+  gl_FragColor=vec4(color,1.);
+}

@@ -1,0 +1,259 @@
+import {
+  BufferGeometry,
+  Float32BufferAttribute,
+  HalfFloatType,
+  Mesh,
+  OrthographicCamera,
+  PerspectiveCamera,
+  ShaderMaterial,
+  Uniform,
+  UnsignedByteType,
+  Vector2,
+  Vector3,
+  WebGLRenderer,
+  WebGLRenderTarget,
+  type Texture,
+  type RenderTargetOptions,
+} from 'three'
+import type { World } from './world'
+import type { Road } from './road'
+import final from './shaders/final.frag?raw'
+
+const screenVert = `varying vec2 vUv;
+  void main(){vUv=.5*position.xy+.5;gl_Position=vec4(position,1.);}`
+const filterFrag = `varying vec2 vUv;
+  uniform vec2 uPixel;
+  uniform sampler2D uSource;
+  uniform float uThreshold;
+  vec3 extract(vec2 offset) {
+    vec3 rgb=texture2D(uSource,vUv+offset*uPixel).rgb;
+    float peak=max(rgb.r,max(rgb.g,rgb.b));
+    return rgb*mix(1.,smoothstep(.57,1.18,peak)*.84,uThreshold);
+  }
+  void main() {
+    vec3 col=extract(vec2(0.))*.2;
+    col+=(extract(vec2(.8,.8))+extract(vec2(.8,-.8))+extract(vec2(-.8,.8))+extract(vec2(-.8,-.8)))*.2;
+    gl_FragColor=vec4(col,1.);
+  }`
+
+export type RenderGrade = 'auto' | 'low' | 'medium' | 'high' | 'ultra'
+export type Effects = { speed: number; boost: number; hit: number; blur: number; bloom: number }
+
+export class Pipeline {
+  readonly renderer: WebGLRenderer
+  private screen: WebGLRenderTarget
+  private bloom: WebGLRenderTarget[]
+  private mirror: WebGLRenderTarget
+  private readonly virtual = new PerspectiveCamera()
+  private readonly ortho = new OrthographicCamera(-1, 1, 1, -1, 0, 1)
+  private readonly filter = new ShaderMaterial({
+    vertexShader: screenVert,
+    fragmentShader: filterFrag,
+    depthTest: false,
+    depthWrite: false,
+    uniforms: {
+      uPixel: new Uniform(new Vector2()),
+      uSource: new Uniform<Texture | null>(null),
+      uThreshold: new Uniform(1),
+    },
+  })
+  private readonly finish = new ShaderMaterial({
+    vertexShader: screenVert,
+    fragmentShader: final,
+    depthTest: false,
+    depthWrite: false,
+    uniforms: {
+      uScreen: new Uniform<Texture | null>(null),
+      uHalo: new Uniform<Texture | null>(null),
+      uGlow: new Uniform<Texture | null>(null),
+      uSoft: new Uniform<Texture | null>(null),
+      uPixel: new Uniform(new Vector2()),
+      uTime: new Uniform(0),
+      uBoost: new Uniform(0),
+      uHit: new Uniform(0),
+      uSpeed: new Uniform(0),
+      uBlur: new Uniform(0),
+      uBloom: new Uniform(1),
+      uAA: new Uniform(1),
+    },
+  })
+  private readonly tri = new Mesh(new BufferGeometry(), this.filter)
+  private grade: RenderGrade = 'auto'
+  private scale = 1
+  private mirrorQuality = 1
+  private width = 0
+  private height = 0
+  private frames = 0
+  private interval = 0
+  private avg = 0
+  private sizeClass = ''
+  private maxMsaa = 2
+  private autoMsaa = true
+  widthPx = 0
+  heightPx = 0
+  calls = 0
+  tris = 0
+  constructor(canvas: HTMLCanvasElement) {
+    this.renderer = new WebGLRenderer({
+      canvas,
+      powerPreference: 'high-performance',
+      antialias: false,
+      alpha: false,
+      stencil: false,
+    })
+    const gl = this.renderer.getContext() as WebGL2RenderingContext
+    const hdr = !!gl.getExtension('EXT_color_buffer_float')
+    const sampleCounts = hdr ? gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES) : null
+    this.maxMsaa = Math.min(4, Math.max(0, ...(sampleCounts ?? [])))
+    const opts: RenderTargetOptions = { depthBuffer: true, type: hdr ? HalfFloatType : UnsignedByteType }
+    this.screen = new WebGLRenderTarget(4, 4, opts)
+    this.mirror = new WebGLRenderTarget(4, 4, opts)
+    this.bloom = Array.from({ length: 5 }, () => new WebGLRenderTarget(4, 4, { ...opts, depthBuffer: false }))
+    this.tri.geometry.setAttribute('position', new Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3))
+    this.tri.frustumCulled = false
+    this.renderer.info.autoReset = false
+    this.renderer.setPixelRatio(1)
+  }
+
+  resize(width: number, height: number, quality: RenderGrade) {
+    if (quality !== this.grade) {
+      this.grade = quality
+      this.scale = 1
+      this.autoMsaa = true
+      this.resetMeter()
+    }
+    this.width = Math.max(1, width)
+    this.height = Math.max(1, height)
+    const dpr = Math.min(devicePixelRatio, 2)
+    const maxMpx = { auto: 2.25, low: 0.73, medium: 1.25, high: 2.35, ultra: 4.15 }[this.grade]
+    const k = Math.min(dpr, Math.sqrt((maxMpx * 1e6) / this.width / this.height)) * this.scale
+    const w = Math.max(16, Math.round(width * k * 0.5) * 2),
+      h = Math.max(16, Math.round(height * k * 0.5) * 2)
+    const samples =
+      quality === 'ultra'
+        ? this.maxMsaa
+        : quality === 'high' || (quality === 'auto' && this.autoMsaa)
+          ? Math.min(2, this.maxMsaa)
+          : 0
+    const sizeClass = w + 'x' + h + quality + samples
+    if (this.sizeClass === sizeClass) return
+    this.sizeClass = sizeClass
+    this.widthPx = w
+    this.heightPx = h
+    this.renderer.setSize(w, h, false)
+    if (this.screen.samples !== samples) {
+      this.screen.dispose()
+      this.screen.samples = samples
+    }
+    this.screen.setSize(w, h)
+    this.mirrorQuality = { low: 0, auto: this.scale < 0.76 ? 0.3 : 0.45, medium: 0.38, high: 0.52, ultra: 0.73 }[
+      quality
+    ]
+    this.mirror.setSize(
+      Math.max(16, Math.round(w * this.mirrorQuality)),
+      Math.max(16, Math.round(h * this.mirrorQuality))
+    )
+    this.bloom.forEach((rt, i) => rt.setSize(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1))))
+    this.finish.uniforms.uPixel.value.set(1 / w, 1 / h)
+    this.finish.uniforms.uAA.value = quality === 'low' || samples > 0 ? 0 : 1
+  }
+
+  resetMeter() {
+    this.frames = 0
+    this.interval = 0
+    this.avg = 0
+  }
+
+  meter(dt: number) {
+    if (this.grade !== 'auto' || dt > 0.15) return
+    this.frames++
+    this.interval += dt
+    if (this.interval < (this.autoMsaa ? 1.65 : 2.7)) return
+    this.avg = this.frames / this.interval
+    let next = this.scale
+    // Drop multisampling before reducing pixel density. Keep that choice
+    // for this session so a driver on the boundary never swaps every lap.
+    if (this.autoMsaa && this.avg < 49) {
+      this.autoMsaa = false
+      this.resize(this.width, this.height, this.grade)
+    }
+    if (this.avg < 45 && this.scale > 0.61) next = Math.max(0.61, this.scale - (this.avg < 30 ? 0.21 : 0.105))
+    if (this.avg > 57 && this.scale < 1) next = Math.min(1, this.scale + 0.065)
+    if (next !== this.scale) {
+      this.scale = next
+      this.resize(this.width, this.height, this.grade)
+    }
+    this.frames = 0
+    this.interval = 0
+  }
+
+  private reflect(world: World, road: Road, camera: PerspectiveCamera, anchor: Vector3, normal: Vector3) {
+    const mirror = this.virtual
+    const eye = camera.position
+    mirror.position.copy(eye).addScaledVector(normal, 2 * (anchor.dot(normal) - eye.dot(normal)))
+    mirror.up.set(0, 1, 0).applyQuaternion(camera.quaternion).reflect(normal)
+    const dir = camera.getWorldDirection(new Vector3()).reflect(normal)
+    mirror.lookAt(dir.add(mirror.position))
+    mirror.projectionMatrix.copy(camera.projectionMatrix)
+    mirror.projectionMatrixInverse.copy(camera.projectionMatrixInverse)
+    mirror.updateMatrixWorld()
+    road.matrix.value.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse)
+    road.mirror.value = this.mirror.texture
+    world.uniforms.uReflection.value = 1
+    world.road.visible = false
+    world.fx.visible = false
+    this.renderer.setRenderTarget(this.mirror)
+    this.renderer.render(world.scene, mirror)
+    world.uniforms.uReflection.value = 0
+    world.road.visible = true
+    world.fx.visible = true
+  }
+
+  draw(world: World, road: Road, camera: PerspectiveCamera, anchor: Vector3, normal: Vector3, fx: Effects) {
+    const r = this.renderer
+    r.info.reset()
+    world.uniforms.uPlane.value.set(normal.x, normal.y, normal.z, anchor.dot(normal))
+    road.reflected.value = this.mirrorQuality > 0 ? 1 : 0
+    if (this.mirrorQuality > 0) this.reflect(world, road, camera, anchor, normal)
+    r.setRenderTarget(this.screen)
+    r.render(world.scene, camera)
+    this.calls = r.info.render.calls
+    this.tris = r.info.render.triangles
+    const uni = this.finish.uniforms
+    if (fx.bloom > 0.001) {
+      this.tri.material = this.filter
+      for (let i = 0; i < this.bloom.length; i++) {
+        const from = i === 0 ? this.screen : this.bloom[i - 1]
+        this.filter.uniforms.uSource.value = from.texture
+        this.filter.uniforms.uThreshold.value = i === 0 ? 1 : 0
+        const radius = i === 0 ? 1 : 1.38
+        this.filter.uniforms.uPixel.value.set(radius / from.width, radius / from.height)
+        r.setRenderTarget(this.bloom[i])
+        r.render(this.tri, this.ortho)
+      }
+    }
+    this.tri.material = this.finish
+    uni.uScreen.value = this.screen.texture
+    uni.uHalo.value = this.bloom[1].texture
+    uni.uGlow.value = this.bloom[3].texture
+    uni.uSoft.value = this.bloom[4].texture
+    uni.uTime.value = world.uniforms.uTime.value
+    uni.uBoost.value = fx.boost
+    uni.uHit.value = fx.hit
+    uni.uSpeed.value = fx.speed
+    uni.uBlur.value = fx.blur
+    uni.uBloom.value = fx.bloom
+    r.setRenderTarget(null)
+    r.render(this.tri, this.ortho)
+  }
+
+  dispose() {
+    this.screen.dispose()
+    this.bloom.forEach(t => t.dispose())
+    this.mirror.dispose()
+    this.tri.geometry.dispose()
+    this.filter.dispose()
+    this.finish.dispose()
+    this.renderer.dispose()
+  }
+}

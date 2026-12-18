@@ -1,0 +1,170 @@
+import { BufferGeometry, Float32BufferAttribute, Material, Mesh } from 'three'
+import { TAU } from '../game/math'
+
+export type V = [number, number, number]
+export type Surface = number | [number, number, number?]
+type UV = [number, number, number, number]
+
+export const add = (a: V, b: V): V => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+export const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+export const mul = (a: V, k: number): V => [a[0] * k, a[1] * k, a[2] * k]
+export const cross = (a: V, b: V): V => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+]
+export const unit = (v: V) => mul(v, 1 / (Math.hypot(...v) || 1))
+export const hex = (n: number, power = 1): V => [
+  (((n >> 16) & 255) * power) / 255,
+  (((n >> 8) & 255) * power) / 255,
+  ((n & 255) * power) / 255,
+]
+export const fromHex = (s: string) => parseInt(s.slice(1), 16)
+
+/** Static surfaces are joined at build time. One draw per material / city block
+ * instead of one draw per lamp, trim strip or window. Coordinates are in metres. */
+export class Batch {
+  private pos: number[] = []
+  private uv: number[] = []
+  private normal: number[] = []
+  private surface: number[] = []
+  private index: number[] = []
+
+  get count() {
+    return this.pos.length / 3
+  }
+
+  vertex(p: V, n: V, surface: Surface, u: number, v: number) {
+    const [color, type, power] = typeof surface === 'number' ? [surface, 0, 1] : surface
+    this.pos.push(...p)
+    this.normal.push(...n)
+    this.surface.push(...hex(color, power), type)
+    this.uv.push(u, v)
+    return this.count - 1
+  }
+
+  quad(a: V, b: V, c: V, d: V, s: Surface, uv: UV = [0, 0, 1, 1]) {
+    const n = unit(cross(sub(b, a), sub(d, a)))
+    const i = this.vertex(a, n, s, uv[0], uv[1])
+    this.vertex(b, n, s, uv[2], uv[1])
+    this.vertex(c, n, s, uv[2], uv[3])
+    this.vertex(d, n, s, uv[0], uv[3])
+    this.index.push(i, i + 1, i + 2, i, i + 2, i + 3)
+  }
+
+  tri(a: V, b: V, c: V, s: Surface) {
+    const n = unit(cross(sub(b, a), sub(c, a)))
+    const i = this.vertex(a, n, s, 0, 0)
+    this.vertex(b, n, s, 1, 0)
+    this.vertex(c, n, s, 1, 1)
+    this.index.push(i, i + 1, i + 2)
+  }
+
+  grid(nx: number, ny: number, fn: (u: number, v: number) => V, s: Surface, uv: UV = [0, 0, 1, 1]) {
+    const base = this.count
+    for (let j = 0; j <= ny; j++)
+      for (let i = 0; i <= nx; i++) {
+        const u = i / nx,
+          v = j / ny
+        const dx = sub(fn(Math.min(u + 0.001, 1), v), fn(Math.max(0, u - 0.001), v))
+        const dy = sub(fn(u, Math.min(v + 0.001, 1)), fn(u, Math.max(0, v - 0.001)))
+        this.vertex(fn(u, v), unit(cross(dx, dy)), s, uv[0] + u * (uv[2] - uv[0]), uv[1] + v * (uv[3] - uv[1]))
+        if (i === nx || j === ny) continue
+        const p = base + j * (nx + 1) + i
+        this.index.push(p, p + 1, p + nx + 2, p, p + nx + 2, p + nx + 1)
+      }
+  }
+
+  oriented(center: V, x: V, y: V, z: V, s: Surface) {
+    const p = (i: number, j: number, k: number): V => [
+      center[0] + (i * x[0] + j * y[0] + k * z[0]) * 0.5,
+      center[1] + (i * x[1] + j * y[1] + k * z[1]) * 0.5,
+      center[2] + (i * x[2] + j * y[2] + k * z[2]) * 0.5,
+    ]
+    const a = p(-1, -1, 1),
+      b = p(1, -1, 1),
+      c = p(1, 1, 1),
+      d = p(-1, 1, 1)
+    const e = p(-1, -1, -1),
+      f = p(1, -1, -1),
+      g = p(1, 1, -1),
+      h = p(-1, 1, -1)
+    this.quad(a, b, c, d, s)
+    this.quad(f, e, h, g, s)
+    this.quad(e, a, d, h, s)
+    this.quad(b, f, g, c, s)
+    this.quad(d, c, g, h, s)
+    this.quad(e, f, b, a, s)
+  }
+
+  box(x: number, y: number, z: number, w: number, h: number, d: number, s: Surface, yaw = 0) {
+    const rx = Math.cos(yaw),
+      rz = Math.sin(yaw)
+    this.oriented([x, y, z], [w * rx, 0, w * rz], [0, h, 0], [-d * rz, 0, d * rx], s)
+  }
+
+  beam(a: V, b: V, w: number, h: number, s: Surface) {
+    const z = sub(b, a),
+      dir = unit(z)
+    const x = unit(cross(Math.abs(dir[1]) < 0.999 ? [0, 1, 0] : [0, 0, 1], dir))
+    this.oriented(mul(add(a, b), 0.5), mul(x, w), mul(cross(dir, x), h), z, s)
+  }
+
+  /** Cylinder between arbitrary endpoints, optionally tapered or hollow. */
+  tube(a: V, b: V, r: number, s: Surface, segments = 12, rEnd = r, caps = true) {
+    const axis = unit(sub(b, a))
+    const right = unit(cross(Math.abs(axis[1]) < 0.98 ? [0, 1, 0] : [0, 0, 1], axis))
+    const up = cross(axis, right)
+    const point = (angle: number) => add(mul(right, Math.cos(angle)), mul(up, Math.sin(angle)))
+    for (let i = 0; i < segments; i++) {
+      const p1 = point((i * TAU) / segments),
+        p2 = point(((i + 1) * TAU) / segments)
+      const t = add(a, mul(p1, r)),
+        u = add(a, mul(p2, r)),
+        v = add(b, mul(p2, rEnd)),
+        w = add(b, mul(p1, rEnd))
+      this.quad(t, u, v, w, s)
+      if (caps) {
+        this.tri(a, u, t, s)
+        this.tri(b, w, v, s)
+      }
+    }
+  }
+
+  // Annulus in local XY (tail lights) or YZ (wheels).
+  ring(
+    pos: V,
+    outer: number,
+    inner: number,
+    s: Surface,
+    segments = 32,
+    axis: 'x' | 'z' = 'z',
+    start = 0,
+    span = TAU
+  ) {
+    const p = (a: number, r: number): V =>
+      axis === 'z'
+        ? [pos[0] + Math.cos(a) * r, pos[1] + Math.sin(a) * r, pos[2]]
+        : [pos[0], pos[1] + Math.cos(a) * r, pos[2] + Math.sin(a) * r]
+    for (let i = 0; i < segments; i++) {
+      const a = start + (span * i) / segments,
+        b = start + (span * (i + 1)) / segments
+      this.quad(p(a, outer), p(b, outer), p(b, inner), p(a, inner), s)
+    }
+  }
+
+  geometry() {
+    const geo = new BufferGeometry()
+    geo.setAttribute('position', new Float32BufferAttribute(this.pos, 3))
+    geo.setAttribute('normal', new Float32BufferAttribute(this.normal, 3))
+    geo.setAttribute('uv', new Float32BufferAttribute(this.uv, 2))
+    geo.setAttribute('surface', new Float32BufferAttribute(this.surface, 4))
+    geo.setIndex(this.index)
+    geo.computeBoundingSphere()
+    return geo
+  }
+
+  mesh<T extends Material>(material: T) {
+    return new Mesh(this.geometry(), material)
+  }
+}

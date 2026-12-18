@@ -1,0 +1,28 @@
+[package]
+name = "nightrush"
+version = "1.1.0"
+license = "MIT"
+description = "极夜狂飙 · NIGHTRUSH"
+edition = "2021"
+publish = false
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+base64 = "0.22"
+png = "0.18"
+rusty-leveldb = { version = "4.0.2", default-features = false }
+tauri = { version = "2", default-features = false, features = ["wry", "compression", "common-controls-v6", "custom-protocol"] }
+tauri-plugin-single-instance = "2"
+uuid = { version = "1", features = ["v4"] }
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_UI_WindowsAndMessaging"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

@@ -1,0 +1,316 @@
+// Run against the production bundle, with no game-only hooks in the renderer.
+// Each scenario uses a private browser context. All saves are discarded on close.
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright-core'
+import { preview } from 'vite'
+
+const server = await preview({ preview: { port: 0, host: '127.0.0.1', open: false } })
+let browser
+const faults = []
+async function setup(size, hasTouch = false) {
+  const page = await browser.newPage({ viewport: { width: size[0], height: size[1] }, hasTouch })
+  page.setDefaultTimeout(8000)
+  page.on('pageerror', e => faults.push(e.message))
+  page.on('console', m => {
+    if (m.type() === 'error') faults.push(m.text())
+  })
+  await page.goto(server.resolvedUrls.local[0])
+  await page.waitForSelector('.home', { timeout: 25000 })
+  const click = name => page.getByRole('button', { name, exact: true }).click()
+  const key = k => page.keyboard.press(k)
+  const text = selector => page.locator(selector).first().innerText()
+  const visible = selector => page.waitForSelector(selector, { timeout: 20000 })
+  const profile = () => page.evaluate(() => JSON.parse(localStorage.getItem('nightrush.v1')))
+  const running = () =>
+    page.waitForFunction(() => !document.querySelector('.ready') && !!document.querySelector('.race-clock'))
+  return { page, key, visible, click, text, profile, running }
+}
+
+async function checkSpeedReadout(page) {
+  const digits = await page.locator('.speed').evaluate(el => ({
+    value: el.textContent,
+    oneLine: el.getBoundingClientRect().height < parseFloat(getComputedStyle(el).fontSize) * 1.2,
+  }))
+  assert.equal(digits.value, '000')
+  assert.equal(digits.oneLine, true, 'All digits should share the same baseline at rest')
+}
+
+async function keyboard() {
+  const { page, key, visible, click, text, profile, running } = await setup([1280, 720])
+  await key('ArrowDown')
+  await key('ArrowDown')
+  await key('Enter')
+  await visible('.garage')
+  await click('下一辆')
+  await click('幻夜紫')
+  await click('底盘灯 青柠黄')
+  await click('轮圈 银白')
+  await click('双条纹')
+  await click('完成改装')
+  await click('车手档案')
+  await click('编辑车手名')
+  await page.getByRole('textbox').fill('档案测试-07')
+  await key('Enter')
+  await key('Escape')
+  await key('m')
+  await page.reload()
+  await visible('.home')
+  assert.match(await text('.identity'), /档案测试-07/)
+  const saved = await profile()
+  assert.equal(saved.car, 1)
+  assert.deepEqual(saved.garage[1], { paint: 8, glow: 4, decals: 2, wheels: 1 })
+  assert.equal(saved.settings.muted, true)
+  await key('Enter')
+  await visible('.event-screen')
+  await click('1 圈')
+  await click('专家')
+  await click('开始比赛')
+  await visible('.hud')
+  await checkSpeedReadout(page)
+  await page.keyboard.down('w')
+  await running()
+  await page.waitForFunction(() => +document.querySelector('.speed').textContent >= 65)
+  await page.keyboard.down('Shift')
+  await visible('.tacho.boost')
+  await key('Escape')
+  await visible('.pause-menu')
+  const time = await text('.pause-menu p span')
+  await page.waitForTimeout(380)
+  assert.equal(await page.evaluate(() => document.activeElement.innerText.trim()), '继续比赛')
+  await page.keyboard.up('w')
+  await page.keyboard.up('Shift')
+  await click('游戏设置')
+  await page.locator('.tab-list button').last().click()
+  await click('远景')
+  await key('Escape')
+  await click('拍照模式')
+  await key('u')
+  await visible('.photo-reveal')
+  await page.mouse.move(730, 420)
+  await page.mouse.down()
+  await page.mouse.move(791, 390, { steps: 5 })
+  await page.mouse.up()
+  await visible('.photo-reveal')
+  await page.mouse.click(554, 370)
+  await visible('.photo-actions')
+  await key('=')
+  await key('-')
+  await key('u')
+  await visible('.photo-reveal')
+  await key('Enter')
+  await visible('.photo-actions')
+  const download = page.waitForEvent('download')
+  await key('x')
+  assert.match((await download).suggestedFilename(), /NightRush-\d+.png/)
+  await key('Escape')
+  assert.equal(time, await text('.pause-menu p span'))
+  await click('继续比赛')
+  await key('c')
+  assert.equal((await profile()).settings.camera, 2)
+  await key('r')
+  await visible('.notice')
+  await key('p')
+  await click('重新开始')
+  await visible('.hud-ready')
+  assert.equal(await text('.race-clock'), '00:00.000')
+  await key('Escape')
+  await click('退出比赛')
+  await click('取消')
+  await click('退出比赛')
+  await click('返回赛事选择')
+  await visible('.event-screen')
+  assert.equal((await profile()).stats.starts, 0)
+  for (const [i, label] of ['计时挑战', '漂移挑战', '街头竞速'].entries()) {
+    await page
+      .locator('.track-button')
+      .nth(i + 1)
+      .click()
+    await click(label)
+    await click('开始比赛')
+    await visible('.hud')
+    assert.equal((await profile()).event.course, i + 1)
+    await key('Escape')
+    await click('退出比赛')
+    await click('返回赛事选择')
+  }
+  await key('Escape')
+  await click('巡回锦标赛')
+  await click('轻松')
+  await click('首站发车')
+  await visible('.hud')
+  await key('Escape')
+  await click('退出比赛')
+  await click('返回锦标赛')
+  await visible('.cup')
+  assert.deepEqual((await profile()).cup, { model: 1, difficulty: 0, rounds: [] })
+  await page.reload()
+  await visible('.home')
+  await page.locator('.stack-item').nth(1).click()
+  await click('重置赛季')
+  await key('Escape')
+  assert.equal((await profile()).cup.difficulty, 0)
+  await click('重置赛季')
+  await click('确认重置')
+  await visible('.cup')
+  assert.equal((await profile()).cup, null)
+  assert.equal((await profile()).event.course, 3)
+  await page.close()
+  console.log('PASS championship save/resume and reset isolation')
+  console.log('PASS keyboard, profile, 4 circuits, restart, camera, pause, capture and exit')
+}
+
+async function touch() {
+  const { page, running, visible, text } = await setup([390, 844], true)
+  const tap = name => page.getByRole('button', { name, exact: true }).tap()
+  await tap('我的车库')
+  await tap('双条纹')
+  await tap('完成改装')
+  await tap('开始竞速')
+  await tap('开始比赛')
+  await visible('.touch-controls .accelerate')
+  await checkSpeedReadout(page)
+  await page.setViewportSize({ width: 844, height: 390 })
+  await running()
+  const cdp = await page.context().newCDPSession(page)
+  const points = []
+  async function hold(id, name) {
+    const button = page.getByRole('button', { name, exact: true })
+    const b = await button.boundingBox()
+    assert.ok(b && b.width >= 40 && b.height >= 40)
+    points.push({ x: b.x + b.width / 2, y: b.y + b.height / 2, id })
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points })
+  }
+  await hold(1, '油门')
+  await page.waitForFunction(() => +document.querySelector('.speed').textContent > 60)
+  await hold(2, '右转')
+  await hold(3, '漂移')
+  await visible('.drifting')
+  assert.ok((await text('.drifting')).includes('+'))
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  points.length = 0
+  await hold(4, '氮气')
+  await visible('.boost')
+  await hold(5, '向后看')
+  await page.waitForTimeout(320)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
+  await tap('暂停')
+  await tap('拍照模式')
+  await tap('放大')
+  await tap('隐藏界面')
+  const pinch = async (type, w) =>
+    cdp.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: [-1, 1].map((d, i) => ({ x: 422 + d * w, y: 201, id: i + 31 })),
+    })
+  await pinch('touchStart', 60)
+  await pinch('touchMove', 81)
+  await pinch('touchMove', 127)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await visible('.photo-reveal')
+  await page.touchscreen.tap(422, 201)
+  await visible('.photo-actions')
+  await tap('返回')
+  await visible('.pause-menu')
+  await page.close()
+  console.log('PASS portrait and landscape, 3-point touch drift, boost and touch cancel')
+}
+
+async function controller() {
+  const { page, visible, running } = await setup([1060, 640])
+  await page.evaluate(() => {
+    const pad = { connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ value: 0 })) }
+    Object.defineProperty(navigator, 'getGamepads', { value: () => [pad, null, null, null] })
+  })
+  async function press(index, ms) {
+    await page.evaluate(i => {
+      navigator.getGamepads()[0].buttons[i].value = 1
+    }, index)
+    await page.waitForTimeout(ms)
+    await page.evaluate(i => {
+      navigator.getGamepads()[0].buttons[i].value = 0
+    }, index)
+    await page.waitForTimeout(130)
+  }
+  await press(0, 650)
+  await visible('.event-screen')
+  await press(9, 430)
+  await visible('.hud')
+  await running()
+  await press(7, 850)
+  await page.waitForFunction(() => +document.querySelector('.speed').textContent > 18)
+  await press(9, 760)
+  await visible('.pause-menu')
+  await press(0, 510)
+  await visible('.hud')
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  await visible('.pause-menu')
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await page.getByRole('button', { name: '重新开始' }).evaluate(button => {
+    button.click()
+    window.dispatchEvent(new Event('blur'))
+  })
+  await visible('.pause-menu')
+  assert.match(await page.locator('.pause-menu').innerText(), /00:00\.000/)
+  await page.close()
+  console.log('PASS simulated gamepad, accelerator trigger, long press and blur')
+}
+
+// Opt-in real-time lap, using the same steering assistance and automatic throttle
+// available to players. No control over the simulation clock or saved profile.
+async function timeTrial() {
+  const { page, click, key, visible, profile } = await setup([1280, 720])
+  await click('游戏设置')
+  await page.locator('.tab-list button').last().click()
+  await click('增强')
+  await page.getByRole('switch', { name: '自动油门' }).click()
+  await key('Escape')
+  await click('开始竞速')
+  await click('计时挑战')
+  await click('开始比赛')
+  await visible('.hud')
+  await page.waitForSelector('.results', { timeout: 160000 })
+  const saved = await profile()
+  assert.equal(saved.stats.starts, 1)
+  const best = saved.records['0-time'].time
+  assert.ok(best > 0 && best < 120)
+  await click('赛事回放')
+  await visible('.replay')
+  await key('Space')
+  const cursor = page.getByRole('slider', { name: '回放进度' })
+  const start = Number(await cursor.inputValue())
+  await key('ArrowRight')
+  assert.ok(Math.abs(Number(await cursor.inputValue()) - start - 5) < 0.001)
+  for (let i = 0; i < 4; i++) await key('c')
+  await page.getByText('自由环绕', { exact: true }).waitFor()
+  await key('v')
+  await visible('.photo-actions')
+  await key('Escape')
+  await visible('.replay')
+  await key('Escape')
+  await visible('.results')
+  assert.deepEqual(await profile(), saved)
+  await page.reload()
+  await visible('.home')
+  await key('Space')
+  await visible('.time-gap')
+  assert.deepEqual(await profile(), saved)
+  await page.close()
+  console.log('PASS timed lap ' + best.toFixed(3) + 's, replay controls, photo mode, single reward and ghost')
+}
+
+try {
+  browser = await chromium.launch({
+    channel: process.env.BROWSER_CHANNEL || 'chrome',
+    headless: true,
+    args: ['--enable-gpu', '--mute-audio'],
+  })
+  await keyboard()
+  await touch()
+  await controller()
+  if (process.argv.includes('--lap')) await timeTrial()
+  assert.deepEqual(faults, [])
+} finally {
+  if (faults.length) console.error(faults)
+  await browser?.close()
+  await server.close()
+}

@@ -1,0 +1,61 @@
+{
+  "name": "nightrush",
+  "productName": "NightRush",
+  "version": "1.1.0",
+  "license": "MIT",
+  "private": true,
+  "description": "极夜狂飙 · A neon street racing game",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "format": "prettier --write \"src/**/*.{ts,vue,css}\" \"tests/**/*.ts\" \"scripts/*.{ts,mjs}\" vite.config.ts && node scripts/cargo.mjs fmt",
+    "format:check": "prettier --check \"src/**/*.{ts,vue,css}\" \"tests/**/*.ts\" \"scripts/*.{ts,mjs}\" vite.config.ts && node scripts/cargo.mjs fmt --check",
+    "typecheck": "vue-tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
+    "test:rust": "node scripts/cargo.mjs test --locked",
+    "smoke": "npm run build && node scripts/smoke.mjs",
+    "smoke:desktop": "node scripts/smoke-desktop.mjs",
+    "balance": "tsx scripts/balance.ts --all",
+    "build": "npm run typecheck && vite build",
+    "preview": "vite preview",
+    "icon": "node scripts/icon.mjs",
+    "desktop": "npm run build && npm start",
+    "start": "node scripts/cargo.mjs run --locked",
+    "build:rust": "node scripts/cargo.mjs build --release --locked",
+    "package": "npm run build && npm run build:rust && node scripts/package.mjs",
+    "dist": "npm run package && node scripts/archive.mjs"
+  },
+  "dependencies": {
+    "@fontsource/barlow-condensed": "5.3.1",
+    "@fontsource/exo-2": "5.3.1",
+    "@fontsource/jetbrains-mono": "5.3.1",
+    "@lucide/vue": "1.86.0",
+    "@tauri-apps/api": "2.13.0",
+    "three": "0.187.0",
+    "vue": "3.5.45"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "@types/three": "0.187.0",
+    "@vitejs/plugin-vue": "5.2.4",
+    "playwright-core": "1.66.0",
+    "prettier": "3.6.2",
+    "resedit": "3.1.1",
+    "sharp": "0.35.6",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "vite": "6.4.6",
+    "vue-tsc": "3.4.3"
+  },
+  "prettier": {
+    "singleQuote": true,
+    "semi": false,
+    "trailingComma": "es5",
+    "arrowParens": "avoid",
+    "htmlWhitespaceSensitivity": "ignore",
+    "printWidth": 116
+  },
+  "engines": {
+    "node": ">=22.14.0"
+  }
+}

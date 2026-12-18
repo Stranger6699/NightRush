@@ -1,0 +1,437 @@
+import { cars } from './catalog'
+import { angleDiff, clamp, damp, mix, smooth, wrap, TAU } from './math'
+import type { Track } from './track'
+
+export type Input = {
+  gas: number
+  brake: number
+  steer: number
+  handbrake: boolean
+  nitro: boolean
+}
+export const idleInput = (): Input => ({ gas: 0, brake: 0, steer: 0, handbrake: false, nitro: false })
+
+export type Trigger =
+  | 'pad'
+  | 'boost'
+  | 'impact'
+  | 'shift'
+  | 'drift'
+  | 'bank'
+  | 'lap'
+  | 'finish'
+  | 'sector'
+  | 'pass'
+  | 'reset'
+export type Emit = (name: Trigger, value?: number) => void
+const ratios = [0.21, 0.35, 0.5, 0.66, 0.83, 1.1]
+const halfLengths = [2.34, 2.39, 2.31] // Body, including exposed bumpers and splitters.
+const paceLevels = [
+  { pace: 0.828, corner: 58, launch: 1.91, duration: 1.2 },
+  { pace: 0.95, corner: 60.5, launch: 1.27, duration: 1.72 },
+  { pace: 1.023, corner: 68, launch: 0.71, duration: 1.9 },
+]
+
+/** SI units, with yaw zero looking down -Z. Angles increase clockwise on the map.
+ * Movement follows the velocity vector, independently of the chassis slip angle.
+ * The centre line is used for progress, barrier contacts and optional steering help.
+ */
+export class Vehicle {
+  s = 0
+  offset = 0
+  x = 0
+  y = 0
+  z = 0
+  speed = 0
+  steering = 0
+  heading = 0
+  slip = 0
+  pitch = 0
+  lean = 0
+  suspension = 0
+  spin = 0
+  yawRate = 0
+  drift = 0
+  nitro = 65
+  boosting = false
+  brake = 0
+  throttle = 0
+  gear = 1
+  rpm = 0.15
+  shiftTimer = 0
+  padBoost = 0
+  immunity = 0
+  collision = 0
+  impactSide = 0
+  impactDelay = 0
+  lastPad = -1000
+  private railDelay = 0
+  private reverseHold = 0
+  private recovery = 0
+  private depleted = false
+  finish = 0
+  lapTimes: number[] = []
+  get yaw() {
+    return this.heading + this.slip
+  }
+  get spec() {
+    return cars[this.model]
+  }
+  get kmh() {
+    return Math.round(Math.abs(this.speed) * 3.6)
+  }
+  get halfLength() {
+    return halfLengths[this.model]
+  }
+  get halfWidth() {
+    return 1.03
+  }
+  constructor(
+    readonly track: Track,
+    public model: number,
+    readonly id: number,
+    public name: string
+  ) {}
+  place(s: number, offset = 0) {
+    const p = this.track.at(s, offset)
+    this.s = s
+    this.offset = offset
+    this.x = p.x
+    this.y = p.y
+    this.z = p.z
+    this.heading = p.yaw
+    this.pitch = p.pitch
+    this.slip = this.drift = this.steering = this.yawRate = 0
+    this.lean = this.suspension = this.padBoost = this.collision = 0
+    this.boosting = false
+    this.recovery = this.reverseHold = this.railDelay = this.impactDelay = 0
+  }
+
+  boostPads(emit: Emit) {
+    if (this.speed < 4 || this.s - this.lastPad < 18 || Math.cos(this.heading - this.track.node(this.s).yaw) < 0.5)
+      return
+    for (const pad of this.track.pads) {
+      if (Math.abs(this.track.delta(pad.s, this.s)) > 5.6 || Math.abs(this.offset - pad.offset) > 2.9) continue
+      this.padBoost = 1.2
+      this.nitro = Math.min(100, this.nitro + 24)
+      this.lastPad = this.s
+      emit('pad')
+      break
+    }
+  }
+
+  impact(force: number, side: number, emit: Emit) {
+    this.collision = Math.max(this.collision, clamp(force))
+    this.impactSide = side
+    if (this.impactDelay <= 0 && force > 0.09) {
+      emit('impact', force)
+      this.impactDelay = 0.34
+    }
+  }
+
+  step(dt: number, input: Input, assist: number, emit: Emit) {
+    const road = this.track.at(this.s)
+    const spec = this.spec
+    const top = spec.top / 3.6
+    const v = Math.abs(this.speed)
+    const prev = this.speed
+    const pedal = clamp(input.brake) > 0.02 ? clamp(input.brake) : 0
+    this.throttle = pedal ? 0 : clamp(input.gas)
+    this.brake = Math.max(pedal, input.handbrake ? 0.8 : 0)
+    this.immunity = Math.max(0, this.immunity - dt)
+    this.padBoost = Math.max(0, this.padBoost - dt)
+    this.collision = Math.max(0, this.collision - 2.8 * dt)
+    this.impactDelay -= dt
+    this.railDelay -= dt
+    this.shiftTimer -= dt
+    const targetSteer = clamp(input.steer, -1, 1)
+    const centering = !targetSteer || targetSteer * this.steering < 0
+    this.steering = damp(this.steering, targetSteer, centering ? 14 : 8.4, dt)
+    this.recovery = Math.max(this.recovery * Math.exp(-dt * 1.92), clamp(Math.abs(targetSteer) * 1.5))
+    const angle = angleDiff(road.yaw, this.heading)
+    const hand = input.handbrake && this.speed > 9
+    const drifting = hand && (Math.abs(this.steering) > 0.15 || Math.abs(this.slip) > 0.14)
+    this.drift = damp(this.drift, drifting ? smooth(8, 21, v) : 0, drifting ? 5.6 : 3.5, dt)
+
+    // Brakes take precedence over automatic acceleration and road boosts.
+    // Riding a pad with the boost button held does not waste a second charge.
+    const stopping = input.handbrake && !drifting
+    if (pedal || stopping) this.padBoost = 0
+    if (!input.nitro || this.nitro >= 18) this.depleted = false
+    const boost =
+      input.nitro &&
+      !this.depleted &&
+      this.nitro > (this.boosting ? 0 : 4) &&
+      this.speed > 3 &&
+      !pedal &&
+      !stopping &&
+      !this.padBoost
+    if (boost && !this.boosting) emit('boost')
+    this.boosting = boost
+    const power = boost || this.padBoost > 0
+    if (boost) {
+      this.nitro = Math.max(0, this.nitro - 29 * dt)
+      this.depleted = !this.nitro
+    } else if (this.speed > 0 && Math.cos(angle) > 0) {
+      const slide = this.drift * smooth(0.07, 0.28, Math.abs(this.slip))
+      this.nitro = Math.min(100, this.nitro + (1.5 + slide * 27) * smooth(4, 24, v) * dt)
+    }
+
+    // Wheel torque, aerodynamic drag, grade and braking. A press of the brake
+    // comes to a stop first; holding it while stationary engages reverse.
+    const gas = power ? 1 : this.throttle
+    const drive = this.speed < 0 ? 26 : spec.thrust * (1 - 0.44 * (v / top) ** 1.55)
+    const coast = gas || pedal ? 0 : 4.8
+    const drag = spec.thrust * 0.54 * (v / top) ** 2 + coast
+    const grade = v > 1 ? 7.5 * Math.sin(road.pitch) * Math.cos(angle) : 0
+    this.reverseHold = pedal && !input.gas && this.speed <= 0 ? this.reverseHold + dt : 0
+    if (stopping) this.speed = Math.sign(prev) * Math.max(0, v - (27 + drag) * dt)
+    else if (pedal && this.speed >= 0 && this.reverseHold < 0.28) {
+      this.speed = Math.max(0, v - (pedal * 31 + drag + grade) * dt)
+    } else {
+      const traction = drifting ? 7.5 : this.drift * 4
+      const acceleration =
+        gas * drive - pedal * 8 - Math.sign(prev) * (drag + traction) + (power ? spec.thrust * 1.35 : 0) - grade
+      this.speed = clamp(prev + acceleration * dt, -13, top * 1.23)
+      if (!power && this.speed > top) this.speed = Math.max(top, this.speed - 11 * dt)
+      if (!gas && !pedal && Math.abs(this.speed) < 0.12) this.speed = 0
+    }
+
+    // Lateral acceleration falls with speed. Countersteering changes the path
+    // before it straightens the body, making a held drift controllable.
+    const turnLimit = Math.min(v * 0.104, 1.39, (58 + 0.13 * v) / Math.max(v, 1)) * spec.grip
+    let yawRate = this.steering * turnLimit * (1 + this.drift * 0.34) * Math.sign(this.speed)
+    const moving = smooth(2, 15, this.speed)
+    const forward = Math.max(0, Math.cos(angle))
+    if (assist > 0 && moving > 0 && forward > 0) {
+      const guidance = this.track.node(this.s + v * 0.19)
+      const follow = clamp(guidance.curvature * v, -turnLimit, turnLimit)
+      const steering = Math.abs(this.steering)
+      // Strong assistance steadies short keyboard taps. Curve anticipation
+      // falls away as input stops, leaving the driver responsible for bends.
+      const help = clamp(assist - 1)
+      const align = -angle * (1.83 + this.recovery * (1.61 + help * 1.6)) - this.offset * (0.009 + 0.003 * help)
+      const anticipation = 0.21 + 0.17 * this.recovery + 0.06 * help
+      const urge = follow * anticipation * (1 - 0.66 * steering) + align * (1 - steering * 0.72)
+      yawRate += clamp(urge, -0.9, 0.9) * moving * forward * clamp(assist) * (1 - this.drift * 0.55)
+    }
+    const limit = turnLimit * (1.04 + this.drift * 0.38)
+    this.yawRate = this.speed
+      ? damp(this.yawRate, clamp(yawRate, -limit, limit), this.drift > 0.45 ? 9 : 16, dt)
+      : 0
+    this.heading = wrap(this.heading + this.yawRate * dt, TAU)
+    const slip = this.steering * (0.046 + this.drift * 0.51 * spec.slide) * moving
+    this.slip = damp(this.slip, slip, 6.5, dt)
+    this.lean = damp(this.lean, this.yawRate * v * 0.0009, 8, dt)
+    this.suspension = damp(this.suspension, clamp((this.speed - prev) / dt, -25, 20) * 0.0013, 6, dt)
+    this.x += Math.sin(this.heading) * this.speed * dt
+    this.z -= Math.cos(this.heading) * this.speed * dt
+    this.spin += (this.speed * dt) / 0.352
+    const { s, offset, p } = this.track.project(this.x, this.z, this.s)
+    this.s = s
+    this.offset = offset
+    this.y = p.y
+    this.pitch = p.pitch
+
+    const rel = angleDiff(p.yaw, this.heading)
+    const side = Math.sign(offset)
+    const edge = this.roadLimit(p.yaw)
+    if (Math.abs(offset) > edge) {
+      this.offset = side * edge
+      this.x = p.x + p.rx * this.offset
+      this.z = p.z + p.rz * this.offset
+      const pushSpeed = Math.sin(rel) * side * this.speed
+      if (pushSpeed > 0) {
+        const force = clamp(pushSpeed / 18 + v / 410)
+        if (this.railDelay <= 0) {
+          this.speed *= 1 - 0.51 * force
+          this.railDelay = 0.34
+        }
+        this.speed *= Math.exp(-dt * 1.4)
+        this.impact(force, side, emit)
+        const travel = Math.cos(rel) >= 0 ? 0 : Math.PI
+        this.heading = p.yaw + travel - side * Math.sign(this.speed) * (travel ? -1 : 1) * (0.025 + 0.12 * force)
+        this.yawRate *= 0.3
+        this.slip *= 0.48
+      }
+    }
+    if (!pedal && !stopping) this.boostPads(emit)
+    let gear = this.speed < -0.4 ? -1 : Math.max(1, this.gear)
+    if (gear > 0) {
+      while (gear < 6 && this.speed / top > ratios[gear - 1]) gear++
+      while (gear > 1 && this.speed / top < ratios[gear - 2] - 0.032) gear--
+    }
+    if (gear !== this.gear && this.shiftTimer <= 0) {
+      if (gear > this.gear && gear > 1) emit('shift', gear)
+      this.gear = gear
+      this.shiftTimer = 0.2
+    }
+    const ratio = v / (top * ratios[Math.max(0, this.gear - 1)])
+    const rpm = clamp(0.16 + ratio * 0.78 + gas * 0.07 + this.drift * 0.18 - (this.shiftTimer > 0.12 ? 0.13 : 0))
+    this.rpm = damp(this.rpm, rpm, 14, dt)
+  }
+
+  roadLimit(roadYaw: number) {
+    const rel = this.yaw - roadYaw
+    return (
+      this.track.half - 0.09 - this.halfWidth * Math.abs(Math.cos(rel)) - this.halfLength * Math.abs(Math.sin(rel))
+    )
+  }
+
+  separate(dx: number, dz: number) {
+    const { s, offset, p } = this.track.project(this.x + dx, this.z + dz, this.s)
+    const edge = this.roadLimit(p.yaw)
+    this.s = s
+    this.offset = clamp(offset, -edge, edge)
+    this.x = p.x + p.rx * this.offset
+    this.z = p.z + p.rz * this.offset
+    this.y = p.y
+    this.pitch = p.pitch
+  }
+
+  bump(dx: number, dz: number) {
+    const c = Math.cos(this.heading),
+      s = Math.sin(this.heading)
+    const yawKick = (dx * c + dz * s) / Math.max(20, Math.abs(this.speed))
+    this.speed = clamp(this.speed + dx * s - dz * c, -13, (this.spec.top / 3.6) * 1.23)
+    this.heading += clamp(yawKick, -0.097, 0.097)
+    this.slip *= 0.78
+  }
+}
+
+// Opponents use a forward curvature scan and individual lines. The lane change
+// is applied before contact, so cars can overtake each other as well as the player.
+export class Rival extends Vehicle {
+  targetLane = 0
+  passing = 0
+  laneSpeed = 0
+  private boostTime = 0
+  private launched = false
+
+  // Re-evaluate a few candidate lines at 10 Hz. Own inertia, the next apex
+  // and the predicted positions of other cars all affect the choice. Keeping
+  // the current line when two options are close prevents lane-change chatter.
+  private chooseLane(drivers: Vehicle[], time: number, curvature: number, difficulty: number) {
+    const t = this.track
+    const side = this.id % 2 ? 1 : -1
+    const limit = t.half - 2.56
+    const home = side * (3.19 + Math.sin(0.53 * time + this.id * 2) * 1.14)
+    let apex = clamp(home + curvature * 141, -limit, limit)
+    if (difficulty > 0)
+      for (const pad of t.pads) {
+        const gap = t.delta(this.s, pad.s)
+        if (gap > -2 && gap < Math.max(24, this.speed * 1.34) && Math.abs(apex - pad.offset) < 2.8 + difficulty) {
+          apex = mix(apex, pad.offset, 0.78)
+        }
+      }
+    let choice = this.targetLane,
+      best = Infinity
+    for (const lane of [this.targetLane, apex, home, 0, -3.42, 3.42, -6.84, 6.84]) {
+      let cost =
+        Math.abs(lane - apex) + 0.31 * Math.abs(lane - this.offset) + 0.38 * Math.abs(lane - this.targetLane)
+      for (const other of drivers) {
+        if (other === this) continue
+        const gap = t.delta(this.s, other.s)
+        if (Math.abs(gap) > 84) continue
+        const relative = this.speed - other.speed
+        const when = relative ? clamp(gap / relative, 0, 1.27) : 0
+        const closest = Math.abs(gap - relative * when)
+        if (closest >= 13) continue
+        const lateral = other.offset - this.offset
+        const otherLane = other instanceof Rival ? mix(other.offset, other.targetLane, when * 0.56) : other.offset
+        const spacing = Math.abs(lane - otherLane)
+        const risk = 1 - smooth(5, 13, closest)
+        const cuttingAcross = (lane - other.offset) * lateral > 0 && Math.abs(lateral) > 1.4 && Math.abs(gap) < 11
+        if (cuttingAcross) cost += 22
+        cost += risk * Math.max(0, 3.44 - spacing) ** 2 * 5
+      }
+      if (cost < best) {
+        best = cost
+        choice = lane
+      }
+    }
+    this.targetLane = clamp(choice, -limit, limit)
+  }
+
+  override bump(dx: number, dz: number) {
+    const p = this.track.node(this.s)
+    this.speed = clamp(this.speed + dx * p.rz - dz * p.rx, 0, (this.spec.top / 3.6) * 1.23)
+    this.laneSpeed = clamp(this.laneSpeed + dx * p.rx + dz * p.rz, -7, 7)
+  }
+
+  drive(dt: number, time: number, drivers: Vehicle[], difficulty: number) {
+    const t = this.track
+    const level = paceLevels[difficulty]
+    const skill = level.pace * (1 - (this.id - 1) * 0.022)
+    const v = this.speed
+    const ahead = t.node(this.s + Math.max(v * 0.42, 8))
+    const lead = clamp((drivers[0].s - this.s) / 90, -1, 1)
+    const pace = skill * (1 + lead * 0.043 + 0.018 * Math.sin(time * 0.51 + 3 * this.id))
+    const limit = this.spec.top / 3.6
+    const top = Math.min(limit, mix(82, limit, 0.65) * pace)
+    let desired = top
+    for (let i = 0; i < v * 1.9 + 30; i += 12) {
+      const k = Math.abs(t.node(this.s + i).curvature)
+      const speed = Math.sqrt((level.corner * pace * pace) / Math.max(k, 0.0001) + 2 * 18 * i)
+      desired = Math.min(desired, speed)
+    }
+    this.passing -= dt
+    this.boostTime -= dt
+    this.impactDelay -= dt
+    this.collision = Math.max(0, this.collision - 3 * dt)
+    this.padBoost = Math.max(0, this.padBoost - dt)
+    if (this.passing <= 0) {
+      this.chooseLane(drivers, time, ahead.curvature, difficulty)
+      this.passing = 0.099
+    }
+    if (!this.launched && time >= level.launch + (this.id - 1) * 0.29) {
+      this.boostTime = level.duration
+      this.launched = true
+    } else if (this.boostTime < -4.8 - this.id * 0.51 && v > 29 && desired >= top * 0.95 && this.nitro > 27) {
+      this.boostTime = Math.min(1.98, this.nitro / 29)
+    }
+    this.boosting = this.boostTime > 0 && this.nitro > 0 && this.padBoost <= 0
+    const power = this.boosting || this.padBoost > 0
+    if (power) desired += 14
+    if (this.boosting) this.nitro = Math.max(0, this.nitro - 29 * dt)
+    else this.nitro = Math.min(100, this.nitro + (1.5 + this.drift * 24) * dt)
+    for (const other of drivers) {
+      if (other === this) continue
+      const ds = t.delta(this.s, other.s),
+        dl = other.offset - this.offset
+      if (ds > 0 && ds < 8 && Math.abs(dl) < 2.6) desired = Math.min(desired, Math.max(8, other.speed - 1.8))
+    }
+    this.brake = v > desired + 1 ? 1 : 0
+    this.throttle = v < desired ? 1 : 0
+    this.speed += clamp(
+      desired - v,
+      -22 * dt,
+      dt * this.spec.thrust * ((1.02 - 0.69 * (v / top) ** 2) * skill + (power ? 1.35 : 0))
+    )
+    this.speed = clamp(this.speed, 0, limit * 1.23)
+    this.laneSpeed = damp(this.laneSpeed, clamp((this.targetLane - this.offset) * 2.4, -6.1, 6.1), 5, dt)
+    const prevYaw = this.heading
+    const lateral = this.laneSpeed * smooth(0, 14, v)
+    this.offset += lateral * dt
+    const travel = Math.sqrt(Math.max(0, this.speed * this.speed - lateral * lateral))
+    this.s += (dt * travel) / (1 - t.node(this.s).curvature * this.offset)
+    const p = t.at(this.s)
+    this.heading = p.yaw + Math.atan2(this.laneSpeed, Math.max(15, v)) * smooth(0, 14, v)
+    this.yawRate = angleDiff(prevYaw, this.heading) / dt
+    const turn = clamp(p.curvature * v, -1, 1)
+    const slide = smooth(0.52, 0.95, Math.abs(turn)) * 0.64 * this.spec.slide
+    this.drift = damp(this.drift, slide, 5, dt)
+    this.slip = damp(this.slip, turn * (0.083 + 0.36 * this.drift), 8, dt)
+    const boundary = this.roadLimit(p.yaw)
+    this.offset = clamp(this.offset, -boundary, boundary)
+    this.x = p.x + p.rx * this.offset
+    this.y = p.y
+    this.z = p.z + p.rz * this.offset
+    this.steering = clamp(this.yawRate, -1, 1)
+    this.pitch = p.pitch
+    this.lean = damp(this.lean, this.yawRate * v * 0.001, 6, dt)
+    this.spin += (v * dt) / 0.352
+    this.rpm = mix(0.27, 0.96, clamp(v / 80))
+    this.boostPads(() => {})
+  }
+}

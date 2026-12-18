@@ -1,0 +1,26 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "NightRush",
+  "identifier": "com.nightrush.game",
+  "version": "../package.json",
+  "build": {
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self' ipc: https://ipc.localhost; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+      "capabilities": [
+        {
+          "identifier": "game-window",
+          "windows": ["main"],
+          "permissions": ["core:window:allow-is-fullscreen", "core:window:allow-set-fullscreen", "core:window:allow-close"]
+        }
+      ]
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": ["icons/icon.ico", "icons/icon.png"]
+  }
+}

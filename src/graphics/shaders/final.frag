@@ -1,0 +1,64 @@
+varying vec2 vUv;
+uniform sampler2D uScreen;
+uniform sampler2D uHalo;
+uniform sampler2D uGlow;
+uniform sampler2D uSoft;
+uniform vec2 uPixel;
+uniform float uTime;
+uniform float uBoost;
+uniform float uHit;
+uniform float uSpeed;
+uniform float uBlur;
+uniform float uBloom;
+uniform float uAA;
+
+float luma(vec3 c){return dot(c,vec3(.263,.63,.107));}
+vec3 sampleScreen(vec2 uv){return texture2D(uScreen,uv).rgb;}
+float grain(vec2 st){
+  vec3 p=fract(vec3(st.xyx)*vec3(.1031,.103,.0973));
+  p+=dot(p,p.yzx+33.33);
+  return fract((p.x+p.y)*p.z);
+}
+vec3 smoothEdges(vec2 uv,vec3 rgb){
+  float tl=luma(sampleScreen(uv+vec2(-1.,-1.)*uPixel)),tr=luma(sampleScreen(uv+vec2(1.,-1.)*uPixel));
+  float bl=luma(sampleScreen(uv+vec2(-1.,1.)*uPixel)),br=luma(sampleScreen(uv+uPixel));
+  float mn=min(min(tl,tr),min(bl,br)),mx=max(max(tl,tr),max(bl,br));
+  if(mx-mn<.185)return rgb;
+  vec2 axis=vec2((bl+br)-(tl+tr),(tl+bl)-(tr+br));
+  axis=clamp(axis/(min(abs(axis.x),abs(axis.y))+max((bl+br+tl+tr)*.045,.04)),vec2(-4.),vec2(4.))*uPixel;
+  vec3 a=.5*(sampleScreen(uv-axis*.2)+sampleScreen(uv+axis*.2));
+  vec3 b=.5*a+.25*(sampleScreen(uv-axis*.47)+sampleScreen(uv+axis*.47));
+  float v=luma(b);
+  return mix(rgb,(v<mn||v>mx)?a:b,.73);
+}
+void main(){
+  vec2 uv=vUv;
+  vec2 dir=uv-.5;
+  float fall=dot(dir,dir)*2.;
+  float radius=length(dir);
+  vec3 color=sampleScreen(uv);
+  if(uAA>.5) color=smoothEdges(uv,color);
+  float rush=uSpeed*.29+uBoost;
+  if(uBlur>.01 && rush>.035) {
+    vec2 d=dir*(.027+.061*uBoost)*smoothstep(.15,.63,radius);
+    vec3 blur=vec3(0.);
+    for(int i=1;i<=6;i++) blur+=sampleScreen(uv-d*float(i)*.1667);
+    color=mix(color,blur*.1667,min(.73,rush)*uBlur*smoothstep(.13,.57,radius));
+  }
+  vec2 aberration=dir*(.001+uHit*.021+uBoost*.005)*fall;
+  color.rb=mix(color.rb,vec2(sampleScreen(uv-aberration).r,sampleScreen(uv+aberration).b),.42);
+  vec3 halo=texture2D(uHalo,uv).rgb;
+  vec3 glow=texture2D(uGlow,uv).rgb;
+  vec3 soft=texture2D(uSoft,uv).rgb;
+  color+=(halo*.36+glow*.44+soft*.46)*uBloom;
+  color+=vec3(.02,.105,.18)*uBoost*fall;
+  color+=vec3(.68,.036,.041)*uHit*fall;
+  color*=1.024-.286*fall;
+  // Preserve saturated LEDs but compress the shoulder softly.
+  color=max(vec3(.0),(color-.063)*1.085+.055);
+  color=mix(vec3(luma(color)),color,1.065);
+  color=min(color,vec3(.78))+.22*(1.-exp(-max(vec3(.0),color-.78)*4.24));
+  color+=vec3(.006,.007,.017);
+  color+=(grain(gl_FragCoord.xy+fract(uTime)*9.)-.5)*.014;
+  gl_FragColor=vec4(color,1.);
+}

@@ -1,0 +1,201 @@
+import {
+  BackSide,
+  Color,
+  CubeCamera,
+  type CubeTexture,
+  DoubleSide,
+  Group,
+  HalfFloatType,
+  LinearMipmapLinearFilter,
+  Mesh,
+  RepeatWrapping,
+  Scene,
+  ShaderMaterial,
+  SphereGeometry,
+  Texture,
+  Uniform,
+  Vector3,
+  Vector4,
+  WebGLCubeRenderTarget,
+  UnsignedByteType,
+  type WebGLRenderer,
+} from 'three'
+import { courses, cars, paints, type PaintJob } from '../game/catalog'
+import type { Vehicle } from '../game/vehicle'
+import { carGeometry, profiles } from './body'
+import { asphaltMap, carDecals, lightMap } from './textures'
+import vert from './shaders/mesh.vert?raw'
+import atmosphere from './shaders/atmosphere.glsl?raw'
+import carFrag from './shaders/car.frag?raw'
+import skyFrag from './shaders/sky.frag?raw'
+
+export const srgb = (color: string | number) => new Color(color).convertLinearToSRGB()
+const u = <T>(value: T) => new Uniform(value)
+export const wheelColors = ['#56576b', '#c9d1db', '#bd8853', '#272737']
+
+function shared() {
+  return {
+    uTime: u(0),
+    uStudio: u(1),
+    uTheme: u(0),
+    uReflection: u(0),
+    uTunnel: u(0),
+    uStreet: u(0),
+    uPlane: u(new Vector4(0, 1, 0, 0)),
+    uSky: u(new Color()),
+    uHorizon: u(new Color()),
+    uFog: u(new Color()),
+    uPrimary: u(new Color()),
+    uSecondary: u(new Color()),
+    uSun: u(new Vector3()),
+    uNoise: u(asphaltMap()),
+  }
+}
+
+export class World {
+  scene = new Scene()
+  city = new Group()
+  road = new Group()
+  fleet = new Group()
+  fx = new Group()
+  uniforms = shared()
+  private sky = new Mesh(
+    new SphereGeometry(1, 32, 16),
+    new ShaderMaterial({
+      uniforms: this.uniforms,
+      side: BackSide,
+      depthWrite: false,
+      vertexShader: `varying vec3 vDirection;
+      void main(){
+        vDirection=position;
+        gl_Position=(projectionMatrix*vec4(mat3(viewMatrix)*position,1.)).xyww;
+      }`,
+      fragmentShader: atmosphere + skyFrag,
+    })
+  )
+  private strips = lightMap()
+  private capture = new WebGLCubeRenderTarget(256, {
+    type: HalfFloatType,
+    generateMipmaps: true,
+    minFilter: LinearMipmapLinearFilter,
+  })
+  private probe = new CubeCamera(0.3, 1600, this.capture)
+  carLights = { uCity: u<CubeTexture>(this.capture.texture), uCapture: u(0), uSoftbox: u<Texture>(this.strips) }
+  theme = 0
+  constructor(readonly ads: Texture) {
+    this.strips.wrapS = RepeatWrapping
+    this.sky.frustumCulled = false
+    this.sky.renderOrder = -10
+    this.scene.add(this.sky, this.city, this.road, this.fleet, this.fx)
+    this.setWeather(0, true)
+  }
+  setWeather(id: number, studio = false) {
+    const t = courses[id]
+    this.theme = id
+    const a = this.uniforms
+    a.uTheme.value = id
+    a.uStudio.value = studio ? 1 : 0
+    a.uTunnel.value = 0
+    a.uPlane.value.set(0, 1, 0, 0)
+    a.uSky.value = srgb(t.sky)
+    a.uHorizon.value = srgb(t.horizon)
+    a.uFog.value = srgb(t.fog)
+    a.uPrimary.value = srgb(t.accent)
+    a.uSecondary.value = srgb(t.secondary)
+    a.uSun.value.set(id === 1 ? 0.317 : id === 3 ? 0.39 : 0.13, id === 1 ? 0.21 : 0.34, -1).normalize()
+  }
+  captureCity(renderer: WebGLRenderer, pos: Vector3) {
+    if (!renderer.extensions.has('EXT_color_buffer_float')) this.capture.texture.type = UnsignedByteType
+    this.probe.position.copy(pos)
+    this.road.visible = this.fleet.visible = this.fx.visible = false
+    this.probe.update(renderer, this.scene)
+    this.road.visible = this.fleet.visible = this.fx.visible = true
+    this.carLights.uCapture.value = 1
+  }
+  free() {
+    this.capture.dispose()
+    this.sky.geometry.dispose()
+    this.sky.material.dispose()
+    this.strips.dispose()
+    this.uniforms.uNoise.value.dispose()
+    this.ads.dispose()
+  }
+}
+export function createMaterial(world: World, frag: string, uniforms: Record<string, Uniform> = {}) {
+  return new ShaderMaterial({
+    vertexShader: vert,
+    fragmentShader: atmosphere + frag,
+    side: DoubleSide,
+    uniforms: { ...world.uniforms, ...uniforms },
+  })
+}
+
+export class CarModel {
+  root = new Group()
+  frame = new Group()
+  wheels: Mesh[] = []
+  paintJob: PaintJob
+  material: ShaderMaterial
+  body: Mesh
+  constructor(
+    public world: World,
+    readonly model: number,
+    job?: PaintJob,
+    ghost = false
+  ) {
+    const spec = cars[model],
+      profile = profiles[model]
+    const g = carGeometry(model)
+    this.paintJob = job || { paint: spec.paint, glow: spec.glow, decals: 1, wheels: 0 }
+    this.material = createMaterial(world, carFrag, {
+      uDesign: u(carDecals(model)),
+      uBrake: u(0),
+      uGhost: u(ghost ? 1 : 0),
+      uDecals: u(0),
+      uPaint: u(new Color()),
+      uWheels: u(new Color()),
+      ...world.carLights,
+    })
+    this.setPaint(this.paintJob)
+    if (ghost) {
+      this.material.transparent = true
+      this.material.depthWrite = false
+      this.material.forceSinglePass = true
+    }
+    this.body = new Mesh(g.body, this.material)
+    this.frame.add(this.body)
+    this.root.add(this.frame)
+    for (const z of [profile.frontAxle, profile.rearAxle])
+      for (const d of [-1, 1]) {
+        const wheel = new Mesh(g.wheel, this.material)
+        wheel.position.set(d * 0.899, 0.353, z)
+        wheel.scale.x = d
+        wheel.rotation.order = 'YXZ'
+        this.wheels.push(wheel)
+        this.root.add(wheel)
+      }
+    world.fleet.add(this.root)
+  }
+  setPaint(job: PaintJob) {
+    this.paintJob = job
+    const mat = this.material.uniforms
+    mat.uPaint.value = srgb(paints[job.paint].hex)
+    mat.uWheels.value = srgb(wheelColors[job.wheels])
+    mat.uDecals.value = job.decals
+  }
+  update(driver: Vehicle) {
+    this.root.position.set(driver.x, driver.y + 0.003, driver.z)
+    this.root.rotation.set(driver.pitch, -driver.yaw, 0, 'YXZ')
+    this.frame.rotation.z = driver.lean
+    this.frame.rotation.x = driver.suspension
+    this.material.uniforms.uBrake.value = driver.brake
+    this.wheels.forEach((w, i) => {
+      w.rotation.x = -driver.spin
+      w.rotation.y = i < 2 ? -driver.steering * 0.31 + driver.slip * 0.77 : 0
+    })
+  }
+  dispose() {
+    this.root.removeFromParent()
+    this.material.dispose()
+  }
+}

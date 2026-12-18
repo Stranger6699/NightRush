@@ -1,0 +1,363 @@
+// Exercise the packaged WebView2 app without a test build or fixed debugging port.
+// Usage: node scripts/smoke-desktop.mjs [--exe path/to/NightRush.exe] [--lap]
+// Add --legacy-fixture .qa/path/to/synthetic-APPDATA to test migration.
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, unlink, writeFile } from 'node:fs/promises'
+import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
+import { parseArgs } from 'node:util'
+import { chromium } from 'playwright-core'
+import sharp from 'sharp'
+
+const { values } = parseArgs({
+  options: { exe: { type: 'string' }, lap: { type: 'boolean' }, 'legacy-fixture': { type: 'string' } },
+})
+const root = await realpath(fileURLToPath(new URL('../', import.meta.url)))
+const exe = await realpath(resolve(values.exe ?? join(root, 'release/NightRush-win32-x64/NightRush.exe')))
+assert.equal(process.platform, 'win32')
+assert.match(exe, /\.exe$/i)
+assert.ok(!(await lstat(join(dirname(exe), 'resources/app.asar')).catch(() => null)), '请先构建 Tauri 版')
+const qa = join(root, '.qa')
+await mkdir(qa, { recursive: true })
+assert.equal(await realpath(qa), qa)
+const out = await mkdtemp(join(qa, 'desktop-'))
+const data = await mkdtemp(join(out, 'data-'))
+const profile = join(data, 'WebView')
+const roaming = join(data, 'Roaming')
+await mkdir(roaming)
+console.log('Desktop screenshots:', out)
+
+function launch(folder) {
+  return spawn(exe, [], {
+    cwd: dirname(exe),
+    stdio: 'inherit',
+    env: {
+      ...process.env,
+      APPDATA: roaming,
+      WEBVIEW2_USER_DATA_FOLDER: folder,
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0 --mute-audio',
+    },
+  })
+}
+
+// Only use the browser UUID written to this run's own new data folder. Never
+// enumerate browsers or attach to an existing port on the player's computer.
+let previousEndpoint
+async function connect(child) {
+  const portFile = join(profile, 'EBWebView/DevToolsActivePort')
+  const deadline = Date.now() + 45000
+  while (Date.now() < deadline) {
+    assert.equal(child.exitCode, null, '游戏已关闭，请先退出其他 NightRush 实例')
+    const endpoint = await readFile(portFile, 'utf8').catch(() => '')
+    const match = /^(\d+)\r?\n(\/devtools\/browser\/[\da-f-]{36})$/i.exec(endpoint.trim())
+    if (match && endpoint !== previousEndpoint) {
+      previousEndpoint = endpoint
+      return chromium.connectOverCDP('ws://127.0.0.1:' + match[1] + match[2], {
+        noDefaults: true,
+        artifactsDir: out,
+        timeout: 15000,
+      })
+    }
+    await delay(100)
+  }
+  throw new Error('WebView2 未在测试目录生成调试端口 ' + portFile)
+}
+
+const click = (page, name) => page.getByRole('button', { name, exact: true }).click()
+const visible = (page, selector) => page.locator(selector).waitFor({ state: 'visible' })
+const screenshot = (page, name) => page.screenshot({ path: join(out, name + '.png') })
+const readSave = page => page.evaluate(() => JSON.parse(localStorage.getItem('nightrush.v1')))
+
+// The fixture is a synthetic Electron file:// profile, never the player's
+// APPDATA. Compare the copied database byte for byte after both launches.
+async function stageLegacy(folder) {
+  const db = 'NightRush/Local Storage/leveldb'
+  const source = await realpath(resolve(folder, db))
+  assert.ok(source.startsWith(qa + sep), '只接受工程 .qa 内的合成 Electron 测试档案')
+  const target = join(roaming, db)
+  await mkdir(target, { recursive: true })
+  const contents = new Map()
+  for (const entry of await readdir(source, { withFileTypes: true })) {
+    assert.ok(entry.isFile())
+    const bytes = await readFile(join(source, entry.name))
+    await writeFile(join(target, entry.name), bytes, { flag: 'wx' })
+    contents.set(entry.name, bytes)
+  }
+  return async () => {
+    assert.equal((await readdir(target)).length, contents.size)
+    for (const [name, bytes] of contents) assert.ok((await readFile(join(target, name))).equals(bytes))
+    console.log('PASS legacy database remains unchanged after both launches')
+  }
+}
+
+async function checkLegacy(page) {
+  const p = await readSave(page)
+  assert.equal(p?.name, '合成档案🌙')
+  assert.equal(p.xp, 4217)
+  assert.equal(p.car, 2)
+  assert.equal(p.settings.muted, true)
+  assert.equal(p.garage[0].paint, 4)
+  assert.equal(p.records['0-time'].time, 48.25)
+  const ghosts = await page.evaluate(() => [
+    JSON.parse(localStorage.getItem('nightrush.v1.ghost.0'))?.samples?.length,
+    localStorage.getItem('nightrush.v1.ghost.1'),
+    localStorage.getItem('nightrush.v1.ghost.4'),
+  ])
+  assert.deepEqual(ghosts, [15000, null, null])
+  console.log('PASS migrated Electron profile, garage, settings, record and valid ghost')
+}
+
+async function runGame(test) {
+  const child = launch(profile)
+  const faults = []
+  let browser, page
+  try {
+    await once(child, 'spawn')
+    browser = await connect(child)
+    const [context] = browser.contexts()
+    page = context.pages()[0] ?? (await context.waitForEvent('page'))
+    page.setDefaultTimeout(30000)
+    page.on('pageerror', e => faults.push(e.message))
+    page.on('console', m => {
+      if (m.type() === 'error') faults.push(m.text())
+    })
+    await page.waitForURL(/^https?:\/\/tauri\.localhost\/(?:index\.html)?$/)
+    await page.bringToFront()
+    await visible(page, '.home, .load-error')
+    assert.equal(await page.locator('.load-error').count(), 0, await page.locator('body').innerText())
+    await visible(page, '.home')
+    await test(page)
+    await click(page, '退出游戏')
+    await visible(page, '[role="alertdialog"]')
+    const closed = once(child, 'exit', { signal: AbortSignal.timeout(15000) })
+    const [exit] = await Promise.all([
+      closed,
+      click(page, '退出游戏').catch(error => {
+        if (!page.isClosed()) throw error
+      }),
+    ])
+    assert.equal(exit[0], 0)
+    assert.deepEqual(faults, [])
+  } catch (error) {
+    if (faults.length) console.error(faults)
+    if (page && !page.isClosed()) await screenshot(page, 'failure').catch(() => {})
+    throw error
+  } finally {
+    await browser?.close().catch(() => {})
+    if (child.exitCode === null && child.pid) child.kill()
+  }
+}
+
+async function desktop(page) {
+  const size = await page.locator('canvas.game-canvas').evaluate(canvas => {
+    const gl = canvas.getContext('webgl2')
+    if (!gl || gl.isContextLost()) throw new Error('WebGL 2 unavailable')
+    return [gl.drawingBufferWidth, gl.drawingBufferHeight]
+  })
+  assert.ok(size[0] >= 320 && size[1] >= 180)
+  await screenshot(page, 'home')
+  const other = launch(join(data, 'Second'))
+  try {
+    const [code] = await once(other, 'exit', { signal: AbortSignal.timeout(15000) })
+    assert.equal(code, 0)
+  } finally {
+    if (other.exitCode === null && other.pid) other.kill()
+  }
+  assert.equal(await page.evaluate(() => window.nightDesktop.isFullscreen()), false)
+  const initial = await page.evaluate(() => [innerWidth, innerHeight])
+  for (const key of ['f', 'F11', 'Alt+Enter']) {
+    for (const full of [true, false]) {
+      await page.keyboard.press(key)
+      await visible(page, full ? '[aria-label="退出全屏"]' : '[aria-label="全屏"]')
+      await page.waitForFunction(
+        ([full, w, h]) => {
+          const width = full ? screen.width : w
+          const height = full ? screen.height : h
+          return Math.abs(innerWidth - width) <= 2 && Math.abs(innerHeight - height) <= 2
+        },
+        [full, ...initial]
+      )
+      assert.equal(await page.evaluate(() => window.nightDesktop.isFullscreen()), full)
+    }
+  }
+  console.log('PASS WebGL 2', size.join('×'), 'single instance, F / F11 / Alt+Enter fullscreen and restore')
+}
+
+async function radio(page) {
+  // Music loading deliberately tolerates decoding errors. Observe actual
+  // looping stereo buffers, so a missing Ogg file can't pass silently.
+  await page.evaluate(() => {
+    const start = AudioBufferSourceNode.prototype.start
+    window.testSongs = []
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      start.apply(this, args)
+      if (this.loop && this.buffer?.numberOfChannels === 2 && this.buffer.duration > 90) {
+        window.testSongs.push(Math.round(this.buffer.duration))
+        if (window.testSongs.length === 3) AudioBufferSourceNode.prototype.start = start
+      }
+    }
+  })
+  if (values['legacy-fixture']) await page.keyboard.press('m')
+  else {
+    await page.keyboard.press('h')
+    await page.keyboard.press('Escape')
+  }
+  for (let i = 1; i <= 3; i++) {
+    if (i > 1) await page.keyboard.press('n')
+    await page.waitForFunction(n => window.testSongs.length >= n, i)
+  }
+  const songs = await page.evaluate(() => window.testSongs)
+  assert.equal(new Set(songs).size, 3)
+  console.log('PASS Web Audio decoded and started three local stereo loops (seconds)', songs)
+}
+
+async function capture(page) {
+  await click(page, '拍照模式')
+  await visible(page, '.photo-actions')
+  // Observe the normal X shortcut. Send the original bytes to the real Rust
+  // command and keep its exact return path. Never scan the player's album.
+  await page.evaluate(() => {
+    const desktop = window.nightDesktop
+    window.nightDesktop = {
+      ...desktop,
+      async savePhoto(png) {
+        window.nightDesktop = desktop
+        const file = await desktop.savePhoto(png)
+        window.testPhoto = { file, png }
+        return file
+      },
+    }
+  })
+  const start = Date.now()
+  await page.keyboard.press('x')
+  await page.waitForFunction(() => !!window.testPhoto)
+  const { file, png } = await page.evaluate(() => window.testPhoto)
+  assert.ok(file && isAbsolute(file) && basename(dirname(file)) === 'NightRush')
+  assert.match(basename(file), /^NightRush-[\dTZ-]+-[a-f\d]+\.png$/)
+  assert.match(png, /^data:image\/png;base64,/)
+  const info = await lstat(file)
+  assert.ok(info.isFile() && info.birthtimeMs >= start - 1000)
+  assert.equal(await realpath(file), file)
+  const bytes = Buffer.from(png.split(',')[1], 'base64')
+  assert.ok((await readFile(file)).equals(bytes), '照片必须和本次拍照生成的数据一致')
+  const image = sharp(bytes)
+  const { format, width, height } = await image.metadata()
+  assert.ok(format === 'png' && width >= 320 && height >= 180)
+  assert.ok(
+    (await image.stats()).channels.slice(0, 3).some(c => c.stdev > 8),
+    '拍照画面为空'
+  )
+  // Pictures may be on another drive. Verify the copy before removing only
+  // the new, byte-matched file from this call, leaving every other file alone.
+  const target = join(out, 'photo.png')
+  await writeFile(target, bytes, { flag: 'wx' })
+  assert.ok((await readFile(target)).equals(bytes))
+  assert.equal((await lstat(file)).ino, info.ino)
+  await unlink(file)
+  await page.keyboard.press('Escape')
+  await visible(page, '.pause-menu')
+  console.log('PASS photo mode, Rust PNG export and nonblank image', width + '×' + height)
+}
+
+async function returnHome(page) {
+  await click(page, '退出比赛')
+  await click(page, '返回赛事选择')
+  await visible(page, '.event-screen')
+  await page.keyboard.press('Escape')
+  await visible(page, '.home')
+}
+
+async function race(page) {
+  await click(page, '车手档案')
+  await click(page, '编辑车手名')
+  await page.getByRole('textbox').fill('极夜测试07')
+  await click(page, '保存车手名')
+  await page.keyboard.press('Escape')
+  await click(page, '开始竞速')
+  await click(page, '街头竞速')
+  await click(page, '1 圈')
+  await click(page, '开始比赛')
+  await visible(page, '.hud')
+  const digits = await page.locator('.speed').evaluate(el => ({
+    value: el.textContent,
+    oneLine: el.getBoundingClientRect().height < parseFloat(getComputedStyle(el).fontSize) * 1.2,
+  }))
+  assert.deepEqual(digits, { value: '000', oneLine: true })
+  await page.keyboard.down('w')
+  await page.waitForFunction(() => Number(document.querySelector('.speed')?.textContent) >= 65)
+  await page.keyboard.down('Shift')
+  await visible(page, '.tacho.boost')
+  await screenshot(page, 'race')
+  await page.keyboard.press('Escape')
+  await page.keyboard.up('w')
+  await page.keyboard.up('Shift')
+  await visible(page, '.pause-menu')
+  const clock = page.locator('.pause-menu p span')
+  const time = await clock.innerText()
+  await capture(page)
+  assert.equal(await clock.innerText(), time)
+  await returnHome(page)
+  console.log('PASS profile, start, accelerate, nitro, pause and exit race')
+}
+
+async function lap(page) {
+  await click(page, '游戏设置')
+  await page.locator('.tab-list button').last().click()
+  await click(page, '增强')
+  await page.getByRole('switch', { name: '自动油门' }).click()
+  await page.keyboard.press('Escape')
+  await click(page, '开始竞速')
+  await click(page, '计时挑战')
+  await click(page, '开始比赛')
+  await page.locator('.results').waitFor({ timeout: 180000 })
+  const best = (await readSave(page)).records['0-time'].time
+  assert.ok(best > 0 && best < 120)
+  await click(page, '赛事回放')
+  await visible(page, '.replay')
+  await page.keyboard.press('Space')
+  const slider = page.getByRole('slider', { name: '回放进度' })
+  const start = Number(await slider.inputValue())
+  await page.keyboard.press('ArrowRight')
+  assert.ok(Math.abs(Number(await slider.inputValue()) - start - 5) < 0.001)
+  await page.keyboard.press('c')
+  await screenshot(page, 'replay')
+  await page.keyboard.press('Escape')
+  await visible(page, '.results')
+  await page.keyboard.press('Escape')
+  await visible(page, '.home')
+  console.log('PASS real-time trial', best.toFixed(3) + 's, replay, seek and camera')
+}
+
+let saved
+try {
+  const checkDatabase = values['legacy-fixture'] && (await stageLegacy(values['legacy-fixture']))
+  await runGame(async page => {
+    if (checkDatabase) await checkLegacy(page)
+    await radio(page)
+    await desktop(page)
+    await race(page)
+    if (values.lap) await lap(page)
+    saved = await readSave(page)
+    assert.equal(saved.name, '极夜测试07')
+    assert.equal(saved.stats.starts, values.lap ? 1 : 0)
+  })
+  await runGame(async page => {
+    assert.deepEqual(await readSave(page), saved)
+    assert.match(await page.locator('.identity').innerText(), /极夜测试07/)
+    if (values.lap) {
+      await page.keyboard.press('Space')
+      await visible(page, '.time-gap')
+      await page.keyboard.press('Escape')
+      await returnHome(page)
+    }
+  })
+  if (checkDatabase) await checkDatabase()
+  console.log('PASS normal exit and persistence after process restart' + (values.lap ? ', ghost car' : ''))
+} finally {
+  if ((await realpath(data)) === data && dirname(data) === out && basename(data).startsWith('data-')) {
+    await rm(data, { recursive: true, maxRetries: 8, retryDelay: 250 })
+  }
+}

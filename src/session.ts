@@ -1,0 +1,737 @@
+import { inject, type InjectionKey, nextTick, reactive, ref, shallowRef, watch } from 'vue'
+import { GameAudio } from './audio'
+import { cars, courses, type EventSetup, type Mode } from './game/catalog'
+import { completeRound, newSeason } from './game/championship'
+import {
+  type Action,
+  type Button,
+  Controls,
+  type Device,
+  acceptFocus,
+  focusPrimary,
+  navigate,
+} from './game/controls'
+import { clamp, intText, mod, timeText } from './game/math'
+import { finishEvent, personalGhost, loadProfile, type Rewards, saveProfile } from './game/profile'
+import { Race, STEP } from './game/race'
+import { RaceTape } from './game/replay'
+import { replayCameras } from './graphics/replayCamera'
+import type { Trigger } from './game/vehicle'
+import { GameRenderer, type View } from './graphics/renderer'
+
+export type Screen =
+  | 'loading'
+  | 'error'
+  | 'home'
+  | 'events'
+  | 'cup'
+  | 'resetCup'
+  | 'garage'
+  | 'records'
+  | 'guide'
+  | 'settings'
+  | 'playing'
+  | 'pause'
+  | 'photo'
+  | 'result'
+  | 'replay'
+  | 'exit'
+  | 'leave'
+type Notice = { text: string; detail: string; until: number; priority: number }
+const nextFrame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+const inRace = (screen: Screen) => screen === 'playing'
+
+export const sessionKey: InjectionKey<Session> = Symbol('NightRush')
+export const useSession = () => inject(sessionKey)!
+
+export class Session {
+  readonly profile = reactive(loadProfile(window.matchMedia('(prefers-reduced-motion: reduce)').matches))
+  readonly race = shallowRef<Race | null>(null)
+  readonly rewards = shallowRef<Rewards | null>(null)
+  readonly pulse = ref(0)
+  tape?: RaceTape
+  readonly playback = reactive({ time: 0, playing: false, rate: 1, camera: 0, ui: true })
+  private fromReplay = false
+  inCup = false
+  cupDifficulty = ref(this.profile.cup?.difficulty ?? this.profile.event.difficulty)
+  readonly desktop = !!window.nightDesktop
+  readonly state = reactive({
+    screen: 'loading' as Screen,
+    from: 'home' as Screen,
+    device: (matchMedia('(pointer:coarse)').matches ? 'touch' : 'keys') as Device,
+    loading: 0,
+    loadingText: '启动引擎',
+    error: '',
+    toast: '',
+    notice: null as Notice | null,
+    fullscreen: false,
+    countdown: 0,
+    go: 0,
+    fps: 0,
+    audioReady: false,
+    keyboard: false,
+    photoUi: true,
+    photoPending: false,
+    saving: true,
+  })
+  private audio = new GameAudio()
+  private controls!: Controls
+  private renderer?: GameRenderer
+  private raf = 0
+  private currentTime = 0
+  private frameTime = 0
+  private accumulator = 0
+  private lastFrame = 0
+  private fpsInterval = 0
+  private frameCount = 0
+  private toastId = 0
+  private dirty = true
+  private abort = new AbortController()
+  private unbind?: () => void
+  private unwatch?: () => void
+  private disposed = false
+  private active = true
+
+  async mount(canvas: HTMLCanvasElement) {
+    const { signal } = this.abort
+    const syncFullscreen = () => {
+      this.state.fullscreen = !!document.fullscreenElement
+    }
+    if (window.nightDesktop) {
+      this.state.fullscreen = await window.nightDesktop.isFullscreen()
+      this.unbind = window.nightDesktop.onFullscreenChange?.(v => {
+        this.state.fullscreen = v
+      })
+    } else document.addEventListener('fullscreenchange', syncFullscreen, { signal })
+    this.controls = new Controls(
+      (a, d) => this.command(a, d),
+      d => {
+        this.state.device = d
+      },
+      () => this.unlock()
+    )
+    window.addEventListener(
+      'resize',
+      () => {
+        this.renderer?.resize(this.profile.settings)
+        this.dirty = true
+      },
+      { signal }
+    )
+    window.addEventListener('blur', () => this.setActive(false), { signal })
+    window.addEventListener('focus', () => this.setActive(true), { signal })
+    document.addEventListener('visibilitychange', () => this.setActive(!document.hidden), { signal })
+    window.addEventListener(
+      'keydown',
+      () => {
+        this.state.keyboard = true
+      },
+      { signal, capture: true }
+    )
+    window.addEventListener(
+      'pointermove',
+      e => {
+        if (e.pointerType === 'mouse') this.state.keyboard = false
+      },
+      { signal, capture: true }
+    )
+    window.addEventListener(
+      'pointerdown',
+      () => {
+        this.state.keyboard = false
+      },
+      { signal, capture: true }
+    )
+    window.addEventListener('pagehide', () => saveProfile(this.profile), { signal })
+    canvas.addEventListener(
+      'webglcontextlost',
+      e => {
+        e.preventDefault()
+        this.fail(new Error('显卡连接中断，请重新加载游戏。'))
+      },
+      { signal }
+    )
+    this.unwatch = watch(
+      this.profile,
+      () => {
+        this.state.saving = saveProfile(this.profile)
+        this.audio.configure(this.profile.settings)
+        this.renderer?.resize(this.profile.settings)
+        this.renderer?.showCar(this.profile)
+        this.dirty = true
+      },
+      { deep: true }
+    )
+    this.audio.configure(this.profile.settings)
+    try {
+      await this.loading(0.12, '载入车库')
+      await Promise.all([
+        document.fonts.load('italic 900 32px "Exo 2"'),
+        document.fonts.load('900 48px "Exo 2"'),
+        document.fonts.load('900 60px "Barlow Condensed"'),
+      ])
+      await this.loading(0.34, '构建霓虹街区')
+      this.renderer = await GameRenderer.create(canvas, this.profile)
+      if (this.disposed) {
+        this.renderer.dispose()
+        return
+      }
+      await this.loading(0.82, '预热着色器')
+      this.render(0)
+      await this.loading(1, '准备就绪')
+      this.open('home', false)
+      this.raf = requestAnimationFrame(this.tick)
+    } catch (e) {
+      this.fail(e)
+    }
+  }
+
+  private async loading(progress: number, label?: string) {
+    this.state.loading = progress
+    if (label) this.state.loadingText = label
+    await nextFrame()
+    // A context-loss event can interrupt any of the asynchronous loading steps.
+    if (this.state.screen === 'error') throw new Error(this.state.error)
+  }
+  private fail(error: unknown) {
+    if (this.state.screen === 'error') return
+    console.error(error)
+    this.state.error = error instanceof Error ? error.message : String(error)
+    this.open('error', false)
+    this.audio.setActive(false)
+    cancelAnimationFrame(this.raf)
+  }
+  private setActive(active: boolean) {
+    this.active = active
+    this.controls.setActive(active)
+    this.audio.setActive(active && this.state.screen !== 'error')
+    this.lastFrame = 0
+    if (!active && this.state.screen === 'playing') this.pause()
+    if (!active) this.playback.playing = false
+  }
+  private unlock() {
+    this.audio.unlock()
+    this.state.audioReady = this.audio.ready
+  }
+  sound(kind: 'move' | 'select' | 'back' | 'change' | 'start' = 'move') {
+    this.audio.ui(kind)
+  }
+  toast(text: string, duration = 2400) {
+    clearTimeout(this.toastId)
+    this.state.toast = text
+    this.toastId = window.setTimeout(() => {
+      this.state.toast = ''
+    }, duration)
+  }
+  private hint(text: string, detail = '', duration = 1.4, priority = 1) {
+    const n = this.state.notice
+    const r = this.race.value
+    if (!r || (n && n.priority > priority && r.elapsed < n.until)) return
+    this.state.notice = { text, detail, until: r.elapsed + duration, priority }
+  }
+
+  private trigger = (kind: Trigger, value = 0) => {
+    this.audio.event(kind, value)
+    const r = this.race.value!
+    switch (kind) {
+      case 'impact':
+        this.renderer?.impact(value)
+        break
+      case 'pass':
+        this.hint(value === 1 ? '领跑' : '超越', 'P' + String(value), 0.93)
+        break
+      case 'lap':
+        this.hint(r.lap === r.laps ? '最后一圈' : '第 ' + r.lap + ' 圈', timeText(value), 2.1, 5)
+        break
+      case 'pad':
+        this.hint('加速带', '氮气 +24', 1.04, 2)
+        break
+      case 'bank':
+        this.hint(value < 0 ? '连击中断' : '漂移得分', '+' + intText(Math.abs(value)), 1.37, 3)
+        break
+      case 'sector':
+        if (r.sectorDelta !== 0)
+          this.hint('分段计时', (r.sectorDelta > 0 ? '+' : '') + r.sectorDelta.toFixed(3) + ' s', 1.45, 2)
+        break
+      case 'reset':
+        this.hint('已复位', '回到赛道', 1.48, 4)
+        this.renderer?.resetCamera()
+        break
+    }
+  }
+
+  private open(screen: Screen, effect = true) {
+    this.state.screen = screen
+    this.dirty = true
+    if (effect) this.sound('select')
+    if (screen !== 'playing') this.controls?.clear()
+    if (screen !== 'loading' && screen !== 'playing') void nextTick(focusPrimary)
+  }
+  go(screen: Screen) {
+    if (screen === 'settings' || screen === 'garage' || screen === 'guide') this.state.from = this.state.screen
+    if (screen === 'garage' || screen === 'photo') this.renderer?.resetOrbit()
+    if (screen === 'photo') {
+      this.state.photoUi = true
+      this.fromReplay = this.state.screen === 'replay'
+      if (this.fromReplay) this.playback.playing = false
+    }
+    this.open(screen)
+  }
+  back() {
+    const now = this.state.screen
+    if (now === 'loading' || now === 'error') return
+    this.sound('back')
+    if (now === 'playing') {
+      this.pause()
+      return
+    }
+    if (now === 'pause') {
+      this.resume()
+      return
+    }
+    if (now === 'resetCup') {
+      this.open('cup', false)
+      return
+    }
+    if (now === 'replay') {
+      this.playback.playing = false
+      this.renderer?.setRaceView(this.race.value!)
+      this.open('result', false)
+      return
+    }
+    if (now === 'photo' && this.fromReplay) {
+      this.open('replay', false)
+      return
+    }
+    if (now === 'photo' || now === 'leave') {
+      this.open('pause', false)
+      return
+    }
+    if (now === 'home') {
+      if (this.desktop) this.open('exit', false)
+      return
+    }
+    if (now === 'settings' || now === 'garage' || now === 'guide') {
+      this.open(this.state.from, false)
+      return
+    }
+    if (now === 'result') {
+      this.leave(this.inCup ? 'cup' : 'home')
+      return
+    }
+    this.open('home', false)
+  }
+  pause() {
+    if (!inRace(this.state.screen)) return
+    this.open('pause', false)
+  }
+  resume() {
+    this.controls.clear()
+    this.lastFrame = 0
+    this.open('playing', false)
+  }
+  leave(destination: 'home' | 'events' | 'cup' = 'home') {
+    this.inCup = false
+    this.tape = undefined
+    this.playback.playing = false
+    this.race.value = null
+    this.rewards.value = null
+    this.state.countdown = this.state.go = 0
+    this.state.notice = null
+    this.renderer?.showStudio(this.profile)
+    this.open(destination, false)
+  }
+  quit() {
+    saveProfile(this.profile)
+    window.nightDesktop?.quit()
+  }
+  cycleCar(dir: number) {
+    this.chooseCar(mod(this.profile.car + dir, cars.length))
+  }
+  chooseCar(i: number) {
+    this.profile.car = i
+    this.sound('change')
+  }
+  mode(mode: Mode) {
+    this.profile.event.mode = mode
+    this.sound('change')
+  }
+  cycleSong(dir = 1) {
+    this.profile.settings.song = mod(this.profile.settings.song + dir, 3)
+    this.profile.settings.muted = false
+    if (!this.profile.settings.music) this.profile.settings.music = 43
+    this.sound('change')
+  }
+  mute() {
+    this.profile.settings.muted = !this.profile.settings.muted
+  }
+  async full() {
+    try {
+      if (window.nightDesktop) this.state.fullscreen = await window.nightDesktop.toggleFullscreen()
+      else if (document.fullscreenElement) await document.exitFullscreen()
+      else await document.documentElement.requestFullscreen()
+    } catch {
+      this.toast('当前窗口不支持全屏')
+    }
+  }
+
+  resetCup() {
+    this.profile.cup = null
+    this.open('cup')
+  }
+  startCup(difficulty: number) {
+    const cup = this.profile.cup
+    if (!cup || cup.rounds.length === courses.length) this.profile.cup = newSeason(difficulty, this.profile.car)
+    void this.start(true)
+  }
+  async start(championship = this.inCup) {
+    if (!this.renderer || this.state.screen === 'loading') return
+    this.unlock()
+    this.sound('start')
+    const cup = championship ? this.profile.cup : null
+    if (cup && cup.rounds.length >= courses.length) return
+    this.inCup = !!cup
+    const setup: EventSetup = cup
+      ? { course: cup.rounds.length, mode: 'race', difficulty: cup.difficulty, laps: 1 }
+      : { ...this.profile.event }
+    const model = cup?.model ?? this.profile.car
+    const ghost =
+      setup.mode === 'time' && this.profile.settings.ghost ? personalGhost(this.profile, setup.course) : undefined
+    this.open('loading', false)
+    this.state.notice = null
+    this.rewards.value = null
+    try {
+      await this.loading(0.03, courses[setup.course].name)
+      const race = new Race(setup, model, ghost)
+      this.tape = new RaceTape(race)
+      this.playback.playing = false
+      race.onEvent = this.trigger
+      this.race.value = race
+      await this.renderer.loadRace(race, this.profile.garage[model], x => this.loading(x))
+      this.accumulator = 0
+      this.state.countdown = 3.14
+      this.state.go = 0
+      this.pulse.value++
+      this.render(0)
+      await this.loading(1)
+      this.lastFrame = 0
+      this.open('playing', false)
+      this.audio.countdown(3)
+      if (!this.active || document.hidden) this.pause()
+    } catch (e) {
+      this.fail(e)
+    }
+  }
+
+  camera() {
+    const settings = this.profile.settings
+    settings.camera = mod(settings.camera + 1, 3)
+    this.toast(['跟车视角', '远景视角', '引擎盖视角'][settings.camera], 1250)
+  }
+  openReplay() {
+    if (!this.tape || this.state.screen !== 'result') return
+    const camera = this.profile.settings.minimalMotion ? 1 : 0
+    Object.assign(this.playback, { time: this.tape.start, playing: true, rate: 1, camera, ui: true })
+    this.renderer?.setRaceView(this.tape.seek(this.tape.start))
+    this.renderer?.resetOrbit()
+    this.lastFrame = 0
+    this.open('replay')
+  }
+  toggleReplay() {
+    if (!this.tape) return
+    if (this.playback.time >= this.tape.end) this.seekReplay(this.tape.start)
+    this.playback.playing = !this.playback.playing
+    this.sound('select')
+  }
+  changeShot(step = 1) {
+    this.playback.camera = mod(this.playback.camera + step, replayCameras.length)
+    this.dirty = true
+    this.sound('change')
+  }
+  seekReplay(seconds: number) {
+    if (!this.tape) return
+    this.playback.time = clamp(seconds, this.tape.start, this.tape.end)
+    this.renderer?.setRaceView(this.tape.seek(this.playback.time))
+    if (this.playback.time >= this.tape.end) this.playback.playing = false
+    this.dirty = true
+  }
+  private advanceReplay(dt: number) {
+    if (!this.tape || !this.playback.playing) return
+    const time = Math.min(this.tape.end, this.playback.time + dt * this.playback.rate)
+    this.tape.seek(time)
+    this.playback.time = time
+    if (time >= this.tape.end) {
+      this.playback.playing = false
+      this.playback.ui = true
+      this.dirty = true
+    }
+  }
+  hold(e: PointerEvent, key: Button) {
+    this.controls.touch(e, key)
+  }
+  orbit(dx: number, dy: number, delta = 0) {
+    this.renderer?.orbitBy(dx, dy, delta)
+    this.dirty = true
+  }
+  resetOrbit() {
+    this.renderer?.resetOrbit()
+  }
+  async snapshot() {
+    if (!this.renderer || this.state.photoPending) return
+    this.state.photoPending = true
+    try {
+      const data = this.renderer.snapshot(
+        this.profile.settings,
+        this.state.screen === 'replay' ? this.playback : undefined
+      )
+      if (window.nightDesktop) {
+        const path = await window.nightDesktop.savePhoto(data)
+        this.toast(path ? '照片已保存至「图片 / NightRush」' : '照片保存失败，请检查图片目录')
+      } else {
+        const a = document.createElement('a')
+        a.href = data
+        a.download = 'NightRush-' + Date.now() + '.png'
+        a.click()
+        this.toast('已导出照片')
+      }
+      this.sound('select')
+    } catch {
+      this.toast('无法保存照片')
+    } finally {
+      this.state.photoPending = false
+    }
+  }
+
+  private command(action: Action, source: Device) {
+    const page = this.state.screen
+    this.state.keyboard = true
+    if (page === 'loading') return
+    if (page === 'error') {
+      if (action === 'accept' || action === 'quick') acceptFocus()
+      return
+    }
+    if (action === 'full') {
+      void this.full()
+      return
+    }
+    if (action === 'mute') {
+      this.mute()
+      return
+    }
+    if (action === 'next') {
+      this.cycleSong()
+      return
+    }
+    if (action === 'back') {
+      this.back()
+      return
+    }
+    if (page === 'photo' || (page === 'replay' && this.playback.camera === 4)) {
+      if (action === 'zoomIn' || action === 'zoomOut') {
+        this.orbit(0, 0, action === 'zoomIn' ? -0.065 : 0.065)
+        return
+      }
+    }
+    if (page === 'replay') {
+      if (action === 'accept' && !this.playback.ui) {
+        this.playback.ui = true
+        return
+      }
+      if (action === 'quick' || action === 'pause') {
+        this.toggleReplay()
+        return
+      }
+      if (action === 'camera') {
+        this.changeShot()
+        return
+      }
+      if (action === 'shot') {
+        void this.snapshot()
+        return
+      }
+      if (action === 'photo') {
+        this.go('photo')
+        return
+      }
+      if (action === 'toggleUi') {
+        this.playback.ui = !this.playback.ui
+        return
+      }
+      if (action === 'reset') {
+        this.seekReplay(this.tape!.start)
+        return
+      }
+      if (
+        (action === 'left' || action === 'right') &&
+        (source === 'keys' || document.activeElement instanceof HTMLInputElement)
+      ) {
+        this.seekReplay(this.playback.time + (action === 'left' ? -5 : 5))
+        return
+      }
+    }
+    if (page === 'playing') {
+      if (action === 'pause') this.pause()
+      if (action === 'camera') this.camera()
+      if (action === 'reset' && this.state.countdown === 0) this.race.value?.resetCar()
+      if (action === 'photo') this.go('photo')
+      return
+    }
+    if (page === 'photo') {
+      if (action === 'accept' && !this.state.photoUi) {
+        this.state.photoUi = true
+        return
+      }
+      if (action === 'toggleUi') {
+        this.state.photoUi = !this.state.photoUi
+        return
+      }
+      if (action === 'shot' || action === 'quick' || (source === 'pad' && action === 'accept')) {
+        void this.snapshot()
+        return
+      }
+      if (action === 'left' || action === 'right') {
+        this.orbit(action === 'left' ? 0.123 : -0.123, 0)
+        return
+      }
+      if (action === 'up' || action === 'down') {
+        this.orbit(0, action === 'up' ? 0.06 : -0.06)
+        return
+      }
+      if (action === 'reset') this.resetOrbit()
+    }
+    if (action === 'pause') {
+      if (page === 'pause') this.resume()
+      else if (page === 'home' || page === 'events') void this.start()
+      return
+    }
+    if (action === 'guide' && ['pause', 'home', 'events'].includes(page)) {
+      this.go('guide')
+      return
+    }
+    if (action === 'quick' && (page === 'home' || page === 'events')) {
+      void this.start()
+      return
+    }
+    if (action === 'accept' || action === 'quick') {
+      acceptFocus()
+      return
+    }
+    if (action === 'left' || action === 'right' || action === 'up' || action === 'down') {
+      if (page === 'home' && (action === 'left' || action === 'right')) this.cycleCar(action === 'left' ? -1 : 1)
+      else {
+        navigate(action)
+        this.sound('move')
+      }
+    }
+  }
+
+  private simulate(dt: number) {
+    const race = this.race.value
+    if (!race || this.state.screen !== 'playing') return
+    const settings = this.profile.settings
+    if (this.state.countdown > 0) {
+      const before = this.state.countdown
+      this.state.countdown = Math.max(0, before - dt)
+      if (Math.ceil(this.state.countdown) !== Math.ceil(before) && before <= 3) {
+        this.audio.countdown(Math.ceil(this.state.countdown))
+      }
+      if (this.state.countdown > 0) return
+      this.state.go = 0.92
+      dt -= before
+    }
+    this.state.go = Math.max(0, this.state.go - dt)
+    const input = this.controls.read(settings)
+    this.accumulator += dt
+    while (this.accumulator >= STEP && !race.result) {
+      race.step(input, settings.assist)
+      this.tape?.capture(race)
+      this.accumulator -= STEP
+    }
+    this.pulse.value++
+    if (this.state.notice && race.elapsed >= this.state.notice.until) this.state.notice = null
+    if (race.result) {
+      const bonus = this.inCup ? completeRound(this.profile, race) : 0
+      this.rewards.value = finishEvent(this.profile, race.result, race.length, undefined, bonus)
+      if (!this.rewards.value.saved) this.toast('存档空间不足，本次纪录可能无法保存')
+      this.open('result', false)
+    }
+  }
+  private render(dt: number) {
+    const { screen, countdown } = this.state
+    const r = this.race.value
+    const mode: View['mode'] = r
+      ? screen === 'photo' || screen === 'result' || screen === 'replay'
+        ? screen
+        : 'play'
+      : screen === 'garage'
+        ? 'garage'
+        : 'home'
+    const replay = screen === 'replay' ? this.playback : undefined
+    const frozen = replay ? !replay.playing : !!r && screen !== 'playing' && screen !== 'result'
+    this.renderer?.draw(
+      { mode, countdown, lookBack: this.controls.rear, frozen, replay },
+      this.profile.settings,
+      dt
+    )
+  }
+  private tick = (time: number) => {
+    if (this.disposed) return
+    try {
+      const dt = this.lastFrame ? Math.min(0.12, Math.max(0, (time - this.lastFrame) / 1000)) : 0
+      this.lastFrame = time
+      this.currentTime += dt
+      this.controls.poll(time, inRace(this.state.screen))
+      if (this.state.screen !== 'loading' && !document.hidden) {
+        this.simulate(dt)
+        const screen = this.state.screen
+        if (screen === 'replay') this.advanceReplay(dt)
+        const replaying = screen === 'replay' && this.playback.playing
+        const active = screen === 'playing' || replaying
+        const phase = active
+          ? this.state.countdown > 0
+            ? 'countdown'
+            : 'race'
+          : screen === 'result'
+            ? 'result'
+            : this.race.value
+              ? 'paused'
+              : 'menu'
+        this.audio.update(screen === 'replay' ? this.tape!.view : this.race.value, phase, dt)
+        if (this.state.audioReady !== this.audio.ready) this.state.audioReady = this.audio.ready
+        const delta = this.currentTime - this.frameTime
+        const interval =
+          active || ['garage', 'photo', 'replay'].includes(screen)
+            ? 0
+            : screen === 'home' || screen === 'result'
+              ? 1 / 39
+              : 1 / 12
+        if (this.dirty || delta >= interval) {
+          this.render(active ? dt : Math.min(0.12, delta))
+          this.frameTime = this.currentTime
+          this.dirty = false
+          this.frameCount++
+        }
+        this.fpsInterval += dt
+        if (this.fpsInterval >= 0.55) {
+          this.state.fps = Math.round(this.frameCount / this.fpsInterval)
+          this.fpsInterval = this.frameCount = 0
+        }
+      }
+      this.raf = requestAnimationFrame(this.tick)
+    } catch (e) {
+      this.fail(e)
+    }
+  }
+
+  dispose() {
+    this.disposed = true
+    this.abort.abort()
+    this.unbind?.()
+    this.unwatch?.()
+    this.controls?.dispose()
+    clearTimeout(this.toastId)
+    cancelAnimationFrame(this.raf)
+    this.renderer?.dispose()
+    this.audio.dispose()
+  }
+}
