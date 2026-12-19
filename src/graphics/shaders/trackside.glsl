@@ -26,7 +26,7 @@ vec3 guardrail(vec3 base,vec3 world,vec3 n,vec2 uv,float dist,vec3 tint) {
   float joint=abs(mod(uv.x+2.4,4.8)-2.4);
   float gap=stripAA(joint,.014,px.x);
   float bevel=stripAA(joint-.025,.01,px.x);
-  float sun=incident*sat(dot(n,uSun));
+  float sun=incident*sat(dot(n,uSceneSun));
   float light=.253+.15*n.y+.22*day+.19*sun;
   vec3 c=base*(vec3(.82,.89,1.)*light+sun*vec3(.28,.095,.018));
   c*=.68+.49*coarse.r+.16*fine.b+.08*coarse.g;
@@ -131,17 +131,17 @@ vec3 trackSurface(float type,vec3 base,vec3 world,vec3 normal,vec2 uv,float dist
   else if(type==25.) {
     vec2 slope=world.xz+vec2(.17,1.52)*world.y;
     float rock=texture2D(uNoise,slope*.0094).r;
-    float sun=sat(dot(normal,uSun));
+    float sun=sat(dot(normal,uSceneSun));
     c=base*(.6+.51*rock)+vec3(.43,.228,.13)*sun;
     c=mix(c,vec3(.511,.284,.399),.43*(1.-smoothstep(6.,71.,world.y)));
   } else if(type==26.) {
     vec2 p=world.xz*.012+world.y*vec2(-.016,.021);
     vec2 stratum=texture2D(uNoise,p).rg;
     vec2 fault=texture2D(uNoise,p*2.27+.25*stratum).rg;
-    float face=sat(dot(normal,uSun)+1.52*(stratum.r-.5)+.86*(fault.r-.5));
+    float face=sat(dot(normal,uSceneSun)+1.52*(stratum.r-.5)+.86*(fault.r-.5));
     float dry=smoothstep(-11.,-7.,world.y+1.6*stratum.y);
     c=base*(.37+.72*fault.r+.24*dry)+vec3(.41,.21,.116)*face;
-    float scrub=smoothstep(.24,.75,normal.y)*smoothstep(-2.,6.,world.y+11.*stratum.r);
+    float scrub=smoothstep(.24,.75,dot(normal,-uGravity))*smoothstep(-2.,6.,world.y+11.*stratum.r);
     c=mix(c,vec3(.059,.106,.124)*(.23+1.51*fault.x)+vec3(.166,.114,.061)*face,scrub);
   } else if(type==27.) {
     vec2 px=max(fwidth(uv),vec2(.002));

@@ -14,18 +14,19 @@ export function onGantry(track: Track, s: number) {
   return Math.abs(s - gate) <= 1.56
 }
 
-export function lampAt(i: number, side: number, covered: boolean) {
+export function lampAt(i: number, side: number, covered: boolean, distanceToSign = Infinity) {
+  if (!covered && side < 0 && Math.abs(distanceToSign) < 2.5) return false
   return covered ? i % tunnelStride === 0 : i % lampStride === (side > 0 ? 0 : lampStride / 2)
 }
 
 type Lamp = { s: number; x: number; y: number; z: number; sign: number }
-export function routeLamps(track: Track) {
+export function routeLamps(track: Track, sign = Infinity) {
   const banks: Lamp[][] = [[], []]
   for (let i = 0; i < track.count; i++) {
     const s = i * track.step
     const covered = track.inTunnel(s + track.step * 0.5)
     for (const side of [-1, 1]) {
-      if (!lampAt(i, side, covered)) continue
+      if (!lampAt(i, side, covered, s - sign)) continue
       const offset = covered ? tubeLight.offset : track.half - lampOffset
       const h = covered
         ? tubeLight.height
@@ -104,9 +105,10 @@ export class RouteLighting {
   layout: ReturnType<typeof reflectionLayout>
   constructor(
     readonly track: Track,
-    public low: boolean
+    public low: boolean,
+    readonly sign = Infinity
   ) {
-    this.lamps = routeLamps(track)
+    this.lamps = routeLamps(track, sign)
     this.layout = reflectionLayout(track, low)
   }
   setQuality(low: boolean) {

@@ -47,7 +47,7 @@ export class FinishDrive {
     let lane = 0
     for (const other of this.view.all) {
       if (other === car) continue
-      const gap = track.delta(car.s, other.s)
+      const gap = track.trafficDelta(car.s, other.s)
       if (Math.abs(gap) < 10) lane = car.offset
       if (gap > 0 && Math.abs(other.offset - car.offset) < 2.6)
         speed = Math.min(speed, Math.max(0, other.speed + gap - 7))

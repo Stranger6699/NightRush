@@ -1,5 +1,5 @@
 NIGHTRUSH
-V1.2.1  ·  English and Simplified Chinese  ·  Windows x64 offline edition
+V1.2.2  ·  Before You Wake  ·  Windows x64 offline edition
 中文版见「游玩说明.txt」。
 
 Getting started
@@ -28,9 +28,17 @@ Events
                how far they are from safety. The final cut comes at 110s.
   Duel         Start side by side. First across the line wins.
                Try taking on SORA at Ember Bay.
-  Dream Race   Choose Race > Dream Race. Drive solo for three laps of
-               Neon Central. Left and right always follow the driver.
-               Watch the blue sign and the solid lines on the last lap.
+  Dream Race   Use the car selected on the home screen. Choose Race >
+               Dream Race, then pick a track and difficulty. All races
+               last three laps. Start sixth against five AI drivers.
+               Draft to recharge nitro. If a driver falls, everyone
+               else keeps racing. Look for the blue 06 sign on lap one.
+               Ride the wall past it on lap two. On lap three, the road
+               has gaps and turns upside down. Gap locations vary by
+               track. Keep right at the sign. At the second gap, choose
+               the boost pad on the left or the wider path on the right.
+               Steer from the driver's perspective. Follow the solid
+               lines and stay on one side until you clear the gap.
                Rescues cost time. Finish without resetting to turn the
                sign upright on your poster. Replay the wall ride, route
                choice and finish. Records, XP and Grand Prix stay intact.
@@ -40,7 +48,16 @@ Events
                Points save after each round. If you quit a race, you can
                retry that round. Change cars before starting a new season.
 
-Driving
+Custom controls
+  Open Settings > Controls from the main menu or while paused.
+  In Desktop layout or Touch layout, drag buttons and adjust their size
+  and opacity. Select Save layout to apply changes or press Esc to cancel.
+  The game remembers each layout separately.
+  Under Keyboard controls, select an action and press a new key. Changes
+  take effect immediately. Reusing a key swaps the two actions. Arrow keys
+  still work, and menu and replay shortcuts stay the same.
+
+Driving (default keys)
   W / Up        Throttle              S / Down       Brake, hold to reverse
   A D / Arrows  Steer                 Space          Handbrake drift
   Shift         Nitro                 Hold Q         Look back
@@ -81,12 +98,13 @@ Replays and photos
 
 Local data
   Look for photos in Pictures\NightRush.
-  Close the old version before running this one under the same Windows
-  account. Stable builds reuse %LOCALAPPDATA%\com.nightrush.game from V1.1
-  and keep your garage, season and settings. If you have no desktop profile,
-  NightRush tries to import your old Electron save. Preview progress stays
-  separate. Find earlier results under Driver Profile > Archive. Old records
-  and ghosts are stored separately from new ones.
+  Close the old version, extract the ZIP into a fresh folder and run the
+  game under the same Windows account. V1.2.2 uses the same saves as V1.2.0
+  and V1.2.1 in %LOCALAPPDATA%\com.nightrush.game. Upgrading from V1.1
+  keeps your garage, season and settings. Find V1.1 results under Driver
+  Profile > Archive. V1.1 records and ghosts stay separate from new ones.
+  If you have no desktop profile, NightRush tries to import your old
+  Electron save. Preview progress stays separate.
 
   For smoother play, try Low quality and disable Motion blur and Neon bloom.
   If graphics fail on startup, check your drivers and WebGL 2 acceleration.

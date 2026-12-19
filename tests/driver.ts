@@ -1,4 +1,5 @@
 import type { Race } from '../src/game/race'
+import { dreamMetres } from '../src/game/dream'
 import { angleDiff, clamp, mix, randomSource, smooth } from '../src/game/math'
 import { idleInput } from '../src/game/vehicle'
 
@@ -26,6 +27,27 @@ export function testDriver(r: Race, drift = false, boost = true, lane = 0) {
     input.steer = Math.abs(input.steer) > 0.38 ? input.steer : Math.sin(r.elapsed * 3.3) > 0 ? 0.7 : -0.7
   input.nitro = boost && cap > 87 && v > 20
   return input
+}
+
+// Share the same steering targets across the rule tests, browser and balance runs.
+// Only the first attempt at a cut deliberately aims into the void.
+export function dreamDriver({ falls = false, left = false, sign = false, expert = false } = {}) {
+  const chase = expert && expertDriver()
+  return (race: Race) => {
+    const { layout, rescues } = race.dream!
+    const [first] = layout.gaps
+    const s = dreamMetres(race)
+    let lane = 0
+    if (sign && race.lap < 3 && s > first.warning + 50 && s < first.end + 35)
+      lane = race.track.pads[layout.signPad].offset
+    const gap = race.lap === 3 && layout.gaps.find(g => s >= g.warning && s < g.end + 30)
+    if (chase && !gap) return chase(race)
+    if (gap) {
+      if (falls && rescues < gap.id) lane = gap.id === 1 ? -6 : 0
+      else lane = gap.id === 2 && left ? -5.5 : 6
+    }
+    return testDriver(race, false, true, lane)
+  }
 }
 
 // A keyboard player can only tap, hold and release. Sample the road about

@@ -4,6 +4,8 @@ uniform vec4 uDreamDeck;
 // centre positions, a chassis half-width inboard of the shattered edges.
 uniform vec4 uDreamGaps[2];
 uniform vec2 uDreamWarning;
+uniform vec2 uDreamCeiling;
+uniform ivec2 uDreamPads; // broken sign pad, narrow left pad
 uniform vec4 uDreamSign;
 uniform vec2 uDreamSize;
 uniform sampler2D uDreamArt;
@@ -51,13 +53,13 @@ float cracks(vec2 p,vec2 px) {
   return stripe(best.y-best.x,.018,max(.003,length(px)));
 }
 
-vec3 dreamGuide(vec2 uv,vec2 px,float dist){
+vec3 dreamGuide(vec2 uv,vec2 px,float dist,float brokenPad){
   int i=uv.y<uDreamWarning.y?0:1;
   vec4 gap=uDreamGaps[i];
   float x=uv.x,s=uv.y,start=uDreamWarning[i];
   if(s<start || s>gap.y+8.) return vec3(0.);
   bool split=i==1;
-  float mid=split?.5*(gap.z+gap.w):gap.w-6.5;
+  float mid=split?.5*(gap.z+gap.w):brokenPad;
   float margin=split && x<mid ? gap.z-x : x-gap.w;
   float remaining=gap.x-s;
   float along=max(remaining,s-gap.y);
@@ -118,25 +120,28 @@ vec3 fracturedEcho(vec2 p,vec2 ripple,vec2 px){
   return textureLod(uDreamArt,st,2.15).rgb*vec3(.72,.93,1.13)*alpha;
 }
 
-// The first tunnel appears in the glass before it is physically visible.
-// Trace the mirrored eye vector to virtual walls, two bevels or the roof.
-// Coloured ribs and ceiling fixtures share their spacing with the real bore.
-vec3 submergedTunnel(vec3 reflected,vec2 uv,vec3 eye,float yaw,float spacing) {
+// A reflection on lap two anticipates the upside-down stretch on lap three.
+// Trace the upcoming tunnel ribs, or the open light arches over Ember Bay.
+vec3 submergedLights(vec3 reflected,vec2 uv,vec3 eye,float yaw,float spacing,float width) {
   vec2 right=vec2(cos(yaw),sin(yaw));
   vec2 ray=-vec2(dot(eye.xz,right),dot(eye.xz,vec2(right.y,-right.x)));
   float rise=max(.018,eye.y);
-  float side=max(.0,10.7-sign(ray.x)*uv.x);
-  float reach=min(8.2/rise,min(side/max(.001,abs(ray.x)),(side+5.7)/(abs(ray.x)+rise)));
+  float halfSpan=width-.8;
+  float side=max(.0,halfSpan-sign(ray.x)*uv.x);
+  bool bay=uTheme==1.;
+  float reach=min((bay?9.8:8.2)/rise,min(side/max(.001,abs(ray.x)),(side+5.7)/(abs(ray.x)+rise)));
   float x=abs(uv.x+reach*ray.x);
   float h=rise*reach;
   float s=uv.y+reach*ray.y;
-  float rib=dash(s,spacing,.28,max(.001,fwidth(s)));
+  float rib=dash(s,bay?2.*spacing:spacing,.28,max(.001,fwidth(s)));
   float rail=exp(-sq((h-3.34)*3.5));
   float leds=exp(-sq((x-4.2)*.63))*smoothstep(7.,8.,h);
-  float vignette=smoothstep(1370.,1400.,uv.y)*(1.-smoothstep(1600.,1640.,uv.y));
-  vignette*=1.-smoothstep(9.9,10.7,abs(uv.x));
-  vec3 tunnel=vec3(.64,.2,.61)*rib*(.53+.71*leds)+vec3(.12,.36,.57)*(rail+.39*leds);
-  return mix(reflected,.59*reflected+tunnel,vignette);
+  float vignette=smoothstep(0.,30.,uv.y-uDreamCeiling.x)*smoothstep(0.,40.,uDreamCeiling.y-uv.y);
+  vignette*=1.-smoothstep(halfSpan-.8,halfSpan,abs(uv.x));
+  vec3 arch=uTheme==0.?vec3(.64,.2,.61):uPrimary*.73;
+  vec3 trim=uTheme==0.?vec3(.12,.36,.57):uSecondary*.59;
+  vec3 lights=arch*rib*(.53+.71*leds)+trim*(rail+.39*leds);
+  return mix(reflected,.59*reflected+lights,vignette);
 }
 
 // Low quality and rear mirrors have no planar reflection target. Reproject
@@ -155,4 +160,3 @@ vec3 dreamMirror(vec3 point,vec3 ray,vec2 ripple) {
   return textureLod(uDreamArt,st,1.3+min(3.,t*.031)).rgb*vec3(.87,1.13,1.39);
 }
 #endif
-

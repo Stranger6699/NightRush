@@ -1,5 +1,6 @@
 import {
   BackSide,
+  type Camera,
   Color,
   CubeCamera,
   type CubeTexture,
@@ -11,6 +12,7 @@ import {
   Matrix3,
   Matrix4,
   Mesh,
+  Quaternion,
   RepeatWrapping,
   Scene,
   ShaderMaterial,
@@ -29,15 +31,18 @@ import type { Vehicle } from '../game/vehicle'
 import { smooth } from '../game/math'
 import { carGeometry } from './body'
 import { profiles } from './carProfile'
+import { fallProgress, rivalBank } from './dreamFrame'
 import type { RouteLighting } from './routeLighting'
 import { roadLamps } from './roadSurface'
 import { Sunlight } from './sunlight'
 import { asphaltMap, carDecals, lightMap } from './textures'
-import vert from './shaders/mesh.vert?raw'
+import meshVert from './shaders/mesh.vert?raw'
+import dreamRibbon from './shaders/dreamRibbon.glsl?raw'
 import atmosphere from './shaders/atmosphere.glsl?raw'
 import carFrag from './shaders/car.frag?raw'
 import skyFrag from './shaders/sky.frag?raw'
 
+const vert = dreamRibbon + '\n' + meshVert
 export const srgb = (color: string | number) => new Color(color).convertLinearToSRGB()
 const u = <T>(value: T) => new Uniform(value)
 export const wheelColors = ['#56576b', '#c9d1db', '#bd8853', '#272737']
@@ -53,6 +58,7 @@ function shared() {
     uMouth: u(new Vector4()),
     uReduced: u(0),
     uCityFrame: u(new Matrix3()),
+    uCityShift: u(new Vector3()),
     uGravity: u(new Vector3(0, -1, 0)),
     uDreamRoad: u(new Vector4()),
     uDreamRoof: u(0),
@@ -68,12 +74,16 @@ function shared() {
     uPrimary: u(new Color()),
     uSecondary: u(new Color()),
     uSun: u(new Vector3()),
+    uSceneSun: u(new Vector3()),
     uNoise: u(asphaltMap()),
   }
 }
 
 export class World {
   scene = new Scene()
+  private readonly horizon = new Scene()
+  private backdrop?: Group
+  private backdropWater?: Mesh
   city = new Group()
   road = new Group()
   fleet = new Group()
@@ -133,6 +143,37 @@ export class World {
     this.scene.add(this.sky, this.city, this.road, this.fleet, this.fx)
     this.setWeather(0, true)
   }
+  // In the rotating city the ocean and buildings share one rigid horizon.
+  // Keep them in their own depth buffer so the inside of a hairpin cannot
+  // vanish behind a vertical sea. The static circuit uses one pass as usual.
+  setBackdrop(group?: Group, water?: Mesh) {
+    if (this.backdrop === group) return
+    if (this.backdrop) this.city.add(this.backdrop)
+    if (this.backdropWater) this.road.add(this.backdropWater)
+    this.backdrop = group
+    this.backdropWater = group ? water : undefined
+    if (group) {
+      this.horizon.add(this.sky, group)
+      if (water) group.add(water)
+    } else this.scene.add(this.sky)
+  }
+  render(renderer: WebGLRenderer, camera: Camera) {
+    if (!this.backdrop) return renderer.render(this.scene, camera)
+    const autoClear = renderer.autoClear
+    const water = this.backdropWater
+    const visible = water?.visible
+    // Planar reflection passes must never sample their own water target.
+    if (water && !this.road.visible) water.visible = false
+    try {
+      renderer.render(this.horizon, camera)
+      renderer.clearDepth()
+      renderer.autoClear = false
+      renderer.render(this.scene, camera)
+    } finally {
+      renderer.autoClear = autoClear
+      if (water) water.visible = !!visible
+    }
+  }
   setWeather(id: number, studio = false) {
     const t = courses[id]
     this.theme = id
@@ -143,6 +184,7 @@ export class World {
     a.uMouth.value.set(0, 0, 0, 0)
     a.uWeatherTime.value = 0
     a.uCityFrame.value.identity()
+    a.uCityShift.value.set(0, 0, 0)
     a.uGravity.value.set(0, -1, 0)
     a.uDreamRoad.value.set(0, 0, 0, 0)
     a.uDreamRoof.value = a.uBlackout.value = 0
@@ -158,6 +200,7 @@ export class World {
     a.uSun.value
       .set(id === 1 ? 0.317 : id === 3 ? 0.39 : 0.13, id === 1 ? 0.19 : id === 3 ? 0.28 : 0.34, -1)
       .normalize()
+    a.uSceneSun.value.copy(a.uSun.value)
   }
   captureCity(renderer: WebGLRenderer, route?: RouteLighting) {
     for (const target of this.probes.splice(1)) target.dispose()
@@ -224,6 +267,10 @@ export function createMaterial(world: World, frag: string, uniforms: Record<stri
   })
 }
 
+const bank = new Quaternion()
+const shift = new Vector3()
+const point = new Vector3()
+
 export class CarModel {
   root = new Group()
   frame = new Group()
@@ -235,13 +282,15 @@ export class CarModel {
   private distant = false
   private readonly blend = new Vector4()
   private readonly lamps = Array.from({ length: 4 }, () => new Vector4())
+  private readonly flatPose?: Matrix4
   body: Mesh
   constructor(
     public world: World,
     readonly model: number,
     job?: PaintJob,
-    ghost = false
+    role?: 'ghost' | 'dreamRival'
   ) {
+    const ghost = role === 'ghost'
     const spec = cars[model],
       profile = profiles[model]
     const g = carGeometry(model)
@@ -252,6 +301,7 @@ export class CarModel {
       uBrake: u(0),
       uGhost: u(ghost ? 1 : 0),
       uBodyFade: u(1),
+      uBlackout: u(0),
       uDriverView: u(0),
       uWheelPhase: u(new Vector2(1, 0)),
       uDamage: u(new Vector2()),
@@ -266,6 +316,11 @@ export class CarModel {
       uPlane: u(new Vector4(0, 1, 0, 0)),
     })
     this.material.defines.CAR = 1
+    if (role === 'dreamRival') {
+      this.flatPose = new Matrix4()
+      this.material.defines.DREAM_RIVAL = 1
+      this.material.uniforms.uToRoad = u(new Matrix4())
+    }
     this.setPaint(this.paintJob)
     if (ghost) {
       this.material.transparent = true
@@ -324,6 +379,11 @@ export class CarModel {
   get visibility() {
     return this.material.uniforms.uBodyFade.value as number
   }
+  // Puddles and tyre marks live in the road's unfolded coordinates. Marks
+  // are then twisted once, by the same vertex shader as the road.
+  get footprint() {
+    return this.flatPose ?? this.root.matrixWorld
+  }
   update(driver: Vehicle, elapsed = 0) {
     this.root.position.set(driver.x, driver.y + 0.003, driver.z)
     this.root.rotation.set(driver.pitch, -driver.yaw, 0, 'YXZ')
@@ -344,6 +404,7 @@ export class CarModel {
     this.frame.rotation.z = 0.041 * Math.tanh(driver.lean / 0.053)
     this.frame.rotation.x = 0.6 * driver.suspension
     this.material.uniforms.uBrake.value = driver.brake
+    this.material.uniforms.uBlackout.value = Number(driver.rescueRemaining > 0)
     this.material.uniforms.uWheelPhase.value.set(Math.cos(driver.spin), Math.sin(driver.spin))
     this.material.uniforms.uDamage.value.set(driver.damageLeft, driver.damageRight)
     const visibility = driver.eliminatedAt ? 1 - smooth(0, 0.72, elapsed - driver.eliminatedAt) : 1
@@ -353,6 +414,36 @@ export class CarModel {
       w.rotation.x = -driver.spin
       w.rotation.y = i < 2 ? -driver.steering * 0.31 + driver.slip * 0.77 : 0
     })
+  }
+  drop(progress: number) {
+    this.root.position.y -= 4.2 * progress
+    this.root.rotateX(-0.32 * progress)
+  }
+  poseDreamRival(driver: Vehicle, reduced: boolean) {
+    if (!this.flatPose) return
+    const root = this.root
+    this.flatPose.compose(root.position, root.quaternion, root.scale)
+    if (driver.rescueRemaining) {
+      const fall = fallProgress(driver.rescueRemaining)
+      if (!reduced) this.drop(fall * fall)
+      this.material.uniforms.uBodyFade.value = 1 - smooth(reduced ? 0 : 0.6, 1, fall)
+    }
+    const toRoad = this.material.uniforms.uToRoad.value
+    if (!rivalBank(bank, shift, driver, this.world.uniforms.uDreamRoad.value)) {
+      toRoad.identity()
+      return
+    }
+    toRoad.makeRotationFromQuaternion(bank).setPosition(shift).invert()
+    root.position.applyQuaternion(bank).add(shift)
+    root.quaternion.premultiply(bank)
+    // Move the contact plane and the local light probes with the model.
+    const plane = this.material.uniforms.uPlane.value
+    point.set(plane.x, plane.y, plane.z).applyQuaternion(bank)
+    plane.set(point.x, point.y, point.z, plane.w + point.dot(shift))
+    for (const lamp of this.lamps) {
+      point.set(lamp.x, lamp.y, lamp.z).applyQuaternion(bank).add(shift)
+      lamp.set(point.x, point.y, point.z, lamp.w)
+    }
   }
   dispose() {
     this.root.removeFromParent()

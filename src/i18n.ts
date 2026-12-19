@@ -57,6 +57,22 @@ const english = new Map<string, string>([
   ['落日 · 跨海', 'Sunset · Bridge'],
   ['午夜 · 隧道', 'Midnight · Tunnel'],
   ['黎明 · 高架', 'Dawn · Overpass'],
+  [
+    '第二圈贴墙穿过雨幕，末圈倒挂入隧道。沿实线避开断口。',
+    'Ride the wall in the rain, then take the tunnel upside down. Follow the solid lines.',
+  ],
+  [
+    '在港区上墙，沿灯拱倒挂过海。回程过 S 弯前看好实线。',
+    'Ride the harbor wall and cross the bay upside down. Watch the lines before the S-bend.',
+  ],
+  [
+    '在管架间上墙，倒挂穿过第三条隧道。出隧道前留意实线。',
+    'Ride the wall past the pipes. Take tunnel three upside down and watch the lines near the exit.',
+  ],
+  [
+    '贴墙穿过云端光环，末圈倒挂过隧道。下坡前沿实线选路。',
+    'Ride the wall through the rings, then invert in the tunnel. Pick a lane before the descent.',
+  ],
   ['你', 'You'],
   ['个人最佳', 'Personal Best'],
   ['零介', 'REI'],
@@ -121,8 +137,8 @@ const english = new Map<string, string>([
   ],
   ['与一名宿敌并排发车，先冲线者胜。', 'Start side by side. First across the line wins.'],
   [
-    '三圈穿过街道、楼墙和倒挂隧道。末圈看清断路，找到归途。',
-    'Race from street to wall to ceiling. Watch for gaps on the last lap.',
+    '与五名车手争夺第一。第二圈上墙，末圈倒挂，沿实线避开断口。',
+    'Race five rivals for first place. Ride the wall on lap two, then go upside down. Follow the solid lines to avoid gaps.',
   ],
   ['轻松', 'Easy'],
   ['标准', 'Normal'],

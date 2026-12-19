@@ -5,6 +5,10 @@ uniform vec3 uLampColor;
 uniform float uTheme;
 uniform vec3 uPrimary;
 uniform vec3 uSecondary;
+#ifdef DREAM_RIBBON
+uniform mat3 uCityFrame;
+uniform vec3 uCityShift;
+#endif
 varying vec2 vOffset;
 varying vec4 vTint;
 varying vec2 vSteam;
@@ -12,7 +16,15 @@ void main(){
   vOffset=position.xy;
   vec3 location=origin;
   vec2 extent;
-  float distanceToEye=distance(cameraPosition,origin);
+  vec3 source=origin;
+#ifdef DREAM_RIBBON
+  if(params.x==0.) source=uCityFrame*origin+uCityShift;
+  else {
+    source=twistRibbon(origin);
+    location=source;
+  }
+#endif
+  float distanceToEye=distance(cameraPosition,source);
   if(params.x==0.){
     float age=fract(params.y+uWeatherTime*params.z);
     float fold=age*age;
@@ -21,6 +33,9 @@ void main(){
     // the plume and carries it towards the leeward side of the chimneys.
     location+=vec3(18.*fold,age*(28.+scale*6.),-9.*fold);
     location.xz+=vec2(sin(params.w*13.+age*5.),cos(params.w*8.+age*4.))*age*2.94;
+#ifdef DREAM_RIBBON
+    location=uCityFrame*location+uCityShift;
+#endif
     extent=vec2(1.,1.13)*(2.87+13.6*age)*scale;
     vec3 tint=mix(vec3(.814,.467,.357),vec3(.44,.59,.697),smoothstep(.0,.24,age));
     float density=smoothstep(.0,.064,age)*(1.-smoothstep(.23,1.,age));

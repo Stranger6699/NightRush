@@ -7,7 +7,9 @@ import sharp from 'sharp'
 import { createServer } from 'vite'
 
 const output = '.qa/covers'
-const dream = process.argv.includes('--dream')
+const field = process.argv.includes('--dream-field')
+const guide = !field && process.argv.includes('--dream-guide')
+const dream = guide || field || process.argv.includes('--dream')
 const viewport = { width: 1920, height: 1080 }
 // Metres in the track's coordinates, roll in radians, field of view in degrees.
 const shots = [
@@ -18,7 +20,40 @@ const shots = [
 ]
 const dreamShots = [
   { at: 663, lane: -4.1, side: -6.74, back: 6.82, height: 1.56, aim: 1.93, roll: -0.065, fov: 44, pan: 3.96 },
+  { at: 753, lane: -4.3, side: -7.1, back: 7.15, height: 1.54, aim: 1.92, roll: -0.062, fov: 44, pan: 3.24 },
+  { at: 738, lane: -4.1, side: -6.89, back: 6.97, height: 1.56, aim: 1.9, roll: -0.049, fov: 45, pan: 3.42 },
+  { at: 802, lane: -4, side: -6.72, back: 6.95, height: 1.58, aim: 1.9, roll: -0.059, fov: 45, pan: 3.48 },
 ]
+// Final-lap landmarks for the route guide. Keep the two lane choices in
+// the driver's frame, and let the horizon frame the inverted bay bridge.
+const guideShots = [
+  {
+    course: 1,
+    at: 2028,
+    lane: -1.6,
+    side: 1.8,
+    back: 8.3,
+    height: 1.85,
+    aim: 1.68,
+    roll: -3.12,
+    fov: 54,
+    pan: -4.61,
+  },
+  { course: 2, at: 742, lane: 3.15, side: 0.9, back: 9, height: 4.17, aim: 1.29, roll: -0.017, fov: 55, pan: 1.83 },
+  {
+    course: 3,
+    at: 3355,
+    lane: -4.71,
+    side: -1.53,
+    back: 9.4,
+    height: 4.49,
+    aim: 1.33,
+    roll: 0.014,
+    fov: 56,
+    pan: -2.98,
+  },
+]
+const selected = guide ? guideShots : dream ? dreamShots : shots
 
 const server = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false, open: false, watch: null } })
 let browser
@@ -44,7 +79,7 @@ try {
   )
   await page.goto(server.resolvedUrls.local[0] + 'covers.html')
   const frames = await page.evaluate(
-    async ({ shots, dream }) => {
+    async ({ shots, dream, guide, field }) => {
       const { GameRenderer } = await import('/graphics/renderer.ts')
       const { defaultProfile } = await import('/game/profile.ts')
       const { Race } = await import('/game/race.ts')
@@ -62,25 +97,34 @@ try {
       const view = { mode: 'play', frozen: true, countdown: 0, lookBack: false }
       const frames = []
       try {
-        for (const [index, shot] of shots.entries()) {
-          const course = dream ? 0 : index
-          const { at, lane, side, back, height, aim, roll, fov, pan } = shot
-          const model = [0, 1, 2, 0][course]
+        const scenes = field
+          ? shots.flatMap((shot, course) => profile.garage.map((_, model) => ({ ...shot, course, model })))
+          : shots
+        for (const [index, shot] of scenes.entries()) {
+          const { course = index, at, lane, side, back, height, aim, roll, fov, pan } = shot
+          const model = shot.model ?? [0, 1, 2, 0][course]
           const race = new Race(
-            { course, mode: dream ? 'dream' : course < 2 ? 'race' : 'time', laps: 2, difficulty: 1 },
+            { course, mode: dream ? 'dream' : course < 2 ? 'race' : 'time', laps: dream ? 3 : 2, difficulty: 1 },
             model
           )
-          const job = { ...profile.garage[model], paint: [0, 2, 5, 1][course], glow: [1, 3, 3, 1][course] }
+          const job = field
+            ? profile.garage[model]
+            : { ...profile.garage[model], paint: [0, 2, 5, 1][course], glow: [1, 3, 3, 1][course] }
           await renderer.loadRace(race, job, async () => {})
           const t = race.track
-          if (dream) race.lap = 2
+          if (dream) race.lap = guide ? 3 : 2
           renderer.resetCamera()
           renderer.time = race.elapsed = 7.96
+          // Keep the staged pack on the surviving lanes in final-lap guide shots.
           for (const [i, car] of race.all.entries()) {
-            car.place(
-              (dream ? t.length : 0) + at + [0, 10.5, 16.4, 25.5, 31.1, 36.79][i],
-              [lane, -4.9, -0.9, 4.35, -5, 1.41][i]
-            )
+            const metres = at + [0, 10.5, 16.4, 25.5, 31.1, 36.79][i]
+            const gap = guide && i > 0 && race.dream.layout.gaps.find(g => metres >= g.start && metres <= g.end)
+            let offset = [lane, -4.9, -0.9, 4.35, -5, 1.41][i]
+            if (gap) {
+              const lanes = gap.left === null ? [3.2, 6.7] : [-4.8, 6.7]
+              offset = lanes[i % 2]
+            }
+            car.place((race.lap - 1) * t.length + metres, offset)
             car.speed = 42
             car.rpm = 0.66
             car.gear = 3
@@ -104,18 +148,18 @@ try {
             c.rotateZ(roll)
           }
           for (let i = 0; i < 3; i++) renderer.draw(view, settings, 0)
-          frames.push(canvas.toDataURL('image/webp', 0.924).split(',')[1])
+          frames.push({ course, model, data: canvas.toDataURL('image/webp', field ? 0.84 : 0.924).split(',')[1] })
         }
       } finally {
         renderer.dispose()
       }
       return frames
     },
-    { shots: dream ? dreamShots : shots, dream }
+    { shots: selected, dream, guide, field }
   )
   assert.deepEqual(errors, [])
-  for (const [i, frame] of frames.entries()) {
-    const bytes = Buffer.from(frame, 'base64')
+  for (const frame of frames) {
+    const bytes = Buffer.from(frame.data, 'base64')
     const image = sharp(bytes)
     const { format, width, height } = await image.metadata()
     assert.deepEqual({ format, width, height }, { format: 'webp', ...viewport })
@@ -123,7 +167,11 @@ try {
       (await image.stats()).channels.some(channel => channel.stdev > 12),
       'blank frame'
     )
-    const path = output + (dream ? '/dream.webp' : '/track-' + i + '.webp')
+    let name = 'track-' + frame.course
+    if (field) name = `dream-${frame.course}-${frame.model}`
+    else if (guide) name = 'dream-guide-' + frame.course
+    else if (dream) name = frame.course ? 'dream-' + frame.course : 'dream'
+    const path = output + '/' + name + '.webp'
     await writeFile(path, bytes)
     console.log(path, width, height, bytes.length)
   }

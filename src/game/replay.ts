@@ -49,9 +49,9 @@ const SPEED = linear.indexOf('speed'),
   HIT = linear.indexOf('collision'),
   RESET = linear.indexOf('immunity')
 
-// Dream frames share one immutable snapshot between events. The remaining
-// rescue time can be recovered at any point between two recorded poses.
-type DreamPose = DreamResult & { rescueEnd: number; lastRescueAt: number }
+// Dream frames share one immutable snapshot between route changes and
+// recoveries. Independent end times let overlapping falls play at any rate.
+type DreamPose = DreamResult & { rescueEnds: number[]; lastRescueAt: number; distance: number }
 
 // A full six-car recording uses 11,521 × (34 + 6 × (23 × 4 + 16)) bytes.
 function page(cars: number, frames: number, dream: boolean) {
@@ -135,12 +135,18 @@ export class RaceTape {
     const cars = race.all
     const dt = time - this.lastTick
     const maxMove = Math.max(9, dt * 140 + 1)
+    const prior = this.dreamPose
+    let rescueChange = false
     let cuts = 0,
       impact = false
     if (this.size)
       for (let i = 0; i < cars.length; i++) {
         const v = cars[i],
           j = i * STRIDE
+        if (prior && !!prior.rescueEnds[i] !== !!v.rescueRemaining) {
+          rescueChange = true
+          if (!v.rescueRemaining) cuts |= 1 << i
+        }
         if (
           Math.round(15 * v.damageLeft) !== (this.damage[i] & 15) ||
           Math.round(15 * v.damageRight) !== this.damage[i] >> 4 ||
@@ -160,18 +166,17 @@ export class RaceTape {
           impact = true
       }
     const dream = race.dream
-    const prior = this.dreamPose
     const dreamChange =
       dream &&
       (!prior ||
+        rescueChange ||
         prior.resets !== dream.resets ||
-        !!prior.rescueEnd !== !!dream.rescueRemaining ||
         prior.routes[0] !== dream.routes[0] ||
         prior.routes[1] !== dream.routes[1])
     if (dreamChange && prior) {
       // Consecutive manual resets may have identical immunity. Explicitly
       // cut on landing even when the old and new poses are very close.
-      if (!dream.rescueRemaining && (prior.rescueEnd || prior.resets !== dream.resets)) cuts |= 1
+      if (!dream.rescueRemaining && prior.resets !== dream.resets) cuts |= 1
       else impact = true
     }
     // Preserve both sides of a collision. Without the preceding pose the car
@@ -180,7 +185,8 @@ export class RaceTape {
     if (dreamChange) {
       this.dreamPose = {
         ...dream.result(),
-        rescueEnd: dream.rescueRemaining ? time + dream.rescueRemaining : 0,
+        distance: race.player.s,
+        rescueEnds: cars.map(car => (car.rescueRemaining ? time + car.rescueRemaining : 0)),
         lastRescueAt: dream.lastRescueAt,
       }
     }
@@ -283,6 +289,7 @@ export class RaceTape {
       const car = cars[i],
         ca = ia * cars.length + i,
         cb = ib * cars.length + i
+      if (a.dream) car.rescueRemaining = Math.max(0, a.dream[ia].rescueEnds[i] - time)
       const x = ca * STRIDE,
         y = cb * STRIDE
       const k = b.cuts[ib] & (1 << i) ? 0 : fraction
@@ -340,7 +347,10 @@ export class RaceTape {
     if (this.view.dream && a.dream) {
       const pose = a.dream[ia]
       this.view.dream.restore(pose)
-      this.view.dream.rescueRemaining = Math.max(0, pose.rescueEnd - time)
+      // A Float32 sample on a long lap can round an exact 110 m approach
+      // up to the next 5 m HUD step. Keep the cut's full-precision distance
+      // while the car is held and on the exact tick it returns to the road.
+      if (player.rescueRemaining || time === pose.lastRescueAt) player.s = pose.distance
       this.view.dream.awake = !!player.finish
     }
     this.view.lap = 1 + player.lapTimes.length

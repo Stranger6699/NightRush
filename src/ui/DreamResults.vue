@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { ArrowUpRight, Check, Clapperboard, House, Play, RotateCcw } from '@lucide/vue'
 import { useSession } from '../session'
-import { cars } from '../game/catalog'
-import { timeText, two } from '../game/math'
-import { dreamRoute, dreamStage, label, t } from '../i18n'
+import { cars, difficultyNames } from '../game/catalog'
+import { intText, timeText, two } from '../game/math'
+import { dreamRoute, dreamStage, label, playerName, t } from '../i18n'
 import sign from '../graphics/dreamSign.svg'
 import DreamSurface from './DreamSurface.vue'
 import Flag from './Flag.vue'
@@ -13,6 +13,14 @@ const race = game.race.value!
 const result = race.result!
 const dream = result.dream!
 const car = cars[result.model]
+// Standings freeze at the player's finish. Show the remaining distance
+// for each rival still on track at that instant.
+const order = race.order.map(v => ({
+  id: v.id,
+  name: v.name,
+  time: v.finish ? timeText(v.finish) : '',
+  left: intText(Math.ceil(Math.max(0, race.length - v.s))),
+}))
 const highlights = [
   { name: '第一次上墙', time: race.events.find(e => e.type === 'dreamWall')?.time },
   { name: '断口选线', time: race.events.find(e => e.type === 'dreamGap')?.time },
@@ -27,12 +35,19 @@ const highlights = [
           <Flag />
           {{ label('梦境赛车') }} · {{ label('醒来之前') }}
           <i></i>
-          <b>FINISH</b>
+          <b>{{ label(difficultyNames[result.setup.difficulty]) }}</b>
         </div>
         <div class="dream-score">
           <div>
+            <small>{{ t('排名', 'Position') }}</small>
+            <h1 class="dream-position">
+              {{ result.position }}
+              <em>/ {{ order.length }}</em>
+            </h1>
+          </div>
+          <div>
             <small>{{ t('总用时', 'Total time') }}</small>
-            <h1>{{ timeText(result.total) }}</h1>
+            <b>{{ timeText(result.total) }}</b>
           </div>
           <img
             :src="sign"
@@ -50,6 +65,19 @@ const highlights = [
           <strong v-else>{{ t('复位 ' + dream.resets + ' 次', 'Resets · ' + dream.resets) }}</strong>
         </div>
       </header>
+      <section class="dream-order">
+        <header>
+          <h2>{{ t('冲线时排名', 'Standings at the line') }}</h2>
+          <span>{{ t('超车 ' + result.overtakes + ' 次', 'Overtakes · ' + result.overtakes) }}</span>
+        </header>
+        <ol class="dream-standings" :aria-label="t('冲线时排名', 'Standings at the line')">
+          <li v-for="(driver, index) in order" :key="driver.id" :class="{ self: driver.id === 0 }">
+            <b>{{ two(index + 1) }}</b>
+            <span>{{ driver.id ? label(driver.name) : playerName(game.profile.name) }}</span>
+            <small>{{ driver.time || t('剩 ' + driver.left + ' m', driver.left + ' m left') }}</small>
+          </li>
+        </ol>
+      </section>
       <dl class="dream-splits">
         <div v-for="(time, i) in result.lapTimes" :key="i">
           <dt>
@@ -118,7 +146,7 @@ const highlights = [
       role="img"
       :aria-label="t('后视镜里的蓝色灯牌仍然倒着', 'The blue sign is still upside down in the mirror')"
     >
-      <img class="dream-reflection" :src="'./covers/track-0.webp'" alt="" />
+      <img class="dream-reflection" :src="'./covers/track-' + race.track.index + '.webp'" alt="" />
       <img class="dream-echo" :src="sign" alt="" />
     </aside>
   </main>
@@ -151,6 +179,7 @@ const highlights = [
 .dream-finish,
 .dream-note,
 .dream-score,
+.dream-order header,
 .dream-review,
 .dream-splits dt,
 .dream-routes > div,
@@ -177,24 +206,34 @@ const highlights = [
   background: #75ffe255;
 }
 .dream-finish b {
-  font: 900 italic 1.07em var(--display);
-  letter-spacing: 0.14em;
+  font-weight: 800;
 }
 .dream-score {
-  margin: 1.16em 0 0.86em;
+  margin: 0.85em 0 0.65em;
+  container-type: inline-size;
+  white-space: nowrap;
 }
 .dream-score small {
   color: #b2c4ea;
   letter-spacing: 0.13em;
   font-weight: 690;
 }
-.dream-score h1 {
-  font: 900 italic clamp(30px, min(4.6vw, 7.8vh), 100px) / 1.12 var(--display);
+.dream-position,
+.dream-score b {
+  display: block;
+  font: 900 italic min(10cqi, 7.8vh) / 1.12 var(--display);
   letter-spacing: -0.028em;
   text-shadow: 0 4px 22px #6377e875;
 }
+.dream-position {
+  color: var(--acid);
+}
+.dream-position em {
+  color: #d3dff7;
+  font-size: 0.48em;
+}
 .dream-score img {
-  width: 33%;
+  width: 26%;
   transform: rotate(180deg);
   filter: drop-shadow(0 0 11px #2576ffbb);
 }
@@ -212,6 +251,59 @@ const highlights = [
 }
 .upright .dream-note strong {
   color: var(--mint);
+}
+.dream-order {
+  margin-top: var(--space);
+}
+.dream-order header {
+  margin-bottom: 0.5em;
+}
+.dream-order h2 {
+  font-size: 1em;
+}
+.dream-order header span {
+  color: var(--mint);
+  font-size: 0.92em;
+}
+.dream-standings {
+  display: grid;
+  grid-template: repeat(3, auto) / repeat(2, minmax(0, 1fr));
+  grid-auto-flow: column;
+  gap: 0.18em 0.75em;
+  margin: 0;
+  padding: 0;
+}
+.dream-standings li {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0.25em 0.7em;
+  background: linear-gradient(100deg, #1a2744eb, #0a1125a1);
+  font-size: 0.92em;
+  white-space: nowrap;
+}
+.dream-standings b {
+  color: #abbee0;
+  font: 900 italic 1.05em var(--display);
+}
+.dream-standings span {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-weight: 700;
+}
+.dream-standings small {
+  margin-left: auto;
+  font:
+    500 0.9em var(--mono),
+    var(--ui);
+}
+.dream-standings .self {
+  color: #090c14;
+  background: var(--acid);
+  clip-path: var(--corners);
+}
+.dream-standings .self b {
+  color: inherit;
 }
 .dream-splits,
 .dream-routes,
@@ -381,6 +473,32 @@ const highlights = [
     height: 37px;
   }
 }
+@media (max-height: 460px) {
+  .dream-results {
+    --space: 4px;
+    padding-block: max(4px, env(safe-area-inset-top)) max(4px, env(safe-area-inset-bottom));
+  }
+  .dream-print {
+    font-size: clamp(11px, 2.88vh, 13px);
+  }
+  .dream-order header {
+    margin-bottom: 0.25em;
+  }
+  .dream-standings li {
+    padding-block: 0.1em;
+    line-height: 1.2;
+  }
+  .dream-splits dt svg {
+    height: 1.7em;
+    width: 1.7em;
+  }
+  .dream-review button {
+    min-height: 2.45em;
+  }
+  .dream-actions {
+    margin-top: 0.6em;
+  }
+}
 @media (max-width: 765px), (max-height: 380px) {
   .dream-highlights:lang(en) span,
   .dream-splits:lang(en) dt {
@@ -407,9 +525,6 @@ const highlights = [
   .dream-print {
     width: min(100%, 538px);
     font-size: clamp(11px, min(3.24vw, 1.72vh), 16px);
-  }
-  .dream-score h1 {
-    font-size: clamp(28px, min(9.5vw, 5.9vh), 58px);
   }
   .dream-mirror {
     width: min(46vw, 29vh);
@@ -444,12 +559,24 @@ const highlights = [
 }
 @media (max-width: 500px) and (min-aspect-ratio: 27/25) and (max-height: 405px) {
   .dream-results {
-    align-items: flex-end;
     background: #060a18b8;
   }
   .dream-mirror {
-    top: 4px;
-    width: 28vh;
+    display: none;
+  }
+}
+@media (max-height: 335px) {
+  .dream-order header,
+  .dream-standings small {
+    display: none;
+  }
+  .dream-standings {
+    grid-template: repeat(2, auto) / repeat(3, minmax(0, 1fr));
+    grid-auto-flow: row;
+    column-gap: 0.32em;
+  }
+  .dream-standings li {
+    padding-inline: 0.5em;
   }
 }
 @media (max-height: 310px), (max-aspect-ratio: 27/25) and (max-height: 520px) {
@@ -470,14 +597,7 @@ const highlights = [
     --space: 3px;
     padding-block: 2px;
   }
-  .dream-score h1 {
-    font-size: 26px;
-  }
-  .dream-score img {
-    width: 27%;
-  }
-  .dream-splits dt svg,
-  .dream-finish b {
+  .dream-splits dt svg {
     display: none;
   }
   .dream-poster {
@@ -488,6 +608,17 @@ const highlights = [
   }
   .dream-actions .action {
     height: 33px;
+  }
+}
+@media (max-height: 265px) {
+  .dream-finish {
+    display: none;
+  }
+  .dream-highlights button {
+    min-height: 25px;
+  }
+  .dream-routes {
+    padding-block: 3px;
   }
 }
 </style>

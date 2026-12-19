@@ -46,7 +46,17 @@ void main() {
   vec3 horizon=horizonLight(d);
   if(d.y<0.) {
     vec3 ground=mix(horizon,uSky*.44,smoothstep(.0,.38,-d.y));
-    if(uGravity.y>-.999) ground=lowerCity(d,ground);
+    if(uGravity.y>-.999) {
+      if(night>.5) ground=lowerCity(d,ground);
+      else {
+        // The mirrors can see past the finite sea and cloud meshes. Fade
+        // into the same bay or dawn colours instead of the night traffic.
+        vec3 below=mix(vec3(.49,.445,.69),vec3(.073,.134,.228),bay);
+        float glint=pow(sat(dot(reflect(d,vec3(0.,1.,0.)),uSun)),54.);
+        below+=vec3(.81,.42,.19)*glint*bay;
+        ground=mix(ground,below,smoothstep(.015,.26,-d.y)*smoothstep(.0,.24,uGravity.y+1.));
+      }
+    }
     gl_FragColor=vec4(ground,1.);
     return;
   }

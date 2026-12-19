@@ -3,7 +3,7 @@ import type { RoadPoint, Track } from '../game/track'
 import type { City } from './architecture'
 import { Batch, type Surface, type V } from './mesh'
 import { coastGate, pierGates } from './shoreline'
-import { place } from './trackside'
+import { type AttachFixture, bridgeSpans, place } from './trackside'
 
 type Site = Pick<City, 'batch'>
 export const seaLevel = -11
@@ -13,20 +13,12 @@ const lamp: Surface = [0xffde9b, 2, 1.8]
 const beacon: Surface = [0xff5231, 9, 2.1]
 const freight = [0x3a627f, 0x953e37, 0xc38a41, 0x756186, 0x376d69, 0xb4543b]
 
-// Pylon station, pylon count and span in metres. These stations keep
-// both fans of stays clear of the staggered lamp arms on each curve.
-const spans = [
-  [92.75, 3, 105.5],
-  [2069.75, 2, 74.5],
-  [3333.25, 2, 85.5],
-]
-
 // Leave room for the spectator canopies at the outer ends, as well as
 // the cable anchorages and pylons along the length of the bridge.
 export function inBridgeSpan(t: Track, s: number) {
   return (
     t.index === 1 &&
-    spans.some(
+    bridgeSpans.some(
       ([start, count, span]) => Math.abs(t.delta(s, start + (count - 1) * span * 0.5)) <= count * span * 0.5 + 19
     )
   )
@@ -359,11 +351,12 @@ function accessBridge(b: Batch, p: RoadPoint, gate: V) {
   }
 }
 
-export function buildBay(city: Site, t: Track) {
-  for (const [start, count, span] of spans) {
+export function buildBay(city: Site, t: Track, attach?: AttachFixture) {
+  for (const [start, count, span] of bridgeSpans) {
     const b = new Batch()
     for (let i = 0; i < count; i++) bridge(b, t, start + i * span, span, i === 1 ? 42 : 36)
-    city.batch(b)
+    const pylons = city.batch(b)
+    attach?.(pylons)
   }
   windFarms(city)
   const shore = new Batch()

@@ -38,17 +38,22 @@ void main() {
   float edge = max(abs(uv.x - .5), abs(uv.y - .5));
   float mask = smoothstep(.255, .414, edge);
   float scale = 1.;
+  vDrift = vec2(side * .94, position.y * .46 - .23 + uCockpit * .27) * uSpeed;
+  if(tilted) vDrift=vDrift*.34+uRainAxis*.81;
   if (uCockpit > .5) {
     vec2 xy=(uv-vec2(.5,0.))*uGlass.xy;
     vec4 pane=onGlass(xy);
     mask*=pane.w*(1.-smoothstep(.46,.5,edge));
     if(uWipe.z>0.) mask*=1.-uWipe.z*max(swept(xy,false),swept(xy,true));
     gl_Position=uGlassToClip*vec4(pane.xyz,1.);
-    scale=uGlassToClip[1][1]*.39/max(.35,gl_Position.w);
+    // Project the whole up vector. Its vertical component vanishes on
+    // the wall and changes sign on the ceiling.
+    vec2 up=uGlassToClip[1].xy*vec2(uPixel.y/uPixel.x,1.);
+    scale=length(up)*.39/max(.35,gl_Position.w);
+    up=normalize(up);
+    vDrift=mat2(up.y,-up.x,up.x,up.y)*vDrift;
   } else gl_Position=vec4(uv*2.-1.,0.,1.);
   vSize = .19 + .75 * pow(fract(seed * 37.), 2.65);
   vOpacity = uStrength * mask * life * (.51 + .30 * seed);
-  vDrift = vec2(side * .94, position.y * .46 - .23 + uCockpit * .27) * uSpeed;
-  if(tilted) vDrift=vDrift*.34+uRainAxis*.81;
   gl_PointSize = min(52., max(5., vSize * .036 * scale / max(uPixel.x, uPixel.y)));
 }

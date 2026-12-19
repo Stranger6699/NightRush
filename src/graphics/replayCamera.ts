@@ -67,6 +67,17 @@ function frameCar(c: PerspectiveCamera, p: Vehicle, wallRide = false) {
   if (dx || dy) c.setViewOffset(width, 1, width * dx, dy, width, 1)
 }
 
+// An overtaking car can drive straight through a low shot. Opponents
+// on another dream deck or below the gap can never block this camera.
+export function aboveTraffic(race: Race, at: { x: number; z: number }, rise: number) {
+  for (const r of race.rivals) {
+    if (r.rescueRemaining || Math.abs(race.track.trafficDelta(race.player.s, r.s)) > race.track.length / 2) continue
+    const gapSquared = (r.x - at.x) ** 2 + (r.z - at.z) ** 2
+    if (gapSquared < 36) rise = Math.max(rise, 2.9 - 1.9 * smooth(4, 36, gapSquared))
+  }
+  return rise
+}
+
 // Position cameras in track coordinates. Every shot is a pure function of
 // race time and pose, so scrubbing back lands on exactly the same framing.
 export function positionReplayCamera(
@@ -81,15 +92,22 @@ export function positionReplayCamera(
   const cycle = seconds % 24
   let shot = mode || (cycle < 4.5 ? 2 : cycle < 9 ? 5 : cycle < 14 ? 3 : cycle < 19 ? 1 : 6)
   const s = race.dream ? dreamMetres(race) : 0
+  let rollPhase = 0
   if (!mode && race.dream) {
-    // Two long takes with a fixed city horizon show the wall ride and
-    // inverted tunnel from outside. At a gap, keep left/right driver-relative.
-    if (reduced) shot = 1
-    else if (race.lap === 2 && s >= 100 && s < 950) shot = 7
-    else if (race.lap === 3) {
-      if (s >= 1160 && s < 1950) shot = 7
-      else if ((s >= 215 && s < 825) || (s >= 1950 && s < 2440)) shot = 3
-      else if (s >= 2440) shot = 1
+    // Follow the landmarks, even on a slow run or a backward seek. Keep
+    // left/right driver-relative from each warning through the landing.
+    const { wall, ceiling, descent, gaps } = race.dream.layout
+    const [first, second] = gaps
+    const start = race.lap === 2 ? wall.start - 350 : ceiling.start - 210
+    const end = race.lap === 2 ? first.end + 210 : Math.min(descent.start, second.warning)
+    if (reduced || race.dream.awake) shot = 1
+    else if (race.lap >= 2 && s >= start && s < end) {
+      shot = 7
+      rollPhase = smooth(start, end, s)
+    } else if (race.lap === 3) {
+      if ((s >= first.warning - 105 && s < first.end + 85) || (s >= second.warning - 30 && s < second.end + 50))
+        shot = 3
+      else if (s >= second.end + 50) shot = 1
     }
   }
   const phase = seconds * 0.52
@@ -105,14 +123,13 @@ export function positionReplayCamera(
     bank = 0,
     aimY = 0.59
   if (shot === 7) {
-    const phase = smooth(0, 1, race.lap === 2 ? (s - 100) / 850 : (s - 1160) / 790)
-    distance = -8.95 + phase * 1.68
-    offset = p.offset * 0.96 + (race.lap === 2 ? -2.5 : 2.65) * Math.cos(phase * Math.PI)
+    distance = -8.95 + rollPhase * 1.68
+    offset = p.offset * 0.96 + (race.lap === 2 ? -2.5 : 2.65) * Math.cos(rollPhase * Math.PI)
     aim = 1.19
-    rise = 1.95 + 0.6 * Math.cos(phase * Math.PI)
+    rise = 1.95 + 0.6 * Math.cos(rollPhase * Math.PI)
     aimY = 0.92
     fov = 45.5
-    bank = -cityAngle(race.lap, s, false)
+    bank = -cityAngle(race.lap, s, false, race.dream!.layout)
   } else if (shot === 2) {
     distance = 9.25 + motion * (2.24 + Math.sin(phase) * 2.06)
     offset =
@@ -151,14 +168,8 @@ export function positionReplayCamera(
   distance *= 1 + 0.34 * tall
   if (shot === 6) distance *= 1 + 0.17 * tall
   const at = track.at(p.s + distance, clamp(offset, -width, width))
-  // An overtaking car can drive straight through a low shot. Lift the
-  // virtual lens as it passes to avoid entering that car's cabin.
-  for (const r of race.rivals) {
-    const gapSquared = (r.x - at.x) ** 2 + (r.z - at.z) ** 2
-    if (gapSquared < 36) rise = Math.max(rise, 2.9 - 1.9 * smooth(4, 36, gapSquared))
-  }
   c.clearViewOffset()
-  c.position.set(at.x, at.y + rise, at.z)
+  c.position.set(at.x, at.y + aboveTraffic(race, at, rise), at.z)
   const target = track.at(p.s + aim, p.offset * 0.92)
   c.lookAt(mix(p.x, target.x, 0.94), target.y + aimY, mix(p.z, target.z, 0.94))
   c.rotateZ(race.dream && reduced ? 0 : bank)

@@ -1,4 +1,5 @@
 varying vec3 vWorld;
+varying vec3 vLocal;
 uniform sampler2D uSea;
 uniform mat4 uSeaVP;
 uniform float uSeaActive;
@@ -81,7 +82,8 @@ vec3 bayWater(vec2 q,vec3 ray) {
 }
 
 void main(){
-  vec3 ray=normalize(vWorld-cameraPosition);
-  vec3 color=uTheme==1.?bayWater(vWorld.xz,ray):undercast(vWorld.xz,ray);
+  // The foam atlas and the wind directions live in harbour coordinates.
+  vec3 ray=normalize(vWorld-cameraPosition)*uCityFrame;
+  vec3 color=uTheme==1.?bayWater(vLocal.xz,ray):undercast(vLocal.xz,ray);
   gl_FragColor=vec4(fogged(color,vWorld),1.);
 }

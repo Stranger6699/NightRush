@@ -1,6 +1,6 @@
 import { PerspectiveCamera, Vector3 } from 'three'
 import { angleDiff, clamp, damp, mix, mod, smooth } from '../game/math'
-import { dreamMetres } from '../game/dream'
+import { dreamMetres, dreamRoll } from '../game/dream'
 import { type PaintJob } from '../game/catalog'
 import { drivingCamera, type Profile, type Settings } from '../game/profile'
 import type { Race } from '../game/race'
@@ -8,13 +8,13 @@ import { City } from './architecture'
 import { disposeModels } from './body'
 import { cabinMounts } from './carProfile'
 import { Circuit } from './circuit'
-import { fallProgress } from './dreamFrame'
+import { fallProgress, rollDrivingCamera } from './dreamFrame'
 import { Cockpit } from './cockpit'
 import { EffectsSystem } from './effects'
 import { cockpitSeats, cockpitZoom, shoulderCheck } from './interior'
 import { RearMirrors } from './mirrors'
 import { Pipeline } from './pipeline'
-import { positionReplayCamera } from './replayCamera'
+import { aboveTraffic, positionReplayCamera } from './replayCamera'
 import { Road } from './road'
 import { buildShowroom } from './showroom'
 import { clearDecals, loadBillboards } from './textures'
@@ -37,6 +37,7 @@ const rivalFinishes: PaintJob[] = [
   { paint: 6, glow: 1, decals: 0, wheels: 2 },
   { paint: 5, glow: 3, decals: 1, wheels: 3 },
 ]
+const lensAxis = new Vector3(0, 0, 1)
 
 /** The renderer owns all GPU resources. The race stays independent of the
  * draw loop, so pausing, taking a photo or changing graphics can't move a car. */
@@ -114,6 +115,7 @@ export class GameRenderer {
     this.mirrors = undefined
     this.cockpit?.dispose()
     this.cockpit = undefined
+    this.effects.setRibbon()
     this.circuit?.dispose()
     this.circuit = undefined
     this.world.clearLighting()
@@ -157,15 +159,17 @@ export class GameRenderer {
   async loadRace(race: Race, job: PaintJob, report: (n: number) => Promise<void>) {
     const restart = this.race?.track === race.track && !!this.race.dream === !!race.dream
     if (!restart) {
+      const deck = race.dream ? await import('./dreamDeck') : undefined
       this.clear()
       this.world.setWeather(race.track.index)
-      this.road = new Road(this.world, race.track)
+      this.road = new Road(this.world, race.track, deck)
       this.circuit = new Circuit(this.city, race.track, this.lowPower, !!race.dream)
       await this.circuit.build(report)
       this.circuit.capture(this.output.renderer, this.lowPower)
       if (this.circuit.dream) {
         await this.road.prepareDream()
         this.circuit.dream.bindRoad()
+        this.effects.setRibbon(this.circuit.dream.bindRibbon)
       }
     } else {
       this.effects.reset()
@@ -184,12 +188,12 @@ export class GameRenderer {
     this.cameraReady = false
     for (const [i, d] of race.all.entries()) {
       const finish = i === 0 ? job : rivalFinishes[d.id - 1]
-      this.cars.push(new CarModel(this.world, d.model, finish))
+      this.cars.push(new CarModel(this.world, d.model, finish, i && race.dream ? 'dreamRival' : undefined))
     }
     this.cockpit ??= new Cockpit(this.world, this.cars[0], race.track)
     this.mirrors?.reset()
     if (race.ghost)
-      this.ghost = new CarModel(this.world, race.ghost.model, { paint: 0, glow: 0, decals: 0, wheels: 1 }, true)
+      this.ghost = new CarModel(this.world, race.ghost.model, { paint: 0, glow: 0, decals: 0, wheels: 1 }, 'ghost')
     this.road.update(this.cars, [])
   }
 
@@ -276,7 +280,7 @@ export class GameRenderer {
     for (let i = 0; i < this.cars.length; i++) {
       const car = this.cars[i],
         d = race.all[i]
-      const visible = i === 0 || Math.abs(t.delta(p.s, d.s)) < (this.lowPower ? 185 : 356)
+      const visible = i === 0 || Math.abs(t.trafficDelta(p.s, d.s)) < (this.lowPower ? 185 : 356)
       car.root.visible = visible
       // The last elimination ends simulation immediately. Let the opponent
       // fade in presentation time and keep the player's car in the shot.
@@ -288,7 +292,6 @@ export class GameRenderer {
       this.ghost.root.visible = race.ghostActive && delta > 3.4 && delta < 240 * 240
       if (this.ghost.root.visible) this.ghost.update(race.ghost)
     }
-    this.road.update(this.cars, this.powered)
   }
 
   private follow(race: Race, view: View, s: Settings, dt: number, cam: number) {
@@ -422,10 +425,13 @@ export class GameRenderer {
     const road = race.track.at(pt.s, clamp(pt.offset, -race.track.half + 0.71, race.track.half - 0.71))
     const nearGate =
       Math.abs(race.track.delta(pt.s, (Math.round((3 * pt.s) / race.track.length) * race.track.length) / 3)) < 1.91
-    const ceiling = nearGate ? 5.82 : race.track.inTunnel(pt.s) ? 6.16 : 18
+    let ceiling = nearGate ? 5.82 : race.track.inTunnel(pt.s) ? 6.16 : 18
+    if (race.dream && !race.dream.awake) ceiling = Math.min(ceiling, this.road.cameraCeiling(race.lap, pt.s))
     const clearance = Math.hypot(road.x - p.x, road.z - p.z)
     const lift = Math.sqrt(Math.max(0, Math.min(dist, 5.2) ** 2 - clearance ** 2))
-    cam.position.set(road.x, road.y + clamp(0.52 + Math.max(lift, Math.sin(rise) * dist), 0.49, ceiling), road.z)
+    const height = 0.52 + Math.max(lift, Math.sin(rise) * dist)
+    const safe = race.dream ? aboveTraffic(race, road, height) : height
+    cam.position.set(road.x, road.y + clamp(safe, 0.49, ceiling), road.z)
     cam.lookAt(p.x, p.y + 0.68, p.z)
     cam.fov = ending ? 42 : 38
     if (ending) {
@@ -461,18 +467,14 @@ export class GameRenderer {
     // the saved cockpit preference. Turning back to landscape restores it.
     const cam = drivingCamera(settings.camera, this.camera.aspect > 1)
     const inside = view.mode === 'play' && cam === 3
+    const roll = view.mode === 'play' && dream && !settings.minimalMotion ? dreamRoll(lap, metres, dream.layout) : 0
     this.camera.zoom = inside ? cockpitZoom(this.camera.aspect) : 1
     if (race) {
       if (dream) this.road.setDream(lap, metres, settings.minimalMotion, this.lowPower, race.elapsed)
       this.prepareCars(race, view.mode === 'result' ? this.cinematic : 0)
-      if (drop) {
-        // Only displace the rendered chassis. Recordings and the on-road
-        // physics pose stay at the exact edge until the rescue cut.
-        const root = this.cars[0].root
-        root.position.y -= 4.2 * drop
-        root.rotateX(-0.32 * drop)
-      }
-      this.circuit?.street.update(race.player.s, this.city.clock.value, this.lowPower)
+      // Only displace the rendered chassis. Recordings and the on-road
+      // physics pose stay at the exact edge until the rescue cut.
+      if (drop) this.cars[0].drop(drop)
       if (view.replay && view.replay.camera !== 4)
         positionReplayCamera(this.camera, race, view.replay.camera, view.replay.time, settings.minimalMotion)
       else if (view.mode === 'result' || view.mode === 'photo' || view.replay) this.photo(race, view, settings, dt)
@@ -481,16 +483,25 @@ export class GameRenderer {
         this.camera.position.y -= 0.91 * drop
         this.camera.rotateX(-0.13 * drop)
       }
+      if (roll) rollDrivingCamera(this.camera, roll, view.lookBack, cam < 2)
       this.cockpit?.update(inside, race, this.cars[0], this.camera, settings.minimalMotion, view.lookBack)
     } else this.studio(view, settings, dt)
     this.lastView = view.mode
     this.camera.updateProjectionMatrix()
     if (race) {
       this.circuit?.update(this.camera.position, race.player.s, this.lowPower, lap, metres, settings.minimalMotion)
+      // Directional shadows need the same rotated sun as the current frame.
+      this.road.update(this.cars, this.powered)
       if (dream) {
+        // Ground lights and shadows use flat track space. Pose the cars
+        // afterwards so mirrors, spray, exhaust and photos all see the bank.
+        for (let i = 1; i < this.cars.length; i++)
+          if (this.cars[i].root.visible) this.cars[i].poseDreamRival(race.all[i], settings.minimalMotion)
         // Project actual gravity, including for rear-view and orbit cameras.
         this.camera.updateMatrixWorld()
         this.gravity.copy(this.world.uniforms.uGravity.value).transformDirection(this.camera.matrixWorldInverse)
+        // Cockpit drops slide in glass coordinates before the rolled projection.
+        if (inside && roll) this.gravity.applyAxisAngle(lensAxis, view.lookBack ? roll : -roll)
         if (settings.minimalMotion) this.world.lens.rainAxis.set(0, 0)
         else this.world.lens.rainAxis.set(this.gravity.x, this.gravity.y)
       }

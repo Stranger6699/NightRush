@@ -2,7 +2,7 @@
 
 简体中文 · [English](README.en.md) · [返回项目首页](../../README.md) · [V1.2 验收清单](v1.2.md)
 
-当前稳定版为 **[V1.2.1 中英文版](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.1)**，提供 Windows x64 免安装包与 Android 安装包。驾驶强化版的测试范围见 [V1.2.0 试玩与验证记录](../V1.2-TESTS.md)。
+当前稳定版为 **[V1.2.2 醒来之前](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.2)**，提供 Windows x64 免安装包与 Android 安装包。新增[四条赛道的梦境赛车](../DREAM-RACE.md)，支持自定义驾驶按键和屏幕按钮布局。驾驶强化版的测试范围见 [V1.2.0 试玩与验证记录](../V1.2-TESTS.md)。
 
 V1.3 至 V2.0 为后续计划。版本号表示交付顺序，具体数值用于首次试玩，发布日期与工期尚未排定。每份计划末尾都有可勾选的验收项。
 
@@ -18,10 +18,10 @@ V1.3 至 V2.0 为后续计划。版本号表示交付顺序，具体数值用于
 
 ## 独立玩法提案
 
-以下两份设计以霓虹中环为试玩场景，尚未排入版本计划。编号沿用创意清单。
+以下两份设计均从霓虹中环起步，编号沿用创意清单。
 
-- [02 · 错位都市](concepts/02-shifted-city.md)　向左换线，把远近两块半月灯箱拼成通往终点的捷径。
-- [06 · 梦境赛车](concepts/06-dream-race.md)　单车挑战「醒来之前」已可在本地源码中试玩。从雨夜街道驶上楼墙，倒挂穿隧道，在末圈判断哪一侧还有路面。[试玩与验证记录](../DREAM-RACE.md)
+- [02 · 错位都市](concepts/02-shifted-city.md)　尚未排期。向左换线，把远近两块半月灯箱拼成通往终点的捷径。
+- [06 · 梦境赛车](concepts/06-dream-race.md)　V1.2.2 已推出「醒来之前」，支持四条赛道和三档难度。与五名 AI 车手同场竞速，沿墙通过蓝色灯牌，倒挂穿隧道或跨海过桥，末圈跟随实线避开断口。[各图走法与试玩记录](../DREAM-RACE.md)
 
 ## V1.2 的交付顺序
 
@@ -48,4 +48,6 @@ V1.3 至 V2.0 为后续计划。版本号表示交付顺序，具体数值用于
 
 ### 开发验证
 
-在项目目录先运行 `npm test` 和 `npm run balance`，用 `npm run balance -- --formats` 覆盖宿敌对决与末位淘汰，再用 `npm run smoke -- --lap` 检查浏览器流程。生成新版桌面包后运行 `npm run smoke:desktop -- --lap`。构建、跨版本存档验证和截图更新见 [Windows 打包说明](../DESKTOP.md)。另按 [Android 安装说明](../ANDROID.md)检查 APK 签名、横屏、系统返回键和切换应用后的暂停状态。新增玩法需补充自动用例和真人试玩。
+在项目目录先运行 `npm test` 和 `npm run balance`，用 `npm run balance -- --formats` 覆盖宿敌对决与末位淘汰，再用 `npm run smoke -- --lap` 检查浏览器流程。梦境赛车另跑 `npm run balance -- --dream` 和 `npm run smoke:dream`。
+
+生成新版桌面包后运行 `npm run smoke:desktop -- --lap`。构建、跨版本存档验证和截图更新见 [Windows 打包说明](../DESKTOP.md)。另按 [Android 安装说明](../ANDROID.md)检查 APK 签名、横屏、系统返回键和切换应用后的暂停状态。新增玩法需补充自动用例和真人试玩。

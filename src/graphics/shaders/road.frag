@@ -134,12 +134,13 @@ void main(){
 #ifdef DREAM_ROAD
   float lap=uDreamDeck.x;
   float glazing=lap>2.5?vPanel.y:lap>1.5?vPanel.x:0.;
-  float signDist=s-uPads[1].x;
+  vec2 signPad=uPads[uDreamPads.x].xy;
+  float signDist=s-signPad.x;
   // The sign reflects in the run-up; the gap itself is empty geometry.
   float polish=smoothstep(-144.,-70.,signDist)*(1.-smoothstep(-12.,22.,signDist));
   polish*=lap>2.5?.93:lap>.5?.51:0.;
   if(lap>1.5 && lap<2.5)
-    polish+=.71*smoothstep(1360.,1390.,s)*(1.-smoothstep(1620.,1650.,s));
+    polish+=.71*smoothstep(-10.,20.,s-uDreamCeiling.x)*smoothstep(-10.,20.,uDreamCeiling.y-s);
   wet=mix(wet,1.,max(polish,.69*glazing));
 #endif
   float edge=uWidth-ax;
@@ -233,7 +234,7 @@ void main(){
       vec2 p=vec2(x-uPads[i].y,s-uPads[i].x);
       if(abs(p.y)<9. && abs(p.x)<4.8) {
 #ifdef DREAM_ROAD
-        if(lap>2.5 && (i==1 || (i==4 && x>uDreamGaps[1].z))) continue;
+        if(lap>2.5 && (i==uDreamPads.x || (i==uDreamPads.y && x>uDreamGaps[1].z))) continue;
 #endif
         float plate=stripe(p.x,2.9,px.x)*stripe(p.y,5.6,px.y);
         paint*=1.-plate;
@@ -332,18 +333,25 @@ void main(){
   if(studio) reflection*=mix(.25,.81,wet)*(.72+.26*fresnel)*(.78+grain*.61);
   else reflection*=(.073+.101*fresnel+.067*cover+wet*(.42+.28*fresnel))*(.91+grain*.67)*(1.-.81*equipment)*(1.-.51*daylight);
 #ifdef DREAM_ROAD
+  // On banked approaches the eye can be below an uphill section. The
+  // reflection only depends on the eye's height above that local surface.
+  vec3 glassEye=vec3(eye.x,dot(eye,normal),eye.z);
   if(glazing>.001 && dist<66.) {
     float mixGlass=glazing*(1.-smoothstep(26.,66.,dist))*(1.-equipment);
-    reflection=mix(reflection,facadeGlass(reflection,vUV,px,eye,vData.a,uWidth),mixGlass);
+    reflection=mix(reflection,facadeGlass(reflection,vUV,px,glassEye,vData.a,uWidth),mixGlass);
   }
-  if(lap>2.5 && abs(signDist+38.)<11.)
-    reflection+=fracturedEcho(vec2(x-uPads[1].y,signDist+38.),ripple,px);
-  if(lap>1.5 && lap<2.5 && s>1370. && s<1640.)
-    reflection=submergedTunnel(reflection,vUV,eye,vData.a,uStreetLayout.y);
+  float echo=s-uDreamGaps[0].x+16.;
+  if(lap>2.5 && abs(echo)<11.)
+    reflection+=fracturedEcho(vec2(x-signPad.y,echo),ripple,px);
+  if(lap>1.5 && lap<2.5 && s>uDreamCeiling.x && s<uDreamCeiling.y)
+    reflection=submergedLights(reflection,vUV,glassEye,vData.a,uStreetLayout.y,uWidth);
 #endif
   float occlusion=1.;
   float tyreShade=1.;
   float direct=daylight>0.?sunVisibility(vWorld):0.;
+#ifdef DREAM_ROAD
+  direct*=smoothstep(.0,.08,dot(normal,uSceneSun));
+#endif
   for(int i=0;i<6;i++) {
     if(i>=uCount) break;
     vec4 car=uCars[i];vec2 delta=q-car.xy;
@@ -356,7 +364,7 @@ void main(){
     float shade=hotspot(shadow,vec2(.62,.86));
     occlusion*=1.-shade*.95*visible;
     float under=hotspot(max(abs(t)-vec2(.74,1.86),vec2(.0)),vec2(.76,.79));
-    radiation+=uGlow[i].rgb*under*(.27+.46*sat(abs(t.x)))*visible*(1.-.34*daylight)*(1.-uBlackout);
+    radiation+=uGlow[i].rgb*under*(.27+.46*sat(abs(t.x)))*visible*(1.-.34*daylight);
     vec4 axle=uAxles[i];
     float dz=min(abs(local.y-axle.z),abs(local.y-axle.w));
     float dx=abs(local.x-axle.x);
@@ -364,7 +372,6 @@ void main(){
     float contact=hotspot(vec2(max(0.,dx-axle.y*.7),dz),vec2(.088,.159));
     occlusion*=1.-.98*well*visible;
     tyreShade*=1.-(.33*well+.62*contact)*visible;
-    if(uBlackout>.5) continue;
     vec4 lamps=uLamps[i];
     vec2 rear=local-lamps.zw;
     float tail=hotspot(rear-vec2(0.,.18),vec2(.57,1.04));
@@ -383,8 +390,8 @@ void main(){
   }
   if(daylight>0.){
     vec3 sunTint=uTheme==1.?vec3(1.,.69,.42):vec3(1.,.83,.94);
-    float glint=pow(sat(dot(reflect(-eye,normal),uSun)),57.);
-    float skyLight=sat(dot(normal,uSun)*3.51);
+    float glint=pow(sat(dot(reflect(-eye,normal),uSceneSun)),57.);
+    float skyLight=sat(dot(normal,uSceneSun)*3.51);
     vec3 indirect=vec3(.615,.681,.79);
     diffuse*=mix(vec3(1.),indirect+sunTint*(.35+.24*skyLight)*direct,daylight);
     diffuse+=sunTint*(glint*.153*daylight*direct)*(.93+grain+.6*(b.g-.5));
@@ -393,7 +400,7 @@ void main(){
   color+=radiation*(.85+grain*.73)*tar;
 #ifdef DREAM_ROAD
   if(lap>2.5) {
-    vec3 guide=dreamGuide(vUV,px,dist);
+    vec3 guide=dreamGuide(vUV,px,dist,signPad.y);
     color=color*(1.-.69*sat(guide.g+guide.r))+guide*(.92+grain*.21);
   }
 #endif

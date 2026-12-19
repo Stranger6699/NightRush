@@ -1,4 +1,5 @@
 varying vec3 vWorld;
+varying vec3 vLocal;
 varying vec3 vNormal;
 varying vec4 vData;
 varying vec2 vUV;
@@ -25,12 +26,12 @@ vec3 billboard() {
 // Frosted highlights share the paint's city probe. World unbinds the probe
 // during its own capture, leaving just sky and street light in the glass.
 vec3 glass(vec3 view,vec3 n,float day,float sun) {
-  vec3 r=reflect(-view,n);
+  vec3 r=reflect(-view,n)*uCityFrame;
   float rim=1.-sat(dot(view,n));
   vec3 sky=mix(uHorizon,uSky,smoothstep(.025,.71,r.y));
   vec3 street=mix(uPrimary,uSecondary,smoothstep(-.56,.56,r.x+r.z));
   vec3 reflected=sky*(.074+.16*day+.18*rim*rim);
-  reflected+=textureLod(uGlassCity,r*uCityFrame,2.1).rgb*(.21+.24*rim*rim);
+  reflected+=textureLod(uGlassCity,r,2.1).rgb*(.21+.24*rim*rim);
   reflected+=street*(1.-day)*(.023+.092*rim*rim)*exp(-abs(r.y)*8.);
   reflected+=vec3(1.,.73,.48)*day*sun*pow(sat(dot(r,uSun)),87.);
   return reflected;
@@ -58,7 +59,7 @@ vec3 tower(vec3 base,vec3 view,vec3 n,float home,float day,float sun) {
   // Project the eye ray into a shallow room behind each pane. The first
   // wall hit limits the projection, keeping neighbouring atlas cells apart.
   vec2 entry=local/(2.*halfPane)+.5;
-  vec2 ray=-vec2(dot(view.xz,vec2(n.z,-n.x)),view.y)*vec2(.53,.39)/max(.065,dot(view,n));
+  vec2 ray=-vec2(dot(view,cross(-uGravity,n)),dot(view,-uGravity))*vec2(.53,.39)/max(.065,dot(view,n));
   vec2 wall=abs(step(vec2(0.),ray)-entry)/max(vec2(.001),abs(ray));
   float depth=min(1.,min(wall.x,wall.y));
   vec2 back=clamp(entry+depth*ray,.026,.974);
@@ -97,10 +98,11 @@ void main() {
     if((roof || pane) && bay>(roof?.33:.8)) discard;
   }
   vec3 c=vData.rgb;
-  float sun=sat(dot(uSun,n));
+  float sun=sat(dot(uSceneSun,n));
   float brightDay=float(uTheme==1. || uTheme==3.);
   if(type==14. || type>=16.) {
-    c=trackSurface(type,c,vWorld,n,vUV,dist);
+    vec3 point=type==25. || type==26.?vLocal:vWorld;
+    c=trackSurface(type,c,point,n,vUV,dist);
   }else if(type==1. || type==7.) {
     if(brightDay>.5) sun*=sunVisibility(vWorld);
     c=tower(c,eye/max(.001,dist),n,float(type==7.),brightDay,sun);
@@ -129,7 +131,7 @@ void main() {
     vec2 q=vUV*2.-1.;
     if(dot(q,q)>1. || cos(atan(q.y,q.x)*3.+uTime*35.)<.43) discard;
   }else {
-    vec3 p=vWorld;
+    vec3 p=uGravity.y>-.99999?vLocal:vWorld;
     vec2 st=vec2(p.x+p.z,p.y)*.25;
     vec3 noise=texture2D(uNoise,st*.34).rgb;
     float light=sat(dot(n,normalize(vec3(-.38,.79,-.51))));

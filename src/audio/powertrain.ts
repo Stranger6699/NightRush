@@ -194,7 +194,13 @@ export class Powertrain {
       const dx = rival ? rival.x - player.x : 0,
         dz = rival ? rival.z - player.z : 0
       const d2 = dx * dx + dz * dz
-      if (!rival || rival.eliminatedAt || d2 > 68 ** 2) {
+      if (
+        !rival ||
+        rival.eliminatedAt ||
+        rival.rescueRemaining ||
+        d2 > 68 ** 2 ||
+        (race.dream && Math.abs(race.track.trafficDelta(player.s, rival.s)) > 68)
+      ) {
         smoothParam(v.gain.gain, 0, now, 0.08)
         continue
       }

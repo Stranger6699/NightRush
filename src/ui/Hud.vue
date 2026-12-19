@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Timer, Trophy, Wind, Siren, AlertTriangle } from '@lucide/vue'
+import { Timer, Trophy, Wind, Siren, AlertTriangle, LifeBuoy } from '@lucide/vue'
 import { useSession } from '../session'
 import { isEnglish, label, playerName, t } from '../i18n'
 import { clamp, intText, timeText, two } from '../game/math'
@@ -105,6 +105,8 @@ const hud = computed(() => {
       name: v.id === 0 ? playerName(p.name) : label(v.name),
       n: offset + i + 1,
       delta: v.s - car.s,
+      finished: v.finish,
+      rescuing: v.id !== 0 && v.rescueRemaining,
     })),
   }
 })
@@ -152,18 +154,6 @@ function secondaryTap(e: PointerEvent) {
           <em>/ {{ race.laps }}</em>
         </div>
       </div>
-      <div v-else-if="hud.dream" class="dream-lap">
-        <div class="dream-stage">
-          <b>{{ two(hud.lap) }}</b>
-          <span>/ {{ two(race.laps) }}</span>
-          <strong>{{ hud.dream.stage }}</strong>
-        </div>
-        <div class="dream-orientation">
-          <DreamSurface :angle="hud.dream.angle" />
-          <b>{{ hud.dream.angle }}°</b>
-          <span>{{ t('救援', 'Rescues') }} {{ hud.dream.rescues }}</span>
-        </div>
-      </div>
       <div v-else class="solo-figure">
         <small>{{ mode === 'time' ? label('计时挑战') : label('漂移挑战') }}</small>
         <b v-if="mode === 'time'">
@@ -175,18 +165,29 @@ function secondaryTap(e: PointerEvent) {
           <em>PTS</em>
         </b>
       </div>
+      <div v-if="hud.dream" class="dream-lap">
+        <DreamSurface :angle="hud.dream.angle" />
+        <b>{{ hud.dream.angle }}°</b>
+        <strong>{{ hud.dream.stage }}</strong>
+        <span>
+          <LifeBuoy :aria-label="t('救援次数', 'Rescues')" />
+          {{ hud.dream.rescues }}
+        </span>
+      </div>
       <div v-if="field" class="rankings">
         <div v-for="v in hud.ranks" :key="v.id" :class="{ self: v.id === 0 }">
           <i>{{ two(v.n) }}</i>
           <span>{{ v.name }}</span>
-          <small v-if="v.id !== 0">{{ v.delta > 0 ? '+' : '' }}{{ Math.round(v.delta) }} m</small>
+          <small v-if="v.finished && hud.dream">{{ t('已冲线', 'FIN') }}</small>
+          <small v-else-if="v.rescuing">{{ t('救援', 'SOS') }}</small>
+          <small v-else-if="v.id !== 0">{{ v.delta > 0 ? '+' : '' }}{{ Math.round(v.delta) }} m</small>
           <span v-else class="you">{{ label('你') }}</span>
         </div>
       </div>
       <div v-else-if="hud.ghost" class="time-gap" :class="{ ahead: race.ghostDelta <= 0 }">
         {{ t('幽灵车', 'Ghost') }} {{ hud.ghost }}
       </div>
-      <div v-else-if="!hud.dream" class="target-goal">
+      <div v-else class="target-goal">
         <Trophy />
         {{ t('金牌', 'Gold') }}
         {{ mode === 'time' ? timeText(track.course.targets[0]) : intText(track.course.scores[0]) }}
@@ -196,7 +197,7 @@ function secondaryTap(e: PointerEvent) {
         {{ label(race.rivals[0].name) }}
         <b>{{ hud.gap === 0 ? t('并排', 'Even') : Math.abs(hud.gap) + ' m' }}</b>
       </div>
-      <div v-if="messages.pass && !hud.wrong" class="pass-call event-call">
+      <div v-if="messages.pass && !hud.wrong && !hud.dream?.rescue" class="pass-call event-call">
         {{ messages.pass.text }}
         <b>{{ messages.pass.detail }}</b>
       </div>
@@ -291,7 +292,7 @@ function secondaryTap(e: PointerEvent) {
           <Timer />
           {{ hud.clock }}
         </div>
-        <span v-if="(field || hud.dream) && !race.elimination">
+        <span v-if="field && !race.elimination">
           {{ t('本圈', 'Lap') }}
           <b>{{ hud.lapTime }}</b>
         </span>
@@ -299,7 +300,7 @@ function secondaryTap(e: PointerEvent) {
           {{ t('最佳', 'Best') }}
           <b>{{ hud.bestLap }}</b>
         </span>
-        <span v-if="!field && !hud.dream">
+        <span v-if="!field">
           {{ t('最佳', 'Best') }}
           <b>{{ best ? (mode === 'time' ? timeText(best.time) : intText(best.value)) : '––' }}</b>
         </span>
@@ -410,73 +411,56 @@ function secondaryTap(e: PointerEvent) {
   top: var(--edge);
   left: var(--pad);
 }
-.dream-lap {
-  --mint: #55ffdb;
-  font-size: max(13px, 17 * var(--u));
-}
-.dream-stage,
-.dream-orientation {
+.dream-lap,
+.dream-lap span {
   display: flex;
   align-items: center;
-  gap: 0.5em;
-}
-.dream-stage {
-  line-height: 1;
-  align-items: baseline;
-}
-.dream-stage b {
-  color: var(--mint);
-  font: 900 italic 2.3em / 1 var(--display);
-}
-.dream-stage span {
-  font: 700 italic 1em var(--display);
-  color: #e5e9fd;
-}
-.dream-stage strong {
-  font-size: 1.17em;
-  transform: skewX(-8deg);
-}
-.dream-orientation {
-  width: max-content;
-  margin-top: 0.45em;
-  background: linear-gradient(100deg, #08112bee, #08112b8f);
-  padding: 0.12em 0.87em 0.12em 0.32em;
   gap: 0.35em;
+}
+.dream-lap {
+  width: max-content;
+  font-size: max(12px, 16 * var(--u));
+  margin-top: 0.33em;
+  background: linear-gradient(100deg, #08112bee, #08112b8f);
+  padding: 0.08em 0.87em 0.08em 0.32em;
   clip-path: var(--corners);
 }
-.dream-orientation svg {
-  height: 1.95em;
-  color: var(--mint);
+.dream-lap svg {
+  height: 1.8em;
+  color: #55ffdb;
 }
-.dream-orientation b {
+.dream-lap b {
   font: 700 italic 1em var(--display);
-  min-width: 2.62em;
+  min-width: 2.4em;
 }
-.dream-orientation span {
-  font-size: 0.88em;
+.dream-lap strong {
+  transform: skewX(-8deg);
+}
+.dream-lap span {
+  margin-left: 0.35em;
   border-left: 1px solid var(--line);
   padding-left: 0.65em;
+  font: 700 1em var(--display);
+}
+.dream-lap span svg {
+  width: 1em;
+  height: 1em;
+}
+.dream .rankings {
+  margin-top: calc(9 * var(--u));
+  /* Keep SORA and BLAZE readable beside a distance on compact gamepad layouts. */
+  max-width: max(136px, 204 * var(--u));
 }
 @media (max-height: 520px), (max-width: 650px) {
-  .dream-lap {
-    font-size: 12px;
+  .dream .counters b {
+    font-size: calc(44 * var(--u));
   }
-  .dream-stage:lang(en) strong {
+  .dream-lap {
+    font-size: 11px;
+    margin-top: 2px;
+  }
+  .dream-lap:lang(en) strong {
     font-family: var(--condensed);
-  }
-}
-@media (max-width: 600px) and (orientation: landscape), (max-width: 310px), (max-height: 315px) {
-  .dream-orientation span {
-    display: none;
-  }
-  .dream-lap {
-    font-size: 10px;
-  }
-  .dream-stage b {
-    font-size: 1.8em;
-  }
-  .dream-orientation {
-    margin-top: 1px;
   }
 }
 .counters {

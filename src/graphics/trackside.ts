@@ -1,9 +1,46 @@
+import type { Mesh } from 'three'
 import { angleDiff } from '../game/math'
 import type { RoadPoint, Track } from '../game/track'
 import type { Batch, Surface, V } from './mesh'
 import { lampOffset, pierStride, roadLamps } from './roadSurface'
 
+export type AttachFixture = (mesh?: Mesh) => void
+
 export const overpassFractions = [0.044, 0.209, 0.324, 0.425, 0.534, 0.616, 0.736, 0.892, 0.95]
+
+// The builders and Dream Race's overhead signs share the same stations.
+// Each run gives its first station, number of supports and pitch in metres.
+export const bridgeSpans = [
+  [92.75, 3, 105.5],
+  [2069.75, 2, 74.5],
+  [3333.25, 2, 85.5],
+]
+export const serviceArches = [
+  [13, 2, 12.5],
+  [703.5, 5, 10.5],
+  [1443, 5, 10.5],
+  [2193, 5, 10],
+  [3065.5, 5, 10],
+]
+export const suspensionRings = [
+  [110, 5, 17],
+  [888, 5, 15.5],
+  [1472.5, 5, 15.5],
+  [2492, 5, 17],
+  [3182, 5, 17],
+  [4294, 5, 17],
+]
+
+export function nearStructure(track: Track, s: number, clearance: number) {
+  const near = (at: number) => Math.abs(track.delta(s, at)) < clearance
+  const { length, index } = track
+  if (track.course.tunnels.some(([a, b]) => near(a * length) || near(b * length))) return true
+  if ((index === 0 || index === 2) && overpassFractions.some(f => near(f * length) && !track.inTunnel(f * length)))
+    return true
+  const runs = [[], bridgeSpans, serviceArches, suspensionRings][index]
+  for (const [start, count, pitch] of runs) for (let i = 0; i < count; i++) if (near(start + i * pitch)) return true
+  return false
+}
 
 export const place = (p: RoadPoint, lateral: number, h: number, back = 0): V => [
   p.x + p.rx * lateral - p.rz * back,
@@ -97,25 +134,27 @@ export function lightPole(b: Batch, p: RoadPoint, t: Track, side: number) {
   box(reach, h - 0.027, 1.78, 0.063, 0.368, [color, 2, t.index % 2 ? 1.53 : 2.28])
 }
 
-export function elevatedDeck(b: Batch, t: Track, i: number) {
+// The outer rim stays attached to the guardrail when the deck opens.
+// Put the soffit, girders and pier head on the removable part of that span.
+export function elevatedDeck(b: Batch, t: Track, i: number, support = b) {
   const p = t.nodes[i]
   const q = t.nodes[(i + 1) % t.count]
   const x = t.half + 1.24
-  b.quad(place(p, -x, -0.84), place(p, x, -0.84), place(q, x, -0.84), place(q, -x, -0.84), 0x24263b)
+  support.quad(place(p, -x, -0.84), place(p, x, -0.84), place(q, x, -0.84), place(q, -x, -0.84), 0x24263b)
   for (const side of [-1, 1]) {
     const a = (w: number, h: number) => place(p, side * w, h)
     const c = (w: number, h: number) => place(q, side * w, h)
     b.quad(a(x, -0.84), c(x, -0.84), c(x, 0.04), a(x, 0.04), 0x656377)
     b.quad(a(x, 0.04), c(x, 0.04), c(t.half + 0.83, 0.04), a(t.half + 0.83, 0.04), steel)
     const web = x - 2.4
-    b.quad(a(web, -1.8), c(web, -1.8), c(web, -0.84), a(web, -0.84), 0x383852)
-    b.quad(a(web - 0.33, -1.8), c(web - 0.33, -1.8), c(web + 0.33, -1.8), a(web + 0.33, -1.8), steel)
+    support.quad(a(web, -1.8), c(web, -1.8), c(web, -0.84), a(web, -0.84), 0x383852)
+    support.quad(a(web - 0.33, -1.8), c(web - 0.33, -1.8), c(web + 0.33, -1.8), a(web + 0.33, -1.8), steel)
   }
   if (i % pierStride !== 0) return
   const foot = t.index === 3 ? -72 : -15
   const height = p.y - 2.39 - foot
-  b.box(p.x, p.y - 2.09, p.z, x * 1.75, 1.08, 3.45, 0x616077, p.yaw)
-  b.box(p.x, foot + height / 2, p.z, 3.63, height, 3.84, 0x5b5d74, p.yaw)
+  support.box(p.x, p.y - 2.09, p.z, x * 1.75, 1.08, 3.45, 0x616077, p.yaw)
+  support.box(p.x, foot + height / 2, p.z, 3.63, height, 3.84, 0x5b5d74, p.yaw)
   for (const side of [-1, 1])
-    b.beam(place(p, 1.11 * side, -6.54), place(p, x * 0.66 * side, -2.19), 3.02, 1.49, 0x55576c)
+    support.beam(place(p, 1.11 * side, -6.54), place(p, x * 0.66 * side, -2.19), 3.02, 1.49, 0x55576c)
 }

@@ -1,9 +1,9 @@
-import { dreamGaps, dreamTurn, type DreamGap } from '../game/dream'
-import { mix, randomSource } from '../game/math'
+import { dreamLayout, dreamTurn, type DreamGap } from '../game/dream'
+import { mix, randomSource, smooth, wrap } from '../game/math'
 import type { Track } from '../game/track'
-import { Batch, type Surface, type V } from './mesh'
-import { roadGeometry, type RoadSlice } from './roadSurface'
-import { place } from './trackside'
+import { Batch, fromHex, type Surface, type V } from './mesh'
+import { lampStride, roadGeometry, type RoadSlice, tunnelStride } from './roadSurface'
+import { nearStructure, place } from './trackside'
 
 const lamp = (color: number, strength = 1.3): Surface => [color, 1, strength]
 const blue = lamp(0x48baff)
@@ -26,14 +26,14 @@ type Piece = {
 }
 
 export function dreamSignPose(track: Track) {
-  const pad = track.pads[1]
+  const pad = track.pads[dreamLayout(track).signPad]
   const road = track.at(pad.s)
-  return { road, centre: place(road, pad.offset, 7.98), height: 2.94 }
+  return { road, pad, centre: place(road, pad.offset, 7.98), height: 2.94 }
 }
 
 function billboard(track: Track) {
   const b = new Batch()
-  const { road, centre, height } = dreamSignPose(track)
+  const { road, pad, centre, height } = dreamSignPose(track)
   const w = 2 * height
   const h = height / 2
   const pt = (x: number, y: number, z: number): V => [
@@ -41,7 +41,7 @@ function billboard(track: Track) {
     centre[1] + y,
     centre[2] + road.rz * x + road.rx * z,
   ]
-  const post = -track.half - 0.86 - track.pads[1].offset
+  const post = -track.half - 0.86 - pad.offset
   b.box(...pt(post, -3.55, -0.46), 0.51, 10.1, 0.53, steel, road.yaw)
   b.box(...pt(post, -3.55, -0.18), 0.15, 9.92, 0.055, blue, road.yaw)
   b.beam(pt(post, -2.48, -0.46), pt(-w + 2.49, -0.1, -0.46), 0.39, 0.38, steel)
@@ -59,23 +59,84 @@ function billboard(track: Track) {
   return b
 }
 
+// Keep the three warning boards out of the checkpoint gates, tunnel fans,
+// overhead structures and alternating rows of street lights. Moving a board
+// a few metres never changes the start of the HUD and road markings.
+function clearStation(track: Track, target: number, occupied: readonly number[] = []) {
+  for (let i = 0; i <= 16; i++) {
+    const s = target + Math.ceil(i / 2) * (i % 2 ? -3 : 3)
+    if (Math.abs(wrap(s, track.length / 3)) < 8 || nearStructure(track, s, 6)) continue
+    if (occupied.some(at => Math.abs(s - at) < 7)) continue
+    const node = s / track.step
+    if (track.inTunnel(s)) {
+      if (Math.abs(wrap(node, tunnelStride)) < 0.74) continue
+      if (Math.abs(wrap(node - 12, tunnelStride * 8)) < 1.8) continue
+    } else if (Math.abs(wrap(node, lampStride / 2)) < 1.1) continue
+    return s
+  }
+  return target
+}
+
+type Fixtures = { boards: number[][]; arches: number[]; stations: number[] }
+const fixtures = new WeakMap<Track, Fixtures>()
+
+// The orbit camera and the meshes must agree on every overhead station.
+// Store just the distances so unloading a scene can free all its geometry.
+function overhead(track: Track) {
+  const cached = fixtures.get(track)
+  if (cached) return cached
+  const { gaps, ceiling, descent } = dreamLayout(track)
+  const boards = gaps.map(gap =>
+    [gap.warning + 35, (gap.warning + gap.start) * 0.5, gap.start - 58].map(s => clearStation(track, s))
+  )
+  const arches: number[] = []
+  if (track.course.id === 'sunset') {
+    const spacing = track.step * tunnelStride * 2
+    for (let i = Math.ceil(ceiling.end / spacing); i * spacing < descent.start; i++) {
+      const s = i * spacing
+      if (Math.abs(wrap(s, track.length / 3)) < 9 || nearStructure(track, s, 7)) continue
+      if (Math.abs(wrap(s, (track.step * lampStride) / 2)) < 2) continue
+      arches.push(s)
+    }
+  }
+  const result = { boards, arches, stations: [...boards.flat(), ...arches] }
+  fixtures.set(track, result)
+  return result
+}
+
+export function dreamCameraCeiling(track: Track, lap: number, s: number) {
+  if (lap < 1) return 18
+  const sign = track.pads[dreamLayout(track).signPad]
+  let distance = Math.abs(track.delta(s, sign.s))
+  if (lap === 3) {
+    for (const at of overhead(track).stations) distance = Math.min(distance, Math.abs(track.delta(s, at)))
+  }
+  return mix(5.82, 18, smooth(2, 13, distance))
+}
+
 // Solid arrows are independent of colour and point to the driver's left
 // and right, including when the skyline is upside down. Keep the bottom of
 // each sign above the highest chase and replay camera.
-function signals(track: Track, gap: DreamGap) {
+function signals(track: Track, gap: DreamGap, stations: readonly number[]) {
   const b = new Batch()
-  for (const s of [gap.warning + 35, (gap.warning + gap.start) * 0.5, gap.start - 58]) {
+  const cross = gap.left === null ? track.pads[dreamLayout(track).signPad].offset : (gap.left + gap.right) / 2
+  for (const s of stations) {
     const p = track.at(s)
-    const pt = (x: number, y: number, z = 0) => place(p, x, 7.56 + y, z)
+    const tunnel = track.inTunnel(s)
+    const pt = (x: number, y: number, z = 0) => place(p, x, (tunnel ? 7.3 : 7.56) + y, z)
     for (const d of [-1, 1]) {
-      const edge = (track.half + 0.25) * d
-      b.box(...pt(edge, -3.3, -0.33), 0.28, 8.6, 0.33, steel, p.yaw)
-      b.beam(pt(edge, -1.75, -0.33), pt(d * 8, -0.06, -0.33), 0.19, 0.24, steel)
-      b.box(...pt(0, d * 0.63, -0.33), 2 * track.half + 0.48, 0.16, 0.22, steel, p.yaw)
+      if (tunnel) {
+        // Suspend from the flat portion of the roof, clear of the haunch.
+        b.box(...pt(5.5 * d, 1.19, -0.27), 0.16, 0.66, 0.15, steel, p.yaw)
+      } else {
+        const edge = (track.half + 0.25) * d
+        b.box(...pt(edge, -3.3, -0.33), 0.28, 8.6, 0.33, steel, p.yaw)
+        b.beam(pt(edge, -1.75, -0.33), pt(d * 8, -0.06, -0.33), 0.19, 0.24, steel)
+        b.box(...pt(0, d * 0.63, -0.33), 2 * track.half + 0.48, 0.16, 0.22, steel, p.yaw)
+      }
       b.box(...pt(0, d * 0.99, -0.05), 14.55, 0.052, 0.11, blue, p.yaw)
     }
     b.box(...pt(0, 0, -0.22), 14.5, 2.03, 0.19, rubber, p.yaw)
-    const cross = gap.left === null ? -3.95 : (gap.left + gap.right) / 2
     for (const side of [-1, 1])
       b.beam(pt(cross - 0.66, -0.65 * side), pt(cross + 0.66, 0.65 * side), 0.08, 0.32, warning)
     const arrow = (x: number, dir: number) => {
@@ -93,21 +154,28 @@ function signals(track: Track, gap: DreamGap) {
 // Read the same transition as the HUD. The rear silhouette and short arc
 // indicate the next surface, not a steering instruction. Both are fixed on
 // the sign, including when reduced motion holds the horizon still.
-function surfaceSigns(track: Track, lap: number, stations: number[], lastLap = 3): Piece {
+function surfaceSigns(track: Track, lap: number, start: number, lastLap = 3): Piece {
+  const layout = dreamLayout(track)
+  const occupied = overhead(track).stations
+  // A short final straight can leave less than the normal 200 m lead. Keep
+  // the home signs beyond both edges of the split to avoid mixing messages.
+  const first = start === layout.home.start ? Math.max(start - 200, layout.gaps[1].end + 45) : start - 200
+  const stations = [first, Math.max(first + 56, start - 46)].map(s => clearStation(track, s, occupied))
   const b = new Batch()
   const accent = lamp(0xb8a3ff, 1.23)
   const body = lamp(0xdfe7ff, 1.09)
   for (const s of stations) {
-    const turn = dreamTurn(lap, s)
+    const turn = dreamTurn(lap, s, layout)
     if (!turn) continue
     const p = track.at(s)
     const tunnel = track.inTunnel(s)
-    const scale = tunnel ? 1.01 : 1.35
-    const height = tunnel ? 4.13 : 5.51
+    // Tuck the smaller tunnel sign between the glass rail and the bevel.
+    const scale = tunnel ? 0.84 : 1.35
+    const height = tunnel ? 4.98 : 5.51
     const target = (turn.to * Math.PI) / 180,
       source = (turn.from * Math.PI) / 180
     for (const side of [-1, 1]) {
-      const x = side * (track.half + (tunnel ? 0.4 : 0.82))
+      const x = side * (track.half + (tunnel ? 0.3 : 0.82))
       const tilt = side * 0.34
       const pos = (u: number, v: number, z = 0) =>
         place(p, x + scale * Math.cos(tilt) * u, height + scale * v, z + scale * Math.sin(tilt) * u)
@@ -145,29 +213,32 @@ function surfaceSigns(track: Track, lap: number, stations: number[], lastLap = 3
 
 function wallGlass(track: Track, from: number, to: number, ceiling = false) {
   const b = new Batch()
+  const trim = lamp(track.course.id === 'night' ? 0xb98bff : fromHex(track.course.accent))
+  const stations = overhead(track).stations
   for (let i = Math.round(from / track.step); i < Math.round(to / track.step); i++) {
     const p = track.nodes[i],
-      q = track.nodes[i + 1]
+      q = track.nodes[(i + 1) % track.count]
     const s = i * track.step
     if (ceiling) {
-      // Leave space around both tunnel fans and the sector gantry.
-      if (Math.abs(s - (2 * track.length) / 3) < 3) continue
+      // Keep the two runs outside the fans and below the transverse lamps.
+      // A gantry or a suspended direction board interrupts both strips.
+      if (Math.abs(wrap(s, track.length / 3)) < 4 || stations.some(at => Math.abs(s - at) < 4)) continue
       for (const side of [-1, 1]) {
         const x = side * 6.05
         b.quad(
-          place(p, x, 8.13),
-          place(q, x, 8.13),
-          place(q, x + side * 0.13, 8.13),
-          place(p, x + side * 0.13, 8.13),
+          place(p, x, 8.05),
+          place(q, x, 8.05),
+          place(q, x + side * 0.13, 8.05),
+          place(p, x + side * 0.13, 8.05),
           blue
         )
         if (i % 4 === 0)
           b.quad(
-            place(p, x + side * 0.17, 8.13),
-            place(q, x + side * 0.17, 8.13),
-            place(q, x + side * 0.77, 8.13, 1.24),
-            place(p, x + side * 0.77, 8.13, 1.24),
-            lamp(0xb990ff)
+            place(p, x + side * 0.17, 8.05),
+            place(q, x + side * 0.17, 8.05),
+            place(q, x + side * 0.77, 8.05, 1.24),
+            place(p, x + side * 0.77, 8.05, 1.24),
+            trim
           )
       }
     } else {
@@ -179,7 +250,7 @@ function wallGlass(track: Track, from: number, to: number, ceiling = false) {
         // original chevrons on the outside of each bend unobstructed.
         if (i % 6 < 4) {
           strip(2.58, 3.96, [0x99baff, 3])
-          strip(3.96, 4.04, d === 1 ? lamp(0xb98bff) : blue)
+          strip(3.96, 4.04, d === 1 ? trim : blue)
         }
         if (i % 6 === 0 || i % 6 === 4) {
           // The stanchions run behind the original yellow turn chevrons.
@@ -203,6 +274,31 @@ function wallGlass(track: Track, from: number, to: number, ceiling = false) {
     }
   }
   return b
+}
+
+// Ember Bay has no tunnel. A series of open, cable-braced portals traces
+// the inverted deck without screening the water, pylons or setting sun.
+function bridgeLights(track: Track, arches: readonly number[]): Piece {
+  const b = new Batch()
+  const amber = lamp(fromHex(track.course.accent), 1.47)
+  const ice = lamp(fromHex(track.course.secondary), 1.53)
+  for (const s of arches) {
+    const p = track.at(s)
+    const edge = track.half + 0.34
+    const elbow = edge * 0.55
+    b.box(...place(p, 0, 9.94), 2 * elbow + 0.21, 0.31, 0.34, steel, p.yaw)
+    for (const d of [-1, 1]) {
+      const pt = (x: number, y: number, z = 0) => place(p, d * x, y, z)
+      b.box(...pt(edge, 3.74), 0.28, 5.99, 0.34, steel, p.yaw)
+      b.box(...pt(edge, 5.21, 0.18), 0.093, 2.65, 0.06, amber, p.yaw)
+      b.beam(pt(edge, 6.63), pt(elbow, 9.96), 0.33, 0.3, steel)
+      b.beam(pt(edge, 6.63, 0.18), pt(elbow, 9.96, 0.18), 0.057, 0.105, amber)
+      b.beam(pt(edge, 6.52), pt(elbow * 0.26, 9.87), 0.092, 0.092, steel)
+      b.box(...pt(elbow * 0.66, 9.77), elbow * 0.64, 0.087, 0.32, ice, p.yaw)
+      b.box(...pt(0.43, 9.92, 0.2), 0.69, 0.2, 0.058, amber, p.yaw)
+    }
+  }
+  return { batch: b, lap: 3, from: arches[0], to: arches[arches.length - 1] }
 }
 
 type Lip = { s: number; lo: number; hi: number }
@@ -263,7 +359,7 @@ function opening(track: Track, gap: DreamGap, strips: RoadSlice[]): Piece {
   if (gap.left === null) {
     // The old pad is broken into disconnected, unlit LED cells. The
     // functional pad on the left of the second opening stays on the deck.
-    const pad = track.pads[1]
+    const pad = track.pads[dreamLayout(track).signPad]
     for (let i = -4; i <= 4; i++) {
       for (const d of [-1, 1]) {
         const s = pad.s + i * 1.13
@@ -290,26 +386,35 @@ function opening(track: Track, gap: DreamGap, strips: RoadSlice[]): Piece {
 
 export function buildDreamRoad(track: Track) {
   const pieces: Piece[] = []
-  const sign = track.pads[1].s
+  const { signPad, wall, ceiling, descent, home, gaps } = dreamLayout(track)
+  const { boards, arches } = overhead(track)
+  const sign = track.pads[signPad].s
   pieces.push({ batch: billboard(track), from: sign, to: sign, lap: 1 })
   pieces.push(
-    surfaceSigns(track, 2, [248, 411]),
-    surfaceSigns(track, 3, [1178, 1315]),
-    surfaceSigns(track, 2, [1750, 1903], 2),
-    surfaceSigns(track, 3, [1750, 1903]),
-    surfaceSigns(track, 3, [2435, 2490])
+    surfaceSigns(track, 2, wall.start),
+    surfaceSigns(track, 3, ceiling.start),
+    surfaceSigns(track, 2, descent.start, 2),
+    surfaceSigns(track, 3, descent.start),
+    surfaceSigns(track, 3, home.start)
   )
-  for (const [from, to, lap] of [
-    [515, 840, 2],
-    [840, 1260, 2],
-    [1260, 1700, 2],
-    [1954, 2280, 3],
-    [2280, 2660, 3],
+  // Chunk the long walls so a low-quality view on Skyline only draws its
+  // immediate surroundings. The two ends of each chunk share a road node.
+  for (const [start, end, lap] of [
+    [wall.start + 65, ceiling.end + 60, 2],
+    [descent.start + 4, home.end - 60, 3],
   ]) {
-    pieces.push({ batch: wallGlass(track, from, to), from, to, lap })
+    for (let from = start; from < end; from += 420) {
+      const to = Math.min(end, from + 420)
+      pieces.push({ batch: wallGlass(track, from, to), from, to, lap })
+    }
   }
-  const [from, to] = track.course.tunnels[0].map(f => f * track.length)
-  pieces.push({ batch: wallGlass(track, from, to, true), from, to, lap: 3 })
+  for (const [a, b] of track.course.tunnels) {
+    const from = a * track.length
+    const to = b * track.length
+    if (to <= ceiling.end || from >= descent.start) continue
+    pieces.push({ batch: wallGlass(track, from, to, true), from, to, lap: 3 })
+  }
+  if (arches.length) pieces.push(bridgeLights(track, arches))
 
   const strips: RoadSlice[] = []
   const full = (start: number, end: number) => {
@@ -321,9 +426,9 @@ export function buildDreamRoad(track: Track) {
     strips.push({ s: end, left: -width, right: width })
   }
   let start = 0
-  for (const gap of dreamGaps) {
+  for (const gap of gaps) {
     full(start, gap.start)
-    pieces.push({ batch: signals(track, gap), from: gap.warning, to: gap.start, lap: 3 })
+    pieces.push({ batch: signals(track, gap, boards[gap.id - 1]), from: gap.warning, to: gap.start, lap: 3 })
     pieces.push(opening(track, gap, strips))
     start = gap.end
   }

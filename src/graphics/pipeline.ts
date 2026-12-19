@@ -55,8 +55,8 @@ export class Pipeline {
   private bloom: WebGLRenderTarget[]
   private mirror: WebGLRenderTarget
   private readonly sea = new WebGLRenderTarget(1, 1)
-  private readonly seaOrigin = new Vector3(0, seaLevel, 0)
-  private readonly up = new Vector3(0, 1, 0)
+  private readonly seaOrigin = new Vector3()
+  private readonly seaNormal = new Vector3()
   private readonly reflectedRay = new Vector3()
   private readonly virtual = new PerspectiveCamera()
   private readonly ortho = new OrthographicCamera(-1, 1, 1, -1, 0, 1)
@@ -271,7 +271,7 @@ export class Pipeline {
     if (sea) world.fleet.visible = false
     try {
       this.renderer.setRenderTarget(target)
-      this.renderer.render(world.scene, mirror)
+      world.render(this.renderer, mirror)
     } finally {
       world.uniforms.uReflection.value = 0
       world.road.visible = surface
@@ -282,18 +282,21 @@ export class Pipeline {
 
   draw(world: World, road: Road, camera: PerspectiveCamera, anchor: Vector3, normal: Vector3, fx: Effects) {
     const r = this.renderer
-    // The bay is horizontal, several metres below the sloping asphalt.
-    // Sharing a single plane would make the bases of the pylons slide.
+    // The water follows the horizon, independently of the asphalt. Use the
+    // very same transformed sea plane that the harbour and its foam sit on.
     const bay = world.theme === 1 && this.hasSeaReflection
-    if (bay) this.reflect(world, road, camera, this.seaOrigin, this.up, true)
-    else world.water.uSea.value = null
+    if (bay) {
+      this.seaNormal.copy(world.uniforms.uGravity.value).negate()
+      this.seaOrigin.copy(world.uniforms.uCityShift.value).addScaledVector(this.seaNormal, seaLevel)
+      this.reflect(world, road, camera, this.seaOrigin, this.seaNormal, true)
+    } else world.water.uSea.value = null
     world.water.uSeaActive.value = Number(bay)
     world.uniforms.uPlane.value.set(normal.x, normal.y, normal.z, anchor.dot(normal))
     road.reflected.value = this.mirrorQuality > 0 ? 1 : 0
     if (this.mirrorQuality > 0) this.reflect(world, road, camera, anchor, normal)
     else road.mirror.value = null
     r.setRenderTarget(this.screen)
-    r.render(world.scene, camera)
+    world.render(r, camera)
     world.water.uSeaActive.value = 0
     this.calls = r.info.render.calls
     this.tris = r.info.render.triangles

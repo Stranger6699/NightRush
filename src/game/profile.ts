@@ -150,7 +150,7 @@ export function loadProfile(reduced = false, storage?: LocalData) {
     if (ev.rival !== undefined || p.event.mode === 'duel')
       p.event.rival = numberIn(ev.rival, 1, opponents.length, 3)
     p.event.difficulty = numberIn(ev.difficulty, 0, 2, 1)
-    if (p.event.mode === 'dream') Object.assign(p.event, dreamSetup(p.event.difficulty))
+    if (p.event.mode === 'dream') Object.assign(p.event, dreamSetup(p.event.difficulty, p.event.course))
   }
   for (const [i, job] of p.garage.entries()) {
     const val = data.garage?.[i]

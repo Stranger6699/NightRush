@@ -1,9 +1,9 @@
 import { Group, Mesh, ShaderMaterial, Vector3 } from 'three'
-import { dreamRoll } from '../game/dream'
-import { randomSource } from '../game/math'
+import { dreamLayout, dreamRoll } from '../game/dream'
+import { randomSource, smooth } from '../game/math'
 import type { RoadPoint, Track } from '../game/track'
 import { type City, neon, offset, tower } from './architecture'
-import { cityAngle, orientCity, ribbonCoordinates } from './dreamFrame'
+import { cityAngle, orientCity, ribbonCoordinates, roadTangent } from './dreamFrame'
 import { Batch, type Surface } from './mesh'
 import { streets } from './storefronts'
 import { sidewalk } from './streetlife'
@@ -33,18 +33,24 @@ function rooftop(batch: Batch, p: RoadPoint, y: number, w: number, light: Surfac
  * Street blocks have their own tangent so even on a tight bend a building
  * cannot sweep across the car. The outer skyline has a single horizon. */
 export class DreamScene {
+  readonly layout
+  readonly sign: number
   ground?: Mesh
+  private water?: Mesh
+  private supports?: Mesh
   private readonly blocks: Block[] = []
   private readonly skyline = new Group()
   private readonly tangent = new Vector3()
   private readonly ribbon: ShaderMaterial
-  private readonly attach
+  readonly bindRibbon
   private suspended?: Mesh
 
   constructor(
     private readonly city: City,
     private readonly track: Track
   ) {
+    this.layout = dreamLayout(track)
+    this.sign = track.pads[this.layout.signPad].s
     const { uniforms, vertexShader, fragmentShader, side } = city.material
     this.ribbon = new ShaderMaterial({
       uniforms,
@@ -53,24 +59,40 @@ export class DreamScene {
       side,
       defines: { CITY: 1, DREAM_RIBBON: 1 },
     })
-    this.attach = ribbonCoordinates(track)
+    this.bindRibbon = ribbonCoordinates(track)
   }
 
   // Only the local deck, railings, signs and tunnel share this material.
   // The storefronts and distant towers remain rigid while the road bends.
-  trackside(mesh?: Mesh) {
+  readonly trackside = (mesh?: Mesh) => {
     if (!mesh) return
-    this.attach(mesh.geometry)
+    this.bindRibbon(mesh.geometry)
     mesh.material = this.ribbon
+  }
+
+  spansGap(s: number) {
+    // A pier extends nearly two metres on each side of its station.
+    return this.layout.gaps.some(g => s + this.track.step >= g.start - 2 && s <= g.end + 2)
+  }
+
+  removableDeck(mesh?: Mesh) {
+    this.supports = mesh
+    this.trackside(mesh)
+  }
+
+  backdrop(exterior: Mesh[], water?: Mesh) {
+    this.water = water
+    this.skyline.add(...exterior.filter(m => m.material !== this.ribbon))
+    this.city.world.city.add(this.skyline)
   }
 
   bindRoad() {
     const world = this.city.world
     const local = (mesh: unknown) => {
       if (!(mesh instanceof Mesh) || !(mesh.material instanceof ShaderMaterial)) return
-      if (mesh.material === this.ribbon || mesh.material === this.city.material) return
+      if (mesh === this.water || mesh.material === this.ribbon || mesh.material === this.city.material) return
       if (mesh.material.vertexShader !== this.ribbon.vertexShader) return
-      this.attach(mesh.geometry)
+      this.bindRibbon(mesh.geometry)
       mesh.material.defines.DREAM_RIBBON = 1
       mesh.material.needsUpdate = true
     }
@@ -108,7 +130,7 @@ export class DreamScene {
       height,
       bridge: mesh instanceof Group,
       centre: new Vector3(p.x, p.y, p.z),
-      axis: new Vector3(p.rz, 0, -p.rx).normalize(),
+      axis: roadTangent(new Vector3(), p),
     })
   }
 
@@ -122,7 +144,7 @@ export class DreamScene {
     // tunnel. Keep the lowest aerial clear of both portals and all gantries.
     const rand = randomSource(6271)
     const crown = new Batch()
-    for (let s = 1660; s < 2050; s += 39) {
+    for (let s = this.layout.ceiling.end + 20; s < this.layout.descent.start + 100; s += 39) {
       const p = this.track.at(s, 33 * rand() - 16.5)
       const h = 42 + rand() * 76
       const tip = 18 + rand() * 19
@@ -149,15 +171,38 @@ export class DreamScene {
   pose(lap: number, s: number, reduced: boolean, low: boolean, enclosed: boolean, capture = false) {
     const track = this.track,
       p = track.at(s)
-    const angle = cityAngle(lap, s, reduced)
-    const u = this.city.world.uniforms
+    const angle = cityAngle(lap, s, reduced, this.layout)
+    const world = this.city.world
+    const u = world.uniforms
     orientCity(u.uCityFrame.value, u.uGravity.value, p, angle)
-    u.uDreamRoad.value.set(reduced ? 0 : lap, s, dreamRoll(lap, s), track.length)
+    u.uSceneSun.value.copy(u.uSun.value).applyMatrix3(u.uCityFrame.value)
+    u.uDreamRoad.value.set(reduced ? 0 : lap, s, dreamRoll(lap, s, this.layout), track.length)
     u.uDreamRoof.value = Number(lap === 3 && !reduced)
+    if (this.supports) this.supports.visible = lap !== 3
+    this.skyline.quaternion.setFromAxisAngle(roadTangent(this.tangent, p), angle)
+    if (track.index !== 0) {
+      // Keep the harbour, refinery or high-rise district anchored to the
+      // original circuit on the first lap, in probes and after waking up.
+      // Even a steady camera needs the sea behind the two actual openings.
+      const separate = !capture && (lap === 3 || (lap === 2 && !reduced))
+      world.setBackdrop(separate ? this.skyline : undefined, this.water)
+      this.skyline.visible = !enclosed
+      // Give the outer bank and pier heads room to detach before a roll.
+      // All scenery, including moving steam and water, shares one transform.
+      const lift = (track.index === 3 ? 26 : 38) * smooth(0, 1, 1 - Math.cos(angle))
+      const shift = u.uCityShift.value
+      shift.set(-p.x, -p.y - lift, -p.z).applyMatrix3(u.uCityFrame.value)
+      shift.x += p.x
+      shift.y += p.y
+      shift.z += p.z
+      this.skyline.position.copy(shift)
+      return
+    }
     // All later laps can reveal the underside of the deck ahead of the car.
     // A flat ground plane would cut the descending edge off at the horizon.
     if (this.ground) this.ground.visible = !enclosed && lap < 2
-    const underCity = !!u.uDreamRoof.value && s > 1330 && s < 2300
+    const underCity =
+      !!u.uDreamRoof.value && s > this.layout.ceiling.start - 40 && s < this.layout.descent.end + 140
     if (this.suspended) this.suspended.visible = underCity
     const sin = Math.sin(angle),
       inverted = Math.max(0, -Math.cos(angle))
@@ -165,8 +210,6 @@ export class DreamScene {
     // The hanging district replaces the distant ring in the narrow field
     // of view of the tunnel on low quality.
     this.skyline.visible = !enclosed && !(low && underCity && track.inTunnel(s))
-    this.tangent.set(p.rz, 0, -p.rx).normalize()
-    this.skyline.quaternion.setFromAxisAngle(this.tangent, angle)
     // Slow parallax for the outer ring. Even at full inversion the tallest
     // tower is outside the playable space and nothing intersects the road.
     this.skyline.position
@@ -187,6 +230,7 @@ export class DreamScene {
   }
 
   dispose() {
+    this.city.world.setBackdrop()
     for (const block of this.blocks) if (block.bridge) block.mesh.removeFromParent()
     this.skyline.removeFromParent()
     this.ribbon.dispose()

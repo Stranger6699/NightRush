@@ -113,7 +113,7 @@ export const modes = [
     id: 'dream',
     name: '梦境赛车',
     title: 'DREAM RACE',
-    desc: '三圈穿过街道、楼墙和倒挂隧道。末圈看清断路，找到归途。',
+    desc: '与五名车手争夺第一。第二圈上墙，末圈倒挂，沿实线避开断口。',
   },
 ] as const
 export const rankedModes = modes.filter(m => m.id !== 'dream')
@@ -125,6 +125,7 @@ export type Course = {
   name: string
   en: string
   label: string
+  dreamHint: string
   level: number
   width: number
   accent: string
@@ -148,6 +149,7 @@ export const courses: Course[] = [
     name: '霓虹中环',
     en: 'NEON CENTRAL',
     label: '雨夜 · 都市',
+    dreamHint: '第二圈贴墙穿过雨幕，末圈倒挂入隧道。沿实线避开断口。',
     level: 1,
     width: 23,
     accent: '#27f5ff',
@@ -194,6 +196,7 @@ export const courses: Course[] = [
     name: '赤霞湾',
     en: 'EMBER BAY',
     label: '落日 · 跨海',
+    dreamHint: '在港区上墙，沿灯拱倒挂过海。回程过 S 弯前看好实线。',
     level: 2,
     width: 22,
     accent: '#ffad48',
@@ -243,6 +246,7 @@ export const courses: Course[] = [
     name: '零号禁区',
     en: 'SECTOR ZERO',
     label: '午夜 · 隧道',
+    dreamHint: '在管架间上墙，倒挂穿过第三条隧道。出隧道前留意实线。',
     level: 3,
     width: 20,
     accent: '#ff463f',
@@ -299,6 +303,7 @@ export const courses: Course[] = [
     name: '天穹之巅',
     en: 'SKYLINE',
     label: '黎明 · 高架',
+    dreamHint: '贴墙穿过云端光环，末圈倒挂过隧道。下坡前沿实线选路。',
     level: 4,
     width: 19,
     accent: '#ce88ff',
@@ -354,8 +359,16 @@ export const courses: Course[] = [
 ]
 export const difficultyNames = ['轻松', '标准', '专家']
 export type EventSetup = { course: number; mode: Mode; laps: number; difficulty: number; rival?: number }
-export const competitive = (mode: Mode) => mode === 'race' || mode === 'elimination' || mode === 'duel'
-export const dreamSetup = (difficulty = 1): EventSetup => ({ mode: 'dream', course: 0, laps: 3, difficulty })
+export const competitive = (mode: Mode) =>
+  mode === 'race' || mode === 'elimination' || mode === 'duel' || mode === 'dream'
+// Reality, the wall ride and the broken road are a single three-lap event.
+export const dreamLaps = 3
+export const dreamSetup = (difficulty = 1, course = 0): EventSetup => ({
+  mode: 'dream',
+  course: Number.isInteger(course) && courses[course] ? course : 0,
+  laps: dreamLaps,
+  difficulty: Number.isInteger(difficulty) && difficultyNames[difficulty] ? difficulty : 1,
+})
 
 export function medalFor(setup: EventSetup, value: number) {
   if (setup.mode === 'dream') return 0

@@ -4,17 +4,21 @@
 
 NightRush is a single-player 3D street racing game you can play offline. Take the Hayate through the rain in Neon Central, slipstream past a rival at Ember Bay, link drifts in Sector Zero, then head up to the Skyline expressway at dawn.
 
-**[Download for Windows x64](https://github.com/Stranger6699/NightRush/releases/download/v1.2.1/NightRush-Windows-x64.zip)** · **[Download for Android](https://github.com/Stranger6699/NightRush/releases/download/v1.2.1/NightRush-1.2.1-android.apk)** · [Release notes, source and checksums](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.1)
+**[Download for Windows x64](https://github.com/Stranger6699/NightRush/releases/download/v1.2.2/NightRush-Windows-x64.zip)** · **[Download for Android](https://github.com/Stranger6699/NightRush/releases/download/v1.2.2/NightRush-1.2.2-android.apk)** · [Release notes, source and checksums](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.2)
 
-## In this checkout · 06 Dream Race
+## V1.2.2 · Dream Race · Before You Wake
 
-Choose **Race → Dream Race** to enter **Before You Wake**. Pick a car for three solo laps of Neon Central. Remember the boost strip under the blue sign on lap one. On lap two, pass it again on a glass wall. By lap three, watch the road beneath you and the city overhead.
+Select your car on the home screen, then choose **Race → Dream Race**. Every race lasts three laps on your choice of four tracks. Choose Easy, Normal or Expert and start sixth against five AI drivers. Draft to refill your nitro and boost past the car ahead.
 
-If you fall, the clock keeps running while you return to the approach. Finish without a reset to turn the sign upright on the results poster. Watch any of three highlights or retry in the same car. To keep the horizon level, pause and enable **Reduce motion**.
+Race through rain in Neon Central, cross the bridge upside down at Ember Bay, dive into the third tunnel in Sector Zero or choose a line high above the city on Skyline. The wall rides and gaps are in different places on each track. Your rivals have to clear the gaps too. If one driver falls, everyone else keeps racing during the rescue.
 
-This offline challenge is available in the local source build. The V1.2.1 downloads above predate it. [Design and playtest notes in Chinese](docs/DREAM-RACE.md)
+On lap one, remember the boost pad on the left under the blue 06 sign. Pass it again on a wall on lap two. On the last lap, the road under the sign breaks away. **Keep right at the first gap and choose either side at the second.** Follow the solid lines and stay on one side until you clear the gap. If you fall, the clock keeps running while you return to the approach. Finish without a reset to turn the sign upright on the results poster.
 
-![The Hayate R7 passes the blue sign on the glass wall on lap two](docs/screens/dream-replay-wall-en.jpg)
+For a steady horizon, enable **Reduce motion** under **Settings → Display**. This release also lets you customize touch and desktop layouts and remap driving keys under [Settings → Controls](#controls).
+
+[Track guide and test results](docs/DREAM-RACE.en.md) · [See the wall ride on lap two](docs/screens/dream-replay-wall-en.jpg)
+
+![The Hayate R7 starts sixth and chases five rivals in Dream Race](docs/screens/dream-pursuit-en.jpg)
 
 ## V1.2.1 · English and Simplified Chinese
 
@@ -44,7 +48,9 @@ If the menus are in Chinese, look for **游戏设置 → 显示与画面**. Use 
 
 Both versions include the tracks, music, fonts and artwork. Once the requirements are met, you can play offline. Players can run the game without installing Rust or Node.js.
 
-**Upgrading from V1.1 on Windows.** Close the game, extract the new version into a fresh folder and launch it with the same Windows account. The stable release keeps your garage, settings and season. Find earlier results under **Driver Profile → Archive**. Progress from the V1.2 release candidate stays separate.
+To **upgrade on Windows**, close the game, extract the new version into a fresh folder and launch it with the same Windows account. V1.2.2 uses the same saves as V1.2.0 and V1.2.1. Upgrading from V1.1 keeps your garage, settings and season. Find V1.1 results under **Driver Profile → Archive**. Progress from the V1.2 release candidate stays separate.
+
+To **upgrade on Android**, install the new APK over the existing app. Uninstalling or clearing app data erases local progress.
 
 ![Landscape touch controls and cockpit on an Android 16 emulator](docs/screens/android-race-en.png)
 
@@ -112,6 +118,8 @@ Open **Settings → Controls** from the main menu or while paused. Touch, deskto
 
 **Duel.** Choose a rival, difficulty and one or two laps. Start side by side and be first across the line. Read up on the rival's habits before the start, then watch the decisive pass in the replay. Knockout and Duel have separate records and award no Grand Prix points.
 
+In **[Dream Race](docs/DREAM-RACE.en.md)**, six cars compete over three laps with wall rides and upside-down turns. Replay your first wall ride, route choice and finish. Select **Retry** to keep your car, track and difficulty. This event awards no XP or medals and leaves regular records, Time Attack ghosts and Grand Prix points unchanged.
+
 **Grand Prix.** Run four one-lap rounds with the car and difficulty you chose for the first round. When you cross the line, the drivers in first through sixth receive 10, 7, 5, 3, 2 and 1 points respectively. Ties go to the driver with more wins, then more second places, and so on. The latest round breaks any remaining tie. The game saves after each round, so you can retry an unfinished round if you quit. Resetting the season clears the current standings and keeps your records, past titles and XP.
 
 | Race setup | Four-round standings |
@@ -163,9 +171,10 @@ npm run desktop
 | `npm run test:rust` | After building the frontend, test windows, navigation, photo writes and legacy database reads |
 | `npm run balance` | Simulate 216 runs across three cars and four tracks |
 | `npm run balance -- --formats` | Simulate 480 Duels against five rivals and 48 Knockout races |
-| `npm run smoke` | Check the production build, language switching and persistence, touch and simulated gamepad input in a private browser context |
+| `npm run balance -- --dream` | Compare finishing positions, passes and rescues in 108 Dream Races with a right-side line, two deliberate falls or an expert run on the left boost pad |
+| `npm run smoke` | Check the production build, language switching and persistence, key remapping, button layouts, touch and simulated gamepad input in a private browser context |
 | `npm run smoke -- --lap` | Run two time trials, one Knockout and one Duel to check replays, rewards, reloading and ghosts |
-| `npm run smoke:dream` | Run three Dream Race challenges in the browser to check routes, rescues, controls, sound, replays, retries and saved data. Add `-- --en` for English |
+| `npm run smoke:dream` | Run three Dream Races in the browser to check the six-car grid, positions, routes, independent rescues, controls, sound, replays, retries and saved data. Defaults to Neon Central. Add `-- --course=1` for Ember Bay, 2 for Sector Zero or 3 for Skyline. Include `--en` for English |
 | `node scripts/roadtest.mjs` | Check full races, controls and music transitions at three window sizes. Add `--compact` for seven more sizes, `--en` to test English or `--docs` to refresh screenshots for the selected language |
 | `node scripts/cockpit.mjs` | Compare camera projection with shader output to check seating, steering, mirrors, wipers and rear-view reset for all three cars. Add `--shots` to capture each aspect ratio |
 | `node scripts/scenes.mjs` | Record frame intervals in fixed rainy-night, tunnel and final-lap scenes. Add `--shots` for screenshots |
@@ -184,8 +193,10 @@ Browser tests use local Chrome by default. To run them with Edge installed, set 
 
 - [Localization](src/i18n.ts) handles language selection, display names and lap counts. Components use `t` for Chinese and English text. Car, track and rival names are translated for display only. The language preference uses the `nightrush.language` key, separate from the driver profile.
 - [Session and menus](src/session.ts) connect the Vue 3 interface, input, saves and audio to the render loop. Components live in `src/ui/`.
+- [Key bindings](src/game/keyBindings.ts) handle driving key swaps and fixed shortcuts. [Control layouts](src/game/controlLayout.ts) save touch and desktop settings separately and fit buttons into the available space.
 - The [catalog](src/game/catalog.ts) defines cars, liveries, routes, opponents and medal targets. [Track sampling](src/game/track.ts) converts closed 3D curves into distance along the road, grade and curvature.
 - [Vehicle dynamics](src/game/vehicle.ts) and [race rules](src/game/race.ts) run at a fixed 120 Hz. Collision, slipstream, drift, overtake and finish events are independent of rendering frame rate. The timer interpolates positions around the finish line.
+- [Dream Race rules](src/game/dream.ts) define wall rides, inverted sections, gaps and rescue points for all four tracks. [Road geometry](src/graphics/dreamRoad.ts) places signs and openings. [Camera and city orientation](src/graphics/dreamFrame.ts) follow the road through each roll and change in slope.
 - [Replay](src/game/replay.ts) records car poses and control states in pages, then reads frames into separate scene data. [Grand Prix](src/game/championship.ts) manages standings and season recovery.
 - The [renderer](src/graphics/renderer.ts) uses Three.js and WebGL 2. Code generates the geometry for [car bodies](src/graphics/body.ts), city blocks, bridges and tunnels. The [rendering pipeline](src/graphics/pipeline.ts) handles quality, reflections, anti-aliasing and bloom.
 - The [audio guide](src/audio/README.en.md) covers engine sounds, radio and production of the three songs. The [art guide](docs/ART.en.md) includes the prompt for the billboard textures.
@@ -194,7 +205,9 @@ Browser tests use local Chrome by default. To run them with Edge installed, set 
 
 ## Testing and roadmap
 
-V1.2.1 checks covered first launch, switching languages from the main menu and Settings, switching during a paused race, reloading and preserving progress. We checked the English layout at ten window sizes. Android tests used an Android 16 emulator and gamepad tests used simulated inputs. Physical phones and gamepads remain untested.
+The [V1.2.2 Dream Race test report](docs/DREAM-RACE.en.md) covers all four tracks, three cars and three difficulty levels, including 108 simulated races, rescues and replays. Physical phones, physical gamepads and player comfort during camera rolls still need testing.
+
+V1.2.1 checks covered first launch, switching languages from the main menu and Settings, switching during a paused race, reloading and preserving progress. We checked the English layout at ten window sizes. Android tests used an Android 16 emulator and gamepad tests used simulated inputs.
 
 The [V1.2.0 test report](docs/V1.2-TESTS.en.md) lists automated checks, device coverage and scenarios that still need verification. See the [V1.2 acceptance checklist](docs/roadmap/v1.2.en.md) and [release roadmap](docs/roadmap/README.en.md). The next planned update is [V1.3 NightRush Career](docs/roadmap/v1.3.en.md).
 

@@ -2,6 +2,16 @@
 
 [简体中文](ART.md) · English · [Back to NightRush](../README.en.md)
 
+## V1.2.2 Dream Race
+
+The event screen shows the selected track and the car you chose on the main menu. The race uses your garage paint. The [four-track guide](DREAM-RACE.en.md) shows wall rides, inverted sections and final-lap gaps.
+
+| Command | Previews in `.qa/covers/` | Destination |
+| --- | --- | --- |
+| `node scripts/covers.mjs --dream` | `dream.webp` and `dream-1.webp` through `dream-3.webp` | Four track thumbnails in `public/covers/` |
+| `node scripts/covers.mjs --dream-field` | 12 images named `dream-{track}-{car}.webp` | Six-car race backgrounds in `public/covers/` |
+| `node scripts/covers.mjs --dream-guide` | `dream-guide-1.webp` through `dream-guide-3.webp` | Final-lap landmarks in `docs/screens/` |
+
 ## In-game tracks in V1.2.1
 
 These screenshots show the cockpit view. Neon Central, Ember Bay and Sector Zero use High quality at 1280 × 720. Skyline shows the touch layout at 844 × 390 on Low.
@@ -12,7 +22,7 @@ These screenshots show the cockpit view. Neon Central, Ember Bay and Sector Zero
 | **Sector Zero · Industrial tunnel** | **Skyline · Elevated highway at dawn** |
 | ![Raiden GT entering the tunnel](screens/v12-tunnel-en.jpg) | ![Landscape touch controls in the Raiden GT](screens/v12-sky-en.jpg) |
 
-Run `node scripts/roadtest.mjs --docs` for Chinese screenshots or `node scripts/roadtest.mjs --docs --en` for English. The English run also captures a replay in Chase view. The [desktop screenshot script](DESKTOP.en.md#updating-documentation-screenshots) captures the Windows main menu, garage and other menus in both languages. The [two Android screenshots](ANDROID.en.md) come from an emulator running the release APK.
+Run `node scripts/roadtest.mjs --docs` for Chinese screenshots or `node scripts/roadtest.mjs --docs --en` for English. The English run also captures a replay in Chase view. The [desktop screenshot script](DESKTOP.en.md#updating-documentation-screenshots) captures the Windows main menu, garage and other menus in both languages. The [Android screenshots](ANDROID.en.md) come from an emulator running the release APK.
 
 ## Scenery and track covers
 

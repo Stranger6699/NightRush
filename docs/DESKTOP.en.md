@@ -1,23 +1,34 @@
-# NightRush V1.2.1 · Windows desktop
+# NightRush V1.2.2 · Windows desktop
 
 [简体中文](DESKTOP.md) · English · [Back to NightRush](../README.en.md)
 
 ## Running and upgrading
 
-Download the [Windows x64 portable ZIP](https://github.com/Stranger6699/NightRush/releases/download/v1.2.1/NightRush-Windows-x64.zip), extract it completely into a new folder and double-click `NightRush-win32-x64/NightRush.exe`. The unsigned executable runs with your current account's permissions. It includes the frontend, fonts, artwork, three original songs and their final-lap arrangements.
+Download the [Windows x64 portable ZIP](https://github.com/Stranger6699/NightRush/releases/download/v1.2.2/NightRush-Windows-x64.zip), extract it completely into a new folder and double-click `NightRush-win32-x64/NightRush.exe`. The unsigned executable runs with your current account's permissions. It includes the frontend, fonts, artwork, three original songs and their final-lap arrangements.
 
-Choose English or 简体中文 on the main menu or under **Settings → Display** (游戏设置 → 显示与画面). The game remembers your choice on this device. To keep your V1.2.0 save, launch the new version under the same Windows account.
+Choose English or 简体中文 on the main menu or under **Settings → Display** (游戏设置 → 显示与画面). The game remembers your choice on this device. To keep your V1.2.0 or V1.2.1 save, close the old game and launch the new version under the same Windows account.
 
-![Main menu in the Windows release](screens/title-en.jpg)
+![Main menu in the Windows V1.2.1 release](screens/title-en.jpg)
 
 - Your PC needs WebGL 2 and the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download). If an offline PC needs the runtime, download Microsoft's x64 Evergreen Standalone Installer separately in advance. The ZIP excludes the runtime. The game runs without a network connection, Node.js or a local server.
 - Press **F**, **F11** or **Alt + Enter** to toggle fullscreen. Press **Alt + F4**, click the close button or choose **Quit** on the main menu to exit. Launching a second instance brings the existing window to the front.
 - Stable releases save to `%LOCALAPPDATA%\com.nightrush.game` for the current account. The V1.2 release candidate saves to `%LOCALAPPDATA%\com.nightrush.game.rc12`. Both locations are separate from the release folder. Quit the game before replacing a release. The Vite development server and desktop game have separate saves.
 - Press **V** during a race or replay to enter Photo Mode. Press **X** to save a PNG without the interface in the `NightRush` folder under Pictures.
 
+### Try Before You Wake
+
+Pick a car on the main menu, then choose **Race → Dream Race**. Race five opponents over three laps on any of the four tracks. Steer relative to your car, even on the wall on lap two and upside down on lap three. To keep the horizon level, enable **Reduce motion** under **Settings → Display**. [See how to clear the gaps on each track](DREAM-RACE.en.md).
+
+### Customize driving controls
+
+Open **Settings → Controls** from the main menu or the pause menu.
+
+- **Keyboard controls** — Select an action and press a new key, or press **Esc** to cancel. If another driving action uses that key, the two actions swap keys. Arrow keys still work, and menu and replay shortcuts stay the same.
+- **Desktop layout** — Drag the on-screen buttons with the mouse, adjust their size and opacity, then click **Save layout**. The game saves desktop and touch layouts separately on this device.
+
 ### Upgrading from V1.1
 
-Close the old version and start V1.2.1 under the same Windows account. The stable release uses the V1.1 WebView2 save directory. On first launch, check your livery in **Garage**, unfinished season in **Grand Prix** and earlier results in **Driver Profile → Archive**. V1.2.0-rc.1 uses a separate preview profile. Its progress stays separate from the stable release.
+Close the old version and start V1.2.2 under the same Windows account. The stable release uses the V1.1 WebView2 save directory. On first launch, check your livery in **Garage**, unfinished season in **Grand Prix** and earlier results in **Driver Profile → Archive**. V1.2.0-rc.1 uses a separate preview profile. Its progress stays separate from the stable release.
 
 The new save uses `nightrush.v1.r12` with `rules: "1.2"`. Ghosts use `nightrush.v1.r12.ghost.0` through `.3`. The original `nightrush.v1` save and old ghost keys remain intact. Complete one Time Attack, then run another to compare against your best ghost under the new rules.
 

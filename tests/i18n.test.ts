@@ -15,7 +15,7 @@ test('explicit language overrides the system and invalid preferences fall back s
 test('all catalog entries and replay cameras translate without changing the source values', () => {
   const entries = [
     ...cars.flatMap(c => [c.name, c.style]),
-    ...courses.flatMap(c => [c.name, c.label]),
+    ...courses.flatMap(c => [c.name, c.label, c.dreamHint]),
     ...opponents.flatMap(d => [d.name, d.habit, ...('specialty' in d ? [d.specialty.hint] : [])]),
     ...modes.flatMap(m => [m.name, m.desc]),
     ...paints.map(c => c.name),

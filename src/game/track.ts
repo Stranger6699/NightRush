@@ -1,5 +1,6 @@
 import { CatmullRomCurve3, Vector3 } from 'three'
 import { courses, type Course } from './catalog'
+import { dreamLayout, type DreamLayout } from './dream'
 import { angleDiff, clamp, mix, mod, wrap } from './math'
 
 export interface RoadPoint {
@@ -24,12 +25,16 @@ export class Track {
   readonly half: number
   readonly nodes: RoadPoint[]
   readonly pads: { s: number; offset: number }[]
+  readonly dream?: DreamLayout
   readonly path: string
   readonly mapScale: number
   readonly mapX: number
   readonly mapZ: number
 
-  constructor(public readonly index: number) {
+  constructor(
+    public readonly index: number,
+    dream = false
+  ) {
     const c = (this.course = courses[index])
     const curve = new CatmullRomCurve3(
       c.points.map(([x, z, y]) => new Vector3(x * c.scale, y ?? 0, z * c.scale)),
@@ -61,6 +66,10 @@ export class Track {
         angleDiff(nodes[mod(i - 2, nodes.length)].yaw, nodes[(i + 2) % nodes.length].yaw) / (4 * this.step)
     }
     this.pads = c.pads.map(([s, o]) => ({ s: s * length, offset: o * this.half }))
+    if (dream) {
+      this.dream = dreamLayout(this)
+      for (const { index, ...position } of this.dream.pads) Object.assign(this.pads[index], position)
+    }
     // Use the peak direction change through the bend, not just the first
     // threshold crossing. This keeps the arrow stable as the car approaches.
     let bend: Turn | undefined
@@ -150,6 +159,13 @@ export class Track {
     return wrap(to - from, this.length)
   }
 
+  // Dream laps occupy different surfaces. Cars close together across a lap
+  // line still interact, while lapped traffic is a whole deck away. Fixed
+  // landmarks and pads repeat every lap and always use delta() instead.
+  trafficDelta(from: number, to: number) {
+    return this.dream ? to - from : this.delta(from, to)
+  }
+
   nextTurn(s: number, look: number) {
     for (let d = 8; d <= look; d += 7) {
       const k = angleDiff(this.node(s + d).yaw, this.node(s + d + 50).yaw)
@@ -159,8 +175,12 @@ export class Track {
   }
 }
 
-const cache = new Map<number, Track>()
-export function trackFor(index: number) {
-  if (!cache.has(index)) cache.set(index, new Track(index))
+// A replay, retry and finish camera share the exact same pad positions.
+// Never move the pads on a cached time trial or on its recorded ghost.
+const standardTracks = new Map<number, Track>()
+const dreamTracks = new Map<number, Track>()
+export function trackFor(index: number, dream = false) {
+  const cache = dream ? dreamTracks : standardTracks
+  if (!cache.has(index)) cache.set(index, new Track(index, dream))
   return cache.get(index)!
 }

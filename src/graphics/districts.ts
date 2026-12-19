@@ -4,7 +4,7 @@ import { type City, billboard, dark, neon, offset, steel, tower } from './archit
 import { Batch, type Surface, type V } from './mesh'
 import { seaLevel } from './harbour'
 import { waterline } from './waterline'
-import { place } from './trackside'
+import { type AttachFixture, place, serviceArches, suspensionRings } from './trackside'
 import { createMaterial } from './world'
 import waterFrag from './shaders/water.frag?raw'
 
@@ -188,7 +188,7 @@ function serviceArch(b: Batch, t: Track, s: number, i: number, spacing: number) 
   }
 }
 
-export function buildPlants(city: City, t: Track, clear: Clear) {
+export function buildPlants(city: City, t: Track, clear: Clear, attach?: AttachFixture) {
   const vents: V[] = []
   const rand = randomSource(1612)
   const ground = new Batch()
@@ -216,6 +216,9 @@ export function buildPlants(city: City, t: Track, clear: Clear) {
       previous[n % 2] = p
     }
   }
+  // Only the pipes and arches follow the deck when the refinery rolls away.
+  // Keep the existing sector batches intact for ordinary races.
+  const fixtures = attach ? new Batch() : undefined
   for (const [f, side] of [
     [0.183, 1],
     [0.24, -1],
@@ -227,20 +230,15 @@ export function buildPlants(city: City, t: Track, clear: Clear) {
     [0.928, 1],
     [0.974, -1],
   ]) {
-    pipeRack(sectors[Math.floor(f * sectors.length)], t, f * t.length, side)
+    pipeRack(fixtures ?? sectors[Math.floor(f * sectors.length)], t, f * t.length, side)
   }
   // Stations in metres leave a gap for each tunnel mouth and lamp post.
-  for (const [start, spacing, count] of [
-    [13, 12.5, 2],
-    [703.5, 10.5, 5],
-    [1443, 10.5, 5],
-    [2193, 10, 5],
-    [3065.5, 10, 5],
-  ]) {
-    const b = sectors[Math.floor((start / t.length) * sectors.length)]
+  for (const [start, count, spacing] of serviceArches) {
+    const b = fixtures ?? sectors[Math.floor((start / t.length) * sectors.length)]
     for (let i = 0; i < count; i++) serviceArch(b, t, start + spacing * i, i, spacing)
   }
   for (const b of sectors) city.batch(b)
+  if (fixtures) attach?.(city.batch(fixtures))
   return vents
 }
 
@@ -316,9 +314,9 @@ function skywalk(b: Batch, p: RoadPoint, q: RoadPoint, y: number) {
   }
 }
 
-function suspensionRings(b: Batch, t: Track, start: number, spacing: number) {
+function ringSpan(b: Batch, t: Track, start: number, count: number, spacing: number) {
   let last: V[] = []
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < count; i++) {
     const p = t.at(start + spacing * i)
     const radius = 14.48 - 1.41 * Math.sin((i * Math.PI) / 4)
     const color = i % 2 ? 0xff9ae9 : 0x86fff6
@@ -364,7 +362,7 @@ function suspensionRings(b: Batch, t: Track, start: number, spacing: number) {
   }
 }
 
-export function buildSky(city: City, t: Track, clear: Clear) {
+export function buildSky(city: City, t: Track, clear: Clear, attach?: AttachFixture) {
   const rand = randomSource(47953)
   const sites: RoadPoint[] = []
   const previous: { p: RoadPoint; roof: number }[] = []
@@ -386,16 +384,10 @@ export function buildSky(city: City, t: Track, clear: Clear) {
     city.batch(b)
   }
   // Start and pitch in metres, set between pier heads, signs and lamps.
-  for (const [start, spacing] of [
-    [110, 17],
-    [888, 15.5],
-    [1472.5, 15.5],
-    [2492, 17],
-    [3182, 17],
-    [4294, 17],
-  ]) {
+  for (const [start, count, spacing] of suspensionRings) {
     const b = new Batch()
-    suspensionRings(b, t, start, spacing)
-    city.batch(b)
+    ringSpan(b, t, start, count, spacing)
+    const rings = city.batch(b)
+    attach?.(rings)
   }
 }

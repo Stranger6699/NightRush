@@ -1,7 +1,7 @@
 import { cars } from './catalog'
 import { angleDiff, clamp, damp, mix, smooth, wrap, TAU } from './math'
 import type { Track } from './track'
-import { burstDuration, draftLine, racingLine, strategies, wakeStrength } from './strategy'
+import { burstDuration, draftLine, dreamLines, racingLine, strategies, wakeStrength } from './strategy'
 
 export type Input = {
   gas: number
@@ -76,6 +76,7 @@ export class Vehicle {
   damageLeft = 0
   damageRight = 0
   eliminatedAt = 0
+  rescueRemaining = 0
   immunity = 0
   collision = 0
   impactSide = 0
@@ -348,6 +349,13 @@ export class Rival extends Vehicle {
   laneSpeed = 0
   private boostTime = 0
   private launched = false
+  private backOut = 0
+
+  override place(s: number, offset = 0) {
+    super.place(s, offset)
+    this.targetLane = offset
+    this.passing = this.laneSpeed = this.boostTime = this.backOut = 0
+  }
 
   // Re-evaluate a few candidate lines at 10 Hz. Own inertia, the next apex
   // and the predicted positions of other cars all affect the choice. Keeping
@@ -358,40 +366,46 @@ export class Rival extends Vehicle {
     const limit = t.half - 2.56
     const home = side * (3.19 + Math.sin(0.53 * time + this.id * 2) * 1.14)
     const wake = this.style.name === 'VEX' ? draftLine(this, drivers) : undefined
-    const apex = wake ?? racingLine(this.style.name, this, home, curvature, difficulty)
+    const line = wake ?? racingLine(this.style.name, this, home, curvature, difficulty)
+    const approach = t.dream && dreamLines(this.style.name, this, t.dream, line)
+    const apex = approach?.apex ?? line
+    const lanes = approach?.lanes ?? [this.targetLane, apex, home, 0, -3.42, 3.42, -6.84, 6.84]
     const player = drivers[0]
     const lateralSpeed = player.speed * Math.sin(player.heading - t.node(player.s).yaw)
     let choice = this.targetLane,
       best = Infinity
-    for (const lane of [this.targetLane, apex, home, 0, -3.42, 3.42, -6.84, 6.84]) {
+    for (const lane of lanes) {
       let cost =
         Math.abs(lane - apex) + 0.31 * Math.abs(lane - this.offset) + 0.38 * Math.abs(lane - this.targetLane)
       for (const other of drivers) {
-        if (other === this) continue
-        const gap = t.delta(this.s, other.s)
-        if (Math.abs(gap) > 84) continue
+        if (other === this || (t.dream && (other.rescueRemaining || other.finish))) continue
+        const gap = t.trafficDelta(this.s, other.s)
+        // A parked car can block an entire route after the fork. Check it
+        // from the warning sign, while there's still time to change sides.
+        const obstacle = approach && gap > 0 && other.speed < 14
+        if (Math.abs(gap) > (obstacle ? 360 : 84)) continue
         const relative = this.speed - other.speed
-        const when = relative ? clamp(gap / relative, 0, 1.27) : 0
+        const when = relative ? clamp(gap / relative, 0, obstacle ? 5.5 : 1.27) : 0
         const closest = Math.abs(gap - relative * when)
         if (closest >= 13) continue
         const lateral = other.offset - this.offset
         const otherLane =
           other instanceof Rival
-            ? mix(other.offset, other.targetLane, when * 0.56)
+            ? mix(other.offset, other.targetLane, Math.min(1, when * 0.56))
             : other.offset + clamp(lateralSpeed * Math.min(0.45, when + 0.18), -3.2, 3.2)
         const spacing = Math.min(Math.abs(lane - otherLane), Math.abs(lane - other.offset))
         const risk = 1 - smooth(5, 13, closest)
         const cuttingAcross = (lane - other.offset) * lateral > 0 && Math.abs(lateral) > 1.4 && Math.abs(gap) < 11
         if (cuttingAcross) cost += 22
         const room = other.id === 0 ? 4.8 - 0.68 * difficulty : 3.44
-        cost += risk * Math.max(0, room - spacing) ** 2 * 5
+        cost += risk * Math.max(0, room - spacing) ** 2 * (obstacle ? 40 : 5)
       }
       if (cost < best) {
         best = cost
         choice = lane
       }
     }
-    this.targetLane = clamp(choice, -limit, limit)
+    this.targetLane = approach ? choice : clamp(choice, -limit, limit)
   }
 
   override bump(dx: number, dz: number) {
@@ -402,6 +416,7 @@ export class Rival extends Vehicle {
 
   drive(dt: number, time: number, drivers: Vehicle[], difficulty: number, duel = false) {
     const t = this.track
+    const broken = t.dream && this.s >= 2 * t.length
     const level = paceLevels[difficulty]
     const v = this.speed
     const ahead = t.node(this.s + Math.max(v * 0.42, 8))
@@ -426,6 +441,7 @@ export class Rival extends Vehicle {
     this.passing -= dt
     this.boostTime -= dt
     this.impactDelay -= dt
+    this.immunity = Math.max(0, this.immunity - dt)
     this.collision = Math.max(0, this.collision - 3 * dt)
     this.padBoost = Math.max(0, this.padBoost - dt)
     if (this.passing <= 0) {
@@ -446,30 +462,44 @@ export class Rival extends Vehicle {
     else this.nitro = Math.min(100, this.nitro + (1.5 + this.drift * 24) * dt)
     let wake = 0
     for (const other of drivers) {
-      if (other === this) continue
+      if (other === this || (t.dream && (other.rescueRemaining || other.finish))) continue
       if (this.style.name === 'VEX' && !power) wake = Math.max(wake, wakeStrength(this, other))
-      const ds = t.delta(this.s, other.s),
+      const ds = t.trafficDelta(this.s, other.s),
         dl = other.offset - this.offset
+      // A pile-up can pin a bumper to a stopped car. At zero speed there
+      // is no lateral grip, so back up a car length to make a fresh pass.
+      if (broken && ds > 0 && ds < 6 && Math.abs(dl) < 2.5 && v >= 0 && v < 1 && Math.abs(other.speed) < 1)
+        this.backOut = 1.2
       if (ds > 0 && ds < 8 + 0.42 * Math.max(0, v - other.speed) && Math.abs(dl) < 2.6)
         desired = Math.min(desired, Math.max(8, other.speed - 1.8))
     }
     if (wake) this.nitro = Math.min(100, this.nitro + wake * 13 * dt)
+    const reversing = this.backOut > 0
+    if (reversing) {
+      this.backOut -= dt
+      this.padBoost = this.boostTime = 0
+      this.boosting = false
+      desired = -6
+    }
     this.brake = v > desired + 1 ? 1 : 0
     this.throttle = v < desired ? 1 : 0
     this.speed += clamp(
       desired - v,
-      -22 * dt,
+      (reversing ? -8 : -22) * dt,
       dt * this.spec.thrust * ((1.02 - 0.69 * (v / top) ** 2) * skill + (power ? 1.35 : 0))
     )
-    this.speed = clamp(this.speed, 0, limit * 1.23)
+    this.speed = clamp(this.speed, -6, limit * 1.23)
     this.laneSpeed = damp(this.laneSpeed, clamp((this.targetLane - this.offset) * 2.4, -6.1, 6.1), 5, dt)
     const prevYaw = this.heading
-    const lateral = this.laneSpeed * smooth(0, 14, v)
+    const direction = this.speed < 0 ? -1 : 1
+    this.gear = direction
+    const moving = smooth(0, 14, Math.abs(v))
+    const lateral = this.laneSpeed * moving
     this.offset += lateral * dt
-    const travel = Math.sqrt(Math.max(0, this.speed * this.speed - lateral * lateral))
+    const travel = direction * Math.sqrt(Math.max(0, this.speed * this.speed - lateral * lateral))
     this.s += (dt * travel) / (1 - t.node(this.s).curvature * this.offset)
     const p = t.at(this.s)
-    this.heading = p.yaw + Math.atan2(this.laneSpeed, Math.max(15, v)) * smooth(0, 14, v)
+    this.heading = p.yaw + Math.atan2(direction * this.laneSpeed, Math.max(15, Math.abs(v))) * moving
     this.yawRate = angleDiff(prevYaw, this.heading) / dt
     const turn = clamp(p.curvature * v, -1, 1)
     const slide = smooth(0.52, 0.95, Math.abs(turn)) * 0.64 * this.spec.slide
@@ -485,6 +515,8 @@ export class Rival extends Vehicle {
     this.lean = damp(this.lean, this.yawRate * v * 0.001, 6, dt)
     this.spin += (v * dt) / 0.352
     this.rpm = mix(0.27, 0.96, clamp(v / 80))
-    this.boostPads(() => {})
+    // Race checks the entire final-lap movement, including contact, before
+    // awarding any pad. An invalid approach cannot collect the broken pad.
+    if (!broken) this.boostPads(() => {})
   }
 }

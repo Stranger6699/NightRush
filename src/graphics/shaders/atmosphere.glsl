@@ -5,6 +5,7 @@ uniform float uStudio;
 uniform float uReflection;
 uniform float uTunnel;
 uniform mat3 uCityFrame;
+uniform vec3 uCityShift;
 uniform vec3 uGravity;
 uniform float uBlackout;
 uniform vec4 uMouth;
@@ -15,6 +16,7 @@ uniform vec3 uFog;
 uniform vec3 uPrimary;
 uniform vec3 uSecondary;
 uniform vec3 uSun;
+uniform vec3 uSceneSun;
 uniform highp sampler2DShadow uSunDepth;
 uniform mat4 uSunVP;
 uniform vec2 uSunTexel;
@@ -23,10 +25,11 @@ const float PI=3.141592653589793;
 float sat(float x) {return clamp(x,0.,1.);}
 float sq(float x) {return x*x;}
 float sunVisibility(vec3 world) {
-  if(uSunTexel.x==0.) return 1.;
+  // Static shadows are valid only while the city and road share a frame.
+  if(uSunTexel.x==0. || uGravity.y>-.81) return 1.;
   vec3 p=(uSunVP*vec4(world,1.)).xyz*.5+.5;
   vec2 edge=min(p.xy,1.-p.xy);
-  float coverage=smoothstep(.0,.045,min(edge.x,edge.y));
+  float coverage=smoothstep(.0,.045,min(edge.x,edge.y))*smoothstep(.81,.999,-uGravity.y);
   if(coverage<=0.) return 1.;
   p.z-=.000071;
   // Each hardware comparison covers a two-by-two footprint. A second
@@ -55,8 +58,13 @@ vec3 fogged(vec3 rgb, vec3 world) {
   vec3 delta=world-cameraPosition;
   float d=length(delta);
   vec3 ray=delta/max(.001,d);
+  vec3 city=world;
+  if(uGravity.y> -1.) {
+    ray=ray*uCityFrame;
+    if(uTheme!=0.) city=(world-uCityShift)*uCityFrame;
+  }
   float density=uTheme==0.?.00465:uTheme==1.?.00275:uTheme==2.?.0039:.00324;
-  float lift=smoothstep(9.,153.,world.y);
+  float lift=smoothstep(9.,153.,city.y);
   float depth=max(0.,d-5.)*mix(density*(1.-.19*lift),.00725,uStudio);
   float f=1.-exp(-pow(depth,1.3));
   vec3 haze=mix(uFog*.78,horizonLight(ray),.28+.72*smoothstep(30.,450.,d));
@@ -67,11 +75,11 @@ vec3 fogged(vec3 rgb, vec3 world) {
     haze+=vec3(.31,.021,.16)*pow(sat(dot(ray,normalize(vec3(.84,.125,-.54)))),108.);
     haze+=vec3(.15,.18,.25)*pow(sat(dot(ray,uSun)),7.);
   }
-  if(uTheme==3. && world.y<0.) {
+  if(uTheme==3. && city.y<0.) {
     // Inversion layer between the viaduct and the lower city. Buildings
     // disappear progressively into the cloud cover before meeting the deck.
-    float bank=textureLod(uNoise,world.xz*.0018+uWeatherTime*vec2(.00038,.00016),1.).r;
-    float cover=smoothstep(8.,51.,-world.y+(bank-.5)*42.)*smoothstep(.0,56.,d);
+    float bank=textureLod(uNoise,city.xz*.0018+uWeatherTime*vec2(.00038,.00016),1.).r;
+    float cover=smoothstep(8.,51.,-city.y+(bank-.5)*42.)*smoothstep(.0,56.,d);
     rgb=mix(rgb,mix(vec3(.44,.43,.69),horizonLight(ray),.74),cover*.93);
   }
   // The haze in the bore ends at the lintel. A building beyond the

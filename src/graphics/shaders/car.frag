@@ -122,14 +122,14 @@ void main(){
     vec3 lightR=normalize(vec3(.76,.43,.31));
     float l=sat(dot(n,lightL)), r=sat(dot(n,lightR));
     float incident=(uTheme==1. || uTheme==3.)?sunVisibility(vWorld)*(1.-uLocalLight.w):0.;
-    float sunlight=sat(dot(n,uSun))*incident;
+    float sunlight=sat(dot(n,uSceneSun))*incident;
     vec3 envLight=env(refl,type==1.?0.24:.42);
     vec3 direct=mix(vec3(.32,.36,.53),vec3(.63,.68,.81),sky);
     direct+=mix(vec3(.18,.62,.87),uPrimary,.40)*l*.39;
     direct+=mix(vec3(.82,.22,.42),uSecondary,.38)*r*.4;
     direct+=vec3(.41,.265,.16)*sunlight;
     direct*=1.-uLocalLight.w*.24;
-    float gleam=pow(sat(dot(refl,uSun)),165.)+.15*pow(sat(dot(refl,uSun)),32.);
+    float gleam=pow(sat(dot(refl,uSceneSun)),165.)+.15*pow(sat(dot(refl,uSceneSun)),32.);
     envLight+=vec3(1.56,.97,.51)*incident*gleam;
     if(uStudio<.5 && (type<6. || type==16. || type==17. || type==19.)) {
       float range=1.-smoothstep(32.,63.,distance(cameraPosition,vWorld));

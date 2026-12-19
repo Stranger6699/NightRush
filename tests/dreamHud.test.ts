@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { dreamSetup } from '../src/game/catalog'
-import { dreamGaps, dreamRescueOffset, dreamRescueSeconds } from '../src/game/dream'
+import { courses, dreamSetup } from '../src/game/catalog'
+import { dreamRescueOffset, dreamRescueSeconds } from '../src/game/dream'
 import { Race } from '../src/game/race'
+import { RaceTape } from '../src/game/replay'
+import { idleInput } from '../src/game/vehicle'
 import { dreamRoute, setLanguage } from '../src/i18n'
 import { dreamReadout } from '../src/ui/dreamHud'
 
@@ -34,6 +36,20 @@ test('dream HUD follows the displayed lap and never replaces a regular race HUD'
   assert.equal(dreamRoute('left'), 'Left')
 })
 
+test('dream replay shows the position at the playhead without moving the live leaderboard', () => {
+  const race = new Race(dreamSetup(), 0)
+  const tape = new RaceTape(race)
+  assert.equal(dreamReadout(race, false)?.position, 6)
+  race.player.place(80)
+  race.step(idleInput())
+  tape.capture(race)
+  tape.seek(tape.end)
+  assert.equal(dreamReadout(tape.view, false)?.position, 1)
+  tape.seek(tape.start)
+  assert.equal(dreamReadout(tape.view, true)?.position, 6)
+  assert.equal(dreamReadout(race, true)?.position, 1)
+})
+
 test('safe lane meter switches on the exact boundary, including on a backward seek', () => {
   const race = new Race(dreamSetup(), 0)
   assert.equal(frame(race, 3, 319.99).gap, undefined)
@@ -61,23 +77,38 @@ test('safe lane meter switches on the exact boundary, including on a backward se
   assert.equal(reverse.turn, undefined)
 })
 
-test('rescue replaces the cues until landing, then both routes get a fresh warning', () => {
-  const race = new Race(dreamSetup(), 0)
-  for (const gap of dreamGaps) {
-    race.dream!.rescues++
-    race.dream!.rescueRemaining = dreamRescueSeconds
-    const rescue = frame(race, 3, gap.start)
-    assert.equal(rescue.rescue, true)
-    assert.equal(rescue.rescues, gap.id)
-    assert.equal(rescue.turn, undefined)
-    assert.equal(rescue.gap, undefined)
-    race.dream!.rescueRemaining = 0
-    const landing = frame(race, 3, gap.respawn, dreamRescueOffset)
-    assert.equal(landing.rescue, false)
-    assert.equal(landing.gap?.distance, gap.start - gap.respawn)
-    assert.equal(landing.gap?.side, 'right')
-  }
-})
+for (const [course, map] of courses.entries())
+  test(map.en + ' · warning, rescue and recovery use local distances', () => {
+    const race = new Race(dreamSetup(1, course), 0)
+    const { gaps, wall, ceiling, descent, home } = race.dream!.layout
+    for (const turn of [wall, ceiling, descent, home]) {
+      const preview = frame(race, 3, turn.start - 219)
+      assert.equal(preview.turn?.to, turn.to)
+      assert.equal(preview.turn?.distance, 220)
+      assert.equal(frame(race, 3, turn.end).angle, turn.to)
+    }
+    for (const gap of gaps) {
+      assert.equal(frame(race, 2, gap.start).gap, undefined)
+      assert.equal(frame(race, 3, gap.warning - 1).gap, undefined)
+      const warning = frame(race, 3, gap.warning + 0.1, -4).gap!
+      assert.equal(warning.distance, gap.start - gap.warning)
+      assert.equal(warning.either, gap.id === 2)
+      assert.equal(warning.side, gap.id === 2 ? 'left' : null)
+      assert.equal(frame(race, 3, gap.end + 1).gap, undefined)
+      race.dream!.rescues++
+      race.dream!.rescueRemaining = dreamRescueSeconds
+      const rescue = frame(race, 3, gap.start)
+      assert.equal(rescue.rescue, true)
+      assert.equal(rescue.rescues, gap.id)
+      assert.equal(rescue.turn, undefined)
+      assert.equal(rescue.gap, undefined)
+      race.dream!.rescueRemaining = 0
+      const landing = frame(race, 3, gap.respawn, dreamRescueOffset)
+      assert.equal(landing.rescue, false)
+      assert.equal(landing.gap?.distance, gap.start - gap.respawn)
+      assert.equal(landing.gap?.side, 'right')
+    }
+  })
 
 test('reduced motion uses a fixed surface icon and retains the same preview and gap guidance', () => {
   const race = new Race(dreamSetup(), 0)

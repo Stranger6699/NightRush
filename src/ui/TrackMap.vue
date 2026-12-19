@@ -1,16 +1,29 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { label, t } from '../i18n'
-import { dreamGaps } from '../game/dream'
 import { trackFor } from '../game/track'
 import type { Race } from '../game/race'
 const props = defineProps<{ index: number; race?: Race; pulse?: number; full?: boolean }>()
-const track = computed(() => trackFor(props.index))
+const track = computed(() => props.race?.track ?? trackFor(props.index))
 const start = computed(() => track.value.map(track.value.nodes[0]))
+// A top-down SVG path is shorter than the road over crests and dips.
+// Project the actual start and end of each cut, once for the loaded track.
+const gaps = computed(() => {
+  const road = track.value
+  return props.race?.dream?.layout.gaps.map(({ id, start, end }) => {
+    const steps = Math.ceil((end - start) / road.step)
+    const points = Array.from({ length: steps + 1 }, (_, i) => {
+      const { x, y } = road.map(road.at(start + ((end - start) * i) / steps))
+      return x.toFixed(2) + ',' + y.toFixed(2)
+    })
+    return { id, points: points.join(' ') }
+  })
+})
 const drivers = computed(() => {
   if (!props.race || props.pulse === undefined) return []
   const r = props.race
-  const all = r.active.map(v => ({ ...track.value.map(v), id: v.id, yaw: (v.yaw * 180) / Math.PI }))
+  const visible = r.dream ? r.active.filter(v => v === r.player || (!v.finish && !v.rescueRemaining)) : r.active
+  const all = visible.map(v => ({ ...track.value.map(v), id: v.id, yaw: (v.yaw * 180) / Math.PI }))
   if (r.ghost && r.ghostActive) all.push({ ...track.value.map(r.ghost), id: -1, yaw: 0 })
   return all.reverse()
 })
@@ -26,15 +39,13 @@ const drivers = computed(() => {
       <path :d="track.path" stroke="#05091bd9" :stroke-width="race ? 11 : 8" />
       <path :d="track.path" :stroke="race ? '#c6cdecbb' : '#f3f7ff'" :stroke-width="race ? 5.5 : 4" />
       <template v-if="race?.dream && race.lap === 3">
-        <path
-          v-for="gap in dreamGaps"
+        <polyline
+          v-for="gap in gaps"
           :key="gap.id"
-          :d="track.path"
+          :points="gap.points"
           stroke="#ff487e"
           stroke-width="7"
           stroke-linecap="butt"
-          :pathLength="track.length"
-          :stroke-dasharray="`0 ${gap.start} ${gap.end - gap.start} ${track.length}`"
         />
       </template>
       <path

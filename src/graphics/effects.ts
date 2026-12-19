@@ -17,6 +17,8 @@ import type { Vehicle } from '../game/vehicle'
 import { profiles } from './carProfile'
 import { emitters } from './body'
 import { Airflow } from './airflow'
+import type { ribbonCoordinates } from './dreamFrame'
+import dreamRibbon from './shaders/dreamRibbon.glsl?raw'
 import type { CarModel, World } from './world'
 import { type V } from './mesh'
 import { portalLight, tireWater, wetRoad } from './weather'
@@ -158,6 +160,8 @@ export class EffectsSystem {
   private readonly lines = attr(maxTracks * 6, 3)
   private readonly life = attr(maxTracks * 6, 1)
   private readonly tracks = attr(maxTracks * 6, 2)
+  private readonly skidAttributes = [this.lines, this.life, this.tracks]
+  private bindRibbon?: ReturnType<typeof ribbonCoordinates>
   private readonly previous = Array.from({ length: 6 }, () => ({ points: footprint(), time: -1, hit: 0 }))
   private next = footprint()
   private readonly temp = new Vector3()
@@ -227,14 +231,25 @@ export class EffectsSystem {
         transparent: true,
         side: DoubleSide,
         depthWrite: false,
-        uniforms: { uTime: world.uniforms.uTime, uNoise: world.uniforms.uNoise },
+        uniforms: {
+          uTime: world.uniforms.uTime,
+          uNoise: world.uniforms.uNoise,
+          uDreamRoad: world.uniforms.uDreamRoad,
+        },
         forceSinglePass: true,
-        vertexShader: `attribute float birth;attribute vec2 tread;uniform float uTime;
+        vertexShader:
+          dreamRibbon +
+          `
+        attribute float birth;attribute vec2 tread;uniform float uTime;
         varying float vAlpha;varying vec3 vRubber;
         void main(){
           vAlpha=tread.y*(1.-smoothstep(1.6,6.5,uTime-birth));
           vRubber=vec3(position.xz,tread.x);
-          gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
+          vec3 p=position;
+          #ifdef DREAM_RIBBON
+          p=twistRibbon(p);
+          #endif
+          gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
         }`,
         fragmentShader: `varying float vAlpha;varying vec3 vRubber;uniform sampler2D uNoise;
         void main(){
@@ -254,6 +269,30 @@ export class EffectsSystem {
     this.skids.renderOrder = 3
     this.rain.renderOrder = 6
     this.reset()
+  }
+
+  // Older marks are visible in the mirrors after the car has rolled on.
+  // Only Dream Race needs the two extra dynamic vertex buffers.
+  setRibbon(bind?: ReturnType<typeof ribbonCoordinates>) {
+    if (this.bindRibbon === bind) return
+    const { geometry, material } = this.skids
+    if (this.bindRibbon) {
+      geometry.dispose()
+      geometry.deleteAttribute('aRibbon')
+      geometry.deleteAttribute('aTurns')
+      this.skidAttributes.length = 3
+      delete material.defines.DREAM_RIBBON
+    }
+    if (bind) {
+      for (const name of ['aRibbon', 'aTurns']) {
+        const data = attr(this.lines.count, 4)
+        geometry.setAttribute(name, data)
+        this.skidAttributes.push(data)
+      }
+      material.defines.DREAM_RIBBON = 1
+    }
+    material.needsUpdate = true
+    this.bindRibbon = bind
   }
 
   reset() {
@@ -289,7 +328,7 @@ export class EffectsSystem {
     const next = this.next
     for (let k = 0; k < 4; k++) {
       const x = trackHalf + (k % 2 ? 1 : -1) * (tireHalfWidth - 0.016)
-      next[k].set((k < 2 ? -1 : 1) * x, 0.023, z).applyMatrix4(car.root.matrixWorld)
+      next[k].set((k < 2 ? -1 : 1) * x, 0.023, z).applyMatrix4(car.footprint)
     }
     if (prev.time >= 0 && elapsed < 0.15) {
       const distance = next[0].distanceTo(prev.points[0])
@@ -309,7 +348,8 @@ export class EffectsSystem {
           }
           this.lineIndex++
           this.skids.geometry.setDrawRange(0, Math.min(maxTracks, this.lineIndex) * 6)
-          for (const attribute of [this.lines, this.life, this.tracks]) {
+          this.bindRibbon?.(this.skids.geometry, j - 6, 6)
+          for (const attribute of this.skidAttributes) {
             attribute.addUpdateRange((j - 6) * attribute.itemSize, 6 * attribute.itemSize)
             attribute.needsUpdate = true
           }
@@ -348,11 +388,13 @@ export class EffectsSystem {
   ) {
     const speed = smooth(10, 78, driver.speed)
     const z = front ? profiles[car.model].frontAxle : profiles[car.model].rearAxle
-    const at = this.temp.set(profiles[car.model].trackHalf * side, 0.084, z).applyMatrix4(car.root.matrixWorld)
+    const x = profiles[car.model].trackHalf * side
+    const at = this.temp.set(x, 0.084, z).applyMatrix4(car.footprint)
     const water = tireWater(driver.track, driver.s - z, at.x, at.z, this.world.uniforms.uNoise.value)
     if ((water && !rain) || (front && water < 0.47)) return
     const rate = water ? speed * (68 + 128 * water) + 58 * skid : 100 * skid
     if (rate < 1) return
+    if (car.footprint !== car.root.matrixWorld) at.set(x, 0.084, z).applyMatrix4(car.root.matrixWorld)
     const count = Math.floor(this.rng() + dt * level * rate)
     for (let k = 0; k < count && this.live < capacity; k++) {
       const f = this.particle()
@@ -454,7 +496,7 @@ export class EffectsSystem {
       car.root.updateMatrixWorld()
       const driver = race?.all[i]
       if (driver && player) {
-        const near = i === 0 || Math.abs(driver.track.delta(driver.s, player.s)) < (level < 1 ? 58 : 110)
+        const near = i === 0 || Math.abs(driver.track.trafficDelta(driver.s, player.s)) < (level < 1 ? 58 : 110)
         const gripLoss = driver.drift * smooth(0.065, 0.24, Math.abs(driver.slip))
         const skid = Math.max(gripLoss, smooth(0.82, 0.99, driver.brake) * 0.72)
         const moving = near && !race?.result && !driver.finish && !driver.eliminatedAt && driver.speed > 10
@@ -481,7 +523,7 @@ export class EffectsSystem {
         }
         prev.hit = driver.collision
       }
-      if (!car.root.visible || race?.dream?.rescueRemaining) continue
+      if (!car.root.visible || driver?.rescueRemaining) continue
       const { front, rear, outlets } = emitters[car.model]
       const fast = driver?.powered
       const throttle = driver?.throttle ?? 0

@@ -87,7 +87,7 @@ export class RearMirrors {
         camera.position.copy(position).applyMatrix4(matrix)
         camera.quaternion.setFromRotationMatrix(matrix).multiply(rotation)
         renderer.setRenderTarget(index === 0 ? this.rear : index === 1 ? this.left : this.right)
-        renderer.render(world.scene, camera)
+        world.render(renderer, camera)
       }
     } finally {
       world.fx.visible = effects

@@ -128,8 +128,8 @@ const rows = [
             [
               t('梦境赛车', 'Dream Race'),
               t(
-                '上墙或倒挂时，左右仍以车手为准。末圈第一处断口靠右，第二处走两侧。沿实线开，别在断口中换道。救援时计时继续。',
-                'Steer from the driver’s perspective, even upside down. On lap three, keep right at the first gap. Use either side at the second. Follow the solid lines and stay in your lane. The clock keeps running during rescues.'
+                '驾驶首页选定的赛车，与五名 AI 车手竞速，固定三圈。上墙或倒挂时，左右仍以车手为准。各赛道断口位置不同，末圈第一处靠右，第二处可走两侧，左侧有加速带。沿实线通过，别在断口中换道。救援时对手仍在前进。',
+                'Race five AI drivers in the car selected on the main menu. Every race lasts three laps. Steer relative to your car, even upside down. Gaps vary by track. On lap three, keep right at the first gap. Take either side at the second, with a boost pad on the left. Follow the solid lines without changing lanes. Rivals keep racing during rescues.'
               ),
             ],
           ]"

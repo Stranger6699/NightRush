@@ -4,17 +4,16 @@ varying vec3 vLocal;
 varying vec3 vNormal;
 varying vec4 vData;
 varying vec2 vUV;
-#ifdef DREAM_RIBBON
-attribute vec4 aRibbon;
-attribute vec2 aTurns;
-uniform vec4 uDreamRoad; // lap, local metres, roll, lap length
-#ifdef DREAM_ROAD
+#if defined(DREAM_RIBBON) && defined(DREAM_ROAD)
 varying vec2 vPanel;
-#endif
 #endif
 #ifdef CAR
 uniform vec2 uDamage;
 uniform vec2 uWheelPhase;
+#ifdef DREAM_RIVAL
+uniform float uReflection;
+uniform mat4 uToRoad;
+#endif
 #elif defined(CITY)
 uniform float uTime;
 #endif
@@ -66,24 +65,21 @@ void main() {
   vWorld = p.xyz;
   vNormal = mat3(modelMatrix) * n;
   vUV = uv;
+#ifdef DREAM_RIVAL
+  // Wet road reflections are sampled in unfolded deck coordinates. Keep
+  // the reflection attached to the tyres as the car climbs the wall.
+  if(uReflection==1.) p=uToRoad*p;
+#endif
 #ifdef DREAM_RIBBON
 #ifdef DREAM_ROAD
   // Fade between asphalt and curtain-wall glazing using the actual twist
   // at this section, even when the driver has selected a steady horizon.
-  vPanel=abs(sin(aTurns));
+  vPanel=abs(sin(aTurns.xy));
 #endif
   // Keep the tyre footprint and its lighting planar. Further along the road,
   // each section shows the difference between its roll and the driver's.
   // Position-based shading stays in the same unfolded metres as the physics.
-  if (uDreamRoad.x > 1.5) {
-    float dist=abs(aRibbon.z-uDreamRoad.y);
-    dist=min(dist,uDreamRoad.w-dist);
-    float angle=(uDreamRoad.x>2.5?aTurns.y:aTurns.x)-uDreamRoad.z;
-    angle*=smoothstep(4.,17.,dist);
-    float c=cos(angle),s=sin(angle);
-    p.xz+=aRibbon.xy*((c-1.)*aRibbon.w-s*p.y);
-    p.y=c*p.y+s*aRibbon.w;
-  }
+  p.xyz=twistRibbon(p.xyz);
 #endif
   gl_Position = projectionMatrix * viewMatrix * p;
 }

@@ -16,7 +16,7 @@ import {
 } from '@lucide/vue'
 import { useSession } from '../session'
 import { dreamStage, label, lapsText, t } from '../i18n'
-import { cars, competitive, courses, difficultyNames, modes, opponents } from '../game/catalog'
+import { cars, competitive, courses, difficultyNames, dreamLaps, modes, opponents } from '../game/catalog'
 import { intText, timeText, two } from '../game/math'
 import { bestFor, recordKey } from '../game/profile'
 import { cutTimes } from '../game/race'
@@ -25,7 +25,6 @@ import TopBar from './TopBar.vue'
 import TrackMap from './TrackMap.vue'
 import Flag from './Flag.vue'
 import DreamSurface from './DreamSurface.vue'
-import DreamCars from './DreamCars.vue'
 const game = useSession()
 const { profile: p } = game
 const config = p.event
@@ -33,7 +32,9 @@ const car = computed(() => cars[p.car])
 const course = computed(() => courses[config.course])
 const mode = computed(() => modes.find(m => m.id === config.mode)!)
 const dream = computed(() => config.mode === 'dream')
-const cover = computed(() => (dream.value ? 'dream' : 'track-' + config.course))
+const cover = computed(() =>
+  dream.value ? `./covers/dream-${config.course}-${p.car}.webp` : coverFor(config.course)
+)
 const rival = computed(() => opponents[(config.rival ?? 3) - 1])
 const tactic = computed(() => {
   const driver = rival.value
@@ -61,6 +62,10 @@ const goals = computed(() =>
 )
 const badges = ['', '#cb896a', '#d1e9ff', '#ffdf58']
 const weather = [CloudRain, Sunset, Factory, Sunrise]
+function coverFor(index: number) {
+  if (dream.value && index === 0) return './covers/dream.webp'
+  return './covers/' + (dream.value ? 'dream-' : 'track-') + index + '.webp'
+}
 function choose(i: number) {
   if (i !== config.course) {
     config.course = i
@@ -74,7 +79,7 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
 </script>
 <template>
   <main class="page screen event-screen" :class="{ 'dream-event': dream }" data-page>
-    <div class="event-img" :key="cover" :style="{ backgroundImage: 'url(./covers/' + cover + '.webp)' }"></div>
+    <div class="event-img" :key="cover" :style="{ backgroundImage: 'url(' + cover + ')' }"></div>
     <TopBar title="赛事选择" en="Race Setup">
       <button
         class="event-car text-button"
@@ -100,18 +105,18 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
           {{ t(course.en, 'TRACK') }}
         </div>
         <h2>{{ label(dream ? '醒来之前' : course.name) }}</h2>
-        <div class="event-stats">
+        <div class="event-stats" :aria-live="dream ? 'polite' : undefined">
           <span>
             <component :is="weather[config.course]" />
             {{ label(dream ? course.name : course.label) }}
           </span>
           <span>
             <Route />
-            {{ ((trackFor(config.course).length * (dream ? config.laps : 1)) / 1000).toFixed(2) }} km
+            {{ ((trackFor(config.course).length * (dream ? dreamLaps : 1)) / 1000).toFixed(2) }} km
           </span>
           <span v-if="dream">
             <Flag />
-            {{ t('单人', 'Solo') }} · {{ lapsText(config.laps) }}
+            {{ t(`六车同场 · 固定 ${dreamLaps} 圈`, `6 cars · ${dreamLaps} laps (fixed)`) }}
           </span>
           <span v-else class="heat">
             <i v-for="n in 4" :key="n" :class="{ on: n <= course.level }"></i>
@@ -129,6 +134,7 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
               :key="m.id"
               :class="{ selected: config.mode === m.id, 'dream-mode': m.id === 'dream' }"
               :aria-pressed="config.mode === m.id"
+              :aria-description="m.id === 'dream' ? label(m.desc) : undefined"
               @click="game.mode(m.id)"
             >
               {{ label(m.name) }}
@@ -151,7 +157,7 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
               · {{ cars[rival.model].code }}　{{ label(tactic) }}
             </p>
           </div>
-          <p v-else>{{ label(mode.desc) }}</p>
+          <p v-else>{{ label(dream ? course.dreamHint : mode.desc) }}</p>
         </div>
         <div v-if="competitive(config.mode)" class="race-options">
           <div class="event-option">
@@ -159,7 +165,7 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
               <CircleGauge />
               {{ t('对手难度', 'Difficulty') }}
             </span>
-            <div class="option-buttons">
+            <div class="option-buttons" role="group" :aria-label="t('对手难度', 'Difficulty')">
               <button
                 v-for="(n, i) in difficultyNames"
                 :key="i"
@@ -177,6 +183,16 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
               {{ t('淘汰时刻', 'Eliminations') }}
             </span>
             <b>{{ cutTimes.join(' · ') }} {{ t('秒', 's') }}</b>
+          </div>
+          <div v-else-if="dream" class="goal-options dream-stages">
+            <div v-for="(angle, i) in [0, 90, 180]" :key="angle">
+              <DreamSurface :angle="angle" />
+              <span>
+                <strong>{{ two(i + 1) }}</strong>
+                {{ dreamStage(i + 1) }}
+                <em>{{ angle }}°</em>
+              </span>
+            </div>
           </div>
           <div v-else class="event-option">
             <span>
@@ -196,16 +212,6 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
             </div>
           </div>
         </div>
-        <div v-else-if="dream" class="race-options goal-options dream-stages">
-          <div v-for="(angle, i) in [0, 90, 180]" :key="angle">
-            <DreamSurface :angle="angle" />
-            <span>
-              <strong>{{ two(i + 1) }}</strong>
-              {{ dreamStage(i + 1) }}
-              <em>{{ angle }}°</em>
-            </span>
-          </div>
-        </div>
         <div v-else class="race-options goal-options">
           <div v-for="(v, i) in goals" :key="i">
             <span>
@@ -218,9 +224,9 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
         <div v-if="dream" class="pb-row dream-rules">
           <span>
             <Timer />
-            {{ t('救援时计时继续', 'Clock runs during rescues') }}
+            {{ t('救援时比赛继续', 'Race continues during rescues') }}
           </span>
-          <small>{{ t('仅显示本场成绩', 'Results for this run only') }}</small>
+          <small>{{ t('仅显示本场成绩', 'Results not saved') }}</small>
         </div>
         <div v-else class="pb-row">
           <span>
@@ -233,20 +239,20 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
       <div class="course-map"><TrackMap :index="config.course" :full="!p.settings.minimalMotion" /></div>
     </div>
     <footer class="events-bottom">
-      <DreamCars v-if="dream" />
-      <nav v-else class="track-list" :aria-label="t('选择赛道', 'Choose a track')">
+      <nav class="track-list" :aria-label="t('选择赛道', 'Choose a track')">
         <button
           v-for="(c, i) in courses"
           :key="c.id"
           :class="{ chosen: config.course === i }"
           class="track-button"
+          :aria-label="label(c.name)"
           :aria-pressed="config.course === i"
           @click="choose(i)"
         >
-          <img :src="'./covers/track-' + i + '.webp'" alt="" draggable="false" />
+          <img :src="coverFor(i)" alt="" draggable="false" />
           <i>{{ two(i + 1) }}</i>
           <Medal
-            v-if="bestFor(p, i, config.mode)?.medal"
+            v-if="!dream && bestFor(p, i, config.mode)?.medal"
             class="earned"
             :style="{ color: badges[bestFor(p, i, config.mode)!.medal] }"
           />
@@ -391,13 +397,20 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
     linear-gradient(90deg, #070b15 20%, #071125ee 31%, #071336a6 42%, transparent 58%),
     linear-gradient(0deg, #04071a 0%, #070a1cba 15%, transparent 36%, transparent 77%, #070a1cbb);
 }
-.event-summary .dream-stages svg {
-  width: calc(43 * var(--u));
-  height: calc(43 * var(--u));
-  min-height: 25px;
-  min-width: 25px;
+.dream-event .option-buttons button.picked {
+  background: #253120eb;
 }
-.dream-stages > div {
+.dream-event .dream-stages {
+  height: max(38px, 58 * var(--u));
+}
+.event-summary .dream-stages svg {
+  width: max(24px, 34 * var(--u));
+  height: max(24px, 34 * var(--u));
+}
+.dream-event .dream-stages > div {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   line-height: 1.35;
   gap: 0.25em;
 }
@@ -414,6 +427,24 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
 }
 .dream-event .event-mode p {
   text-wrap: balance;
+}
+.dream-event :is(.event-stats, .event-mode p, .dream-stages, .dream-rules) {
+  text-shadow: 0 1px 5px #03071e;
+}
+.dream-event .event-center {
+  container: dream-setup / size;
+}
+.dream-event .event-summary {
+  container: dream-summary / inline-size;
+}
+@container dream-summary (max-width: 335px) {
+  .dream-event .event-stats {
+    font-size: 11px;
+    gap: 0.75em;
+  }
+  .dream-event .event-stats span:not(:last-child) svg {
+    display: none;
+  }
 }
 @media (max-aspect-ratio: 27/25) {
   .event-screen.dream-event .event-img {
@@ -444,15 +475,24 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
     background: linear-gradient(#070b15cf, transparent 14%, transparent 30%, #070b15 40%);
   }
 }
-@media (max-height: 565px), (max-width: 580px) {
+@container dream-summary (max-width: 468px) {
   .dream-stages span {
     gap: 0.3em;
   }
-}
-@media (max-width: 460px) {
   .dream-stages em {
     display: none;
   }
+  .dream-stages:lang(en) {
+    font-family: var(--condensed);
+    font-weight: 700;
+  }
+}
+@container dream-summary (max-width: 345px) {
+  .dream-stages strong {
+    display: none;
+  }
+}
+@media (max-width: 460px) {
   .dream-rules {
     font-size: 12px;
   }

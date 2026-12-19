@@ -201,7 +201,7 @@ export class Circuit {
   private exterior: Mesh[] = []
   private enclosed = false
   private structures: Mesh[] = []
-  readonly street: StreetScene
+  private readonly street: StreetScene
   readonly dream?: DreamScene
   constructor(
     readonly city: City,
@@ -209,9 +209,9 @@ export class Circuit {
     low = false,
     dreaming = false
   ) {
-    this.lighting = new RouteLighting(track, low)
-    this.street = new StreetScene(city, track)
     if (dreaming) this.dream = new DreamScene(city, track)
+    this.lighting = new RouteLighting(track, low, this.dream?.sign)
+    this.street = new StreetScene(city, track, this.dream?.trackside)
   }
   async build(report: (v: number) => Promise<void>) {
     const city = this.city,
@@ -241,6 +241,7 @@ export class Circuit {
     }
     const gates = city.batch(opening)
     this.dream?.trackside(gates)
+    const supports = this.dream && theme !== 0 ? new Batch() : undefined
     // Separate chunks let the frustum and distance tests reject whole blocks.
     for (let j = 0; j < t.count; j += 50) {
       const b = new Batch()
@@ -249,14 +250,16 @@ export class Circuit {
         const tunnel = t.inTunnel(s + t.step * 0.5)
         for (const d of [-1, 1]) {
           fence(b, t, i, d, tunnel, !this.dream)
-          if (!tunnel && lampAt(i, d, tunnel) && !onGantry(t, s)) lightPole(b, t.nodes[i], t, d)
+          if (!tunnel && lampAt(i, d, tunnel, s - this.lighting.sign) && !onGantry(t, s))
+            lightPole(b, t.nodes[i], t, d)
         }
         if (tunnel) tubeSection(b, t, i, primary, secondary)
         if (theme !== 0 && i % 38 === 0 && i > 0 && !tunnel && i < t.count - 8) {
           const side = i % 76 === 0 ? 1 : -1
           const lamp = side === 1 ? 0 : lampStride / 2
           const shadowed = i % lampStride === lamp || (theme === 1 && inBridgeSpan(t, s))
-          if (!shadowed && !outsideBend(t, s, side)) roadsideSign(b, t.nodes[i], t, side, i / 38)
+          const sign = this.dream && Math.abs(s - this.dream.sign) < 6
+          if (!shadowed && !sign && !outsideBend(t, s, side)) roadsideSign(b, t.nodes[i], t, side, i / 38)
         }
         if (theme === 0 && i % 14 === 0)
           for (const d of [-1, 1]) {
@@ -265,7 +268,7 @@ export class Circuit {
             if (this.dream) this.dream.street(at, d, id, i)
             else streets(b, t, at, d, id)
           }
-        if (theme !== 0) elevatedDeck(b, t, i)
+        if (theme !== 0) elevatedDeck(b, t, i, this.dream?.spansGap(s) ? supports : b)
       }
       // Put small fittings at the tail of the same index buffer. At a
       // distance we can omit them without a second mesh or a second draw.
@@ -279,6 +282,7 @@ export class Circuit {
       if (mesh) this.sections.push({ mesh, farCount })
       if (j % 200 === 0) await report(0.08 + (0.57 * j) / t.count)
     }
+    if (supports) this.dream?.removableDeck(city.batch(supports))
     const firstExterior = city.meshes.length
     const special = new Batch()
     if (theme === 0 || theme === 2) {
@@ -290,15 +294,17 @@ export class Circuit {
         let train
         if (theme === 0 && (f === 0.044 || f === 0.425 || f === 0.736))
           train = this.street.train(bridge, at, rail.origin, rail.yaw, f === 0.425 ? -1 : 1)
-        this.dream?.crossing(at, bridge, train)
+        if (this.dream && theme === 2) this.dream.trackside(city.batch(bridge))
+        else this.dream?.crossing(at, bridge, train)
       }
     }
     city.batch(special)
     await report(0.7)
-    if (theme === 1) buildBay(city, t)
-    const vents = theme === 2 ? buildPlants(city, t, clearance) : []
-    this.haze = airLight(city.world, this.lighting, vents)
-    if (theme === 3) buildSky(city, t, clearance)
+    const attach = this.dream?.trackside
+    if (theme === 1) buildBay(city, t, attach)
+    const vents = theme === 2 ? buildPlants(city, t, clearance, attach) : []
+    this.haze = airLight(city.world, this.lighting, vents, this.dream?.layout)
+    if (theme === 3) buildSky(city, t, clearance, attach)
     await report(0.82)
     // StreetScene keeps movable meshes hidden until the first simulation frame.
     if (theme === 1 || theme === 3) this.structures = city.meshes.filter(m => m.visible)
@@ -308,6 +314,7 @@ export class Circuit {
       this.water = buildWater(city, t)
       this.water.renderOrder = 2
     }
+    if (this.dream && theme !== 0) this.dream.backdrop(this.exterior, this.water)
     await report(0.96)
   }
   // Recreate the same static scene after a quality change in mid-race.
@@ -339,6 +346,7 @@ export class Circuit {
     }
     const far = enclosed ? 362 : lightRange[this.track.index]
     this.dream?.pose(lap, metres, reduced, low, enclosed)
+    this.street.update(progress, this.city.clock.value, low)
     for (const section of this.sections) {
       const geo = section.mesh.geometry
       const distance = geo.boundingSphere!.distanceToPoint(eye)

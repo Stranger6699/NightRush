@@ -5,11 +5,14 @@ import {
   DoubleSide,
   DynamicDrawUsage,
   Mesh,
+  Quaternion,
   ShaderMaterial,
+  Vector3,
 } from 'three'
 import { clamp, smooth } from '../game/math'
 import type { Race } from '../game/race'
 import { leadsForward } from '../game/strategy'
+import { ribbonAngle, roadTangent } from './dreamFrame'
 import type { World } from './world'
 
 const steps = 12
@@ -31,7 +34,10 @@ export class Airflow {
   private readonly positions = new BufferAttribute(new Float32Array(points * 3), 3).setUsage(DynamicDrawUsage)
   private readonly coordinates = new BufferAttribute(new Float32Array(points * 3), 3).setUsage(DynamicDrawUsage)
   private readonly mesh: Mesh<BufferGeometry, ShaderMaterial>
-  constructor(world: World) {
+  private readonly axis = new Vector3()
+  private readonly point = new Vector3()
+  private readonly bank = new Quaternion()
+  constructor(private readonly world: World) {
     const geometry = new BufferGeometry()
     geometry.setAttribute('position', this.positions)
     geometry.setAttribute('ribbon', this.coordinates)
@@ -77,8 +83,9 @@ export class Airflow {
   }
   update(race: Race | null) {
     let n = 0
-    if (race && !race.wrongWay) {
+    if (race && !race.wrongWay && !race.player.rescueRemaining) {
       const { player, track } = race
+      const frame = this.world.uniforms.uDreamRoad.value
       for (const r of race.rivals) {
         const gap = r.s - player.s
         if (gap <= 4 || gap > 55 || !leadsForward(r)) continue
@@ -90,13 +97,18 @@ export class Airflow {
         const length = Math.min(21, gap - 3.6)
         let m = n + 2 * (steps + 1)
         for (const { u, lane, width, height } of sweep) {
-          const p = track.at(r.s - 2.32 - u * length)
+          const s = r.s - 2.32 - u * length
+          const p = track.at(s)
+          const angle = ribbonAngle(track, frame, s)
+          if (angle) this.bank.setFromAxisAngle(roadTangent(this.axis, p), -angle)
           for (const side of [-1, 1]) {
             for (const edge of [-1, 1]) {
               const shift = edge * width
               const offset = clamp(r.offset + side * (lane + shift), 0.04 - track.half, track.half - 0.04)
               const index = side === -1 ? n++ : m++
-              this.positions.setXYZ(index, p.x + offset * p.rx, p.y + height + shift * 0.67, p.z + offset * p.rz)
+              const q = this.point.set(offset * p.rx, height + shift * 0.67, offset * p.rz)
+              if (angle) q.applyQuaternion(this.bank)
+              this.positions.setXYZ(index, p.x + q.x, p.y + q.y, p.z + q.z)
               this.coordinates.setXYZ(index, u, edge, strength)
             }
           }

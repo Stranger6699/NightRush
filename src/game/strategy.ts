@@ -1,5 +1,6 @@
 import { clamp, mix, smooth } from './math'
 import { opponents } from './catalog'
+import type { DreamLayout } from './dream'
 import type { Vehicle } from './vehicle'
 
 // Ratings follow stable driver identities even when the grid changes.
@@ -53,6 +54,37 @@ export function racingLine(name: Driver, car: Vehicle, home: number, k: number, 
   return clamp(target, -limit, limit)
 }
 
+// Use the driver's own progress. Someone a lap down still has the intact
+// road, even when the race leader is already at the broken sign.
+export function dreamLines(name: Driver, car: Vehicle, layout: DreamLayout, line: number) {
+  const { track } = car
+  const metres = car.s - 2 * track.length
+  if (metres < layout.gaps[0].warning) return
+  const gap = layout.gaps.find(g => metres >= g.warning && metres <= g.end + car.halfLength)
+  if (!gap) return
+
+  // Prefer two lines on the wide side. Include both shoulders so a stopped
+  // car in the middle still leaves a passing line on the narrowest track.
+  const rail = track.half - 1.55
+  const inner = gap.right + 1.6
+  const outer = inner + 3.7
+  const right = clamp(line, inner, outer)
+  const lanes = [right, inner, outer, gap.right + 0.5, rail]
+  if (gap.left === null) return { apex: right, lanes }
+
+  // Aim through the pad even on Neon Central, where its centre is right by
+  // the broken edge. Commit to the nearer side with about 1.7 seconds
+  // left at top speed. A late tow must not drag us across the missing road.
+  const left = Math.min(gap.left - 1.5, track.pads[layout.splitPad].offset)
+  const narrow = [left, gap.left - 0.5, -rail]
+  if (metres >= gap.start - 190) {
+    return car.offset < (gap.left + gap.right) / 2 ? { apex: left, lanes: narrow } : { apex: right, lanes }
+  }
+  lanes.push(...narrow)
+  const attack = name === '零介' || name === '阿焰' || (name === 'VEX' && line < gap.left)
+  return { apex: attack ? left : right, lanes }
+}
+
 // Return the requested seconds of boost. A zero keeps the tank in reserve.
 export function burstDuration(name: Driver, car: Vehicle, speedFraction: number, cooldown: number) {
   const phase = (car.s / car.track.length) % 1
@@ -79,7 +111,13 @@ export function burstDuration(name: Driver, car: Vehicle, speedFraction: number,
 }
 
 export function leadsForward(car: Vehicle) {
-  return !car.finish && !car.eliminatedAt && car.speed > 20 && Math.cos(car.heading - car.track.node(car.s).yaw) > 0
+  return (
+    !car.finish &&
+    !car.eliminatedAt &&
+    !car.rescueRemaining &&
+    car.speed > 20 &&
+    Math.cos(car.heading - car.track.node(car.s).yaw) > 0
+  )
 }
 
 // A car on another lap cannot provide charge through the start line.

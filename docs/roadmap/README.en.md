@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · English · [Back to NightRush](../../README.en.md) · [V1.2 acceptance checklist](v1.2.en.md)
 
-The current stable release is **[V1.2.1 · English and Simplified Chinese](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.1)**. It includes a portable Windows x64 build and an Android APK. The [V1.2.0 test report](../V1.2-TESTS.en.md) covers the driving update.
+The current stable release is **[V1.2.2 · Before You Wake](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.2)**. The portable Windows x64 build and Android APK add [Dream Race on all four tracks](../DREAM-RACE.en.md), remappable driving keys and customizable on-screen controls. The [V1.2.0 test report](../V1.2-TESTS.en.md) covers the driving update.
 
 V1.3 through V2.0 are planned releases. The numbers indicate the order of delivery. The tuning values are starting points for playtesting. Release dates and development times are still open. Each plan ends with an acceptance checklist.
 
@@ -15,6 +15,11 @@ V1.3 through V2.0 are planned releases. The numbers indicate the order of delive
 | [V1.4 Performance Tuning](v1.4.en.md) | New cars, six categories of performance parts, appearance kits, car mastery, test drives and separate record groups | Try two setups on the same Hayate R7, one for straights and one for linked turns. |
 | [V1.5 City Crisis](v1.5.en.md) | Weaving through traffic, police pursuits, timed checkpoints, reversed tracks and weather that affects handling | Break through a roadblock in the rain at Neon Central, pull away and cross the line. |
 | [V2.0 Open City](v2.0.en.md) | Free driving across four districts, hidden garages and events, cross-district pursuits, friends' ghosts and multiplayer rooms | Drive from Neon Central to Ember Bay and try different routes to the same bridge. |
+
+## Standalone events
+
+- [02 · Shifted City](concepts/02-shifted-city.md) is a proposal with no scheduled release. Change lanes to line up two half-moons and reveal a shortcut. The design notes are in Chinese.
+- [06 · Dream Race](../DREAM-RACE.en.md) shipped in V1.2.2 as **Before You Wake**. Race five rivals on four tracks at three difficulty levels. Ride the wall, drive upside down and follow the solid lines past the gaps on the final lap.
 
 ## V1.2 delivery sequence
 
@@ -41,4 +46,6 @@ V1.3 through V2.0 are planned releases. The numbers indicate the order of delive
 
 ### Development checks
 
-From the repository root, run `npm test` and `npm run balance`. Use `npm run balance -- --formats` for Duel and Knockout, then `npm run smoke -- --lap` for the browser flow. Build the new desktop package and run `npm run smoke:desktop -- --lap`. See the [Windows packaging guide](../DESKTOP.en.md) for builds, save upgrades and screenshot updates. Follow the [Android guide](../ANDROID.en.md) to check the APK signature, landscape display, system Back button and pause state after switching apps. Cover new gameplay with automated tests and human playtests.
+From the repository root, run `npm test` and `npm run balance`. Use `npm run balance -- --formats` for Duel and Knockout, then `npm run smoke -- --lap` for the browser flow. For Dream Race, run `npm run balance -- --dream` and `npm run smoke:dream`.
+
+Build the new desktop package and run `npm run smoke:desktop -- --lap`. See the [Windows packaging guide](../DESKTOP.en.md) for builds, save upgrades and screenshot updates. Follow the [Android guide](../ANDROID.en.md) to check the APK signature, landscape display, system Back button and pause state after switching apps. Cover new gameplay with automated tests and human playtests.

@@ -128,7 +128,12 @@ function seek(e: Event) {
           <div class="replay-readout">
             <span>
               <i :class="{ active: play.playing }"></i>
-              {{ dream ? two(tape.view.lap) + ' · ' + dream.stage : label(tape.view.track.course.name) }}
+              <template v-if="dream">
+                <b class="replay-position">{{ t('第 ' + dream.position + ' 名', 'P' + dream.position) }}</b>
+                <span class="replay-course">{{ label(tape.view.track.course.name) + ' · ' }}</span>
+                {{ two(tape.view.lap) }} · {{ dream.stage }}
+              </template>
+              <template v-else>{{ label(tape.view.track.course.name) }}</template>
               <em>{{ tape.start > 0 ? t('保留最近 ', 'Last ') + timeText(tape.end - tape.start, false) : '' }}</em>
             </span>
             <button v-if="moments.length" class="moment-open" @click="game.showMoments(true)">
@@ -289,6 +294,16 @@ function seek(e: Event) {
 .replay-readout:lang(en) {
   letter-spacing: 0.02em;
   gap: 0.8em;
+}
+.replay-position {
+  margin-right: 0.6em;
+  white-space: nowrap;
+  color: var(--acid);
+}
+@media (max-width: 720px) {
+  .replay-course {
+    display: none;
+  }
 }
 @media (max-width: 400px) {
   .replay-readout:lang(en) > span:first-child {

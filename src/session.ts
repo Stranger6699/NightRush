@@ -82,7 +82,7 @@ export class Session {
   tape?: RaceTape
   readonly playback = reactive({ moments: false, time: 0, playing: false, rate: 1, camera: 0, ui: true })
   private fromReplay = false
-  private beforeDream?: Pick<EventSetup, 'course' | 'laps'>
+  private beforeDream?: Pick<EventSetup, 'course' | 'laps' | 'difficulty'>
   inCup = false
   cupDifficulty = ref(this.profile.cup?.difficulty ?? this.profile.event.difficulty)
   readonly desktop = !!window.nightDesktop
@@ -488,8 +488,8 @@ export class Session {
   mode(mode: Mode) {
     const ev = this.profile.event
     if (mode === 'dream' && ev.mode !== 'dream') {
-      this.beforeDream = { course: ev.course, laps: ev.laps }
-      Object.assign(ev, dreamSetup(ev.difficulty))
+      this.beforeDream = { course: ev.course, laps: ev.laps, difficulty: ev.difficulty }
+      Object.assign(ev, dreamSetup(ev.difficulty, ev.course))
     } else if (ev.mode === 'dream' && mode !== 'dream') {
       if (this.beforeDream) Object.assign(ev, this.beforeDream)
       this.beforeDream = undefined
@@ -541,7 +541,7 @@ export class Session {
     const setup: EventSetup = cup
       ? { course: cup.rounds.length, mode: 'race', difficulty: cup.difficulty, laps: 1 }
       : event.mode === 'dream'
-        ? dreamSetup(event.difficulty)
+        ? dreamSetup(event.difficulty, event.course)
         : { ...event }
     const model = cup?.model ?? this.profile.car
     const ghost = setup.mode === 'time' ? personalGhost(this.profile, setup.course) : undefined

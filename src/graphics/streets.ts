@@ -1,9 +1,11 @@
-import type { Mesh } from 'three'
+import { type Mesh, Vector3 } from 'three'
 import { mod, randomSource, TAU } from '../game/math'
 import type { Track } from '../game/track'
 import { type City, billboard, dark, neon, offset, steel, wall } from './architecture'
 import { seaLevel } from './harbour'
 import { Batch, type V } from './mesh'
+import type { AttachFixture } from './trackside'
+import { ribbonAngle, roadTangent } from './dreamFrame'
 
 type Actor = {
   at: number
@@ -18,7 +20,8 @@ export class StreetScene {
   private readonly actors: Actor[] = []
   constructor(
     private readonly city: City,
-    private readonly track: Track
+    private readonly track: Track,
+    private readonly attach?: AttachFixture
   ) {
     if (track.index === 1) {
       for (const [s, d] of [
@@ -179,7 +182,8 @@ export class StreetScene {
         platform.beam(pt(4.45, seaLevel - p.y), pt(4.45, seaLevel + 1.07 - p.y), 1.28, 1.52, 0xd98743)
       }
     }
-    this.city.batch(platform)
+    const stands = this.city.batch(platform)
+    this.attach?.(stands)
 
     const crowd = new Batch()
     let rear = 0
@@ -224,6 +228,7 @@ export class StreetScene {
     // Both tiers share one draw. Low quality stops at the front row,
     // which remains visible from the full length of the bridge.
     const mesh = this.actor(crowd, at, (m, _, low) => m.geometry.setDrawRange(0, low ? frontCount : Infinity), 535)
+    this.attach?.(mesh)
     const frontCount = mesh.geometry.getIndex()!.array.indexOf(rear)
   }
 
@@ -253,12 +258,25 @@ export class StreetScene {
     }
     // Keep the entire orbit outboard of the lamps and above the sight
     // line from the far chase camera, even on the inside of a banked bend.
+    const axis = new Vector3()
     const drone = this.actor(b, at, (mesh, time) => {
       const phase = time * 0.93 + at * 0.07
       const swing = Math.sin(phase)
-      const p = this.track.at(at + 17 * swing, side * (this.track.half + 4.8))
-      mesh.position.set(p.x, p.y + 10.3 + 0.45 * Math.sin(phase * 2), p.z)
+      const s = at + 17 * swing
+      const p = this.track.at(s)
+      const offset = side * (this.track.half + 4.8)
+      mesh.position.set(p.rx * offset, 10.3 + 0.45 * Math.sin(phase * 2), p.rz * offset)
       mesh.rotation.set(0.25, -p.yaw - side * 0.48, 0.087 * swing, 'YXZ')
+      // Apply the same bank as the nearest ring, keeping the drone rigid.
+      const angle = ribbonAngle(this.track, this.city.world.uniforms.uDreamRoad.value, s)
+      if (angle) {
+        roadTangent(axis, p)
+        mesh.position.applyAxisAngle(axis, -angle)
+        mesh.rotateOnWorldAxis(axis, -angle)
+      }
+      mesh.position.x += p.x
+      mesh.position.y += p.y
+      mesh.position.z += p.z
     })
     drone.scale.setScalar(0.72)
   }

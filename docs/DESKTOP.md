@@ -1,23 +1,34 @@
-# 极夜狂飙 V1.2.1 · Windows 桌面版
+# 极夜狂飙 V1.2.2 · Windows 桌面版
 
 简体中文 · [English](DESKTOP.en.md) · [返回游戏主页](../README.md)
 
 ## 运行与升级
 
-下载 [Windows x64 免安装包](https://github.com/Stranger6699/NightRush/releases/download/v1.2.1/NightRush-Windows-x64.zip)，完整解压到新文件夹，双击 `NightRush-win32-x64/NightRush.exe`。程序使用当前账户权限，未经代码签名。游戏的前端、字体、美术和三首原声及各自的末圈加强段均已嵌入 EXE。
+下载 [Windows x64 免安装包](https://github.com/Stranger6699/NightRush/releases/download/v1.2.2/NightRush-Windows-x64.zip)，完整解压到新文件夹，双击 `NightRush-win32-x64/NightRush.exe`。程序使用当前账户权限，未经代码签名。游戏的前端、字体、美术和三首原声及各自的末圈加强段均已嵌入 EXE。
 
-主菜单和「游戏设置 → 显示与画面」（Settings → Display）均可切换简体中文和 English。选择会保存在本机。V1.2.0 玩家用原 Windows 账户启动新版即可沿用存档。
+主菜单和「游戏设置 → 显示与画面」（Settings → Display）均可切换简体中文和 English。选择会保存在本机。从 V1.2.0 或 V1.2.1 升级时，先关闭旧版，再用原 Windows 账户启动新版即可沿用存档。
 
-![Windows 正式版主菜单](screens/title.jpg)
+![Windows V1.2.1 主菜单](screens/title.jpg)
 
 - 电脑需要支持 WebGL 2，并已安装 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download)。若准备在缺少该组件的离线电脑上使用，可提前另行下载微软的 x64 Evergreen 独立安装程序。游戏包不含该组件。游戏运行时不需要网络、Node.js 或本地服务器。
 - 按 **F**、**F11** 或 **Alt + Enter** 切换全屏。按 **Alt + F4**、单击关闭按钮或在主菜单选择「退出游戏」可退出。再次运行程序会唤回原窗口。
 - 稳定版进度保存在当前账户的 `%LOCALAPPDATA%\com.nightrush.game` 下。V1.2 试玩版保存在 `%LOCALAPPDATA%\com.nightrush.game.rc12`，均独立于发行文件夹。更换发行包前先关闭游戏。Vite 开发服务器和桌面版各有独立的存档。
 - 在比赛或回放中按 **V** 拍照，按 **X** 保存无界面的 PNG，位置为系统「图片」目录下的 `NightRush` 文件夹。
 
+### 体验「醒来之前」
+
+在主菜单选好车，进入「开始竞速 → 梦境赛车」。四条赛道都跑三圈，与五名对手同场竞速。第二圈上墙、末圈倒挂时，左右仍以车手为准。若对画面翻转敏感，可在「游戏设置 → 显示与画面」开启「减少动态效果」。[查看四条赛道的断口走法](DREAM-RACE.md)
+
+### 自定义驾驶按键
+
+从主菜单或暂停页进入「游戏设置 → 按键设置」。
+
+- **键盘驾驶**　选中动作后按新键，按 **Esc** 取消。若新键已分配给另一项驾驶动作，两项会互换按键。方向键仍可驾驶，菜单和回放快捷键保持不变。
+- **桌面布局**　用鼠标拖动屏幕按键，调整大小和不透明度，点击「保存布局」应用。触屏布局和桌面布局分别保存在本机。
+
 ### 从 V1.1 升级
 
-关闭旧版，用原 Windows 账户启动 V1.2.1。正式版沿用 V1.1 的 WebView2 存档目录。首次启动后可在「我的车库」确认涂装，在「巡回锦标赛」确认未完成的赛季，在「车手档案 → 旧版纪录」查阅历史成绩。V1.2.0-rc.1 使用独立的试玩档案，正式版不会自动合并试玩进度。
+关闭旧版，用原 Windows 账户启动 V1.2.2。正式版沿用 V1.1 的 WebView2 存档目录。首次启动后可在「我的车库」确认涂装，在「巡回锦标赛」确认未完成的赛季，在「车手档案 → 旧版纪录」查阅历史成绩。V1.2.0-rc.1 使用独立的试玩档案，正式版不会自动合并试玩进度。
 
 新档写在 `nightrush.v1.r12`，使用 `rules: "1.2"` 规则，幽灵车写在 `nightrush.v1.r12.ghost.0` 至 `.3`。原档 `nightrush.v1` 和旧幽灵键保留。完成首次计时挑战后，再跑一场即可与新规则下的最佳幽灵对照。
 
