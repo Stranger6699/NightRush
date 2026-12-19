@@ -14,6 +14,7 @@ import {
   CircleGauge,
 } from '@lucide/vue'
 import { useSession } from '../session'
+import { label, lapsText, t } from '../i18n'
 import { cars, competitive, courses, difficultyNames, modes, opponents } from '../game/catalog'
 import { intText, timeText, two } from '../game/math'
 import { bestFor, recordKey } from '../game/profile'
@@ -36,16 +37,17 @@ const tactic = computed(() => {
 const pb = computed(() => p.records[recordKey(config)])
 const pbText = computed(() => {
   const best = pb.value
-  if (!best) return '暂无纪录'
-  if (config.mode === 'duel')
-    return best.value === 1
-      ? '胜利  /  ' + timeText(best.time)
-      : '惜败  /  距终点 ' +
-          intText(Math.max(0, trackFor(config.course).length * config.laps - (best.distance ?? 0))) +
-          ' m'
-  if (config.mode === 'elimination') return '第 ' + best.value + ' 名  /  ' + intText(best.distance ?? 0) + ' m'
-  if (config.mode === 'race') return '第 ' + best.value + ' 名  /  ' + timeText(best.time)
-  return config.mode === 'time' ? timeText(best.value) : intText(best.value) + ' 分'
+  if (!best) return t('暂无纪录', 'No record')
+  if (config.mode === 'duel') {
+    if (best.value === 1) return t('胜利', 'Win') + '  /  ' + timeText(best.time)
+    const left = intText(Math.max(0, trackFor(config.course).length * config.laps - (best.distance ?? 0)))
+    return t(`惜败  /  距终点 ${left} m`, `Loss  /  ${left} m left`)
+  }
+  if (config.mode === 'elimination' || config.mode === 'race') {
+    const result = config.mode === 'race' ? timeText(best.time) : intText(best.distance ?? 0) + ' m'
+    return t(`第 ${best.value} 名`, `P${best.value}`) + '  /  ' + result
+  }
+  return config.mode === 'time' ? timeText(best.value) : intText(best.value) + t(' 分', ' pts')
 })
 const goals = computed(() =>
   config.mode === 'time'
@@ -85,13 +87,13 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
           <b>{{ two(config.course + 1) }}</b>
           <span>/ 04</span>
           <i></i>
-          {{ course.en }}
+          {{ t(course.en, 'TRACK') }}
         </div>
-        <h2>{{ course.name }}</h2>
+        <h2>{{ label(course.name) }}</h2>
         <div class="event-stats">
           <span>
             <component :is="weather[config.course]" />
-            {{ course.label }}
+            {{ label(course.label) }}
           </span>
           <span>
             <Route />
@@ -99,11 +101,15 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
           </span>
           <span class="heat">
             <i v-for="n in 4" :key="n" :class="{ on: n <= course.level }"></i>
-            {{ ['入门', '进阶', '挑战', '极限'][course.level - 1] }}
+            {{
+              [t('入门', 'Rookie'), t('进阶', 'Advanced'), t('挑战', 'Hard'), t('极限', 'Extreme')][
+                course.level - 1
+              ]
+            }}
           </span>
         </div>
         <div class="event-mode">
-          <div class="segment" role="group" aria-label="比赛模式">
+          <div class="segment" role="group" :aria-label="t('比赛模式', 'Race mode')">
             <button
               v-for="m in modes"
               :key="m.id"
@@ -111,11 +117,11 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
               :aria-pressed="config.mode === m.id"
               @click="game.mode(m.id)"
             >
-              {{ m.name }}
+              {{ label(m.name) }}
             </button>
           </div>
           <div v-if="config.mode === 'duel'" class="rival-picker">
-            <div class="option-buttons" role="group" aria-label="选择宿敌">
+            <div class="option-buttons" role="group" :aria-label="t('选择宿敌', 'Choose a rival')">
               <button
                 v-for="(driver, i) in opponents"
                 :key="driver.name"
@@ -123,21 +129,21 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
                 :class="{ picked: i + 1 === config.rival }"
                 @click="select('rival', i + 1)"
               >
-                {{ driver.name }}
+                {{ label(driver.name) }}
               </button>
             </div>
             <p>
-              <strong>{{ rival.name }}</strong>
-              · {{ cars[rival.model].code }}　{{ tactic }}
+              <strong>{{ label(rival.name) }}</strong>
+              · {{ cars[rival.model].code }}　{{ label(tactic) }}
             </p>
           </div>
-          <p v-else>{{ mode.desc }}</p>
+          <p v-else>{{ label(mode.desc) }}</p>
         </div>
         <div v-if="competitive(config.mode)" class="race-options">
           <div class="event-option">
             <span>
               <CircleGauge />
-              对手难度
+              {{ t('对手难度', 'Difficulty') }}
             </span>
             <div class="option-buttons">
               <button
@@ -147,21 +153,21 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
                 :aria-pressed="config.difficulty === i"
                 @click="select('difficulty', i)"
               >
-                {{ n }}
+                {{ label(n) }}
               </button>
             </div>
           </div>
           <div v-if="config.mode === 'elimination'" class="event-option cut-rules">
             <span>
               <Flag />
-              淘汰时刻
+              {{ t('淘汰时刻', 'Eliminations') }}
             </span>
-            <b>{{ cutTimes.join(' · ') }} 秒</b>
+            <b>{{ cutTimes.join(' · ') }} {{ t('秒', 's') }}</b>
           </div>
           <div v-else class="event-option">
             <span>
               <Flag />
-              比赛圈数
+              {{ t('比赛圈数', 'Laps') }}
             </span>
             <div class="option-buttons">
               <button
@@ -171,7 +177,7 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
                 :aria-pressed="config.laps === n"
                 @click="select('laps', n)"
               >
-                {{ n }} 圈
+                {{ lapsText(n) }}
               </button>
             </div>
           </div>
@@ -180,7 +186,7 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
           <div v-for="(v, i) in goals" :key="i">
             <span>
               <Medal :style="{ color: badges[3 - i] }" />
-              {{ ['金牌', '银牌', '铜牌'][i] }}
+              {{ [t('金牌', 'Gold'), t('银牌', 'Silver'), t('铜牌', 'Bronze')][i] }}
             </span>
             <b>{{ v }}</b>
           </div>
@@ -188,7 +194,7 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
         <div class="pb-row">
           <span>
             <Trophy />
-            个人最佳
+            {{ t('个人最佳', 'Personal Best') }}
           </span>
           <b>{{ pbText }}</b>
         </div>
@@ -196,7 +202,7 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
       <div class="course-map"><TrackMap :index="config.course" :full="!p.settings.minimalMotion" /></div>
     </div>
     <footer class="events-bottom">
-      <nav class="track-list" aria-label="选择赛道">
+      <nav class="track-list" :aria-label="t('选择赛道', 'Choose a track')">
         <button
           v-for="(c, i) in courses"
           :key="c.id"
@@ -212,11 +218,11 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
             class="earned"
             :style="{ color: badges[bestFor(p, i, config.mode)!.medal] }"
           />
-          <b>{{ c.name }}</b>
+          <b>{{ label(c.name) }}</b>
         </button>
       </nav>
       <button class="action primary start-race" data-default @click="game.start()">
-        <span>开始比赛</span>
+        <span>{{ t('开始比赛', 'Start Race') }}</span>
         <ChevronsRight />
       </button>
     </footer>
@@ -513,5 +519,87 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
   clip-path: var(--cut);
   background: repeating-linear-gradient(112deg, transparent 0 4px, #0a112511 4px 6px);
   mask-image: linear-gradient(-55deg, #000, transparent 74%);
+}
+.event-screen:lang(en) h2 {
+  font-family: var(--condensed);
+  letter-spacing: 0.015em;
+  text-transform: uppercase;
+}
+.event-screen:lang(en) .track-button b,
+.event-screen:lang(en) .event-mode p {
+  letter-spacing: 0;
+}
+.event-screen:lang(en) .event-mode .segment button {
+  padding-inline: 0.25em;
+}
+@media (max-height: 520px) and (min-aspect-ratio: 27/25) {
+  .event-screen:lang(en) .event-summary.is-duel {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 1em;
+  }
+  .event-screen:lang(en) .event-summary.is-duel .event-stats {
+    position: static;
+    margin-top: 0;
+  }
+  .event-screen:lang(en) .is-duel :is(.event-mode, .race-options, .pb-row) {
+    width: 100%;
+  }
+}
+@media (max-width: 620px), (max-height: 565px) {
+  .event-screen:lang(en) .event-mode .segment button,
+  .event-screen:lang(en) .track-button b {
+    font-family: var(--condensed);
+    font-weight: 700;
+    font-size: 14px;
+  }
+  .event-screen:lang(en) .event-stats {
+    gap: 0.75em;
+  }
+  .event-screen:lang(en) .start-race {
+    letter-spacing: 0;
+  }
+}
+@media (max-height: 380px) and (min-aspect-ratio: 27/25) {
+  .event-screen:lang(en) .is-duel .race-options {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .event-screen:lang(en) .is-duel .event-option {
+    gap: 5px;
+    font-size: 11px;
+  }
+  .event-screen:lang(en) .is-duel .event-option svg {
+    display: none;
+  }
+  .event-screen:lang(en) .is-duel .event-option button {
+    min-width: 0;
+    padding-inline: 5px;
+  }
+  .event-screen:lang(en) .is-duel .event-mode {
+    margin: 3px 0 0;
+  }
+  .event-screen:lang(en) .is-duel .rival-picker p {
+    margin: 4px 0;
+    text-shadow: 0 1px 3px black;
+  }
+  .event-screen:lang(en) .is-duel .pb-row {
+    height: 24px;
+  }
+}
+@media (max-width: 480px) {
+  .event-screen:lang(en) .event-car {
+    white-space: nowrap;
+    gap: 0.35em;
+  }
+  .event-screen:lang(en) .event-car svg:first-child {
+    display: none;
+  }
+  .event-screen:lang(en) .event-stats {
+    font-size: 11px;
+    gap: 0.65em;
+  }
 }
 </style>

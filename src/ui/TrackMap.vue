@@ -1,24 +1,37 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { label, t } from '../i18n'
 import { trackFor } from '../game/track'
 import type { Race } from '../game/race'
 const props = defineProps<{ index: number; race?: Race; pulse?: number; full?: boolean }>()
-const t = computed(() => trackFor(props.index))
-const start = computed(() => t.value.map(t.value.nodes[0]))
+const track = computed(() => trackFor(props.index))
+const start = computed(() => track.value.map(track.value.nodes[0]))
 const drivers = computed(() => {
   if (!props.race || props.pulse === undefined) return []
   const r = props.race
-  const all = r.active.map(v => ({ ...t.value.map(v), id: v.id, yaw: (v.yaw * 180) / Math.PI }))
-  if (r.ghost && r.ghostActive) all.push({ ...t.value.map(r.ghost), id: -1, yaw: 0 })
+  const all = r.active.map(v => ({ ...track.value.map(v), id: v.id, yaw: (v.yaw * 180) / Math.PI }))
+  if (r.ghost && r.ghostActive) all.push({ ...track.value.map(r.ghost), id: -1, yaw: 0 })
   return all.reverse()
 })
 </script>
 <template>
-  <svg class="track-map" viewBox="-1 -1 202 202" role="img" :aria-label="t.course.name + ' 路线图'">
+  <svg
+    class="track-map"
+    viewBox="-1 -1 202 202"
+    role="img"
+    :aria-label="label(track.course.name) + t(' 路线图', ' track map')"
+  >
     <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-      <path :d="t.path" stroke="#05091bd9" :stroke-width="race ? 11 : 8" />
-      <path :d="t.path" :stroke="race ? '#c6cdecbb' : '#f3f7ff'" :stroke-width="race ? 5.5 : 4" />
-      <path v-if="full" :d="t.path" stroke="var(--acid)" stroke-width="5" pathLength="100" stroke-dasharray="8 92">
+      <path :d="track.path" stroke="#05091bd9" :stroke-width="race ? 11 : 8" />
+      <path :d="track.path" :stroke="race ? '#c6cdecbb' : '#f3f7ff'" :stroke-width="race ? 5.5 : 4" />
+      <path
+        v-if="full"
+        :d="track.path"
+        stroke="var(--acid)"
+        stroke-width="5"
+        pathLength="100"
+        stroke-dasharray="8 92"
+      >
         <animate attributeName="stroke-dashoffset" dur="4s" values="0;-100" repeatCount="indefinite" />
       </path>
     </g>

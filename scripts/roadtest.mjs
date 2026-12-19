@@ -6,11 +6,13 @@ import { resolve } from 'node:path'
 import { chromium } from 'playwright-core'
 import { createServer } from 'vite'
 
-const output = '.qa/roadtest'
+const english = process.argv.includes('--en')
+const output = english ? '.qa/roadtest-en' : '.qa/roadtest'
 const compact = process.argv.includes('--compact')
 const docs = process.argv.includes('--docs')
 const examples = new Map([
   ['events-1280', 'v12-events'],
+  ['replay-1280', 'replay'],
   ['cockpit-1280', 'cockpit'],
   ['duel-1280', 'v12-bay'],
   ['sky-844', 'v12-sky'],
@@ -97,7 +99,11 @@ try {
     channel: process.env.BROWSER_CHANNEL || 'chrome',
     args: ['--enable-gpu', '--mute-audio'],
   })
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, hasTouch: compact })
+  const page = await browser.newPage({
+    locale: english ? 'en-US' : 'zh-CN',
+    viewport: { width: 1280, height: 720 },
+    hasTouch: compact,
+  })
   page.on('pageerror', e => faults.push(e.message))
   page.on('console', m => {
     if (m.type() === 'error') faults.push(m.text())
@@ -190,15 +196,19 @@ try {
       }, camera)
       const file = name + '-' + width
       await page.screenshot({ path: output + '/' + file + '.png', animations: 'disabled' })
-      if (docs && !compact && examples.has(file))
+      if (docs && !compact && examples.has(file) && (english || name !== 'replay'))
         await page.screenshot({
-          path: 'docs/screens/' + examples.get(file) + '.jpg',
+          path: 'docs/screens/' + examples.get(file) + (english ? '-en.jpg' : '.jpg'),
           type: 'jpeg',
           quality: 93,
           animations: 'disabled',
         })
       const checks = await page.evaluate(() => {
         const errors = []
+        if (document.documentElement.lang === 'en') {
+          const ui = document.querySelector('.page')?.innerText ?? ''
+          if (/\p{Script=Han}/u.test(ui)) errors.push('untranslated text: ' + ui)
+        }
         const visible = selector =>
           Array.from(document.querySelectorAll(selector))
             .map(e => ({

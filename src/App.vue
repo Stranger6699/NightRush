@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, provide, ref } from 'vue'
+import { t } from './i18n'
 import { Session, sessionKey } from './session'
 import { isAndroidApp } from './android'
 import Home from './ui/Home.vue'
@@ -30,7 +31,11 @@ const reload = () => location.reload()
 
 <template>
   <div class="game-shell" :class="{ keyboard: state.keyboard, reduced: profile.settings.minimalMotion }">
-    <canvas ref="canvas" class="game-canvas" aria-label="极夜狂飙 3D 赛车"></canvas>
+    <canvas
+      ref="canvas"
+      class="game-canvas"
+      :aria-label="t('极夜狂飙 3D 赛车', 'NightRush 3D racing game')"
+    ></canvas>
     <div v-if="state.screen === 'loading' || state.screen === 'error'" class="loading">
       <Logo />
       <template v-if="state.screen === 'loading'">
@@ -41,11 +46,31 @@ const reload = () => location.reload()
         </p>
       </template>
       <div class="load-error" v-else data-page role="alert">
-        <h2>{{ state.loading === 1 ? '游戏画面已中断' : '无法启动游戏' }}</h2>
+        <h2>
+          {{
+            state.loading === 1
+              ? t('游戏画面已中断', 'Graphics interrupted')
+              : t('无法启动游戏', 'Unable to start NightRush')
+          }}
+        </h2>
         <p>{{ state.error }}</p>
-        <p v-if="isAndroidApp()">请更新 Android 系统 WebView，并确认设备支持 WebGL 2。</p>
-        <p v-else>请检查显卡驱动与 WebGL 2 硬件加速是否可用。</p>
-        <button class="action primary" data-default @click="reload">重新加载</button>
+        <p v-if="isAndroidApp()">
+          {{
+            t(
+              '请更新 Android 系统 WebView，并确认设备支持 WebGL 2。',
+              'Update Android System WebView and check that your device supports WebGL 2.'
+            )
+          }}
+        </p>
+        <p v-else>
+          {{
+            t(
+              '请检查显卡驱动与 WebGL 2 硬件加速是否可用。',
+              'Check your graphics drivers and enable hardware acceleration for WebGL 2.'
+            )
+          }}
+        </p>
+        <button class="action primary" data-default @click="reload">{{ t('重新加载', 'Reload') }}</button>
       </div>
     </div>
     <Home v-else-if="state.screen === 'home'" />
@@ -62,7 +87,11 @@ const reload = () => location.reload()
     <Photo v-else-if="state.screen === 'photo'" />
     <ConfirmExit v-else-if="state.screen === 'exit' || state.screen === 'leave' || state.screen === 'resetCup'" />
     <div v-if="state.toast && state.screen !== 'playing'" role="status" class="toast">{{ state.toast }}</div>
-    <div v-if="!state.saving" class="save-warning">存储不可用，进度仅保留到关闭游戏</div>
+    <div v-if="!state.saving" class="save-warning">
+      {{
+        t('存储不可用，进度仅保留到关闭游戏', 'Storage unavailable. Progress will be lost when you close the game.')
+      }}
+    </div>
   </div>
 </template>
 

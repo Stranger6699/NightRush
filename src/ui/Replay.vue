@@ -14,6 +14,7 @@ import {
   RotateCw,
 } from '@lucide/vue'
 import { useSession } from '../session'
+import { label, t } from '../i18n'
 import { intText, timeText } from '../game/math'
 import { replayCameras } from '../graphics/replayCamera'
 import TopBar from './TopBar.vue'
@@ -28,26 +29,28 @@ const speed = computed(() => {
   return tape.view.player.kmh
 })
 const race = game.race.value!
-const moments = race.events
-  .flatMap(e => {
-    if (e.time < tape.start || e.time > tape.end || e.type === 'miss') return []
-    const who = race.all.find(d => d.id === e.driver)?.name
-    const name = {
-      launch: '完美起步',
-      exit: '完美出弯',
-      impact: e.value > 0.28 ? '重撞' : '',
-      draft: e.value >= 0.1 ? '尾流 · ' + who : '',
-      pass: '超越 ' + who,
-      lostLead: who + ' 反超',
-      pad: '加速带',
-      sector: '分段 S' + (((e.value - 1) % 3) + 1),
-      elimination: who + ' 淘汰 · P' + e.value,
-      drift: '漂移结算',
-      turn: e.value < 0 ? '左弯' : '右弯',
-    }[e.type]
-    return name ? [{ name, time: e.time, distance: e.distance }] : []
-  })
-  .sort((a, b) => a.time - b.time)
+const moments = computed(() =>
+  race.events
+    .flatMap(e => {
+      if (e.time < tape.start || e.time > tape.end || e.type === 'miss') return []
+      const who = label(race.all.find(d => d.id === e.driver)?.name)
+      const name = {
+        launch: t('完美起步', 'Perfect Start'),
+        exit: t('完美出弯', 'Perfect Exit'),
+        impact: e.value > 0.28 ? t('重撞', 'Heavy crash') : '',
+        draft: e.value >= 0.1 ? t('尾流', 'Slipstream') + ' · ' + who : '',
+        pass: t('超越 ', 'Passed ') + who,
+        lostLead: who + t(' 反超', ' takes the lead'),
+        pad: t('加速带', 'Boost pad'),
+        sector: t('分段 S', 'Sector ') + (((e.value - 1) % 3) + 1),
+        elimination: who + t(' 淘汰 · P', ' out · P') + e.value,
+        drift: t('漂移结算', 'Drift scored'),
+        turn: e.value < 0 ? t('左弯', 'Left turn') : t('右弯', 'Right turn'),
+      }[e.type]
+      return name ? [{ name, time: e.time, distance: e.distance }] : []
+    })
+    .sort((a, b) => a.time - b.time)
+)
 function jump(time: number) {
   game.showMoments(false)
   game.seekReplay(time)
@@ -69,14 +72,38 @@ function seek(e: Event) {
       <template v-if="!play.moments">
         <TopBar title="赛事回放" en="Replay">
           <div class="angle-select">
-            <button title="上一个镜头" aria-label="上一个镜头" @click="game.changeShot(-1)"><ChevronLeft /></button>
-            <button title="切换回放镜头 (C)" @click="game.changeShot()">{{ replayCameras[play.camera] }}</button>
-            <button title="下一个镜头" aria-label="下一个镜头" @click="game.changeShot()"><ChevronRight /></button>
+            <button
+              :title="t('上一个镜头', 'Previous camera')"
+              :aria-label="t('上一个镜头', 'Previous camera')"
+              @click="game.changeShot(-1)"
+            >
+              <ChevronLeft />
+            </button>
+            <button :title="t('切换回放镜头', 'Switch replay camera') + ' (C)'" @click="game.changeShot()">
+              {{ label(replayCameras[play.camera]) }}
+            </button>
+            <button
+              :title="t('下一个镜头', 'Next camera')"
+              :aria-label="t('下一个镜头', 'Next camera')"
+              @click="game.changeShot()"
+            >
+              <ChevronRight />
+            </button>
           </div>
-          <button class="icon-button" title="拍照模式 (V)" aria-label="拍照模式" @click="game.go('photo')">
+          <button
+            class="icon-button"
+            :title="t('拍照模式', 'Photo Mode') + ' (V)'"
+            :aria-label="t('拍照模式', 'Photo Mode')"
+            @click="game.go('photo')"
+          >
             <Camera />
           </button>
-          <button class="icon-button" title="隐藏界面 (U)" aria-label="隐藏界面" @click="play.ui = false">
+          <button
+            class="icon-button"
+            :title="t('隐藏界面', 'Hide UI') + ' (U)'"
+            :aria-label="t('隐藏界面', 'Hide UI')"
+            @click="play.ui = false"
+          >
             <EyeOff />
           </button>
         </TopBar>
@@ -84,12 +111,12 @@ function seek(e: Event) {
           <div class="replay-readout">
             <span>
               <i :class="{ active: play.playing }"></i>
-              {{ tape.view.track.course.name }}
-              <em>{{ tape.start > 0 ? '保留最近 ' + timeText(tape.end - tape.start, false) : '' }}</em>
+              {{ label(tape.view.track.course.name) }}
+              <em>{{ tape.start > 0 ? t('保留最近 ', 'Last ') + timeText(tape.end - tape.start, false) : '' }}</em>
             </span>
             <button v-if="moments.length" class="moment-open" @click="game.showMoments(true)">
               <ListVideo />
-              关键时刻
+              {{ t('关键时刻', 'Highlights') }}
             </button>
             <span class="replay-speed">
               <b>{{ speed }}</b>
@@ -100,7 +127,7 @@ function seek(e: Event) {
             <span>{{ timeText(play.time) }}</span>
             <input
               type="range"
-              aria-label="回放进度"
+              :aria-label="t('回放进度', 'Replay progress')"
               :min="tape.start"
               :max="tape.end"
               :value="play.time"
@@ -117,20 +144,28 @@ function seek(e: Event) {
               </button>
             </div>
             <div class="replay-transport">
-              <button title="后退 5 秒" aria-label="后退 5 秒" @click="game.seekReplay(play.time - 5)">
+              <button
+                :title="t('后退 5 秒', 'Back 5 seconds')"
+                :aria-label="t('后退 5 秒', 'Back 5 seconds')"
+                @click="game.seekReplay(play.time - 5)"
+              >
                 <RotateCcw />
                 <b>5</b>
               </button>
               <button
                 class="play-toggle"
                 data-default
-                :aria-label="play.playing ? '暂停回放' : '播放回放'"
+                :aria-label="play.playing ? t('暂停回放', 'Pause replay') : t('播放回放', 'Play replay')"
                 @click="game.toggleReplay()"
               >
                 <Pause v-if="play.playing" fill="currentColor" />
                 <Play v-else fill="currentColor" />
               </button>
-              <button title="前进 5 秒" aria-label="前进 5 秒" @click="game.seekReplay(play.time + 5)">
+              <button
+                :title="t('前进 5 秒', 'Forward 5 seconds')"
+                :aria-label="t('前进 5 秒', 'Forward 5 seconds')"
+                @click="game.seekReplay(play.time + 5)"
+              >
                 <RotateCw />
                 <b>5</b>
               </button>
@@ -138,21 +173,27 @@ function seek(e: Event) {
             <div class="hints" v-if="game.state.device === 'keys'">
               <span>
                 <kbd>C</kbd>
-                镜头
+                {{ t('镜头', 'Camera') }}
               </span>
               <span>
                 <kbd>X</kbd>
-                保存照片
+                {{ t('保存照片', 'Save Photo') }}
               </span>
             </div>
           </div>
         </footer>
       </template>
-      <section v-else class="moment-sheet" aria-label="关键时刻">
+      <section v-else class="moment-sheet" :aria-label="t('关键时刻', 'Highlights')">
         <header>
           <ListVideo />
-          关键时刻
-          <button class="icon-button" aria-label="关闭关键时刻" @click="game.showMoments(false)"><X /></button>
+          {{ t('关键时刻', 'Highlights') }}
+          <button
+            class="icon-button"
+            :aria-label="t('关闭关键时刻', 'Close highlights')"
+            @click="game.showMoments(false)"
+          >
+            <X />
+          </button>
         </header>
         <div data-stack>
           <button v-for="(m, i) in moments" :key="i" :data-default="i === 0 ? '' : undefined" @click="jump(m.time)">
@@ -163,7 +204,9 @@ function seek(e: Event) {
         </div>
       </section>
     </template>
-    <button v-else class="photo-reveal icon-button" aria-label="显示界面" @click="play.ui = true"><Eye /></button>
+    <button v-else class="photo-reveal icon-button" :aria-label="t('显示界面', 'Show UI')" @click="play.ui = true">
+      <Eye />
+    </button>
   </main>
 </template>
 <style>
@@ -200,6 +243,28 @@ function seek(e: Event) {
   width: 6.6em;
   letter-spacing: 0.08em;
   font-size: max(13px, calc(15 * var(--u)));
+}
+.angle-select:lang(en) button:nth-child(2) {
+  padding-inline: 0;
+  letter-spacing: normal;
+}
+.replay-readout:lang(en) {
+  letter-spacing: 0.02em;
+  gap: 0.8em;
+}
+@media (max-width: 400px) {
+  .replay-readout:lang(en) > span:first-child {
+    flex: 1;
+    font-family: var(--condensed);
+    line-height: 1.15;
+  }
+  .replay-readout:lang(en) .replay-speed {
+    text-align: right;
+    width: 4em;
+  }
+  .replay-readout:lang(en) .replay-speed b {
+    margin: 0;
+  }
 }
 .angle-select button:hover,
 .replay-transport button:hover {

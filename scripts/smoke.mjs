@@ -8,8 +8,8 @@ import { preview } from 'vite'
 const server = await preview({ preview: { port: 0, host: '127.0.0.1', open: false } })
 let browser
 const faults = []
-async function setup(size, hasTouch = false, previous) {
-  const page = await browser.newPage({ viewport: { width: size[0], height: size[1] }, hasTouch })
+async function setup(size, hasTouch = false, previous, locale = 'zh-CN') {
+  const page = await browser.newPage({ locale, viewport: { width: size[0], height: size[1] }, hasTouch })
   page.setDefaultTimeout(8000)
   page.on('pageerror', e => faults.push(e.message))
   page.on('console', m => {
@@ -29,6 +29,81 @@ async function setup(size, hasTouch = false, previous) {
   const running = () =>
     page.waitForFunction(() => !document.querySelector('.ready') && !!document.querySelector('.race-clock'))
   return { page, key, visible, click, text, profile, running }
+}
+
+async function languages() {
+  const { page, click, visible, key, text, profile } = await setup([1280, 720], false, undefined, 'en-US')
+  const language = () => page.locator('html').getAttribute('lang')
+  const checkEnglish = async () => {
+    // Include names for assistive technologies and mouse tooltips. The language
+    // switch deliberately offers Chinese in its own script.
+    const ui = await page.evaluate(() => [
+      document.body.innerText.replaceAll('中文', ''),
+      ...Array.from(document.querySelectorAll('[aria-label],[title]'), el =>
+        [el.getAttribute('aria-label'), el.getAttribute('title')].join(' ')
+      ),
+    ])
+    assert.doesNotMatch(ui.join('\n'), /\p{Script=Han}/u)
+  }
+  assert.equal(await language(), 'en')
+  assert.equal(await page.title(), 'NightRush')
+  assert.match(await text('.identity'), /Night Rider/)
+  await checkEnglish()
+  await click('中文')
+  assert.equal(await language(), 'zh-CN')
+  await click('游戏设置')
+  await click('English')
+  assert.equal(await language(), 'en')
+  await checkEnglish()
+  for (const tab of ['Audio', 'Driving', 'Display']) {
+    await click(tab)
+    await checkEnglish()
+  }
+  await key('Escape')
+  await click('Next car')
+  const save = await profile()
+  await click('中文')
+  await page.reload()
+  await visible('.home')
+  assert.equal(await language(), 'zh-CN')
+  await click('English')
+  await page.reload()
+  await visible('.home')
+  assert.equal(await language(), 'en')
+  assert.deepEqual(await profile(), save)
+  for (const menu of ['Garage', 'Driver Profile', 'Grand Prix', 'How to Play']) {
+    await click(menu)
+    await checkEnglish()
+    await key('Escape')
+  }
+  await click('Race')
+  for (const mode of ['Circuit', 'Time Attack', 'Drift', 'Knockout', 'Duel']) {
+    await click(mode)
+    await checkEnglish()
+  }
+  await click('REI')
+  await Promise.all([
+    page.waitForFunction(() =>
+      document.querySelector('.loading [role="status"]')?.textContent.includes('Neon Central')
+    ),
+    click('Start Race'),
+  ])
+  await visible('.hud')
+  await checkEnglish()
+  await key('Escape')
+  await visible('.pause-menu')
+  await checkEnglish()
+  await click('Photo Mode')
+  await checkEnglish()
+  await key('Escape')
+  await click('Settings')
+  await click('中文')
+  await key('Escape')
+  await click('继续比赛')
+  await visible('.hud [aria-label="暂停"]')
+  assert.equal((await profile()).event.rival, 2)
+  await page.close()
+  console.log('PASS English UI, both switches, reload, stable profile and language change mid-race')
 }
 
 async function upgrade() {
@@ -601,6 +676,7 @@ try {
   const lap = process.argv.includes('--lap')
   const onlyFormats = process.argv.includes('--formats') && !lap
   if (!onlyFormats) {
+    await languages()
     await upgrade()
     await keyboard()
     await touch()

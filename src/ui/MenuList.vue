@@ -56,6 +56,11 @@ function hover(e: PointerEvent) {
   color: #e2e7f4;
   white-space: nowrap;
 }
+.stack-item:lang(en) {
+  font-family: var(--display);
+  letter-spacing: 0.035em;
+  font-weight: 900;
+}
 .stack-bg {
   position: absolute;
   z-index: -1;

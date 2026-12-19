@@ -1,0 +1,66 @@
+# NightRush V1.2.1 · Android installation and touch controls
+
+[简体中文](ANDROID.md) · English · [Back to NightRush](../README.en.md)
+
+**[Download the Android APK](https://github.com/Stranger6699/NightRush/releases/download/v1.2.1/NightRush-1.2.1-android.apk)** · [SHA-256 checksum](https://github.com/Stranger6699/NightRush/releases/download/v1.2.1/NightRush-1.2.1-android.apk.sha256)
+
+You'll need Android 10 or later, Android System WebView 105 or later and graphics hardware that supports WebGL 2. You can play offline after installation.
+
+The app name on your home screen and the Android dialogs for WebView updates and graphics interruptions follow your device language. The language you choose in NightRush applies to the in-game interface.
+
+The screenshots show the V1.2.1 release on an Android 16 emulator at 1600 × 720. The controls may sit in slightly different positions depending on your screen shape and system navigation settings.
+
+## Installation and your first race
+
+1. Open `NightRush-1.2.1-android.apk` on your phone and follow the installation prompts. If the previous version was signed with the same key, select **Update** to keep your progress. **Uninstalling the app or clearing its data deletes your local save.**
+2. Launch NightRush and turn your phone to landscape in either direction. Choose English or 简体中文 on the main menu or under **Settings → Display** (游戏设置 → 显示与画面). The game remembers your choice. Tap the arrows on either side of the car name to switch cars. Tap **Quick Race** at the bottom left to start immediately or **Race** to choose a track and mode.
+3. When the last countdown light turns yellow, press and hold **Throttle** at the bottom right. Time it right for a **Perfect Start** and a free boost.
+
+![Android main menu with Quick Race at bottom left and car selection arrows on either side of VELORA VX](screens/android-home-en.png)
+
+## Two-thumb controls
+
+![Charging nitro in the slipstream after passing VEX at Neon Central with Throttle held at bottom right](screens/android-race-en.png)
+
+| Action | Touch controls |
+| --- | --- |
+| Steer | Hold an arrow at the bottom left with your left thumb. Slide straight across to the other arrow to change direction. |
+| Accelerate and brake | Hold **Throttle** with your right thumb. Lift off and press **Brake** before a turn. Keep holding Brake after stopping to reverse. |
+| Drift and use nitro | Press **Drift** as you steer, then hold **Nitro** on the way out of the corner. The blue bar below Nitro shows the amount left. |
+| Look around and reset | Tap **View** to change cameras. Hold **Rear** to check behind you and release to return. Tap **Reset** if you're stuck. |
+| Pause and take photos | Tap the pause button on the right or press the system Back button. Choose **Photo Mode → Save Photo**. Look for the PNG under `Pictures/NightRush` in your gallery. |
+
+To free up your right thumb for braking and nitro, enable **Auto throttle** under **Settings → Driving**. If the game stutters, go to **Settings → Display**, set quality to **Low** and turn off **Neon bloom**. The default **Auto** setting starts at up to roughly 920,000 pixels and adjusts the resolution based on frame rate.
+
+Pressing Back on the pause menu resumes the race. In other menus it takes you back one level, and on the main menu it opens an exit confirmation. The game pauses automatically in the background. If you quit or Android stops the process, unfinished races are lost.
+
+## Building the APK
+
+Install Node.js 22.14 or later, JDK 17, Android SDK Platform 36, Build-Tools 35.0.0 and Platform-Tools. Point `JAVA_HOME` to the JDK and `ANDROID_HOME` to the SDK. The default Windows SDK location is `%LOCALAPPDATA%\Android\Sdk`.
+
+Run these commands from the NightRush repository root. The first build downloads dependencies.
+
+```powershell
+npm ci
+npm run apk
+```
+
+The script builds the Vue and Three.js frontend, then runs the Gradle Wrapper to generate a signed release APK and matching `.sha256` file in `release/android/`. The package name is `com.nightrush.game`. AndroidX WebKit loads the game assets from the APK. The version name comes from `package.json`. Increment `versionCode` in [android/build.gradle](../android/build.gradle) before each release.
+
+**Back up the signing key.** The first build creates `release.p12` and `password.txt` in `.android/nightrush/` under your home directory. Keep an encrypted backup of both files together. Never upload them, commit them or include them with the APK. When changing build machines, restore that directory before building. An APK signed with a new key cannot update an installation signed with the old one.
+
+## Verifying the APK
+
+Run these commands on a Windows development machine with `ANDROID_HOME` set and one test device connected.
+
+```powershell
+$apk = 'release/android/NightRush-1.2.1-android.apk'
+if ((Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash -ne ((Get-Content -LiteralPath "$apk.sha256") -split '\s+')[0]) {
+    throw 'APK checksum mismatch'
+}
+& "$env:ANDROID_HOME\build-tools\35.0.0\apksigner.bat" verify --verbose $apk
+if ($LASTEXITCODE -ne 0) { throw 'APK signature verification failed' }
+& "$env:ANDROID_HOME\platform-tools\adb.exe" install -r $apk
+```
+
+After installing, start the app from a cold launch with the phone upright. Check both landscape orientations, then hold the phone upright again. In a race, accelerate and steer at the same time, then switch to Cockpit. Press Home and reopen the game from the launcher. It should return to the pause menu for the same race. Check that you can save a photo and that the game remembers your selected car after a restart.

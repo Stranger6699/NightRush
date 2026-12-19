@@ -1157,7 +1157,7 @@
   .setting-row .segment button {
     padding: 0 0.85em;
   }
-  .setting-row:first-child:has(button:nth-child(5)) {
+  .setting-row:has(button:nth-child(5)) {
     display: grid;
     grid-template-columns: 1fr;
     gap: 10px;

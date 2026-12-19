@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import {
+  Languages,
   CarFront,
   ChevronLeft,
   ChevronRight,
@@ -17,6 +18,7 @@ import {
   Music2,
   SkipForward,
 } from '@lucide/vue'
+import { t, isEnglish, playerName } from '../i18n'
 import { useSession } from '../session'
 import { isAndroidApp } from '../android'
 import { level } from '../game/profile'
@@ -29,42 +31,55 @@ import Flag from './Flag.vue'
 const game = useSession()
 const { state, profile: p } = game
 const car = computed(() => cars[p.car])
-const menu = [
-  { icon: Flag, label: '开始竞速', run: () => game.go('events') },
+const menu = computed(() => [
+  { icon: Flag, label: t('开始竞速', 'Race'), run: () => game.go('events') },
   {
     icon: Trophy,
-    label: '巡回锦标赛',
+    label: t('巡回锦标赛', 'Grand Prix'),
     run: () => game.go('cup'),
     sub: p.cup && p.cup.rounds.length < 4 ? 'R' + two(p.cup.rounds.length + 1) : '',
   },
-  { icon: CarFront, label: '我的车库', run: () => game.go('garage') },
-  { icon: IdCard, label: '车手档案', run: () => game.go('records') },
-  { icon: Settings, label: '游戏设置', run: () => game.go('settings') },
-  ...(game.desktop ? [{ icon: LogOut, label: '退出游戏', run: () => game.go('exit') }] : []),
-]
+  { icon: CarFront, label: t('我的车库', 'Garage'), run: () => game.go('garage') },
+  { icon: IdCard, label: t('车手档案', 'Driver Profile'), run: () => game.go('records') },
+  { icon: Settings, label: t('游戏设置', 'Settings'), run: () => game.go('settings') },
+  ...(game.desktop ? [{ icon: LogOut, label: t('退出游戏', 'Quit'), run: () => game.go('exit') }] : []),
+])
 </script>
 <template>
   <main class="home page" data-page>
     <header class="home-header">
-      <button class="identity" aria-label="打开车手档案" @click="game.go('records')">
+      <button class="identity" :aria-label="t('打开车手档案', 'Open driver profile')" @click="game.go('records')">
         <span class="portrait"></span>
         <span class="identity-copy">
           <span>
-            <b>{{ p.name }}</b>
+            <b>{{ playerName(p.name) }}</b>
             <em>LV. {{ two(level(p)) }}</em>
           </span>
           <span class="level-line"><i :style="{ width: (p.xp % 1000) / 10 + '%' }"></i></span>
         </span>
       </button>
       <div class="home-tools">
-        <button class="icon-button" aria-label="操作指南" title="操作指南 (H)" @click="game.go('guide')">
+        <button
+          class="icon-button language-toggle"
+          :title="t('切换至英文', 'Switch to Chinese')"
+          @click="game.changeLanguage(isEnglish ? 'zh' : 'en')"
+        >
+          <Languages aria-hidden="true" />
+          <span :lang="isEnglish ? 'zh-CN' : 'en'">{{ t('English', '中文') }}</span>
+        </button>
+        <button
+          class="icon-button"
+          :aria-label="t('操作指南', 'How to Play')"
+          :title="t('操作指南 (H)', 'How to Play (H)')"
+          @click="game.go('guide')"
+        >
           <BookOpen v-if="state.device === 'touch'" />
           <Keyboard v-else />
         </button>
         <button
           class="icon-button"
-          :aria-label="p.settings.muted ? '打开声音' : '静音'"
-          :title="(p.settings.muted ? '打开声音' : '静音') + ' (M)'"
+          :aria-label="p.settings.muted ? t('打开声音', 'Unmute') : t('静音', 'Mute')"
+          :title="(p.settings.muted ? t('打开声音', 'Unmute') : t('静音', 'Mute')) + ' (M)'"
           @click="game.mute()"
         >
           <VolumeX v-if="p.settings.muted || !p.settings.volume" />
@@ -73,8 +88,8 @@ const menu = [
         <button
           v-if="!isAndroidApp()"
           class="icon-button"
-          :aria-label="state.fullscreen ? '退出全屏' : '全屏'"
-          :title="(state.fullscreen ? '退出全屏' : '全屏') + ' (F)'"
+          :aria-label="state.fullscreen ? t('退出全屏', 'Exit fullscreen') : t('全屏', 'Fullscreen')"
+          :title="(state.fullscreen ? t('退出全屏', 'Exit fullscreen') : t('全屏', 'Fullscreen')) + ' (F)'"
           @click="game.full()"
         >
           <Minimize v-if="state.fullscreen" />
@@ -85,7 +100,7 @@ const menu = [
     <section class="home-left">
       <div class="wordmark">
         <Logo />
-        <div class="home-cn">
+        <div v-if="!isEnglish" class="home-cn">
           <i></i>
           <h1>极夜狂飙</h1>
           <i></i>
@@ -93,49 +108,58 @@ const menu = [
       </div>
       <MenuList :items="menu" />
     </section>
-    <section class="quick-car" aria-label="当前座驾">
-      <button class="car-step" aria-label="上一辆赛车" @click="game.cycleCar(-1)"><ChevronLeft /></button>
-      <button class="quick-details" aria-label="改装当前赛车" @click="game.go('garage')">
+    <section class="quick-car" :aria-label="t('当前座驾', 'Current car')">
+      <button class="car-step" :aria-label="t('上一辆赛车', 'Previous car')" @click="game.cycleCar(-1)">
+        <ChevronLeft />
+      </button>
+      <button class="quick-details" :aria-label="t('改装当前赛车', 'Customize car')" @click="game.go('garage')">
         <span>
           {{ car.make }}
           <b>{{ car.code }}</b>
         </span>
         <span class="car-dots"><i v-for="(_, i) in cars" :key="i" :class="{ on: i === p.car }"></i></span>
       </button>
-      <button class="car-step" aria-label="下一辆赛车" @click="game.cycleCar(1)"><ChevronRight /></button>
+      <button class="car-step" :aria-label="t('下一辆赛车', 'Next car')" @click="game.cycleCar(1)">
+        <ChevronRight />
+      </button>
     </section>
     <footer class="home-footer">
       <div v-if="state.device === 'keys'" class="hints">
         <span>
           <kbd>↑</kbd>
           <kbd>↓</kbd>
-          选择
+          {{ t('选择', 'Select') }}
         </span>
         <span>
           <kbd>Enter</kbd>
-          确认
+          {{ t('确认', 'Confirm') }}
         </span>
         <span>
           <kbd>Space</kbd>
-          快速比赛
+          {{ t('快速比赛', 'Quick Race') }}
         </span>
       </div>
       <div v-else-if="state.device === 'pad'" class="hints">
         <span>
-          <kbd>十字键</kbd>
-          选择
+          <kbd>{{ t('十字键', 'D-pad') }}</kbd>
+          {{ t('选择', 'Select') }}
         </span>
         <span>
           <kbd>A</kbd>
-          确认
+          {{ t('确认', 'Confirm') }}
         </span>
         <span>
           <kbd>Start</kbd>
-          快速比赛
+          {{ t('快速比赛', 'Quick Race') }}
         </span>
       </div>
-      <button v-else class="text-button" @click="game.start()">快速比赛</button>
-      <button class="station" title="切换音乐 (N)" aria-label="切换音乐" @click="game.cycleSong()">
+      <button v-else class="text-button" @click="game.start()">{{ t('快速比赛', 'Quick Race') }}</button>
+      <button
+        class="station"
+        :title="t('切换音乐 (N)', 'Next track (N)')"
+        :aria-label="t('切换音乐', 'Next track')"
+        @click="game.cycleSong()"
+      >
         <span
           v-if="state.audioReady && !p.settings.muted && p.settings.volume && p.settings.music"
           class="equalizer"
@@ -171,8 +195,44 @@ const menu = [
   top: var(--edge);
 }
 .home-tools {
+  flex: none;
   display: flex;
   gap: calc(8 * var(--u));
+}
+.home-header .home-tools .language-toggle {
+  white-space: nowrap;
+  display: flex;
+  width: auto;
+  gap: 0.45em;
+  padding-inline: 0.8em;
+  font-weight: 700;
+  font-size: max(12px, calc(15 * var(--u)));
+}
+@media (max-width: 480px) {
+  .language-toggle svg {
+    display: none;
+  }
+  .home-header .identity {
+    min-width: 0;
+  }
+  .home-header {
+    gap: 8px;
+  }
+  .home-header .identity-copy {
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+  }
+  .home-header .identity-copy > span {
+    min-width: 0;
+    gap: 5px;
+  }
+  .home-header .identity-copy b {
+    font-size: 12px;
+    letter-spacing: 0;
+  }
+  .home-header .home-tools .language-toggle {
+    padding-inline: 0.5em;
+  }
 }
 .identity {
   display: flex;

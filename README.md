@@ -1,8 +1,16 @@
 # 极夜狂飙 · NIGHTRUSH
 
+简体中文 · [English](README.en.md)
+
 一款可离线游玩的单人 3D 街头赛车游戏。驾驶苍隼穿过霓虹中环的雨幕，在赤霞湾借尾流超车，到零号禁区练连续漂移，最后驶上天穹之巅的黎明高架。
 
-**[下载 Windows x64 免安装版](https://github.com/Stranger6699/NightRush/releases/download/v1.2.0/NightRush-Windows-x64.zip)**　·　**[下载 Android 安装包](https://github.com/Stranger6699/NightRush/releases/download/v1.2.0/NightRush-1.2.0-android.apk)**　·　[正式版说明、源码与校验文件](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.0)
+**[下载 Windows x64 免安装版](https://github.com/Stranger6699/NightRush/releases/download/v1.2.1/NightRush-Windows-x64.zip)**　·　**[下载 Android 安装包](https://github.com/Stranger6699/NightRush/releases/download/v1.2.1/NightRush-1.2.1-android.apk)**　·　[正式版说明、源码与校验文件](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.1)
+
+## V1.2.1 中英文界面
+
+点击主菜单右上角的「English」或「中文」，也可在「游戏设置 → 显示与画面」中切换语言。首次启动时，浏览器或系统使用中文就默认显示简体中文，其他语言环境默认显示英文。手动选择后立即生效，下次启动沿用本机选择。切换语言会保留自定义车手名、车库、赛季和纪录。
+
+英文版的设置路径为 **Settings → Display**。游玩指南、平台安装说明和开发文档均可通过页首的语言链接切换版本。
 
 ![Windows 桌面版主菜单](docs/screens/title.jpg)
 
@@ -140,9 +148,9 @@ npm run desktop
 | `npm run test:rust` | 在前端构建后检查窗口、导航、照片写入和旧版数据库读取 |
 | `npm run balance` | 对三款车和四条赛道执行 216 场模拟驾驶 |
 | `npm run balance -- --formats` | 对五名宿敌执行 480 场对决，另跑 48 场末位淘汰 |
-| `npm run smoke` | 在私有浏览器上下文内检查正式构建、触摸与模拟手柄 |
+| `npm run smoke` | 在私有浏览器上下文内检查正式构建、中英文切换、语言保存、触摸与模拟手柄 |
 | `npm run smoke -- --lap` | 跑两场计时、一次淘汰和一次对决，检查回放、奖励、重载和幽灵 |
-| `node scripts/roadtest.mjs` | 在三种窗口尺寸检查整场比赛、操作界面与音乐切换，加 `--compact` 覆盖另外七种尺寸，加 `--docs` 更新文档截图 |
+| `node scripts/roadtest.mjs` | 在三种窗口尺寸检查整场比赛、操作界面与音乐切换。加 `--compact` 覆盖另外七种尺寸，加 `--en` 检查英文界面，加 `--docs` 更新对应语言的文档截图 |
 | `node scripts/cockpit.mjs` | 对照相机投影和实际着色器输出，检查三款车的坐姿、转向、镜面、雨刷与回头复位，加 `--shots` 保存各画幅截图 |
 | `node scripts/scenes.mjs` | 采集固定雨夜、隧道、末圈场景的帧间隔，加 `--shots` 记录截图 |
 | `node --import tsx scripts/comparison.ts` | 用相同种子、出发顺序和键盘脚本对照第二圈的追逐情况 |
@@ -158,6 +166,7 @@ npm run desktop
 
 ## 代码导览
 
+- [界面语言](src/i18n.ts) 处理语言选择、车型和赛道名称以及圈数文案。组件通过 `t` 提供中英文文本，车辆、赛道和对手名称只在显示时转换。语言偏好保存在 `nightrush.language`，与车手存档分开。
 - [会话与菜单](src/session.ts) 将 Vue 3 界面、输入、存档和声音连接到渲染循环。界面组件位于 `src/ui/`。
 - [车与赛道参数](src/game/catalog.ts) 集中定义车型、涂装、路线、对手和奖牌目标。[赛道采样](src/game/track.ts) 将三维闭合曲线转换为沿路距离、坡度和曲率。
 - [车辆动力学](src/game/vehicle.ts) 和 [竞赛判定](src/game/race.ts) 采用 120 Hz 固定步长。独立于绘制帧率计算碰撞、尾流、漂移、超车和冲线。计时精度通过冲线前后位置插值得到。
@@ -169,7 +178,9 @@ npm run desktop
 
 ## 测试与路线图
 
-[V1.2 验证记录](docs/V1.2-TESTS.md) 列出自动测试、实机范围与仍待验证的场景。可查阅 [V1.2 验收清单](docs/roadmap/v1.2.md)和[版本路线图](docs/roadmap/README.md)。下一版计划为 [V1.3 极夜生涯](docs/roadmap/v1.3.md)。
+V1.2.1 的双语检查覆盖首次启动、主菜单与设置切换、比赛中暂停切换、重新加载和存档保留。英文布局检查覆盖 10 种窗口尺寸。Android 使用 Android 16 模拟器，手柄使用模拟输入，尚未验证实体手机和手柄。
+
+[V1.2.0 验证记录](docs/V1.2-TESTS.md) 列出自动测试、实机范围与仍待验证的场景。可查阅 [V1.2 验收清单](docs/roadmap/v1.2.md)和[版本路线图](docs/roadmap/README.md)。下一版计划为 [V1.3 极夜生涯](docs/roadmap/v1.3.md)。
 
 ## 许可证
 

@@ -45,10 +45,10 @@ async function collectStdlib(licenses, lines) {
   const source = result.status === 0 && join(result.stdout.trim(), 'share/doc/rust/COPYRIGHT-library.html')
   if (source && existsSync(source)) {
     await copyFile(source, join(licenses, 'Rust-stdlib.html'), constants.COPYFILE_EXCL)
-    lines.push('', 'Rust 标准库    Rust-stdlib.html')
+    lines.push('', 'Rust 标准库 / Rust standard library    Rust-stdlib.html')
   } else {
     console.warn('当前工具链未附标准库许可汇总，已记录 Rust 项目许可页面。')
-    lines.push('', 'Rust 标准库    https://www.rust-lang.org/policies/licenses')
+    lines.push('', 'Rust 标准库 / Rust standard library    https://www.rust-lang.org/policies/licenses')
   }
 }
 
@@ -86,7 +86,13 @@ async function collectRust(licenses, lines) {
   const texts = new Map()
   await collectStdlib(licenses, lines)
   await collectLoader(licenses, lines)
-  lines.push('', 'Rust 依赖（含构建依赖）', '下列编号对应 Rust.txt 中去重保存的许可与声明。', '')
+  lines.push(
+    '',
+    'Rust 依赖（含构建依赖）',
+    '下列编号对应 Rust.txt 中去重保存的许可与声明。',
+    'Rust dependencies, including build dependencies. IDs refer to the notices in Rust.txt.',
+    ''
+  )
   for (const pkg of crates.sort((a, b) => a.id.localeCompare(b.id, 'en'))) {
     const dir = dirname(pkg.manifest_path)
     const files = await notices(dir, { declared: pkg.license_file, recursive: true })
@@ -99,14 +105,16 @@ async function collectRust(licenses, lines) {
     }
     for (const file of files) await add(join(dir, file), file.replaceAll(sep, '/'))
     const extra = extraLicenses.get(pkg.name + '@' + pkg.version)
-    if (extra) await add(join(root, 'scripts/licenses', extra), '上游许可 ' + extra)
+    if (extra) await add(join(root, 'scripts/licenses', extra), '上游许可 / Upstream license ' + extra)
     const source = 'https://crates.io/crates/' + pkg.name + '/' + pkg.version
     if (!refs.length) {
       if (!pkg.license) throw new Error('没有许可信息 ' + pkg.name)
       console.warn('依赖包未附独立许可文件，已保留许可标识、作者和来源 ' + pkg.name)
-      refs.push('未附独立许可文件', ...pkg.authors)
+      refs.push('未附独立许可文件 / No separate license file', ...pkg.authors)
     }
-    lines.push([pkg.name, pkg.version, pkg.license || '见许可原文', refs.join(', '), source].join('    '))
+    lines.push(
+      [pkg.name, pkg.version, pkg.license || '见许可原文 / See license text', refs.join(', '), source].join('    ')
+    )
   }
   const content = Array.from(texts, ([text, id]) => id + '\n\n' + text).join('\n\n')
   await writeFile(join(licenses, 'Rust.txt'), textFile(content), { flag: 'wx' })
@@ -122,11 +130,14 @@ export async function collectLicenses(output) {
   const licenses = join(output, 'licenses')
   await mkdir(licenses)
   const lines = [
-    '极夜狂飙 · NIGHTRUSH     第三方许可索引',
+    '极夜狂飙 · NIGHTRUSH     第三方许可索引 / Third-party licenses',
     '',
     '以下列出 npm 锁文件中非开发专用的包，含部分仅用于编译的间接依赖。',
     '许可标识来自包元数据，完整许可、署名与附加条款请查看对应原文。',
     'Lucide 图标的文件另含源自 Feather 的图标许可。',
+    'This list covers non-dev npm packages, including transitive build dependencies.',
+    'See the referenced files for notices, credits and full license terms.',
+    'The Lucide notice also covers icons derived from Feather.',
     '',
   ]
   for (const key of Object.keys(packages).sort()) {
@@ -155,6 +166,8 @@ export async function collectLicenses(output) {
   }
   await collectRust(licenses, lines)
   await writeFile(join(licenses, 'INDEX.txt'), textFile(lines.join('\n') + '\n'), { flag: 'wx' })
-  const guide = await readFile(join(root, 'docs/游玩说明.txt'), 'utf8')
-  await writeFile(join(output, '游玩说明.txt'), textFile(guide), { flag: 'wx' })
+  for (const file of ['游玩说明.txt', 'How to Play.txt']) {
+    const guide = await readFile(join(root, 'docs', file), 'utf8')
+    await writeFile(join(output, file), textFile(guide), { flag: 'wx' })
+  }
 }

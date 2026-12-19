@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { CarFront, Check, ChevronRight, ChevronsRight, RotateCcw, Trophy } from '@lucide/vue'
 import { useSession } from '../session'
+import { isEnglish, label, lapsText, playerName, t } from '../i18n'
 import { cars, courses, difficultyNames, opponents } from '../game/catalog'
 import { newSeason, points, standings } from '../game/championship'
 import { two } from '../game/math'
@@ -18,7 +19,9 @@ const rows = computed(() => standings(season.value))
 const rank = computed(() => rows.value.findIndex(d => d.id === 0) + 1)
 const course = computed(() => Math.min(round.value, courses.length - 1))
 const difficulty = computed(() => season.value.difficulty)
-const btnTitle = computed(() => (done.value ? '新赛季' : p.cup ? '继续赛季' : '首站发车'))
+const btnTitle = computed(() =>
+  done.value ? t('新赛季', 'New Season') : p.cup ? t('继续赛季', 'Continue') : t('首站发车', 'Start Season')
+)
 function choose(i: number) {
   cupDifficulty.value = i
   game.sound('change')
@@ -33,35 +36,41 @@ function enter() {
     <TopBar title="巡回锦标赛" en="Grand Prix">
       <button v-if="p.cup && !done" class="text-button" @click="game.go('resetCup')">
         <RotateCcw />
-        重置赛季
+        {{ t('重置赛季', 'Reset Season') }}
       </button>
       <span v-else class="titles-won">
         <Trophy />
-        冠军
+        {{ t('冠军', 'Titles') }}
         <strong>× {{ p.championships.reduce((a, b) => a + b, 0) }}</strong>
       </span>
     </TopBar>
     <div class="cup-sections">
       <section class="cup-start">
         <div class="cup-card" :style="{ backgroundImage: 'url(./covers/track-' + course + '.webp)' }">
-          <b>{{ done ? '赛季结束' : '第 ' + two(round + 1) + ' 站 / ' + two(courses.length) }}</b>
+          <b>
+            {{
+              done
+                ? t('赛季结束', 'Season Complete')
+                : t(`第 ${two(round + 1)} 站`, `Round ${two(round + 1)}`) + ' / ' + two(courses.length)
+            }}
+          </b>
           <div v-if="done">
-            <p>赛季总排名 · {{ rows[rank - 1].total }} 分</p>
-            <h2>{{ rank === 1 ? '巡回赛冠军' : '第 ' + rank + ' 名' }}</h2>
+            <p>{{ t('赛季总排名', 'Final standings') }} · {{ rows[rank - 1].total }} {{ t('分', 'pts') }}</p>
+            <h2>{{ rank === 1 ? t('巡回赛冠军', 'Champion') : t(`第 ${rank} 名`, `P${rank}`) }}</h2>
           </div>
           <div v-else>
-            <p>{{ courses[course].en }}</p>
-            <h2>{{ courses[course].name }}</h2>
-            <p>1 圈　/　{{ (trackFor(course).length / 1000).toFixed(2) }} km</p>
+            <p v-if="!isEnglish">{{ courses[course].en }}</p>
+            <h2>{{ label(courses[course].name) }}</h2>
+            <p>{{ lapsText(1) }}　/　{{ (trackFor(course).length / 1000).toFixed(2) }} km</p>
           </div>
           <Trophy v-if="done && rank === 1" class="grand-cup" />
         </div>
         <ol class="cup-journey">
-          <li v-for="(t, i) in courses" :key="i" :class="{ current: i === round, completed: round > i }">
+          <li v-for="(track, i) in courses" :key="i" :class="{ current: i === round, completed: round > i }">
             <div></div>
             <p>
               <Check v-if="round > i" />
-              {{ t.name }}
+              {{ label(track.name) }}
             </p>
           </li>
         </ol>
@@ -74,10 +83,10 @@ function enter() {
               :aria-pressed="i === difficulty"
               @click="choose(i)"
             >
-              {{ name }}
+              {{ label(name) }}
             </button>
           </div>
-          <div v-else class="cup-mode">{{ difficultyNames[difficulty] }}难度</div>
+          <div v-else class="cup-mode">{{ label(difficultyNames[difficulty]) }}{{ t('难度', ' difficulty') }}</div>
           <button class="text-button cup-machine" @click="game.go('garage')" :disabled="!!p.cup">
             <CarFront />
             {{ car.make }} {{ car.code }}
@@ -87,29 +96,35 @@ function enter() {
         <p class="cup-note">
           {{
             done
-              ? '本赛季已完成，新赛季可重新选择车辆和难度。'
-              : '四站各跑一圈，全程使用同一辆车和难度。每站结束自动保存积分。'
+              ? t(
+                  '本赛季已完成，新赛季可重新选择车辆和难度。',
+                  'Season complete. Choose a new car and difficulty next season.'
+                )
+              : t(
+                  '四站各跑一圈，全程使用同一辆车和难度。每站结束自动保存积分。',
+                  'Race one lap on each track with the same car and difficulty. Points save after each round.'
+                )
           }}
         </p>
       </section>
       <section class="cup-board">
         <div class="cup-heading">
-          <h2 class="eyebrow">{{ done ? '最终积分榜' : '赛季积分榜' }}</h2>
+          <h2 class="eyebrow">{{ done ? t('最终积分榜', 'Final Standings') : t('赛季积分榜', 'Standings') }}</h2>
           <span>
-            {{ difficultyNames[difficulty] }}赛季个人最高
-            <b>{{ p.bestPoints[difficulty] }} 分</b>
+            {{ label(difficultyNames[difficulty]) }}{{ t('赛季个人最高', ' best') }}
+            <b>{{ p.bestPoints[difficulty] }} {{ t('分', 'pts') }}</b>
           </span>
         </div>
         <div class="league league-legend">
           <span>#</span>
-          <span>车手</span>
+          <span>{{ t('车手', 'Driver') }}</span>
           <span v-for="(_, i) in courses" :key="i">R{{ two(i + 1) }}</span>
-          <span>总分</span>
+          <span>{{ t('总分', 'Total') }}</span>
         </div>
         <div v-for="(row, i) in rows" :key="row.id" class="league league-row" :class="{ self: row.id === 0 }">
           <span>{{ round ? two(i + 1) : '—' }}</span>
           <b>
-            <span>{{ row.id === 0 ? p.name : opponents[row.id - 1].name }}</span>
+            <span>{{ row.id === 0 ? playerName(p.name) : label(opponents[row.id - 1].name) }}</span>
             <small>{{ cars[row.model].make }} {{ cars[row.model].code }}</small>
           </b>
           <span v-for="(_, j) in courses" :key="j" :class="{ victory: row.scores[j] === points[0] }">
@@ -118,16 +133,21 @@ function enter() {
           <strong>{{ row.total }}</strong>
         </div>
         <p class="cup-note">
-          按你冲线时的排名依次获得 {{ points.join(' / ') }} 分。同分时比较各名次的获得次数，再看最近一站排名。
+          {{
+            t(
+              `按你冲线时的排名依次获得 ${points.join(' / ')} 分。同分时比较各名次的获得次数，再看最近一站排名。`,
+              `Positions at your finish earn ${points.join(' / ')} points. Ties go to the most wins, then most seconds and so on, then the latest result.`
+            )
+          }}
         </p>
       </section>
     </div>
     <footer class="cup-footer">
       <span v-if="round">
-        已完成 {{ round }} / {{ courses.length }} 站　
-        <b>总排名 第 {{ rank }} 名</b>
+        {{ t(`已完成 ${round} / ${courses.length} 站`, `${round} / ${courses.length} rounds complete`) }}　
+        <b>{{ t(`总排名 第 ${rank} 名`, `Overall P${rank}`) }}</b>
       </span>
-      <span v-else>赢得赛季冠军，获得奖杯与额外经验。</span>
+      <span v-else>{{ t('赢得赛季冠军，获得奖杯与额外经验。', 'Win the season for a trophy and bonus XP.') }}</span>
       <button data-default class="action primary" @click="enter">
         {{ btnTitle }}
         <ChevronsRight />
@@ -517,6 +537,40 @@ function enter() {
   }
   .cup-footer .action {
     padding: 0 14px;
+  }
+}
+.cup:lang(en) .cup-card h2 {
+  font-family: var(--condensed);
+  text-transform: uppercase;
+  letter-spacing: 0.015em;
+}
+.cup:lang(en) .cup-journey {
+  align-items: flex-start;
+  text-align: center;
+}
+.cup:lang(en) .cup-choices .segment button {
+  padding-inline: 0.5em;
+}
+.cup:lang(en) .cup-heading > span {
+  text-align: right;
+}
+@media (max-width: 980px), (max-height: 585px) {
+  .cup:lang(en) .cup-journey,
+  .cup:lang(en) .cup-heading h2,
+  .cup:lang(en) .cup-choices .segment {
+    font-family: var(--condensed);
+    font-weight: 700;
+    letter-spacing: 0;
+  }
+  .cup:lang(en) .cup-journey li {
+    font-size: 13px;
+  }
+  .cup:lang(en) .cup-choices {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .cup:lang(en) .cup-machine svg:first-child {
+    display: none;
   }
 }
 </style>

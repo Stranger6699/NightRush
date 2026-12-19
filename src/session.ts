@@ -1,4 +1,5 @@
-import { inject, type InjectionKey, nextTick, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, inject, type InjectionKey, nextTick, reactive, ref, shallowRef, watch } from 'vue'
+import { label, setLanguage, t, type Language } from './i18n'
 import { GameAudio } from './audio'
 import { isAndroidApp, saveAndroidPhoto } from './android'
 import { cars, courses, type EventSetup, type Mode } from './game/catalog'
@@ -41,18 +42,18 @@ export type Screen =
   | 'replay'
   | 'exit'
   | 'leave'
-const missText: Record<Miss, string> = {
+const missText = computed<Record<Miss, string>>(() => ({
   [Miss.None]: '',
-  [Miss.Early]: '油门过早',
-  [Miss.Released]: '未保持油门',
-  [Miss.Late]: '错过黄灯',
-  [Miss.Paused]: '倒计时已中断',
-  [Miss.ShortDrift]: '有效漂移不足 0.6 秒',
-  [Miss.WideExit]: '未及时回正',
-  [Miss.Impact]: '发生重撞',
-  [Miss.Reverse]: '逆向行驶',
-  [Miss.Brake]: '踩下刹车',
-}
+  [Miss.Early]: t('油门过早', 'Too early'),
+  [Miss.Released]: t('未保持油门', 'Throttle released'),
+  [Miss.Late]: t('错过黄灯', 'Missed the yellow light'),
+  [Miss.Paused]: t('倒计时已中断', 'Countdown interrupted'),
+  [Miss.ShortDrift]: t('有效漂移不足 0.6 秒', 'Drift under 0.6s'),
+  [Miss.WideExit]: t('未及时回正', 'Straighten up sooner'),
+  [Miss.Impact]: t('发生重撞', 'Heavy impact'),
+  [Miss.Reverse]: t('逆向行驶', 'Wrong way'),
+  [Miss.Brake]: t('踩下刹车', 'Braking'),
+}))
 type Area = 'notice' | 'pass' | 'fuel' | 'drift' | 'skill'
 type Notice = { text: string; detail: string; until: number; priority: number }
 const nextFrame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
@@ -86,7 +87,7 @@ export class Session {
     from: 'home' as Screen,
     device: (matchMedia('(pointer:coarse)').matches ? 'touch' : 'keys') as Device,
     loading: 0,
-    loadingText: '启动引擎',
+    loadingText: t('启动引擎', 'Starting engine'),
     error: '',
     toast: '',
     messages: {} as Partial<Record<Area, Notice>>,
@@ -194,7 +195,7 @@ export class Session {
       'webglcontextlost',
       e => {
         e.preventDefault()
-        this.fail(new Error('显卡连接中断，请重新加载游戏。'))
+        this.fail(new Error(t('显卡连接中断，请重新加载游戏。', 'Graphics connection lost. Reload the game.')))
       },
       { signal }
     )
@@ -211,21 +212,21 @@ export class Session {
     )
     this.audio.configure(this.profile.settings)
     try {
-      await this.loading(0.12, '载入车库')
+      await this.loading(0.12, t('载入车库', 'Loading garage'))
       await Promise.all([
         document.fonts.load('italic 900 32px "Exo 2"'),
         document.fonts.load('900 48px "Exo 2"'),
         document.fonts.load('900 60px "Barlow Condensed"'),
       ])
-      await this.loading(0.34, '构建霓虹街区')
+      await this.loading(0.34, t('构建霓虹街区', 'Building city streets'))
       this.renderer = await GameRenderer.create(canvas, this.profile)
       if (this.disposed) {
         this.renderer.dispose()
         return
       }
-      await this.loading(0.82, '预热着色器')
+      await this.loading(0.82, t('预热着色器', 'Warming up shaders'))
       this.render(0)
-      await this.loading(1, '准备就绪')
+      await this.loading(1, t('准备就绪', 'Ready'))
       this.open('home', false)
       this.raf = requestAnimationFrame(this.tick)
     } catch (e) {
@@ -263,6 +264,14 @@ export class Session {
   sound(kind: 'move' | 'select' | 'back' | 'change' | 'start' = 'move') {
     this.audio.ui(kind)
   }
+  changeLanguage(language: Language) {
+    this.sound('change')
+    // A still-active race notice could otherwise reappear in the old language on resume.
+    this.state.messages = {}
+    this.state.toast = ''
+    if (!setLanguage(language))
+      this.toast(t('无法保存语言选择，本次游戏内有效', 'Language changed for this session only.'))
+  }
   toast(text: string, duration = 2400) {
     clearTimeout(this.toastId)
     this.state.toast = text
@@ -285,41 +294,71 @@ export class Session {
         this.renderer?.impact(value)
         break
       case 'launch':
-        this.hint('完美起步', '免费加速', 1.8, 2, 'skill')
+        this.hint(t('完美起步', 'Perfect Start'), t('免费加速', 'Free boost'), 1.8, 2, 'skill')
         break
       case 'miss':
-        this.hint(value <= Miss.Paused ? '普通起步' : '出弯未命中', missText[value as Miss], 1.75, 1, 'skill')
+        this.hint(
+          value <= Miss.Paused ? t('普通起步', 'Normal Start') : t('出弯未命中', 'Missed Exit'),
+          missText.value[value as Miss],
+          1.75,
+          1,
+          'skill'
+        )
         break
       case 'exit':
-        this.hint('完美出弯', '免费加速', 1.45, 2, 'skill')
+        this.hint(t('完美出弯', 'Perfect Exit'), t('免费加速', 'Free boost'), 1.45, 2, 'skill')
         break
       case 'elimination':
-        this.hint('淘汰', r.all.find(d => d.id === value)?.name ?? '你', 1.65, 5, 'pass')
+        this.hint(t('淘汰', 'Knockout'), label(r.all.find(d => d.id === value)?.name ?? '你'), 1.65, 5, 'pass')
         break
       case 'pass':
         this.hint(
-          value === 1 ? '领跑' : '超越',
-          r.rivals.find(v => v.id === r.lastPass?.driver)?.name ?? 'P' + value,
+          value === 1 ? t('领跑', 'In the Lead') : t('超越', 'Overtake'),
+          label(r.rivals.find(v => v.id === r.lastPass?.driver)?.name) || 'P' + value,
           0.93,
           1,
           'pass'
         )
         break
       case 'lap':
-        this.hint(!r.elimination && r.lap === r.laps ? '最后一圈' : '第 ' + r.lap + ' 圈', timeText(value), 2.1, 5)
+        this.hint(
+          !r.elimination && r.lap === r.laps
+            ? t('最后一圈', 'Final Lap')
+            : t('第 ' + r.lap + ' 圈', 'Lap ' + r.lap),
+          timeText(value),
+          2.1,
+          5
+        )
         break
       case 'pad':
-        this.hint('加速带', Math.round(value) > 0 ? '氮气 +' + Math.round(value) : '氮气已满', 1.15, 2, 'fuel')
+        this.hint(
+          t('加速带', 'Boost Pad'),
+          Math.round(value) > 0 ? t('氮气 +', 'Nitro +') + Math.round(value) : t('氮气已满', 'Nitro full'),
+          1.15,
+          2,
+          'fuel'
+        )
         break
       case 'bank':
-        this.hint(value < 0 ? '连击中断' : '漂移得分', '+' + intText(Math.abs(value)), 1.37, 3, 'drift')
+        this.hint(
+          value < 0 ? t('连击中断', 'Combo Lost') : t('漂移得分', 'Drift Score'),
+          '+' + intText(Math.abs(value)),
+          1.37,
+          3,
+          'drift'
+        )
         break
       case 'sector':
         if (r.sectorDelta !== 0)
-          this.hint('分段计时', (r.sectorDelta > 0 ? '+' : '') + r.sectorDelta.toFixed(3) + ' s', 1.45, 2)
+          this.hint(
+            t('分段计时', 'Split'),
+            (r.sectorDelta > 0 ? '+' : '') + r.sectorDelta.toFixed(3) + ' s',
+            1.45,
+            2
+          )
         break
       case 'reset':
-        this.hint('已复位', '回到赛道', 1.48, 4)
+        this.hint(t('已复位', 'Reset'), t('回到赛道', 'Back on track'), 1.48, 4)
         this.renderer?.resetCamera()
         break
     }
@@ -457,7 +496,7 @@ export class Session {
       else if (document.fullscreenElement) await document.exitFullscreen()
       else await document.documentElement.requestFullscreen()
     } catch {
-      this.toast('当前窗口不支持全屏')
+      this.toast(t('当前窗口不支持全屏', 'Fullscreen unavailable in this window'))
     }
   }
 
@@ -488,7 +527,7 @@ export class Session {
     this.state.skipped = false
     this.rewards.value = null
     try {
-      await this.loading(0.03, courses[setup.course].name)
+      await this.loading(0.03, label(courses[setup.course].name))
       const race = new Race(setup, model, ghost, { showGhost: this.profile.settings.ghost })
       this.tape = new RaceTape(race)
       this.playback.playing = false
@@ -523,13 +562,18 @@ export class Session {
   camera() {
     const settings = this.profile.settings
     settings.camera = mod(this.drivingCamera + 1, this.state.landscape ? 4 : 3)
-    this.toast(['跟车视角', '远景视角', '引擎盖视角', '驾驶舱视角'][settings.camera], 1250)
+    this.toast(
+      [t('跟车视角', 'Chase'), t('远景视角', 'Far'), t('引擎盖视角', 'Hood'), t('驾驶舱视角', 'Cockpit')][
+        settings.camera
+      ],
+      1250
+    )
   }
   openReplay(at?: number) {
     if (!this.tape || this.state.screen !== 'result') return
     const time = at === undefined ? this.tape.start : Math.max(0, at - 3)
     if (time < this.tape.start || time > this.tape.end) {
-      this.toast('该片段已超出回放范围')
+      this.toast(t('该片段已超出回放范围', 'This moment is outside the recorded replay.'))
       return
     }
     const camera = this.profile.settings.minimalMotion ? 1 : 0
@@ -594,17 +638,21 @@ export class Session {
       )
       if (window.nightDesktop || isAndroidApp()) {
         const saved = window.nightDesktop ? await window.nightDesktop.savePhoto(data) : await saveAndroidPhoto(data)
-        this.toast(saved ? '照片已保存至「图片 / NightRush」' : '照片保存失败，请检查图片目录')
+        this.toast(
+          saved
+            ? t('照片已保存至「图片 / NightRush」', 'Photo saved to Pictures/NightRush')
+            : t('照片保存失败，请检查图片目录', 'Could not save photo. Check the Pictures folder.')
+        )
       } else {
         const a = document.createElement('a')
         a.href = data
         a.download = 'NightRush-' + Date.now() + '.png'
         a.click()
-        this.toast('已导出照片')
+        this.toast(t('已导出照片', 'Photo exported'))
       }
       this.sound('select')
     } catch {
-      this.toast('无法保存照片')
+      this.toast(t('无法保存照片', 'Could not save photo'))
     } finally {
       this.state.photoPending = false
     }
@@ -763,7 +811,8 @@ export class Session {
     if (race.result) {
       const bonus = this.inCup ? completeRound(this.profile, race) : 0
       this.rewards.value = finishEvent(this.profile, race.result, race.result.distance, undefined, bonus)
-      if (!this.rewards.value.saved) this.toast('存档空间不足，本次纪录可能无法保存')
+      if (!this.rewards.value.saved)
+        this.toast(t('存档空间不足，本次纪录可能无法保存', 'Storage full. This result may not be saved.'))
       if (!race.elimination) {
         this.finishDrive = new FinishDrive(race)
         this.renderer?.setRaceView(this.finishDrive.view)

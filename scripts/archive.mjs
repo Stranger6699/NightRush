@@ -23,6 +23,7 @@ const requiredGame = [
   'LICENSE',
   stamp,
   '游玩说明.txt',
+  'How to Play.txt',
   'licenses/INDEX.txt',
   'licenses/Rust.txt',
   'licenses/WebView2-LICENSE.txt',
@@ -39,6 +40,8 @@ const requiredGame = [
 // Keep local SDK settings, signing material and build output out of the source ZIP.
 const sourceFolders = ['android/src', 'docs', 'public', 'scripts', 'src', 'src-tauri', 'tests']
 const requiredSource = [
+  'README.md',
+  'README.en.md',
   'package.json',
   'package-lock.json',
   'tsconfig.json',
@@ -62,7 +65,7 @@ const requiredNative = [
   'icons/icon.ico',
   'icons/icon.png',
 ]
-const optionalSource = ['.gitattributes', '.gitignore', 'README.md', 'LICENSE.md', 'CHANGELOG.md', 'NOTICE']
+const optionalSource = ['.gitattributes', '.gitignore', 'LICENSE.md', 'CHANGELOG.md', 'NOTICE']
 const exclude = name =>
   name.startsWith('.') ||
   /^(?:node_modules|dist|release|target|gen|__pycache__|coverage|thumbs.db|desktop.ini|backup(?:s|[-_].*)?)$/i.test(

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { Monitor, Volume2, Gamepad2, RotateCcw, Check, ChevronLeft, ChevronRight, Play } from '@lucide/vue'
+import { isEnglish, t } from '../i18n'
 import { useSession } from '../session'
 import { isAndroidApp } from '../android'
 import { defaultSettings, type Settings } from '../game/profile'
@@ -9,51 +10,79 @@ import TopBar from './TopBar.vue'
 const game = useSession()
 const s = game.profile.settings
 const tab = ref(0)
-const tabs = [
-  { icon: Monitor, name: '显示与画面', en: 'DISPLAY' },
-  { icon: Volume2, name: '声音与电台', en: 'AUDIO' },
-  { icon: Gamepad2, name: '驾驶辅助', en: 'DRIVING' },
-]
-const qualities = [
-  ['auto', '自动'],
-  ['low', '低'],
-  ['medium', '中'],
-  ['high', '高'],
-  ['ultra', '极致'],
-] as const
-const qualityHints = {
-  auto: isAndroidApp() ? '优先保证流畅度，根据帧率调整分辨率，关闭动态路面反射。' : '根据实时帧率调整分辨率。',
-  low: '降低渲染分辨率，关闭动态镜面反射。',
-  medium: '平衡反射精细度和渲染性能。',
-  high: '增强路面反射和多重采样抗锯齿。',
-  ultra: '提高内部分辨率与反射质量，适合高性能显卡。',
-}
-const toggles = [
-  { key: 'bloom', name: '霓虹泛光' },
-  { key: 'rain', name: '雨线、雨滴与雨刷' },
-  { key: 'blur', name: '速度模糊' },
-  { key: 'shake', name: '镜头震动' },
-  { key: 'minimalMotion', name: '减少动态效果' },
-  { key: 'fps', name: '显示帧率' },
-] as const
-const volume = [
-  { key: 'volume', name: '主音量' },
-  { key: 'music', name: '音乐音量' },
-  { key: 'sound', name: '音效音量' },
-] as const
+const tabs = computed(() => [
+  { icon: Monitor, name: t('显示与画面', 'Display'), en: 'DISPLAY' },
+  { icon: Volume2, name: t('声音与电台', 'Audio'), en: 'AUDIO' },
+  { icon: Gamepad2, name: t('驾驶辅助', 'Driving'), en: 'DRIVING' },
+])
+const qualities = computed(
+  () =>
+    [
+      ['auto', t('自动', 'Auto')],
+      ['low', t('低', 'Low')],
+      ['medium', t('中', 'Med')],
+      ['high', t('高', 'High')],
+      ['ultra', t('极致', 'Ultra')],
+    ] as const
+)
+const qualityHints = computed(() => ({
+  auto: isAndroidApp()
+    ? t(
+        '优先保证流畅度，根据帧率调整分辨率，关闭动态路面反射。',
+        'Adaptive resolution with dynamic road reflections off for smoother play.'
+      )
+    : t('根据实时帧率调整分辨率。', 'Resolution adjusts to the current frame rate.'),
+  low: t('降低渲染分辨率，关闭动态镜面反射。', 'Lower resolution with dynamic reflections off.'),
+  medium: t('平衡反射精细度和渲染性能。', 'Balances reflection detail and performance.'),
+  high: t('增强路面反射和多重采样抗锯齿。', 'Improved road reflections and multisample anti-aliasing.'),
+  ultra: t(
+    '提高内部分辨率与反射质量，适合高性能显卡。',
+    'Higher internal resolution and finer reflections for powerful GPUs.'
+  ),
+}))
+const toggles = computed(
+  () =>
+    [
+      { key: 'bloom', name: t('霓虹泛光', 'Neon bloom') },
+      { key: 'rain', name: t('雨线、雨滴与雨刷', 'Rain and wipers') },
+      { key: 'blur', name: t('速度模糊', 'Motion blur') },
+      { key: 'shake', name: t('镜头震动', 'Camera shake') },
+      { key: 'minimalMotion', name: t('减少动态效果', 'Reduce motion') },
+      { key: 'fps', name: t('显示帧率', 'Show FPS') },
+    ] as const
+)
+const volume = computed(
+  () =>
+    [
+      { key: 'volume', name: t('主音量', 'Master volume') },
+      { key: 'music', name: t('音乐音量', 'Music volume') },
+      { key: 'sound', name: t('音效音量', 'Effects volume') },
+    ] as const
+)
 const reduced = computed(() => s.minimalMotion)
-const assists = ['关闭', '标准', '增强']
-const cameras = ['跟车', '远景', '引擎盖', '驾驶舱']
-const seats = ['开阔', '均衡', '沉浸']
+const assists = computed(() => [t('关闭', 'Off'), t('标准', 'Normal'), t('增强', 'Strong')])
+const cameras = computed(() => [t('跟车', 'Chase'), t('远景', 'Far'), t('引擎盖', 'Hood'), t('驾驶舱', 'Cockpit')])
+const seats = computed(() => [t('开阔', 'Wide'), t('均衡', 'Balanced'), t('沉浸', 'Close')])
 const keys: (keyof Settings)[][] = [
   ['quality', 'bloom', 'rain', 'blur', 'shake', 'minimalMotion', 'fps'],
   ['volume', 'music', 'sound', 'muted', 'song'],
   ['camera', 'seat', 'assist', 'steering', 'stick', 'coach', 'autoGas', 'ghost'],
 ]
-const sensitivities = [
-  { key: 'steering', name: '按键与触屏', hint: '数值越高，打满方向越快' },
-  { key: 'stick', name: '摇杆灵敏度', hint: '调整小幅转向的响应，保留满舵' },
-] as const
+const sensitivities = computed(
+  () =>
+    [
+      {
+        key: 'steering',
+        name: t('按键与触屏', 'Keys and touch'),
+        hint: t('数值越高，打满方向越快', 'Higher values turn the wheels faster'),
+      },
+      {
+        key: 'stick',
+        name: t('摇杆灵敏度', 'Stick sensitivity'),
+        hint: t('调整小幅转向的响应，保留满舵', 'Adjusts small inputs without limiting full lock'),
+      },
+    ] as const
+)
 function chooseTab(index: number) {
   tab.value = index
   game.sound('change')
@@ -66,7 +95,7 @@ function restore() {
   const defaults = defaultSettings(matchMedia('(prefers-reduced-motion: reduce)').matches)
   for (const key of keys[tab.value]) Object.assign(s, { [key]: defaults[key] })
   game.sound('change')
-  game.toast('已恢复本页默认设置')
+  game.toast(t('已恢复本页默认设置', 'Tab reset to defaults'))
 }
 function toggle(
   k: 'shake' | 'blur' | 'rain' | 'bloom' | 'fps' | 'minimalMotion' | 'muted' | 'autoGas' | 'coach' | 'ghost'
@@ -83,23 +112,23 @@ function disabled(key: string) {
     <TopBar title="游戏设置" en="Settings">
       <button class="text-button" @click="restore">
         <RotateCcw />
-        恢复本页默认
+        {{ t('恢复本页默认', 'Reset tab') }}
       </button>
     </TopBar>
     <section class="preferences">
-      <nav aria-label="设置分类" class="tab-list">
+      <nav :aria-label="t('设置分类', 'Settings tabs')" class="tab-list">
         <button
-          v-for="(t, i) in tabs"
+          v-for="(tabInfo, i) in tabs"
           :key="i"
           :aria-pressed="tab === i"
           :class="{ current: i === tab }"
           :data-default="i === 0 ? true : undefined"
           @click="chooseTab(i)"
         >
-          <component :is="t.icon" />
+          <component :is="tabInfo.icon" />
           <span>
-            {{ t.name }}
-            <b>{{ t.en }}</b>
+            {{ tabInfo.name }}
+            <b v-if="!isEnglish">{{ tabInfo.en }}</b>
           </span>
           <ChevronRight class="tab-arrow" />
         </button>
@@ -107,7 +136,28 @@ function disabled(key: string) {
       <div class="pref-box" :key="tab">
         <template v-if="tab === 0">
           <div class="setting-row">
-            <span>画面质量</span>
+            <span id="language-label">{{ t('界面语言', 'Language') }}</span>
+            <div class="segment" role="group" aria-labelledby="language-label">
+              <button
+                lang="zh-CN"
+                :aria-pressed="!isEnglish"
+                :class="{ selected: !isEnglish }"
+                @click="game.changeLanguage('zh')"
+              >
+                中文
+              </button>
+              <button
+                lang="en"
+                :aria-pressed="isEnglish"
+                :class="{ selected: isEnglish }"
+                @click="game.changeLanguage('en')"
+              >
+                English
+              </button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <span>{{ t('画面质量', 'Quality') }}</span>
             <div class="segment">
               <button
                 v-for="q in qualities"
@@ -122,30 +172,36 @@ function disabled(key: string) {
           </div>
           <p class="pref-text">{{ qualityHints[s.quality] }}</p>
           <div v-if="!isAndroidApp()" class="setting-row">
-            <span>全屏显示</span>
+            <span>{{ t('全屏显示', 'Fullscreen') }}</span>
             <button
               class="toggle"
               role="switch"
-              aria-label="全屏显示"
+              :aria-label="t('全屏显示', 'Fullscreen')"
               :aria-checked="game.state.fullscreen"
               @click="game.full()"
             >
               <i></i>
             </button>
           </div>
-          <div v-for="t in toggles" :key="t.key" class="setting-row">
+          <div v-for="option in toggles" :key="option.key" class="setting-row">
             <span>
-              {{ t.name }}
-              <small v-if="t.key === 'rain' && reduced">仅保留静态雨滴和轮胎水雾</small>
-              <small v-if="t.key === 'minimalMotion'">关闭镜头晃动、雨线、雨刷和动态模糊</small>
+              {{ option.name }}
+              <small v-if="option.key === 'rain' && reduced">
+                {{ t('仅保留静态雨滴和轮胎水雾', 'Static drops and tire spray only') }}
+              </small>
+              <small v-if="option.key === 'minimalMotion'">
+                {{
+                  t('关闭镜头晃动、雨线、雨刷和动态模糊', 'Disables shake, rain streaks, wipers and motion blur')
+                }}
+              </small>
             </span>
             <button
               class="toggle"
               role="switch"
-              :aria-label="t.name"
-              :disabled="disabled(t.key)"
-              :aria-checked="s[t.key] && !disabled(t.key)"
-              @click="toggle(t.key)"
+              :aria-label="option.name"
+              :disabled="disabled(option.key)"
+              :aria-checked="s[option.key] && !disabled(option.key)"
+              @click="toggle(option.key)"
             >
               <i></i>
             </button>
@@ -153,8 +209,14 @@ function disabled(key: string) {
         </template>
         <template v-else-if="tab === 1">
           <div class="setting-row">
-            <span>静音</span>
-            <button class="toggle" aria-label="静音" role="switch" :aria-checked="s.muted" @click="toggle('muted')">
+            <span>{{ t('静音', 'Mute') }}</span>
+            <button
+              class="toggle"
+              :aria-label="t('静音', 'Mute')"
+              role="switch"
+              :aria-checked="s.muted"
+              @click="toggle('muted')"
+            >
               <i></i>
             </button>
           </div>
@@ -175,7 +237,7 @@ function disabled(key: string) {
               <b>{{ s[v.key] }}%</b>
             </span>
           </label>
-          <h3 class="eyebrow">夜驰电台</h3>
+          <h3 class="eyebrow">{{ t('夜驰电台', 'NightRush Radio') }}</h3>
           <div class="song-set">
             <button
               v-for="(song, i) in songs"
@@ -188,11 +250,13 @@ function disabled(key: string) {
               {{ song }}
             </button>
           </div>
-          <p v-if="game.state.device !== 'touch'" class="pref-text">按 N 切换曲目，按 M 切换静音。</p>
+          <p v-if="game.state.device !== 'touch'" class="pref-text">
+            {{ t('按 N 切换曲目，按 M 切换静音。', 'Press N to skip tracks and M to mute.') }}
+          </p>
         </template>
         <template v-else>
           <div class="setting-row">
-            <span>驾驶视角</span>
+            <span>{{ t('驾驶视角', 'Camera') }}</span>
             <div class="segment">
               <button
                 v-for="(m, i) in cameras"
@@ -207,10 +271,14 @@ function disabled(key: string) {
             </div>
           </div>
           <p v-if="!game.state.landscape" class="pref-text">
-            驾驶舱仅在横屏可用{{ s.camera === 3 ? '，横屏后自动恢复' : '' }}。
+            {{
+              s.camera === 3
+                ? t('驾驶舱仅在横屏可用，横屏后自动恢复。', 'Cockpit view will return in landscape.')
+                : t('驾驶舱仅在横屏可用。', 'Cockpit view requires landscape.')
+            }}
           </p>
           <div v-if="game.drivingCamera === 3" class="setting-row">
-            <span>座舱视野</span>
+            <span>{{ t('座舱视野', 'Cockpit view') }}</span>
             <div class="segment">
               <button
                 v-for="(label, i) in seats"
@@ -224,7 +292,7 @@ function disabled(key: string) {
             </div>
           </div>
           <div class="setting-row">
-            <span>转向辅助</span>
+            <span>{{ t('转向辅助', 'Steering assist') }}</span>
             <div class="segment">
               <button
                 v-for="(m, i) in assists"
@@ -239,9 +307,15 @@ function disabled(key: string) {
           <p class="pref-text">
             {{
               [
-                '完全由车手控制方向，松开转向后保持当前车头朝向。',
-                '出弯时轻微回正，便于键盘操作。',
-                '增强过弯引导，仍需根据弯道控制方向和车速。',
+                t(
+                  '完全由车手控制方向，松开转向后保持当前车头朝向。',
+                  'Manual steering. Release to keep your current heading.'
+                ),
+                t('出弯时轻微回正，便于键盘操作。', 'Gently straightens the car on exit. Good for keyboards.'),
+                t(
+                  '增强过弯引导，仍需根据弯道控制方向和车速。',
+                  'More steering help in corners. You still control your line and speed.'
+                ),
               ][s.assist]
             }}
           </p>
@@ -265,13 +339,13 @@ function disabled(key: string) {
           </label>
           <div class="setting-row">
             <span>
-              自动油门
-              <small>按住刹车时临时解除</small>
+              {{ t('自动油门', 'Auto throttle') }}
+              <small>{{ t('按住刹车时临时解除', 'Hold the brake to override') }}</small>
             </span>
             <button
               class="toggle"
               role="switch"
-              aria-label="自动油门"
+              :aria-label="t('自动油门', 'Auto throttle')"
               :aria-checked="s.autoGas"
               @click="toggle('autoGas')"
             >
@@ -280,13 +354,13 @@ function disabled(key: string) {
           </div>
           <div class="setting-row">
             <span>
-              尾流练习
-              <small>比赛中可跳过跟车引导</small>
+              {{ t('尾流练习', 'Slipstream practice') }}
+              <small>{{ t('比赛中可跳过跟车引导', 'Skip the tutorial during a race') }}</small>
             </span>
             <button
               class="toggle"
               role="switch"
-              aria-label="尾流练习"
+              :aria-label="t('尾流练习', 'Slipstream practice')"
               :aria-checked="s.coach"
               @click="toggle('coach')"
             >
@@ -295,31 +369,38 @@ function disabled(key: string) {
           </div>
           <div class="setting-row">
             <span>
-              计时赛幽灵车
-              <small>与本机最佳成绩同跑</small>
+              {{ t('计时赛幽灵车', 'Time Attack ghost') }}
+              <small>{{ t('与本机最佳成绩同跑', 'Race your local best') }}</small>
             </span>
             <button
               class="toggle"
               role="switch"
-              aria-label="计时赛幽灵车"
+              :aria-label="t('计时赛幽灵车', 'Time Attack ghost')"
               :aria-checked="s.ghost"
               @click="toggle('ghost')"
             >
               <i></i>
             </button>
           </div>
-          <p class="pref-text">下次计时挑战生效。隐藏幽灵车仍可在赛后对比分段。</p>
+          <p class="pref-text">
+            {{
+              t(
+                '下次计时挑战生效。隐藏幽灵车仍可在赛后对比分段。',
+                'Applies to the next Time Attack. You can still compare splits with the ghost hidden.'
+              )
+            }}
+          </p>
         </template>
       </div>
     </section>
     <footer class="pref-footer">
       <button class="text-button" @click="game.back()">
         <ChevronLeft />
-        返回
+        {{ t('返回', 'Back') }}
       </button>
       <span v-if="game.state.saving">
         <Check />
-        自动保存
+        {{ t('自动保存', 'Autosave') }}
       </span>
     </footer>
   </main>
@@ -518,5 +599,30 @@ function disabled(key: string) {
 .pref-footer > span svg {
   width: 1.2em;
   color: var(--acid);
+}
+.setting-row:lang(en) {
+  letter-spacing: 0;
+}
+@media (max-width: 740px) {
+  .pref-box .setting-row:lang(en) .segment button {
+    padding-inline: 0.5em;
+  }
+  .pref-box .setting-row:lang(en):has(.segment) {
+    flex-wrap: wrap;
+    padding-block: 6px;
+  }
+  .setting-row:lang(en) small {
+    display: block;
+    margin: 2px 0;
+  }
+}
+@media (max-width: 480px) {
+  .pref-box .setting-row:lang(en):has(.range-wrap) {
+    flex-wrap: wrap;
+    padding-block: 0.65em;
+  }
+  .pref-box .setting-row:lang(en) .range-wrap {
+    flex: 1 0 100%;
+  }
 }
 </style>

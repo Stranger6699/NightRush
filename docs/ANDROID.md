@@ -1,15 +1,19 @@
-# 极夜狂飙 v1.2.0 · Android 安装与触控指南
+# 极夜狂飙 V1.2.1 · Android 安装与触控指南
 
-**[下载 Android 安装包](https://github.com/Stranger6699/NightRush/releases/download/v1.2.0/NightRush-1.2.0-android.apk)** · [SHA-256 校验文件](https://github.com/Stranger6699/NightRush/releases/download/v1.2.0/NightRush-1.2.0-android.apk.sha256) · [返回游戏主页](../README.md)
+简体中文 · [English](ANDROID.en.md) · [返回游戏主页](../README.md)
+
+**[下载 Android 安装包](https://github.com/Stranger6699/NightRush/releases/download/v1.2.1/NightRush-1.2.1-android.apk)** · [SHA-256 校验文件](https://github.com/Stranger6699/NightRush/releases/download/v1.2.1/NightRush-1.2.1-android.apk.sha256)
 
 需要 Android 10 或更新版本、Android 系统 WebView 105 或更新版本，以及支持 WebGL 2 的图形硬件。安装后可以离线游玩。
 
-下方截图取自安装 V1.2.0 正式包的 Android 16 模拟器，分辨率为 1600 × 720。手机的屏幕比例与系统导航设置会影响触控区域的位置。
+手机桌面上的应用名称、WebView 更新提示和画面中断弹窗跟随系统语言。游戏内的语言选项只影响游戏界面。
+
+下方主菜单和比赛截图分别取自 V1.2.1 和 V1.2.0 正式包，均在 Android 16 模拟器上以 1600 × 720 分辨率截取。手机的屏幕比例与系统导航设置会影响触控区域的位置。
 
 ## 安装和第一场比赛
 
-1. 在手机上打开下载好的 `NightRush-1.2.0-android.apk`，按系统提示安装。已有同签名的旧版时，选择更新即可保留进度。**卸载或清除应用数据会删除本机存档。**
-2. 打开「极夜狂飙」，将手机向左或向右转到横屏。点车名两侧的箭头换车，点左下角「快速比赛」直接发车。想自选赛道和模式，点「开始竞速」。
+1. 在手机上打开下载好的 `NightRush-1.2.1-android.apk`，按系统提示安装。已有同签名的旧版时，选择更新即可保留进度。**卸载或清除应用数据会删除本机存档。**
+2. 打开「极夜狂飙」，将手机向左或向右转到横屏。在主菜单或「游戏设置 → 显示与画面」（Settings → Display）切换简体中文和 English，下次启动会沿用选择。点车名两侧的箭头换车，点左下角「快速比赛」直接发车。想自选赛道和模式，点「开始竞速」。
 3. 等倒计时最后一盏黄灯亮起时按住右下角「油门」。时机合适就能触发「完美起步」，获得一次免费加速。
 
 ![Android 主菜单，左下角是快速比赛，车名 VELORA VX 两侧可切换车辆](screens/android-home.png)
@@ -50,7 +54,7 @@ npm run apk
 以下命令用于已配置 `ANDROID_HOME` 的 Windows 开发机，安装命令假定只连接了一台测试设备。
 
 ```powershell
-$apk = 'release/android/NightRush-1.2.0-android.apk'
+$apk = 'release/android/NightRush-1.2.1-android.apk'
 if ((Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash -ne ((Get-Content -LiteralPath "$apk.sha256") -split '\s+')[0]) {
     throw 'APK 校验未通过'
 }

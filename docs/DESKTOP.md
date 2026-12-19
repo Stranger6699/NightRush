@@ -1,8 +1,12 @@
-# 极夜狂飙 V1.2.0 · Windows 桌面版
+# 极夜狂飙 V1.2.1 · Windows 桌面版
+
+简体中文 · [English](DESKTOP.en.md) · [返回游戏主页](../README.md)
 
 ## 运行与升级
 
-下载 [Windows x64 免安装包](https://github.com/Stranger6699/NightRush/releases/download/v1.2.0/NightRush-Windows-x64.zip)，完整解压到新文件夹，双击 `NightRush-win32-x64/NightRush.exe`。程序使用当前账户权限，未经代码签名。游戏的前端、字体、美术和三首原声及各自的末圈加强段均已嵌入 EXE。
+下载 [Windows x64 免安装包](https://github.com/Stranger6699/NightRush/releases/download/v1.2.1/NightRush-Windows-x64.zip)，完整解压到新文件夹，双击 `NightRush-win32-x64/NightRush.exe`。程序使用当前账户权限，未经代码签名。游戏的前端、字体、美术和三首原声及各自的末圈加强段均已嵌入 EXE。
+
+主菜单和「游戏设置 → 显示与画面」（Settings → Display）均可切换简体中文和 English。选择会保存在本机。V1.2.0 玩家用原 Windows 账户启动新版即可沿用存档。
 
 ![Windows 正式版主菜单](screens/title.jpg)
 
@@ -13,7 +17,7 @@
 
 ### 从 V1.1 升级
 
-关闭旧版，用原 Windows 账户启动 V1.2.0。正式版沿用 V1.1 的 WebView2 存档目录。首次启动后可在「我的车库」确认涂装，在「巡回锦标赛」确认未完成的赛季，在「车手档案 → 旧版纪录」查阅历史成绩。V1.2.0-rc.1 使用独立的试玩档案，正式版不会自动合并试玩进度。
+关闭旧版，用原 Windows 账户启动 V1.2.1。正式版沿用 V1.1 的 WebView2 存档目录。首次启动后可在「我的车库」确认涂装，在「巡回锦标赛」确认未完成的赛季，在「车手档案 → 旧版纪录」查阅历史成绩。V1.2.0-rc.1 使用独立的试玩档案，正式版不会自动合并试玩进度。
 
 新档写在 `nightrush.v1.r12`，使用 `rules: "1.2"` 规则，幽灵车写在 `nightrush.v1.r12.ghost.0` 至 `.3`。原档 `nightrush.v1` 和旧幽灵键保留。完成首次计时挑战后，再跑一场即可与新规则下的最佳幽灵对照。
 
@@ -50,7 +54,7 @@ node scripts/archive.mjs --verify
 
 打包和验证从 `package.json` 读取版本。正式版输出到 `release/`，候选版输出到独立的版本子目录。开发版 Vite、Tauri 调试版和发行包使用相同的赛事规则。
 
-- `release/NightRush-Windows-x64.zip` 包含 `NightRush.exe`、中文游玩说明、`build.sha256`、项目的 MIT 许可证和第三方许可。请保留随附的许可文件。
+- `release/NightRush-Windows-x64.zip` 包含 `NightRush.exe`、[中文游玩说明](游玩说明.txt)、[英文游玩说明](How%20to%20Play.txt)、`build.sha256`、项目的 MIT 许可证和第三方许可。请保留随附的许可文件。
 - `release/NightRush-Source.zip` 包含前端、Windows 和 Android 源码、npm 和 Cargo 锁文件、Gradle Wrapper、图标、音频、美术、脚本、测试和文档。第三方许可索引位于 `third-party/licenses/INDEX.txt`。
 - `release/SHA256SUMS.txt` 记录两份 ZIP 的校验值。可在 PowerShell 中运行 `Get-FileHash -Algorithm SHA256 -LiteralPath .\NightRush-Windows-x64.zip` 对照检查。
 
@@ -58,7 +62,7 @@ node scripts/archive.mjs --verify
 
 ## 桌面接口与验证
 
-`src/desktop.ts` 将全屏、退出、照片导出接到原有的 `window.nightDesktop` 接口。Tauri 只允许游戏主页重新加载，拒绝外部页面导航和新窗口。窗口权限限于主窗口的全屏读取、全屏设置与关闭。Rust 照片命令只接收 PNG 数据，检查体积、尺寸和图像内容，在系统图片目录中独占创建带时间戳和随机标识的文件。
+`src/desktop.ts` 将全屏、退出、照片导出接到原有的 `window.nightDesktop` 接口。Tauri 只允许游戏主页重新加载，拒绝外部页面导航和新窗口。窗口权限限于主窗口的全屏读取、全屏切换、标题更新与关闭。切换界面语言时，窗口标题随之更新。Rust 照片命令只接收 PNG 数据，检查体积、尺寸和图像内容，在系统图片目录中独占创建带时间戳和随机标识的文件。
 
 ```powershell
 npm test
@@ -78,4 +82,6 @@ npm run smoke:desktop -- --lap --previous-exe .\.qa\v1.1.0\NightRush.exe
 
 ### 更新文档截图
 
-用 `npm run smoke:desktop -- --lap --docs` 在全新测试档案中截取主菜单、车库、锦标赛、赛事选择、氮气加速和前方跟拍。另用 `node scripts/roadtest.mjs --docs` 从浏览器截取四条赛道、宿敌选择、淘汰倒计时和计时分段。两组图片都写入 [screens](screens/)，更新后重新生成源码归档。
+用 `npm run smoke:desktop -- --lap --docs` 在全新测试档案中截取中英文版的主菜单、车库、锦标赛和赛事选择，以及中文版的氮气加速和前方跟拍。
+
+另用 `node scripts/roadtest.mjs --docs` 从浏览器截取四条赛道、宿敌选择、淘汰倒计时和计时分段。加 `--en` 可截取对应的英文界面及英文版的跟车回放。两组图片都写入 [screens](screens/)，英文版文件名以 `-en.jpg` 结尾。更新后重新生成源码归档。

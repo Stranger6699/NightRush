@@ -1,27 +1,32 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { Play, RotateCcw, Camera, Settings, Keyboard, LogOut } from '@lucide/vue'
 import { useSession } from '../session'
+import { isEnglish, label, t } from '../i18n'
 import { modes } from '../game/catalog'
 import { timeText } from '../game/math'
 import MenuList from './MenuList.vue'
 const game = useSession()
 const race = game.race.value!
-const menu = [
-  { icon: Play, label: '继续比赛', run: () => game.resume() },
-  { icon: RotateCcw, label: '重新开始', run: () => game.start() },
-  { icon: Camera, label: '拍照模式', run: () => game.go('photo') },
-  { icon: Settings, label: '游戏设置', run: () => game.go('settings') },
-  { icon: Keyboard, label: '操作指南', run: () => game.go('guide') },
-  { icon: LogOut, label: '退出比赛', run: () => game.go('leave') },
-]
+const menu = computed(() => [
+  { icon: Play, label: t('继续比赛', 'Resume'), run: () => game.resume() },
+  { icon: RotateCcw, label: t('重新开始', 'Restart'), run: () => game.start() },
+  { icon: Camera, label: t('拍照模式', 'Photo Mode'), run: () => game.go('photo') },
+  { icon: Settings, label: t('游戏设置', 'Settings'), run: () => game.go('settings') },
+  { icon: Keyboard, label: t('操作指南', 'How to Play'), run: () => game.go('guide') },
+  { icon: LogOut, label: t('退出比赛', 'Quit Race'), run: () => game.go('leave') },
+])
 </script>
 <template>
   <main class="page pause-menu" data-page>
     <section>
-      <div class="english acid">{{ game.inCup ? '锦标赛 · 第 ' + (race.setup.course + 1) + ' 站' : 'PAUSED' }}</div>
-      <h1>比赛暂停</h1>
+      <div v-if="game.inCup" class="english acid">
+        {{ t('锦标赛 · 第 ' + (race.setup.course + 1) + ' 站', 'Grand Prix · Round ' + (race.setup.course + 1)) }}
+      </div>
+      <div v-else-if="!isEnglish" class="english acid">PAUSED</div>
+      <h1>{{ t('比赛暂停', 'Paused') }}</h1>
       <p>
-        {{ race.track.course.name }} · {{ modes.find(m => m.id === race.setup.mode)?.name }}
+        {{ label(race.track.course.name) }} · {{ label(modes.find(m => m.id === race.setup.mode)?.name) }}
         <span>{{ timeText(race.elapsed) }}</span>
       </p>
       <MenuList :items="menu" />
@@ -61,5 +66,15 @@ const menu = [
 .pause-menu p span {
   font-family: var(--mono);
   color: white;
+}
+.pause-menu:lang(en) h1 {
+  font-family: var(--display);
+  font-weight: 900;
+  letter-spacing: 0.015em;
+}
+.pause-menu:lang(en) p {
+  min-width: min(78vw, 255px);
+  letter-spacing: normal;
+  gap: 0.45em;
 }
 </style>

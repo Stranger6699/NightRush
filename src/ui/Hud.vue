@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { Timer, Trophy, Wind, Siren, AlertTriangle } from '@lucide/vue'
 import { useSession } from '../session'
+import { isEnglish, label, playerName, t } from '../i18n'
 import { clamp, intText, timeText, two } from '../game/math'
 import { cutTimes, lastCut } from '../game/race'
 import { bestFor } from '../game/profile'
@@ -23,9 +24,32 @@ const arrows = [
   'M6 32V15C6 1 26 1 26 15V24M18 16L26 24L34 16',
 ]
 const mode = race.setup.mode
-const launchHints = { wait: '黄灯时按住油门', press: '现在踩油门！', held: '保持油门', normal: '正常起步' }
+const launchHints = computed(() => ({
+  wait: t('黄灯时按住油门', 'Hold throttle on yellow'),
+  press: t('现在踩油门！', 'Throttle now!'),
+  held: t('保持油门', 'Hold throttle'),
+  normal: t('正常起步', 'Normal start'),
+}))
+const turnGrades = computed(() =>
+  isEnglish.value ? ['', 'Easy', 'Medium', 'Sharp'] : ['', '缓弯', '中弯', '急弯']
+)
+function turnText(left: boolean, grade: number) {
+  const bend = turnGrades.value[grade]
+  return isEnglish.value ? bend + (left ? ' left' : ' right') : (left ? '左' : '右') + bend
+}
 const best = bestFor(p, race.setup.course, mode)
 const touch = computed(() => state.device === 'touch')
+const lessons = computed(() => {
+  const boostKey = state.device === 'pad' ? 'LB' : touch.value ? t('氮气', 'Nitro') : 'Shift'
+  return {
+    follow: t('跟在前车正后方', 'Line up behind a car'),
+    hold: t('保持车距，积蓄氮气', 'Stay close to charge'),
+    pull: t('向侧面切出尾流', 'Pull out to the side'),
+    boost: t('按 ' + boostKey + ' 加速超车', 'Press ' + boostKey + ' to pass'),
+    pass: t('保持加速，超过前车', 'Keep boosting to pass'),
+    passed: t('尾流超车完成', 'Slipstream pass!'),
+  }
+})
 const hud = computed(() => {
   const frame = pulse.value
   const car = race.player
@@ -37,17 +61,6 @@ const hud = computed(() => {
     p.settings.coach && !state.skipped && !race.wrongWay && !(danger && danger.seconds <= 5)
       ? race.practice
       : undefined
-  const boostKey = state.device === 'pad' ? 'LB' : touch.value ? '氮气' : 'Shift'
-  const lesson =
-    practice &&
-    {
-      follow: '跟在前车正后方',
-      hold: '保持车距，积蓄氮气',
-      pull: '向侧面切出尾流',
-      boost: '按 ' + boostKey + ' 加速超车',
-      pass: '保持加速，超过前车',
-      passed: '尾流超车完成',
-    }[practice]
   const gap = race.duel ? Math.round(car.s - race.rivals[0].s) : 0
   return {
     frame,
@@ -60,12 +73,16 @@ const hud = computed(() => {
     nitro: car.nitro,
     boost: car.powered,
     draft: race.draft > 0 && !car.powered && car.nitro < 100,
-    lesson,
+    lesson: practice && lessons.value[practice],
     practice,
     survivors: ranks.length,
     danger,
     gap,
-    align: race.driftExit.correcting ? '回正车头' : race.driftExit.ready ? '松手刹后回正' : '',
+    align: race.driftExit.correcting
+      ? t('回正车头', 'Straighten up')
+      : race.driftExit.ready
+        ? t('松手刹后回正', 'Release drift, then straighten')
+        : '',
     clock: timeText(race.elapsed),
     lapTime: timeText(race.timeInLap),
     bestLap: race.bestLap ? timeText(race.bestLap) : '––:––.–––',
@@ -78,9 +95,12 @@ const hud = computed(() => {
     ghost: race.ghostActive ? (race.ghostDelta >= 0 ? '+' : '') + race.ghostDelta.toFixed(2) + ' s' : '',
     guide: race.turn,
     wrong: race.wrongWay,
-    ranks: ranks
-      .slice(offset, offset + 3)
-      .map((v, i) => ({ id: v.id, name: v.id === 0 ? p.name : v.name, n: offset + i + 1, delta: v.s - car.s })),
+    ranks: ranks.slice(offset, offset + 3).map((v, i) => ({
+      id: v.id,
+      name: v.id === 0 ? playerName(p.name) : label(v.name),
+      n: offset + i + 1,
+      delta: v.s - car.s,
+    })),
   }
 })
 const count = computed(() => Math.min(3, Math.ceil(state.countdown)))
@@ -111,23 +131,23 @@ function secondaryTap(e: PointerEvent) {
     <section class="hud-rank">
       <div v-if="field" class="counters">
         <div>
-          <small>排名</small>
+          <small>{{ t('排名', 'POS') }}</small>
           <b>{{ hud.pos }}</b>
           <em>/ {{ hud.survivors }}</em>
         </div>
         <div v-if="hud.danger" class="cut-timer" :class="{ urgent: hud.danger.seconds <= 5 }">
-          <small>{{ hud.danger.final ? '最后淘汰' : '下次淘汰' }}</small>
+          <small>{{ hud.danger.final ? t('最后淘汰', 'Final cut') : t('下次淘汰', 'Next cut') }}</small>
           <b>{{ two(hud.danger.seconds) }}</b>
           <em>s</em>
         </div>
         <div v-else>
-          <small>圈数</small>
+          <small>{{ t('圈数', 'LAP') }}</small>
           <b>{{ hud.lap }}</b>
           <em>/ {{ race.laps }}</em>
         </div>
       </div>
       <div v-else class="solo-figure">
-        <small>{{ mode === 'time' ? '计时挑战' : '漂移挑战' }}</small>
+        <small>{{ mode === 'time' ? label('计时挑战') : label('漂移挑战') }}</small>
         <b v-if="mode === 'time'">
           {{ Math.floor(100 * hud.progress) }}
           <em>%</em>
@@ -142,19 +162,21 @@ function secondaryTap(e: PointerEvent) {
           <i>{{ two(v.n) }}</i>
           <span>{{ v.name }}</span>
           <small v-if="v.id !== 0">{{ v.delta > 0 ? '+' : '' }}{{ Math.round(v.delta) }} m</small>
-          <span v-else class="you">你</span>
+          <span v-else class="you">{{ label('你') }}</span>
         </div>
       </div>
       <div v-else-if="hud.ghost" class="time-gap" :class="{ ahead: race.ghostDelta <= 0 }">
-        幽灵车 {{ hud.ghost }}
+        {{ t('幽灵车', 'Ghost') }} {{ hud.ghost }}
       </div>
       <div v-else class="target-goal">
         <Trophy />
-        金牌 {{ mode === 'time' ? timeText(track.course.targets[0]) : intText(track.course.scores[0]) }}
+        {{ t('金牌', 'Gold') }}
+        {{ mode === 'time' ? timeText(track.course.targets[0]) : intText(track.course.scores[0]) }}
       </div>
       <div v-if="race.duel" class="duel-gap" :class="{ ahead: hud.pos === 1 }">
-        {{ hud.gap === 0 ? '与' : hud.gap > 0 ? '领先' : '落后' }} {{ race.rivals[0].name }}
-        <b>{{ hud.gap === 0 ? '并排' : Math.abs(hud.gap) + ' m' }}</b>
+        {{ hud.gap === 0 ? t('与', 'Vs.') : hud.gap > 0 ? t('领先', 'Ahead of') : t('落后', 'Behind') }}
+        {{ label(race.rivals[0].name) }}
+        <b>{{ hud.gap === 0 ? t('并排', 'Even') : Math.abs(hud.gap) + ' m' }}</b>
       </div>
       <div v-if="messages.pass && !hud.wrong" class="pass-call event-call">
         {{ messages.pass.text }}
@@ -189,16 +211,16 @@ function secondaryTap(e: PointerEvent) {
         <button
           v-if="hud.wrong"
           class="turn wrong"
-          aria-label="逆行，复位到赛道"
+          :aria-label="t('逆行，复位到赛道', 'Wrong way, reset to track')"
           aria-keyshortcuts="R"
           @click="game.resetCar($event.timeStamp)"
         >
           <AlertTriangle />
-          逆行
+          {{ t('逆行', 'Wrong way') }}
           <kbd v-if="!touch">{{ state.device === 'pad' ? 'View' : 'R' }}</kbd>
           <span>
             <DrivingIcon name="reset" />
-            复位
+            {{ t('复位', 'Reset') }}
           </span>
         </button>
         <div v-else-if="!count && hud.guide" class="turn" :class="'bend-' + hud.guide.grade">
@@ -212,7 +234,7 @@ function secondaryTap(e: PointerEvent) {
               fill="none"
             />
           </svg>
-          <span>{{ hud.guide.k < 0 ? '左' : '右' }}{{ ['', '缓弯', '中弯', '急弯'][hud.guide.grade] }}</span>
+          <span>{{ turnText(hud.guide.k < 0, hud.guide.grade) }}</span>
           <b>{{ Math.max(0, Math.round(hud.guide.distance / 5) * 5) }}</b>
           m
         </div>
@@ -222,8 +244,10 @@ function secondaryTap(e: PointerEvent) {
           :class="{ danger: !hud.danger.driver.id }"
         >
           <Siren />
-          <strong>{{ hud.danger.driver.name }} 末位</strong>
-          <span>距安全位 {{ Math.ceil(hud.danger.gap) }} m</span>
+          <strong>{{ t(hud.danger.driver.name + ' 末位', 'Last · ' + label(hud.danger.driver.name)) }}</strong>
+          <span>
+            {{ t('距安全位 ' + Math.ceil(hud.danger.gap) + ' m', Math.ceil(hud.danger.gap) + ' m to safety') }}
+          </span>
         </div>
         <template v-else-if="!hud.wrong">
           <div
@@ -249,22 +273,22 @@ function secondaryTap(e: PointerEvent) {
           {{ hud.clock }}
         </div>
         <span v-if="field && !race.elimination">
-          本圈
+          {{ t('本圈', 'Lap') }}
           <b>{{ hud.lapTime }}</b>
         </span>
         <span v-if="field && !race.elimination && race.laps > 1">
-          最佳
+          {{ t('最佳', 'Best') }}
           <b>{{ hud.bestLap }}</b>
         </span>
         <span v-if="!field">
-          最佳
+          {{ t('最佳', 'Best') }}
           <b>{{ best ? (mode === 'time' ? timeText(best.time) : intText(best.value)) : '––' }}</b>
         </span>
       </div>
       <button
         class="icon-button"
-        :title="state.device === 'pad' ? '暂停 (Menu)' : '暂停 (Esc / P)'"
-        aria-label="暂停"
+        :title="t('暂停', 'Pause') + (state.device === 'pad' ? ' (Menu)' : ' (Esc / P)')"
+        :aria-label="t('暂停', 'Pause')"
         aria-keyshortcuts="Escape P"
         @click="game.pause()"
       >
@@ -275,8 +299,8 @@ function secondaryTap(e: PointerEvent) {
       <TrackMap :index="race.setup.course" :race="race" :pulse="hud.frame" />
       <div class="road-info">
         <Flag />
-        {{ track.course.name }}
-        <span v-if="race.elimination">第 {{ hud.lap }} 圈</span>
+        {{ label(track.course.name) }}
+        <span v-if="race.elimination">{{ t('第 ' + hud.lap + ' 圈', 'Lap ' + hud.lap) }}</span>
         <span v-else>{{ (hud.distance / 1000).toFixed(2) }} km</span>
       </div>
     </div>
@@ -308,18 +332,18 @@ function secondaryTap(e: PointerEvent) {
     </div>
     <div v-if="hud.lesson" class="draft-coach">
       <Wind />
-      <span>尾流练习</span>
+      <span>{{ t('尾流练习', 'Slipstream') }}</span>
       <b>{{ hud.lesson }}</b>
       <button
         v-if="hud.practice !== 'passed'"
-        aria-label="跳过练习"
-        :title="state.device === 'pad' ? '跳过练习 (↑)' : '跳过练习 (H)'"
+        :aria-label="t('跳过练习', 'Skip practice')"
+        :title="t('跳过练习', 'Skip practice') + (state.device === 'pad' ? ' (↑)' : ' (H)')"
         aria-keyshortcuts="H"
         @click="state.skipped = true"
       >
         <kbd v-if="!touch">{{ state.device === 'pad' ? '↑' : 'H' }}</kbd>
         <DrivingIcon v-else name="skip" />
-        <span>跳过</span>
+        <span>{{ t('跳过', 'Skip') }}</span>
       </button>
     </div>
     <DriveControls
@@ -965,5 +989,23 @@ function secondaryTap(e: PointerEvent) {
 }
 .hud:not(.touch, .cockpit) .draft-coach {
   bottom: calc(var(--key-baseline) + var(--key-size) + var(--key-gap));
+}
+.hud:lang(en) :is(.counters, .solo-figure) small {
+  letter-spacing: 0.08em;
+}
+@media (max-width: 820px), (max-height: 520px) {
+  .hud:lang(en) :is(.duel-gap, .event-call, .cut-warning, .launch-hint, .turn, .draft-coach, .drift-area small) {
+    font-family: var(--condensed);
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+  .hud:lang(en) .draft-coach > span {
+    display: none;
+  }
+  .hud:lang(en) .draft-coach b {
+    max-width: 10em;
+    white-space: normal;
+    text-wrap: balance;
+  }
 }
 </style>

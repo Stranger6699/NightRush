@@ -1,5 +1,7 @@
 # 美术资源
 
+简体中文 · [English](ART.en.md) · [返回游戏主页](../README.md)
+
 ## V1.2.0 赛道实景
 
 下图取自游戏的驾驶舱视角。霓虹中环、赤霞湾和零号禁区使用 1280 × 720 高画质，天穹之巅展示 844 × 390 低画质下的触控布局。
@@ -10,7 +12,7 @@
 | **零号禁区 · 工业隧道** | **天穹之巅 · 黎明高架** |
 | ![雷鸣 GT 驶入隧道](screens/v12-tunnel.jpg) | ![雷鸣 GT 的横屏触控布局](screens/v12-sky.jpg) |
 
-用 `node scripts/roadtest.mjs --docs` 重新截取上述画面。Windows 主菜单、车库和回放由[桌面截图脚本](DESKTOP.md#更新文档截图)采集。Android 的两张[安装版截图](ANDROID.md)来自运行正式 APK 的模拟器。
+用 `node scripts/roadtest.mjs --docs` 重新截取上述画面。加 `--en` 可另存英文版。Windows 主菜单、车库和回放由[桌面截图脚本](DESKTOP.md#更新文档截图)采集。Android 的两张[安装版截图](ANDROID.md)来自运行正式 APK 的模拟器。
 
 ## 场景与赛道封面
 

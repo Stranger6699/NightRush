@@ -97,16 +97,21 @@ async function documentScreen(page, name) {
 }
 
 async function documentMenus(page) {
-  for (const [label, selector, name] of [
-    ['我的车库', '.garage', 'garage'],
-    ['巡回锦标赛', '.cup', 'cup'],
-    ['开始竞速', '.event-screen', 'events'],
-  ]) {
-    await click(page, label)
-    await visible(page, selector)
-    await documentScreen(page, name)
-    await page.keyboard.press('Escape')
-    await visible(page, '.home')
+  for (const english of [true, false]) {
+    await click(page, english ? 'English' : '中文')
+    const suffix = english ? '-en' : ''
+    await documentScreen(page, 'title' + suffix)
+    for (const [zh, en, selector, name] of [
+      ['我的车库', 'Garage', '.garage', 'garage'],
+      ['巡回锦标赛', 'Grand Prix', '.cup', 'cup'],
+      ['开始竞速', 'Race', '.event-screen', 'events'],
+    ]) {
+      await click(page, english ? en : zh)
+      await visible(page, selector)
+      await documentScreen(page, name + suffix)
+      await page.keyboard.press('Escape')
+      await visible(page, '.home')
+    }
   }
 }
 
@@ -234,12 +239,17 @@ async function runGame(test, folder = profile, program = exe) {
     assert.equal(await page.locator('.load-error').count(), 0, await page.locator('body').innerText())
     await visible(page, '.home')
     if (program === exe) {
+      if ((await page.locator('html').getAttribute('lang')) !== 'en') await click(page, 'English')
+      await visible(page, '[aria-label="How to Play"]')
+      await click(page, '中文')
       // Simulate no connection inside this test WebView only. All scripts,
       // fonts and Ogg files must remain available after a fresh navigation.
       await context.setOffline(true)
       await page.reload({ waitUntil: 'domcontentloaded' })
       assert.equal(await page.evaluate(() => navigator.onLine), false)
       await visible(page, '.home')
+      assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN')
+      console.log('PASS language switch and persistence')
       console.log('PASS standalone game reload with WebView network offline')
     }
     await test(page)
@@ -465,7 +475,6 @@ try {
   await runGame(async page => {
     if (checkDatabase || previous) await checkLegacy(page)
     if (previous?.oldKeys) assert.deepEqual(await readV11(page), previous.oldKeys)
-    if (values.docs) await documentScreen(page, 'title')
     await radio(page)
     if (values.docs) await documentMenus(page)
     await desktop(page)

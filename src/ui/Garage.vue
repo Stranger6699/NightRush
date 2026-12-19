@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { Check, ChevronLeft, ChevronRight, Rotate3d, RotateCcw, Ban, Scan, Undo2 } from '@lucide/vue'
 import { useSession } from '../session'
+import { isEnglish, label, t } from '../i18n'
 import { cars, paints, glows } from '../game/catalog'
 import { two } from '../game/math'
 import { wheelColors } from '../graphics/world'
@@ -11,12 +12,21 @@ const game = useSession()
 const { profile: p } = game
 const car = computed(() => cars[p.car])
 const job = computed(() => p.garage[p.car])
-const wheelNames = ['石墨', '银白', '古铜', '曜黑']
+const wheelNames = computed(() => [
+  t('石墨', 'Graphite'),
+  t('银白', 'Silver'),
+  t('古铜', 'Bronze'),
+  t('曜黑', 'Black'),
+])
 const metrics = computed(() => [
-  { name: '极速', score: car.value.top / 335, value: car.value.top + ' km/h' },
-  { name: '加速', score: car.value.thrust / 14.5, value: Math.round((car.value.thrust / 14.5) * 100) },
-  { name: '操控', score: (car.value.grip - 0.66) * 2.17, value: Math.round((car.value.grip - 0.66) * 217) },
-  { name: '漂移', score: car.value.slide * 0.79, value: Math.round(car.value.slide * 79) },
+  { name: t('极速', 'Speed'), score: car.value.top / 335, value: car.value.top + ' km/h' },
+  { name: t('加速', 'Accel.'), score: car.value.thrust / 14.5, value: Math.round((car.value.thrust / 14.5) * 100) },
+  {
+    name: t('操控', 'Handling'),
+    score: (car.value.grip - 0.66) * 2.17,
+    value: Math.round((car.value.grip - 0.66) * 217),
+  },
+  { name: t('漂移', 'Drift'), score: car.value.slide * 0.79, value: Math.round(car.value.slide * 79) },
 ])
 function change(type: 'paint' | 'glow' | 'wheels' | 'decals', val: number) {
   job.value[type] = val
@@ -25,7 +35,7 @@ function change(type: 'paint' | 'glow' | 'wheels' | 'decals', val: number) {
 function factory() {
   p.garage[p.car] = { paint: car.value.paint, glow: car.value.glow, wheels: 0, decals: 1 }
   game.sound('back')
-  game.toast('已恢复当前车辆的原厂外观')
+  game.toast(t('已恢复当前车辆的原厂外观', 'Stock appearance restored'))
 }
 </script>
 <template>
@@ -33,14 +43,14 @@ function factory() {
     <TopBar title="我的车库" en="Garage">
       <button class="text-button" @click="factory">
         <Undo2 />
-        恢复原厂
+        {{ t('恢复原厂', 'Restore Stock') }}
       </button>
     </TopBar>
     <div class="garage-main">
       <section class="garage-panel">
         <div class="garage-meta">
-          <span>{{ car.name }}</span>
-          <b>{{ car.style }}</b>
+          <span v-if="!isEnglish">{{ car.name }}</span>
+          <b>{{ label(car.style) }}</b>
           <b>{{ car.drive }}</b>
           <b>{{ car.mass }} kg</b>
         </div>
@@ -57,8 +67,8 @@ function factory() {
         </div>
         <div class="styles-box">
           <div class="swatch-label">
-            <h3>车身涂装</h3>
-            <b>{{ paints[job.paint].name }}</b>
+            <h3>{{ t('车身涂装', 'Paint') }}</h3>
+            <b>{{ label(paints[job.paint].name) }}</b>
           </div>
           <div class="paint-grid">
             <button
@@ -67,16 +77,16 @@ function factory() {
               :class="{ chosen: i === job.paint }"
               :style="{ '--paint': color.hex }"
               :aria-pressed="i === job.paint"
-              :aria-label="color.name"
-              :title="color.name"
+              :aria-label="label(color.name)"
+              :title="label(color.name)"
               @click="change('paint', i)"
             >
               <Check v-if="job.paint === i" />
             </button>
           </div>
           <div class="swatch-label">
-            <h3>底盘灯</h3>
-            <b>{{ glows[job.glow].name }}</b>
+            <h3>{{ t('底盘灯', 'Underglow') }}</h3>
+            <b>{{ label(glows[job.glow].name) }}</b>
           </div>
           <div class="paint-grid underlights">
             <button
@@ -85,8 +95,8 @@ function factory() {
               :class="{ chosen: job.glow === i }"
               :style="{ '--paint': light.hex }"
               :aria-pressed="job.glow === i"
-              :aria-label="'底盘灯 ' + light.name"
-              :title="light.name"
+              :aria-label="t('底盘灯 ', 'Underglow ') + label(light.name)"
+              :title="label(light.name)"
               @click="change('glow', i)"
             >
               <Ban v-if="i === 0" />
@@ -94,7 +104,7 @@ function factory() {
             </button>
           </div>
           <div class="swatch-label">
-            <h3>轮圈</h3>
+            <h3>{{ t('轮圈', 'Rims') }}</h3>
             <b>{{ wheelNames[job.wheels] }}</b>
           </div>
           <div class="paint-grid wheel-grid">
@@ -104,17 +114,19 @@ function factory() {
               :class="{ chosen: job.wheels === i }"
               :style="{ '--paint': color }"
               :aria-pressed="job.wheels === i"
-              :aria-label="'轮圈 ' + wheelNames[i]"
+              :aria-label="t('轮圈 ', 'Rims ') + wheelNames[i]"
               :title="wheelNames[i]"
               @click="change('wheels', i)"
             >
               <Check v-if="job.wheels === i" />
             </button>
           </div>
-          <div class="swatch-label"><h3>赛车贴花</h3></div>
+          <div class="swatch-label">
+            <h3>{{ t('赛车贴花', 'Decals') }}</h3>
+          </div>
           <div class="segment">
             <button
-              v-for="(v, i) in ['纯色', '竞速编号', '双条纹']"
+              v-for="(v, i) in [t('纯色', 'Solid'), t('竞速编号', 'Number'), t('双条纹', 'Stripes')]"
               :key="i"
               :class="{ selected: job.decals === i }"
               :aria-pressed="job.decals === i"
@@ -130,13 +142,18 @@ function factory() {
         <div class="viewer-controls">
           <span>
             <Rotate3d />
-            拖动旋转
+            {{ t('拖动旋转', 'Drag to rotate') }}
           </span>
           <span>
             <Scan />
-            滚轮缩放
+            {{ t('滚轮缩放', 'Scroll to zoom') }}
           </span>
-          <button class="icon-button" title="重置视角" aria-label="重置视角" @click="game.resetOrbit()">
+          <button
+            class="icon-button"
+            :title="t('重置视角', 'Reset view')"
+            :aria-label="t('重置视角', 'Reset view')"
+            @click="game.resetOrbit()"
+          >
             <RotateCcw />
           </button>
         </div>
@@ -144,7 +161,9 @@ function factory() {
     </div>
     <footer class="garage-bottom">
       <div class="car-tabs">
-        <button class="icon-button" aria-label="上一辆" @click="game.cycleCar(-1)"><ChevronLeft /></button>
+        <button class="icon-button" :aria-label="t('上一辆', 'Previous car')" @click="game.cycleCar(-1)">
+          <ChevronLeft />
+        </button>
         <button
           v-for="(v, i) in cars"
           :key="v.code"
@@ -159,11 +178,13 @@ function factory() {
             <b>{{ v.code }}</b>
           </span>
         </button>
-        <button class="icon-button" aria-label="下一辆" @click="game.cycleCar(1)"><ChevronRight /></button>
+        <button class="icon-button" :aria-label="t('下一辆', 'Next car')" @click="game.cycleCar(1)">
+          <ChevronRight />
+        </button>
       </div>
       <button class="action primary" data-default @click="game.back()">
         <Check />
-        完成改装
+        {{ t('完成改装', 'Done') }}
       </button>
     </footer>
   </main>
@@ -389,5 +410,22 @@ function factory() {
 }
 .car-tab.selected b {
   color: var(--acid);
+}
+.garage:lang(en) .swatch-label h3 {
+  letter-spacing: 0.02em;
+}
+.garage:lang(en) .segment button {
+  padding-inline: 0.4em;
+}
+@media (min-aspect-ratio: 27/25) and (min-height: 566px) {
+  .garage:lang(en) .metrics > div {
+    grid-template-columns: 5em 1fr 5.27em;
+  }
+}
+@media (max-height: 520px), (max-width: 365px) {
+  .garage:lang(en) .swatch-label:has(+ .underlights, + .wheel-grid) {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 }
 </style>

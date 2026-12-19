@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isEnglish, t } from '../i18n'
 import { ArrowLeft } from '@lucide/vue'
 import { useSession } from '../session'
 defineProps<{ title: string; en: string }>()
@@ -6,11 +7,16 @@ const game = useSession()
 </script>
 <template>
   <header class="topbar">
-    <button class="icon-button back-button" aria-label="返回" title="返回 (Esc)" @click="game.back()">
+    <button
+      class="icon-button back-button"
+      :aria-label="t('返回', 'Back')"
+      :title="t('返回 (Esc)', 'Back (Esc)')"
+      @click="game.back()"
+    >
       <ArrowLeft />
     </button>
-    <h1>{{ title }}</h1>
-    <b>{{ en }}</b>
+    <h1>{{ t(title, en) }}</h1>
+    <b v-if="!isEnglish">{{ en }}</b>
     <div class="top-line"></div>
     <slot />
   </header>
@@ -28,6 +34,11 @@ const game = useSession()
   font-weight: 930;
   letter-spacing: 0.055em;
   transform: skewX(-9deg);
+}
+.topbar h1:lang(en) {
+  font-family: var(--display);
+  letter-spacing: 0.015em;
+  white-space: nowrap;
 }
 .topbar b {
   font: 900 italic calc(16 * var(--u)) var(--display);

@@ -1,8 +1,8 @@
 # 极夜狂飙 · 版本路线图
 
-[返回项目首页](../../README.md) · [V1.2 验收清单](v1.2.md)
+简体中文 · [English](README.en.md) · [返回项目首页](../../README.md) · [V1.2 验收清单](v1.2.md)
 
-当前稳定版为 **[V1.2.0 驾驶强化正式版](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.0)**，提供 Windows x64 免安装包与 Android 安装包。测试范围见[试玩与验证记录](../V1.2-TESTS.md)。
+当前稳定版为 **[V1.2.1 中英文版](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.1)**，提供 Windows x64 免安装包与 Android 安装包。驾驶强化版的测试范围见 [V1.2.0 试玩与验证记录](../V1.2-TESTS.md)。
 
 V1.3 至 V2.0 为后续计划。版本号表示交付顺序，具体数值用于首次试玩，发布日期与工期尚未排定。每份计划末尾都有可勾选的验收项。
 

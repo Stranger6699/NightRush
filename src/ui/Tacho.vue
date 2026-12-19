@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { t } from '../i18n'
 import DrivingIcon from './DrivingIcon.vue'
 const props = defineProps<{
   speed: number
@@ -17,7 +18,9 @@ const charge = computed(() => Math.round(props.nitro))
   <div
     class="tacho"
     :class="{ boost, charging: draft }"
-    :aria-label="'车速 ' + speed + ' 公里每小时，氮气 ' + charge + '%'"
+    :aria-label="
+      t('车速 ' + speed + ' 公里每小时，氮气 ' + charge + '%', 'Speed ' + speed + ' km/h, nitro ' + charge + '%')
+    "
   >
     <svg viewBox="0 0 280 250" class="dial">
       <defs>
@@ -53,7 +56,7 @@ const charge = computed(() => Math.round(props.nitro))
     <div class="nitro">
       <div class="nitro-label">
         <DrivingIcon name="nitro" :class="{ empty: !charge }" />
-        <span>{{ fuel || (draft ? '尾流充能' : boost ? '加速中' : 'NITRO') }}</span>
+        <span>{{ fuel || (draft ? t('尾流充能', 'Charging') : boost ? t('加速中', 'Boost') : 'NITRO') }}</span>
         <b>{{ charge }}%</b>
       </div>
       <div class="nitro-meter">
@@ -134,6 +137,12 @@ const charge = computed(() => Math.round(props.nitro))
 }
 .nitro-label .empty {
   opacity: 0.55;
+}
+.nitro-label:lang(en) span {
+  font-family: var(--condensed);
+  font-style: normal;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
 }
 .nitro-label b {
   margin-left: auto;

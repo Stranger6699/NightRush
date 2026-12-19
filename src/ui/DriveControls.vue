@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { Camera, ChevronDown, ChevronUp } from '@lucide/vue'
 import { useSession } from '../session'
+import { t } from '../i18n'
 import type { Button } from '../game/controls'
 import DrivingIcon from './DrivingIcon.vue'
 
@@ -18,25 +19,43 @@ const { held, profile, state } = game
 const touch = computed(() => state.device === 'touch')
 const pad = computed(() => state.device === 'pad')
 const automatic = computed(() => profile.settings.autoGas && !props.starting)
-const foldLabel = computed(() => (state.driveKeysHidden ? '展开驾驶按键' : '收起驾驶按键'))
+const foldLabel = computed(() =>
+  state.driveKeysHidden ? t('展开驾驶按键', 'Show driving controls') : t('收起驾驶按键', 'Hide driving controls')
+)
+const rearHint = computed(() => t('按住后视，松开恢复视角', 'Hold to look back, release to face forward'))
 const groups = [
   { side: 'left', buttons: ['left', 'right'] },
   { side: 'right', buttons: ['brake', 'gas', 'handbrake', 'nitro'] },
 ] as const
-const inputs = {
-  left: { label: '左转', key: 'A', shortcut: 'A ArrowLeft', pad: 'LS' },
-  right: { label: '右转', key: 'D', shortcut: 'D ArrowRight', pad: 'LS' },
-  brake: { label: '刹车', key: 'S', shortcut: 'S ArrowDown', pad: 'LT' },
-  gas: { label: '油门', key: 'W', shortcut: 'W ArrowUp', pad: 'RT' },
-  handbrake: { label: '漂移', key: 'Space', shortcut: 'Space', pad: 'X' },
-  nitro: { label: '氮气', key: 'Shift', shortcut: 'Shift', pad: 'LB' },
-} satisfies Record<Exclude<Button, 'rear'>, { label: string; key: string; shortcut: string; pad: string }>
-function description(id: keyof typeof inputs) {
-  if (id === 'brake') return '按住刹车，停稳后继续按住可倒车'
-  if (id === 'gas' && automatic.value) return '自动油门已开启，刹车优先'
-  if (id === 'nitro') return '按住喷射氮气，剩余 ' + props.charge + '%'
-  if (touch.value && (id === 'left' || id === 'right')) return '按住转向，滑到另一侧箭头换向'
-  return '按住' + inputs[id].label
+type Pedal = Exclude<Button, 'rear'>
+const inputs = computed(
+  () =>
+    ({
+      left: { label: t('左转', 'Steer left'), key: 'A', shortcut: 'A ArrowLeft', pad: 'LS' },
+      right: { label: t('右转', 'Steer right'), key: 'D', shortcut: 'D ArrowRight', pad: 'LS' },
+      brake: { label: t('刹车', 'Brake'), key: 'S', shortcut: 'S ArrowDown', pad: 'LT' },
+      gas: { label: t('油门', 'Throttle'), key: 'W', shortcut: 'W ArrowUp', pad: 'RT' },
+      handbrake: { label: t('漂移', 'Drift'), key: 'Space', shortcut: 'Space', pad: 'X' },
+      nitro: { label: t('氮气', 'Nitro'), key: 'Shift', shortcut: 'Shift', pad: 'LB' },
+    }) satisfies Record<Pedal, { label: string; key: string; shortcut: string; pad: string }>
+)
+function description(id: Pedal) {
+  if (id === 'brake') return t('按住刹车，停稳后继续按住可倒车', 'Hold to brake. Keep holding to reverse.')
+  if (id === 'gas')
+    return automatic.value
+      ? t('自动油门已开启，刹车优先', 'Auto throttle is on. Braking overrides it.')
+      : t('按住油门', 'Hold to accelerate')
+  if (id === 'nitro')
+    return t('按住喷射氮气，剩余 ' + props.charge + '%', 'Hold to boost, ' + props.charge + '% nitro left')
+  if (id === 'handbrake') return t('按住漂移', 'Hold to drift')
+  if (touch.value)
+    return t('按住转向，滑到另一侧箭头换向', 'Hold to steer. Slide to the other arrow to change direction.')
+  return id === 'left' ? t('按住左转', 'Hold to steer left') : t('按住右转', 'Hold to steer right')
+}
+function pedalText(id: Pedal) {
+  if (id === 'brake' && props.reverse) return t('倒车', 'Reverse')
+  if (id === 'gas' && automatic.value) return t('自动', 'Auto')
+  return inputs.value[id].label
 }
 function slideSteering(e: PointerEvent) {
   if (e.pointerType !== 'touch') return
@@ -50,7 +69,7 @@ function slideSteering(e: PointerEvent) {
     class="drive-controls"
     :class="touch ? 'touch-controls' : 'desktop-controls'"
     role="group"
-    aria-label="驾驶操控"
+    :aria-label="t('驾驶操控', 'Driving controls')"
   >
     <div class="drive-pad">
       <div
@@ -80,7 +99,7 @@ function slideSteering(e: PointerEvent) {
         >
           <DrivingIcon :name="id" />
           <span v-if="group.side === 'right'">
-            {{ id === 'brake' && reverse ? '倒车' : id === 'gas' && automatic ? '自动' : inputs[id].label }}
+            {{ pedalText(id) }}
           </span>
           <kbd v-if="!touch">{{ pad ? inputs[id].pad : inputs[id].key }}</kbd>
           <i
@@ -104,45 +123,50 @@ function slideSteering(e: PointerEvent) {
       </button>
     </div>
     <div :class="touch ? 'touch-extra' : 'drive-tools'">
-      <button aria-label="切换镜头" title="切换镜头" aria-keyshortcuts="C" @click="game.camera()">
+      <button
+        :aria-label="t('切换镜头', 'Switch camera')"
+        :title="t('切换镜头', 'Switch camera')"
+        aria-keyshortcuts="C"
+        @click="game.camera()"
+      >
         <DrivingIcon name="camera" />
-        <span>镜头</span>
+        <span>{{ t('镜头', 'View') }}</span>
         <kbd v-if="!touch">{{ pad ? 'Y' : 'C' }}</kbd>
       </button>
       <button
         :class="{ held: held.rear }"
         tabindex="-1"
-        aria-label="向后看"
-        title="按住后视，松开恢复视角"
-        aria-description="按住后视，松开恢复视角"
+        :aria-label="t('向后看', 'Look back')"
+        :title="rearHint"
+        :aria-description="rearHint"
         aria-keyshortcuts="Q"
         @pointerdown.prevent="game.hold($event, 'rear')"
       >
         <DrivingIcon name="rear" />
-        <span>后视</span>
+        <span>{{ t('后视', 'Rear') }}</span>
         <kbd v-if="!touch">{{ pad ? 'RB' : 'Q' }}</kbd>
       </button>
       <button
         :disabled="starting"
         :class="{ recover: wrong }"
-        aria-label="复位"
-        :title="starting ? '发车后可复位' : '复位车辆'"
+        :aria-label="t('复位', 'Reset')"
+        :title="starting ? t('发车后可复位', 'Reset available after the start') : t('复位车辆', 'Reset car')"
         aria-keyshortcuts="R"
         @click="game.resetCar($event.timeStamp)"
       >
         <DrivingIcon name="reset" />
-        <span>复位</span>
+        <span>{{ t('复位', 'Reset') }}</span>
         <kbd v-if="!touch">{{ pad ? 'View' : 'R' }}</kbd>
       </button>
       <button
         v-if="!touch"
-        aria-label="拍照模式"
-        title="拍照模式 (V)"
+        :aria-label="t('拍照模式', 'Photo Mode')"
+        :title="t('拍照模式', 'Photo Mode') + ' (V)'"
         aria-keyshortcuts="V"
         @click="game.go('photo')"
       >
         <Camera />
-        <span>拍照</span>
+        <span>{{ t('拍照', 'Photo') }}</span>
         <kbd v-if="!pad">V</kbd>
       </button>
     </div>
@@ -222,6 +246,10 @@ function slideSteering(e: PointerEvent) {
   min-height: 48px;
   font: 750 clamp(12px, 1.6vw, 15px) / 1.05 var(--ui);
   border-radius: 14px;
+}
+.touch-controls:lang(en) button span {
+  font-family: var(--condensed);
+  font-weight: 700;
 }
 .touch-controls button svg {
   width: clamp(20px, min(5.6vw, 6.1vh), 29px);

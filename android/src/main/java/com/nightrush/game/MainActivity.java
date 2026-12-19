@@ -75,10 +75,10 @@ public final class MainActivity extends Activity {
             @Override
             public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
                 destroyGame();
-                new AlertDialog.Builder(MainActivity.this).setTitle("游戏画面已中断")
-                        .setMessage("重新载入会返回主菜单，已保存的进度不受影响。")
-                        .setPositiveButton("重新加载", (dialog, id) -> recreate())
-                        .setNegativeButton("退出", (dialog, id) -> finish())
+                new AlertDialog.Builder(MainActivity.this).setTitle(R.string.game_interrupted)
+                        .setMessage(R.string.reload_message)
+                        .setPositiveButton(R.string.reload, (dialog, id) -> recreate())
+                        .setNegativeButton(R.string.quit, (dialog, id) -> finish())
                         .setOnCancelListener(dialog -> finish()).show();
                 return true;
             }
@@ -138,9 +138,9 @@ public final class MainActivity extends Activity {
     }
 
     private void showWebViewHelp() {
-        new AlertDialog.Builder(this).setTitle("需要更新系统 WebView")
-                .setMessage("请更新 Android 系统 WebView 后重新启动极夜狂飙。")
-                .setPositiveButton("退出", (dialog, id) -> finish())
+        new AlertDialog.Builder(this).setTitle(R.string.update_required)
+                .setMessage(R.string.update_message)
+                .setPositiveButton(R.string.quit, (dialog, id) -> finish())
                 .setOnCancelListener(dialog -> finish()).show();
     }
 

@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">极夜狂飙</string>
+    <string name="game_interrupted">游戏画面已中断</string>
+    <string name="reload_message">重新载入会返回主菜单，已保存的进度不受影响。</string>
+    <string name="reload">重新加载</string>
+    <string name="quit">退出</string>
+    <string name="update_required">需要更新系统 WebView</string>
+    <string name="update_message">请更新 Android 系统 WebView 后重新启动极夜狂飙。</string>
+</resources>

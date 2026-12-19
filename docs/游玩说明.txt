@@ -1,5 +1,12 @@
 极夜狂飙   NIGHTRUSH
-V1.2.0 驾驶强化正式版  ·  Windows x64 离线版
+V1.2.1 中英双语版  ·  Windows x64 离线版
+
+English instructions are in How to Play.txt.
+
+界面语言
+  首次启动跟随系统语言，中文环境显示简体中文，其他环境显示英文。
+  在主菜单右上角选 English 或中文即可切换，也可在「游戏设置 → 显示与画面」
+  选择界面语言。游戏会在本机记住选择，不会更改车手档案和比赛纪录。
 
 初次启动
   完整解压后，在 NightRush-win32-x64 目录双击 NightRush.exe。

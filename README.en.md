@@ -1,0 +1,187 @@
+# NightRush
+
+[简体中文](README.md) · English
+
+NightRush is a single-player 3D street racing game you can play offline. Take the Hayate through the rain in Neon Central, slipstream past a rival at Ember Bay, link drifts in Sector Zero, then head up to the Skyline expressway at dawn.
+
+**[Download for Windows x64](https://github.com/Stranger6699/NightRush/releases/download/v1.2.1/NightRush-Windows-x64.zip)** · **[Download for Android](https://github.com/Stranger6699/NightRush/releases/download/v1.2.1/NightRush-1.2.1-android.apk)** · [Release notes, source and checksums](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.1)
+
+## V1.2.1 · English and Simplified Chinese
+
+Select **English** or **中文** in the top right of the main menu, or choose a language under **Settings → Display**. On first launch, the game uses Simplified Chinese if your browser or device language is Chinese and English otherwise. Changes take effect immediately. The game remembers your choice on this device and keeps your custom driver name, garage, season and records intact.
+
+If the menus are in Chinese, look for **游戏设置 → 显示与画面**. Use the language links at the top of each page to switch between the English and Chinese editions of the player guide, installation instructions and developer documentation.
+
+![Main menu on Windows](docs/screens/title-en.jpg)
+
+## V1.2.0 · Driving update
+
+- **Two new events.** Join a six-car Knockout or choose one of five rivals for a Duel. Each driver takes a different line and has a preferred moment to use nitro.
+- **Three cockpits.** Press C to switch to Cockpit and watch the competition in your mirrors as the wipers sweep across the windshield. All four tracks have new scenery, lighting and road surfaces. Each song now has a final-lap arrangement.
+- **Practice and review.** Time your launch on the yellow light, pass a rival with a slipstream or pull off a Perfect Exit. Jump to highlights after the race. In Time Attack, review the sector where you lost the most time to your personal best ghost.
+- **Landscape play on Android.** Steer, accelerate and drift with two thumbs. Press the system Back button to pause a race. On Windows, use the mouse to drive or collapse the controls at the bottom of the screen.
+
+**Try a two-lap race.** Choose Hayate R7 → Neon Central → Circuit → Normal → 2 laps. Watch for the last yellow light. From sixth place, charge your nitro by following the car ahead, then change lines once it turns in. Save some nitro for the last lap and watch your mirrors. Once you know the course, try a Duel against SORA at Ember Bay.
+
+![Charging nitro in the slipstream in a Hayate R7 at Neon Central](docs/screens/cockpit-en.jpg)
+
+## Installation and upgrades
+
+| Platform | How to start | Requirements |
+| --- | --- | --- |
+| [Windows x64](docs/DESKTOP.en.md) | Extract the entire ZIP and double-click `NightRush-win32-x64/NightRush.exe`. The executable is unsigned. | WebGL 2 and the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download) |
+| [Android](docs/ANDROID.en.md) | Open the APK to install it. Hold the phone in landscape and tap **Quick Race** on the main menu. | Android 10 or later, Android System WebView 105 or later and WebGL 2 |
+
+Both versions include the tracks, music, fonts and artwork. Once the requirements are met, you can play offline. Players can run the game without installing Rust or Node.js.
+
+**Upgrading from V1.1 on Windows.** Close the game, extract the new version into a fresh folder and launch it with the same Windows account. The stable release keeps your garage, settings and season. Find earlier results under **Driver Profile → Archive**. Progress from the V1.2 release candidate stays separate.
+
+![Landscape touch controls and cockpit on an Android 16 emulator](docs/screens/android-race-en.png)
+
+**Your first race.** Press Space on the main menu to start immediately. To learn the course, try **Race → Neon Central → Circuit → Easy → 1 lap**. Hold W during the countdown and press Shift on the way out of a corner. If the car runs wide, lift off the throttle, straighten the wheel and accelerate again.
+
+**Graphics and driving aids.** The game needs a working WebGL 2 graphics device. The default quality setting adjusts resolution to the frame rate. If the game stutters, try Low quality and turn off **Neon bloom**. **Reduce motion** disables camera shake, rain streaks, wipers and motion blur. The rain switch also hides stationary droplets and tire spray. Under **Driving**, you can enable **Auto throttle**, increase steering assistance or adjust steering sensitivity.
+
+![A Duel at Ember Bay](docs/screens/v12-bay-en.jpg)
+
+## Controls
+
+| Action | Keyboard | Standard gamepad |
+| --- | --- | --- |
+| Accelerate | W or ↑ | RT or A |
+| Brake, then keep holding to reverse | S or ↓ | LT |
+| Steer | A and D or ← and → | Left stick |
+| Handbrake drift | Space | X |
+| Nitro | Shift | LB |
+| Look back | Hold Q | Hold RB |
+| Cycle through Chase, Far, Hood and Cockpit | C | Y |
+| Skip slipstream practice | H | D-pad ↑ |
+| Reset car | R | View |
+| Pause or resume | Esc or P | Menu |
+
+- Navigate menus with the arrow keys or WASD. Press Enter to confirm and Esc to go back. On the main menu, press left or right to change cars and H to open the guide. On a gamepad, use the D-pad, A to confirm and B to go back.
+- On desktop, F, F11 or Alt + Enter toggles fullscreen. Press M to mute or N for the next song. Audio starts with your first input.
+- On a touchscreen, hold a steering arrow with your left thumb and slide to the other arrow to change direction. Use your right thumb for the gas pedal, brake disc, drift and nitro bottle. While holding the throttle, use another finger to change views, reset or pause. A yellow outline around the throttle signals the launch window. A cyan outline around the bottle tells you when to boost during slipstream practice.
+- On desktop, hold the on-screen controls with the mouse. Keyboard and gamepad inputs also light up the corresponding icons. Click the arrow on the bottom bar to hide or show the driving buttons. Camera, rear view, reset and photo controls remain available separately.
+- The bar under Nitro shows the amount left. When driving the wrong way, the Reset button turns red. You can also tap the warning at the top to get back on course.
+- In landscape, press **C** or gamepad **Y** repeatedly, or tap **View**, to reach Cockpit. You can also select it under **Settings → Driving**. The three cockpit presets are Wide, Balanced and Close. They adjust eye position and field of view while keeping the car body, instruments and mirror mounts the same size. Wide screens show more of the doors, while narrow screens show more of the roof and footwell. Portrait and square displays temporarily use Chase. Switch back to landscape to restore Cockpit.
+- In Cockpit, hold **Q**, gamepad **RB** or **Rear** to look over your right shoulder. Release to return to your seat. The R7's wing, VX's engine cover and GT's rear window louvers partly block the view. Check your interior and side mirrors for cars behind you.
+- Keyboard and touch sensitivity control how quickly you reach full steering lock. Stick sensitivity controls the response to small movements. Both settings default to 100% and range from 60% to 140%.
+
+### Three techniques to practice
+
+**Perfect Start.** The final light turns yellow 0.20 seconds before green. Press the throttle for the first time during this window and hold until green for a 0.6-second boost. Holding it earlier gives you a normal start. You can time the launch manually even with auto throttle on.
+
+**Slipstream.** Follow directly behind a car until the nitro gauge shows you're charging. Pull out and boost past it. Slipstream charging stops when you're alongside, your tank is full or you're already boosting. Cyan boost pads add up to 24 nitro points. The gauge shows the actual amount gained.
+
+**Perfect Exit.** Hold the handbrake for at least 0.6 seconds of valid drifting. Within 0.4 seconds of releasing it, straighten the car to within 8° of the road direction. Countersteering can keep a drift combo going. A heavy impact leaves you with 30% of the points. Start and exit boosts are free. When boosts overlap with nitro or a boost pad, the strongest thrust applies. Braking cancels the boost.
+
+## Choosing an event
+
+![Race setup, difficulty and lap count in Neon Central](docs/screens/events-en.jpg)
+
+| Track | Setting | Lap length | Time Attack gold | Drift gold |
+| --- | --- | ---: | ---: | ---: |
+| Neon Central | City in the rain at night | 2.76 km | 40 s | 23,000 pts |
+| Ember Bay | Sea bridge at sunset | 3.75 km | 53 s | 23,000 pts |
+| Sector Zero | Industrial tunnel at midnight | 3.19 km | 50 s | 34,000 pts |
+| Skyline | Elevated highway at dawn | 4.65 km | 74 s | 40,000 pts |
+
+**Circuit.** Race five local AI drivers over one to three laps. Choose Easy, Normal or Expert. If you match your best finishing position, a faster time sets a new record. Each difficulty and lap count has its own records.
+
+**Time Attack.** Chase your personal best ghost over one lap. Set a record to see the time difference on the next run. Green means you're ahead. If you had a best ghost before the race, the results show your time difference in each of the three sectors. Select the sector where you lost the most time to replay it from three seconds before the sector starts. Laps longer than about six minutes still count, but the game cannot save a ghost for them.
+
+**Drift.** Score as many points as you can in one lap. Link drifts through different corners to raise your multiplier to 5×. Reversing and driving over the same stretch again earns no extra points.
+
+**Knockout.** Six cars run continuous laps, ranked by total distance. The driver in last place drops out after 30 seconds. Another driver drops out every 20 seconds after that. In the five seconds before each elimination, the game shows who's last and the gap to safety. The driver still racing at 110 seconds wins.
+
+**Duel.** Choose a rival, difficulty and one or two laps. Start side by side and be first across the line. Read up on the rival's habits before the start, then watch the decisive pass in the replay. Knockout and Duel have separate records and award no Grand Prix points.
+
+**Grand Prix.** Run four one-lap rounds with the car and difficulty you chose for the first round. When you cross the line, the drivers in first through sixth receive 10, 7, 5, 3, 2 and 1 points respectively. Ties go to the driver with more wins, then more second places, and so on. The latest round breaks any remaining tie. The game saves after each round, so you can retry an unfinished round if you quit. Resetting the season clears the current standings and keeps your records, past titles and XP.
+
+| Race setup | Four-round standings |
+| --- | --- |
+| ![Four tracks and rival selection](docs/screens/v12-events-en.jpg) | ![Grand Prix](docs/screens/cup-en.jpg) |
+
+## Garage and replays
+
+Each car has its own power, grip, drift behavior and engine sound. Learn the tracks in the Hayate R7, use the Velora VX on long straights or kick the tail out in the Raiden GT. Paint, underglow, wheels and decals are saved per car. Cosmetic changes leave performance unchanged.
+
+The cars coast on the results screen, but your result and replay end at the finish line. Select **Replay** to watch at 0.25× to 2× speed. Press Space to play or pause, left or right to jump five seconds, R to start over and C to cycle through Auto, Chase, Front, Overhead and Orbit cameras. Drag the timeline for precise seeking. Use **Highlights** to jump to starts, slipstreams, overtakes, corner exits and eliminations. The game holds up to about eight minutes of replay in memory for the current race. Leaving the results or starting a new race clears it.
+
+Press V during a race or replay to enter Photo Mode. Drag to orbit, zoom with the mouse wheel, +/− keys or a pinch gesture, and press R to reset. Press U to hide the interface and U again or tap the screen to restore it. Press X to save a clean PNG. In a replay, X also captures the current shot directly.
+
+| Garage | Replay |
+| --- | --- |
+| ![Hayate R7](docs/screens/garage-en.jpg) | ![Chase camera in a replay](docs/screens/replay-en.jpg) |
+
+## Local data
+
+- **Windows.** Stable releases save under `%LOCALAPPDATA%\com.nightrush.game`. The release candidate uses a separate `com.nightrush.game.rc12` folder. If there's no stable profile, the game tries to import progress and valid personal best ghosts from an in-memory copy of the old Electron save. Photos go to the `NightRush` folder in Pictures.
+- **Android.** Progress lives in the app's local data. Updating with an APK signed with the same key keeps your progress. Uninstalling the game or clearing app data erases it. Photos appear in the system gallery under `Pictures/NightRush`.
+- **Browser.** Each site has its own save. As on Windows, an upgrade in the same storage location keeps the V1.1 data and stores V1.2 progress and ghosts separately. New medals, records and sector comparisons follow the new rules. Progress stays local to each platform.
+- Change your name in Driver Profile. Select a track record to jump to the corresponding event. Switching windows pauses a race automatically. Closing the game discards an unfinished race.
+- Select **Reload** to reinitialize the game if the graphics device disconnects. If storage is full, free up space and try saving again.
+
+## Running from source
+
+**Browser development.** Install Node.js 22.14 or later, run these commands from the repository root and open the local address shown in the terminal.
+
+```sh
+npm ci
+npm run dev
+```
+
+**Windows x64 desktop.** In addition to Node.js, install the stable Rust MSVC toolchain, Visual Studio C++ Build Tools, the Windows SDK and WebView2. The first build downloads npm and Cargo dependencies. Run these commands from the repository root.
+
+```powershell
+npm ci
+npm run desktop
+```
+
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Start the local Vite development server with hot reload |
+| `npm run build` | Type-check Vue and TypeScript and build the frontend assets |
+| `npm start` | Embed the previous frontend build in a Tauri debug build and launch it |
+| `npm test` | Test physics, race rules, saves, migration, seasons, replays and music |
+| `npm run test:rust` | After building the frontend, test windows, navigation, photo writes and legacy database reads |
+| `npm run balance` | Simulate 216 runs across three cars and four tracks |
+| `npm run balance -- --formats` | Simulate 480 Duels against five rivals and 48 Knockout races |
+| `npm run smoke` | Check the production build, language switching and persistence, touch and simulated gamepad input in a private browser context |
+| `npm run smoke -- --lap` | Run two time trials, one Knockout and one Duel to check replays, rewards, reloading and ghosts |
+| `node scripts/roadtest.mjs` | Check full races, controls and music transitions at three window sizes. Add `--compact` for seven more sizes, `--en` to test English or `--docs` to refresh screenshots for the selected language |
+| `node scripts/cockpit.mjs` | Compare camera projection with shader output to check seating, steering, mirrors, wipers and rear-view reset for all three cars. Add `--shots` to capture each aspect ratio |
+| `node scripts/scenes.mjs` | Record frame intervals in fixed rainy-night, tunnel and final-lap scenes. Add `--shots` for screenshots |
+| `node --import tsx scripts/comparison.ts` | Compare second-lap chases with an identical seed, grid order and keyboard script |
+| `npm run smoke:desktop -- --lap` | Use the release EXE and isolated WebView2 data to test desktop features, timing, replays and saves across restarts |
+| `npm run smoke:desktop -- --lap --docs` | Capture the main menu, garage, Grand Prix, race setup, nitro and replay with a fresh test profile |
+| `npm run format:check` | Check source formatting. Run `npm run format` to format the code |
+| `npm run package` | Generate a runnable desktop folder on Windows |
+| `npm run apk` | Build and sign a landscape Android APK in `release/android/` |
+| `npm run dist` | Generate the desktop folder, portable ZIP, source ZIP and SHA-256 manifest |
+| `node scripts/archive.mjs --verify` | Check each ZIP against the source and release folders |
+
+Browser tests use local Chrome by default. To run them with Edge installed, set `$env:BROWSER_CHANNEL = 'msedge'` in PowerShell. Quit the running game before building a desktop package. After `npm run dist`, launch `NightRush.exe` from `release/NightRush-win32-x64`. Build the Android package separately with `npm run apk`. See the [Windows packaging guide](docs/DESKTOP.en.md) and [Android build guide](docs/ANDROID.en.md).
+
+## Code guide
+
+- [Localization](src/i18n.ts) handles language selection, display names and lap counts. Components use `t` for Chinese and English text. Car, track and rival names are translated for display only. The language preference uses the `nightrush.language` key, separate from the driver profile.
+- [Session and menus](src/session.ts) connect the Vue 3 interface, input, saves and audio to the render loop. Components live in `src/ui/`.
+- The [catalog](src/game/catalog.ts) defines cars, liveries, routes, opponents and medal targets. [Track sampling](src/game/track.ts) converts closed 3D curves into distance along the road, grade and curvature.
+- [Vehicle dynamics](src/game/vehicle.ts) and [race rules](src/game/race.ts) run at a fixed 120 Hz. Collision, slipstream, drift, overtake and finish events are independent of rendering frame rate. The timer interpolates positions around the finish line.
+- [Replay](src/game/replay.ts) records car poses and control states in pages, then reads frames into separate scene data. [Grand Prix](src/game/championship.ts) manages standings and season recovery.
+- The [renderer](src/graphics/renderer.ts) uses Three.js and WebGL 2. Code generates the geometry for [car bodies](src/graphics/body.ts), city blocks, bridges and tunnels. The [rendering pipeline](src/graphics/pipeline.ts) handles quality, reflections, anti-aliasing and bloom.
+- The [audio guide](src/audio/README.en.md) covers engine sounds, radio and production of the three songs. The [art guide](docs/ART.en.md) includes the prompt for the billboard textures.
+- The [Rust desktop entry point](src-tauri/src/main.rs) handles windows, single-instance behavior and local navigation. The [desktop bridge](src/desktop.ts) handles fullscreen, quitting and [photo saving](src-tauri/src/photo.rs). The [legacy save reader](src-tauri/src/legacy.rs) and [import logic](src/legacy.ts) run before Vue mounts.
+- The [Android entry point](android/src/main/java/com/nightrush/game/MainActivity.java) handles offline assets, landscape orientation and the system Back button. The [frontend bridge](src/android.ts) exports photos. The [render budget](src/graphics/renderBudget.ts) controls resolution and anti-aliasing.
+
+## Testing and roadmap
+
+V1.2.1 checks covered first launch, switching languages from the main menu and Settings, switching during a paused race, reloading and preserving progress. We checked the English layout at ten window sizes. Android tests used an Android 16 emulator and gamepad tests used simulated inputs. Physical phones and gamepads remain untested.
+
+The [V1.2.0 test report](docs/V1.2-TESTS.en.md) lists automated checks, device coverage and scenarios that still need verification. See the [V1.2 acceptance checklist](docs/roadmap/v1.2.en.md) and [release roadmap](docs/roadmap/README.en.md). The next planned update is [V1.3 NightRush Career](docs/roadmap/v1.3.en.md).
+
+## License
+
+NightRush's original code is available under the [MIT License](LICENSE). Third-party dependencies retain their own licenses. Find the third-party index in `licenses/INDEX.txt` in the desktop release or `third-party/licenses/INDEX.txt` in the `NightRush-Source.zip` release asset.

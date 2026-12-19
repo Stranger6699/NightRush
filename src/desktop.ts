@@ -1,10 +1,15 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
+import { watchEffect } from 'vue'
+import { t } from './i18n'
 import { importLegacy } from './legacy'
 
 export async function initDesktop() {
   if (!isTauri()) return
   const win = getCurrentWindow()
+  watchEffect(() => {
+    void win.setTitle(t('极夜狂飙 · NIGHTRUSH', 'NightRush')).catch(console.error)
+  })
   const listeners = new Set<(enabled: boolean) => void>()
 
   async function toggleFullscreen() {

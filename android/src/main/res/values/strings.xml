@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">NightRush</string>
+    <string name="game_interrupted">Graphics interrupted</string>
+    <string name="reload_message">Reload to return to the main menu. Your saved progress is safe.</string>
+    <string name="reload">Reload</string>
+    <string name="quit">Quit</string>
+    <string name="update_required">WebView update required</string>
+    <string name="update_message">Update Android System WebView, then restart NightRush.</string>
+</resources>

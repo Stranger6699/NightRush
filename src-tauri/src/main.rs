@@ -66,7 +66,7 @@ fn open_game(app: &App) -> tauri::Result<()> {
 
 fn startup_error(error: tauri::Error) -> ! {
     let message = format!(
-        "游戏窗口无法启动。请检查 Microsoft Edge WebView2 运行时是否已安装，或尝试修复该运行时。\n\n{error}"
+        "游戏窗口无法启动。请检查 Microsoft Edge WebView2 运行时是否已安装，或尝试修复该运行时。\n\nNightRush could not open. Install or repair the Microsoft Edge WebView2 Runtime.\n\n{error}"
     );
     let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<_>>();
     let title = wide(TITLE);

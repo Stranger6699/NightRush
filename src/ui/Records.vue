@@ -2,6 +2,7 @@
 import { computed, nextTick, ref } from 'vue'
 import { ArrowUpRight, Check, PencilLine, Medal, X, Trophy } from '@lucide/vue'
 import { useSession } from '../session'
+import { label, lapsText, playerName, t } from '../i18n'
 import { cars, courses, modes, difficultyNames, opponents, type Mode } from '../game/catalog'
 import { intText, timeText, two } from '../game/math'
 import { bestFor, level, medals, type Best } from '../game/profile'
@@ -15,7 +16,7 @@ const editButton = ref<HTMLButtonElement>()
 const name = ref(p.name)
 const editingName = () => {
   editing.value = true
-  name.value = p.name
+  name.value = playerName(p.name)
   void nextTick(() => field.value?.select())
 }
 function closeEdit(save: boolean) {
@@ -24,7 +25,7 @@ function closeEdit(save: boolean) {
       field.value?.focus()
       return
     }
-    p.name = name.value.trim().slice(0, 12)
+    if (name.value.trim() !== playerName(p.name)) p.name = name.value.trim().slice(0, 12)
     game.sound('change')
   }
   editing.value = false
@@ -35,54 +36,63 @@ const archived = computed(() => group.value === 'archive')
 const counts = computed(() => medals(p, archived.value))
 const visibleModes = computed(() => (group.value === 'versus' ? modes.slice(3) : modes.slice(0, 3)))
 const maxMedals = computed(() => courses.length * (archived.value ? 3 : modes.length))
-const history = Object.entries(p.archive)
-  .sort(([a], [b]) => a.localeCompare(b))
-  .map(([key, best]) => {
-    const [track, id, level, laps] = key.split('-')
-    const mode = modes.find(m => m.id === id)!
-    const detail =
-      id === 'race'
-        ? difficultyNames[+level] + ' · ' + laps + ' 圈'
-        : cars[best.car].make + ' ' + cars[best.car].code
-    return { key, best, course: courses[+track].name, title: mode.name, detail, result: display(mode.id, best) }
-  })
+const history = computed(() =>
+  Object.entries(p.archive)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, best]) => {
+      const [track, id, level, laps] = key.split('-')
+      const mode = modes.find(m => m.id === id)!
+      const detail =
+        id === 'race'
+          ? label(difficultyNames[+level]) + ' · ' + lapsText(+laps)
+          : cars[best.car].make + ' ' + cars[best.car].code
+      return {
+        key,
+        best,
+        course: label(courses[+track].name),
+        title: label(mode.name),
+        detail,
+        result: display(mode.id, best),
+      }
+    })
+)
 const stats = computed(() => {
   const s = p.stats
   return [
-    ['完赛场次', intText(s.starts), '场'],
-    ['竞速夺冠', intText(s.wins), '次'],
-    ['累计里程', (s.distance / 1000).toFixed(2), 'km'],
-    ['最高时速', intText(s.topSpeed), 'km/h'],
-    ['漂移距离', intText(s.drift), 'm'],
-    ['最高连击', intText(s.chain), '分'],
-    ['无碰撞完赛', intText(s.clean), '场'],
-    ['触发加速带', intText(s.pads), '次'],
+    [t('完赛场次', 'Finishes'), intText(s.starts), t('场', '')],
+    [t('竞速夺冠', 'Wins'), intText(s.wins), t('次', '')],
+    [t('累计里程', 'Distance'), (s.distance / 1000).toFixed(2), 'km'],
+    [t('最高时速', 'Top Speed'), intText(s.topSpeed), 'km/h'],
+    [t('漂移距离', 'Drift Distance'), intText(s.drift), 'm'],
+    [t('最高连击', 'Best Combo'), intText(s.chain), t('分', 'pts')],
+    [t('无碰撞完赛', 'Clean Races'), intText(s.clean), t('场', '')],
+    [t('触发加速带', 'Boost Pads'), intText(s.pads), t('次', '')],
   ]
 })
 function display(mode: Mode, best: Best | undefined) {
   if (!best) return '—'
   if (mode === 'time') return timeText(best.value)
-  if (mode === 'drift') return intText(best.value) + ' 分'
-  if (mode === 'duel') return best.value === 1 ? '胜利' : '惜败'
-  return '第 ' + best.value + ' 名'
+  if (mode === 'drift') return intText(best.value) + t(' 分', ' pts')
+  if (mode === 'duel') return best.value === 1 ? t('胜利', 'Win') : t('惜败', 'Loss')
+  return t(`第 ${best.value} 名`, `P${best.value}`)
 }
 const rows = computed(() =>
   courses.map((course, i) => ({
-    name: course.name,
+    name: label(course.name),
     cells: visibleModes.value.map(m => {
       const best = bestFor(p, i, m.id)
       const key = best && Object.keys(p.records).find(id => p.records[id] === best)
       const [difficulty, laps, rival] = key?.split('-').slice(2).map(Number) ?? []
       const note = best
         ? m.id === 'race'
-          ? difficultyNames[difficulty] + ' · ' + laps + ' 圈'
+          ? label(difficultyNames[difficulty]) + ' · ' + lapsText(laps)
           : m.id === 'duel'
-            ? opponents[rival - 1].name + ' · ' + difficultyNames[difficulty] + ' · ' + laps + ' 圈'
+            ? label(opponents[rival - 1].name) + ' · ' + label(difficultyNames[difficulty]) + ' · ' + lapsText(laps)
             : m.id === 'elimination'
-              ? difficultyNames[difficulty] + ' · ' + intText(best.distance ?? 0) + ' m'
+              ? label(difficultyNames[difficulty]) + ' · ' + intText(best.distance ?? 0) + ' m'
               : cars[best.car].make + ' ' + cars[best.car].code
         : ''
-      return { mode: m.id, title: m.name, difficulty, laps, rival, text: display(m.id, best), best, note }
+      return { mode: m.id, title: label(m.name), difficulty, laps, rival, text: display(m.id, best), best, note }
     }),
   }))
 )
@@ -100,7 +110,7 @@ function challenge(course: number, mode: Mode, difficulty?: number, laps?: numbe
     <TopBar title="车手档案" en="Driver Profile">
       <button class="text-button" @click="game.go('cup')">
         <Trophy class="acid" />
-        赛季冠军 {{ p.championships.reduce((a, b) => a + b, 0) }}
+        {{ t('赛季冠军', 'Titles') }} {{ p.championships.reduce((a, b) => a + b, 0) }}
       </button>
     </TopBar>
     <div class="record-content">
@@ -114,22 +124,34 @@ function challenge(course: number, mode: Mode, difficulty?: number, laps?: numbe
                 ref="field"
                 type="text"
                 maxlength="12"
-                aria-label="车手名"
+                :aria-label="t('车手名', 'Driver name')"
                 autocomplete="off"
                 spellcheck="false"
               />
-              <button type="submit" class="edit-btn acid" aria-label="保存车手名" :disabled="!name.trim()">
+              <button
+                type="submit"
+                class="edit-btn acid"
+                :aria-label="t('保存车手名', 'Save driver name')"
+                :disabled="!name.trim()"
+              >
                 <Check />
               </button>
-              <button type="button" class="edit-btn" aria-label="取消编辑" @click="closeEdit(false)"><X /></button>
+              <button
+                type="button"
+                class="edit-btn"
+                :aria-label="t('取消编辑', 'Cancel edit')"
+                @click="closeEdit(false)"
+              >
+                <X />
+              </button>
             </form>
             <div v-else class="profile-name">
-              <h2>{{ p.name }}</h2>
+              <h2>{{ playerName(p.name) }}</h2>
               <button
                 ref="editButton"
                 class="edit-btn"
-                aria-label="编辑车手名"
-                title="编辑车手名"
+                :aria-label="t('编辑车手名', 'Edit driver name')"
+                :title="t('编辑车手名', 'Edit driver name')"
                 @click="editingName"
               >
                 <PencilLine />
@@ -143,31 +165,31 @@ function challenge(course: number, mode: Mode, difficulty?: number, laps?: numbe
           </div>
         </div>
         <dl class="lifetime">
-          <div v-for="[label, value, unit] in stats" :key="label">
-            <dt>{{ label }}</dt>
+          <div v-for="[title, value, unit] in stats" :key="title">
+            <dt>{{ title }}</dt>
             <dd>
               {{ value }}
-              <small>{{ unit }}</small>
+              <small v-if="unit">{{ unit }}</small>
             </dd>
           </div>
         </dl>
       </section>
       <section class="pb-table" :class="{ versus: group === 'versus' }">
         <div class="trophy-case">
-          <div class="segment score-tabs" role="group" aria-label="赛道纪录">
+          <div class="segment score-tabs" role="group" :aria-label="t('赛道纪录', 'Track records')">
             <button
               :class="{ selected: group === 'standard' }"
               :aria-pressed="group === 'standard'"
               @click="group = 'standard'"
             >
-              经典赛事
+              {{ t('经典赛事', 'Classic') }}
             </button>
             <button
               :class="{ selected: group === 'versus' }"
               :aria-pressed="group === 'versus'"
               @click="group = 'versus'"
             >
-              对抗赛事
+              {{ t('对抗赛事', 'Versus') }}
             </button>
             <button
               v-if="history.length"
@@ -175,18 +197,29 @@ function challenge(course: number, mode: Mode, difficulty?: number, laps?: numbe
               :aria-pressed="archived"
               @click="group = 'archive'"
             >
-              旧版纪录
+              {{ t('旧版纪录', 'Archive') }}
             </button>
           </div>
           <div class="collection">
-            <span v-for="i in [3, 2, 1]" :key="i" :aria-label="['', '铜牌', '银牌', '金牌'][i] + counts[i]">
+            <span
+              v-for="i in [3, 2, 1]"
+              :key="i"
+              :aria-label="['', t('铜牌', 'Bronze '), t('银牌', 'Silver '), t('金牌', 'Gold ')][i] + counts[i]"
+            >
               <Medal :class="'medal-' + i" />
               {{ two(counts[i]) }}
             </span>
           </div>
         </div>
-        <div v-if="archived" class="archive-table" tabindex="0" aria-label="旧版纪录" data-scroll>
-          <p>V1.1 及更早版本 · 旧规则成绩与幽灵车单独保留，不参与本版排名。</p>
+        <div v-if="archived" class="archive-table" tabindex="0" :aria-label="t('旧版纪录', 'Archive')" data-scroll>
+          <p>
+            {{
+              t(
+                'V1.1 及更早版本 · 旧规则成绩与幽灵车单独保留，不参与本版排名。',
+                'V1.1 and earlier · Results and ghosts from earlier rules are kept separately and excluded from current rankings.'
+              )
+            }}
+          </p>
           <div v-for="row in history" :key="row.key">
             <b>{{ row.course }}</b>
             <span>
@@ -201,8 +234,8 @@ function challenge(course: number, mode: Mode, difficulty?: number, laps?: numbe
         </div>
         <template v-else>
           <div class="pb-heading record-grid">
-            <span>赛道</span>
-            <span v-for="mode in visibleModes" :key="mode.id">{{ mode.name }}</span>
+            <span>{{ t('赛道', 'Track') }}</span>
+            <span v-for="mode in visibleModes" :key="mode.id">{{ label(mode.name) }}</span>
           </div>
           <div v-for="(row, i) in rows" :key="i" class="pb-track record-grid">
             <div
@@ -218,11 +251,15 @@ function challenge(course: number, mode: Mode, difficulty?: number, laps?: numbe
               v-for="(cell, n) in row.cells"
               :key="cell.mode"
               :data-default="!i && !n ? '' : undefined"
-              :aria-label="row.name + ' · ' + cell.title + ' · ' + (cell.best ? cell.text : '未参赛')"
+              :aria-label="
+                row.name + ' · ' + cell.title + ' · ' + (cell.best ? cell.text : t('未参赛', 'Not raced'))
+              "
               :title="
                 cell.best
-                  ? new Date(cell.best.date).toLocaleDateString() + ' · ' + timeText(cell.best.time)
-                  : '前往赛事选择'
+                  ? new Date(cell.best.date).toLocaleDateString(t('zh-CN', 'en-US')) +
+                    ' · ' +
+                    timeText(cell.best.time)
+                  : t('前往赛事选择', 'Open Race Setup')
               "
               @click="challenge(i, cell.mode, cell.difficulty, cell.laps, cell.rival)"
               :class="{ 'has-score': !!cell.best }"
@@ -239,11 +276,11 @@ function challenge(course: number, mode: Mode, difficulty?: number, laps?: numbe
         <div class="pb-foot">
           <span>
             <Trophy />
-            已获奖牌
+            {{ t('已获奖牌', 'Medals') }}
             <b>{{ maxMedals - counts[0] }} / {{ maxMedals }}</b>
           </span>
           <span v-if="!archived">
-            选择纪录前往对应赛事
+            {{ t('选择纪录前往对应赛事', 'Select a record to race') }}
             <ArrowUpRight />
           </span>
         </div>
@@ -558,5 +595,20 @@ function challenge(course: number, mode: Mode, difficulty?: number, laps?: numbe
 .pb-foot b {
   font-family: var(--mono);
   color: white;
+}
+.records:lang(en) .pb-cover b,
+.records:lang(en) .pb-track button small {
+  letter-spacing: 0;
+}
+@media (max-width: 960px), (max-height: 565px) {
+  .records:lang(en) .pb-cover b,
+  .records:lang(en) .lifetime dt {
+    font-family: var(--condensed);
+    font-weight: 700;
+    font-size: clamp(12px, 3.4vw, 15px);
+  }
+  .records:lang(en) .record-content {
+    overflow: auto;
+  }
 }
 </style>
