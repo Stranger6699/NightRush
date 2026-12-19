@@ -13,10 +13,12 @@ import {
   Maximize,
   Minimize,
   Keyboard,
+  BookOpen,
   Music2,
   SkipForward,
 } from '@lucide/vue'
 import { useSession } from '../session'
+import { isAndroidApp } from '../android'
 import { level } from '../game/profile'
 import { cars } from '../game/catalog'
 import { two } from '../game/math'
@@ -56,7 +58,8 @@ const menu = [
       </button>
       <div class="home-tools">
         <button class="icon-button" aria-label="操作指南" title="操作指南 (H)" @click="game.go('guide')">
-          <Keyboard />
+          <BookOpen v-if="state.device === 'touch'" />
+          <Keyboard v-else />
         </button>
         <button
           class="icon-button"
@@ -68,6 +71,7 @@ const menu = [
           <Volume2 v-else />
         </button>
         <button
+          v-if="!isAndroidApp()"
           class="icon-button"
           :aria-label="state.fullscreen ? '退出全屏' : '全屏'"
           :title="(state.fullscreen ? '退出全屏' : '全屏') + ' (F)'"

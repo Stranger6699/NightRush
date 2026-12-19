@@ -1,8 +1,9 @@
 // Exercise the packaged WebView2 app without a test build or fixed debugging port.
 // Usage: node scripts/smoke-desktop.mjs [--exe path/to/NightRush.exe] [--lap]
+// Add --docs to --lap with a fresh profile to refresh the Windows screenshots.
 // Add --legacy-fixture .qa/path/to/synthetic-APPDATA to test migration.
 // Add --previous-exe path/to/V1.1/NightRush.exe to create a real isolated
-// WebView2 database with a synthetic driver, then upgrade into the RC.
+// WebView2 database with a synthetic driver, then upgrade in place or import into an RC.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
@@ -12,16 +13,20 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright-core'
 import sharp from 'sharp'
-import { base as root, destination } from './distribution.mjs'
+import { base as root, destination, release } from './distribution.mjs'
 
 const { values } = parseArgs({
   options: {
     exe: { type: 'string' },
     lap: { type: 'boolean' },
+    docs: { type: 'boolean' },
     'legacy-fixture': { type: 'string' },
     'previous-exe': { type: 'string' },
   },
 })
+if (values.docs) {
+  assert.ok(values.lap && !values['previous-exe'] && !values['legacy-fixture'], '文档截图需要 --lap 和全新测试档')
+}
 const exe = await realpath(resolve(values.exe ?? join(destination, 'NightRush.exe')))
 assert.equal(process.platform, 'win32')
 assert.match(exe, /\.exe$/i)
@@ -31,9 +36,10 @@ await mkdir(qa, { recursive: true })
 assert.equal(await realpath(qa), qa)
 const out = await mkdtemp(join(qa, 'desktop-'))
 const data = await mkdtemp(join(out, 'data-'))
-const profile = join(data, 'WebView')
 const roaming = join(data, 'Roaming')
 const local = join(data, 'Local')
+const stableProfile = join(local, 'com.nightrush.game')
+const profile = release === join(root, 'release') ? stableProfile : join(data, 'WebView')
 await mkdir(roaming)
 await mkdir(local)
 console.log('Desktop executable:', exe)
@@ -80,6 +86,29 @@ const click = (page, name) => page.getByRole('button', { name, exact: true }).cl
 const visible = (page, selector) => page.locator(selector).waitFor({ state: 'visible' })
 const screenshot = (page, name) => page.screenshot({ path: join(out, name + '.png') })
 const readSave = page => page.evaluate(() => JSON.parse(localStorage.getItem('nightrush.v1.r12')))
+const readV11 = page =>
+  page.evaluate(() => [localStorage.getItem('nightrush.v1'), localStorage.getItem('nightrush.v1.ghost.0')])
+
+async function documentScreen(page, name) {
+  await page.mouse.move(1, 1)
+  await page.evaluate(() => document.fonts.ready)
+  await page.waitForTimeout(450)
+  await page.screenshot({ path: join(root, 'docs/screens', name + '.jpg'), quality: 93, animations: 'disabled' })
+}
+
+async function documentMenus(page) {
+  for (const [label, selector, name] of [
+    ['我的车库', '.garage', 'garage'],
+    ['巡回锦标赛', '.cup', 'cup'],
+    ['开始竞速', '.event-screen', 'events'],
+  ]) {
+    await click(page, label)
+    await visible(page, selector)
+    await documentScreen(page, name)
+    await page.keyboard.press('Escape')
+    await visible(page, '.home')
+  }
+}
 
 // The fixture is a synthetic Electron file:// profile, never the player's
 // APPDATA. Compare the copied database byte for byte after both launches.
@@ -107,7 +136,7 @@ async function stageStable(program) {
   const previous = await realpath(resolve(program))
   assert.match(previous, /\.exe$/i)
   assert.notEqual(previous, exe)
-  const folder = join(local, 'com.nightrush.game')
+  let oldKeys
   await runGame(
     async page => {
       await page.addInitScript(() => {
@@ -120,7 +149,7 @@ async function stageStable(program) {
             garage: [{ paint: 4 }],
             cup: { difficulty: 1, model: 2, rounds: [[1, 0, 3, 2, 5, 4]] },
             records: { '0-time': { time: 48.25, value: 48.25, car: 2, medal: 2, date: 123 } },
-            settings: { muted: true, steering: 115 },
+            settings: { muted: false, steering: 115 },
           })
         )
         localStorage.setItem(
@@ -131,14 +160,21 @@ async function stageStable(program) {
       await page.reload()
       await visible(page, '.home')
       assert.match(await page.locator('.identity').innerText(), /测试档案11/)
-      const previousSave = await page.evaluate(() => JSON.parse(localStorage.getItem('nightrush.v1')))
+      // Let V1.1 save the full normalized profile before taking the snapshot.
+      await page.keyboard.press('m')
+      oldKeys = await readV11(page)
+      const previousSave = JSON.parse(oldKeys[0])
+      assert.equal(previousSave.settings.muted, true)
       assert.equal(previousSave.rules, undefined)
       assert.equal(await readSave(page), null)
     },
-    folder,
+    stableProfile,
     previous
   )
-  const db = join(folder, 'EBWebView/Default/Local Storage/leveldb')
+  // A stable upgrade writes new keys in the same database. Only an RC
+  // should leave the entire V1.1 database byte-for-byte unchanged.
+  if (profile === stableProfile) return { oldKeys }
+  const db = join(stableProfile, 'EBWebView/Default/Local Storage/leveldb')
   const bytes = async () =>
     Promise.all(
       (await readdir(db))
@@ -148,10 +184,11 @@ async function stageStable(program) {
     )
   const before = await bytes()
   assert.ok(before.length >= 3)
-  return async () => {
+  async function checkDatabase() {
     assert.deepEqual(await bytes(), before)
     console.log('PASS stable WebView2 database unchanged after both launches')
   }
+  return { checkDatabase }
 }
 
 async function checkLegacy(page) {
@@ -349,7 +386,7 @@ async function returnHome(page) {
 async function race(page) {
   await click(page, '车手档案')
   await click(page, '编辑车手名')
-  await page.getByRole('textbox').fill('极夜测试07')
+  await page.getByRole('textbox').fill('极夜车手07')
   await click(page, '保存车手名')
   await page.keyboard.press('Escape')
   await click(page, '开始竞速')
@@ -367,6 +404,7 @@ async function race(page) {
   await page.keyboard.down('Shift')
   await visible(page, '.tacho.boost')
   await screenshot(page, 'race')
+  if (values.docs) await documentScreen(page, 'sprint')
   for (let i = 0; i < 3; i++) await page.keyboard.press('c')
   await visible(page, '.hud.cockpit')
   await page.waitForTimeout(350)
@@ -409,6 +447,10 @@ async function lap(page) {
   assert.ok(Math.abs(Number(await slider.inputValue()) - start - 5) < 0.001)
   await page.keyboard.press('c')
   await screenshot(page, 'replay')
+  if (values.docs) {
+    await page.keyboard.press('c')
+    await documentScreen(page, 'replay')
+  }
   await page.keyboard.press('Escape')
   await visible(page, '.results')
   await page.keyboard.press('Escape')
@@ -419,19 +461,26 @@ async function lap(page) {
 let saved
 try {
   const checkDatabase = values['legacy-fixture'] && (await stageLegacy(values['legacy-fixture']))
-  const checkStable = values['previous-exe'] && (await stageStable(values['previous-exe']))
+  const previous = values['previous-exe'] && (await stageStable(values['previous-exe']))
   await runGame(async page => {
-    if (checkDatabase || checkStable) await checkLegacy(page)
+    if (checkDatabase || previous) await checkLegacy(page)
+    if (previous?.oldKeys) assert.deepEqual(await readV11(page), previous.oldKeys)
+    if (values.docs) await documentScreen(page, 'title')
     await radio(page)
+    if (values.docs) await documentMenus(page)
     await desktop(page)
     await race(page)
     if (values.lap) await lap(page)
     saved = await readSave(page)
-    assert.equal(saved.name, '极夜测试07')
+    assert.equal(saved.name, '极夜车手07')
     assert.equal(saved.stats.starts, values.lap ? 1 : 0)
   })
   await runGame(async page => {
     assert.deepEqual(await readSave(page), saved)
+    if (previous?.oldKeys) {
+      assert.deepEqual(await readV11(page), previous.oldKeys)
+      console.log('PASS in-place upgrade preserved the V1.1 profile and ghost across restart')
+    }
     // A new lap must survive restart without overwriting an imported ghost.
     const times = await page.evaluate(() =>
       ['nightrush.v1.ghost.0', 'nightrush.v1.r12.ghost.0'].map(
@@ -439,11 +488,11 @@ try {
       )
     )
     assert.deepEqual(times, [
-      checkDatabase || checkStable ? 48.25 : null,
+      checkDatabase || previous ? 48.25 : null,
       values.lap ? saved.records['0-time'].time : null,
     ])
     assert.equal(saved.settings.camera, 3)
-    assert.match(await page.locator('.identity').innerText(), /极夜测试07/)
+    assert.match(await page.locator('.identity').innerText(), /极夜车手07/)
     if (values.lap) {
       await page.keyboard.press('Space')
       await visible(page, '.time-gap')
@@ -452,7 +501,7 @@ try {
     }
   })
   if (checkDatabase) await checkDatabase()
-  if (checkStable) await checkStable()
+  await previous?.checkDatabase?.()
   console.log('PASS normal exit and persistence after process restart' + (values.lap ? ', ghost car' : ''))
 } finally {
   if ((await realpath(data)) === data && dirname(data) === out && basename(data).startsWith('data-')) {

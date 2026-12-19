@@ -12,3 +12,10 @@ __pycache__/
 NightRush-Gameplay.mp4
 src-tauri/target/
 src-tauri/gen/
+android/.gradle/
+android/.idea/
+android/build/
+android/local.properties
+*.jks
+*.keystore
+*.p12

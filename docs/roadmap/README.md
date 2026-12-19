@@ -2,7 +2,7 @@
 
 [返回项目首页](../../README.md) · [V1.2 验收清单](v1.2.md)
 
-当前稳定版为 **V1.1.0**。[V1.2.0-rc.1 驾驶强化试玩版](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.0-rc.1) 已开放下载，实机验证进展见[试玩与验证记录](../V1.2-TESTS.md)。
+当前稳定版为 **[V1.2.0 驾驶强化正式版](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.0)**，提供 Windows x64 免安装包与 Android 安装包。测试范围见[试玩与验证记录](../V1.2-TESTS.md)。
 
 V1.3 至 V2.0 为后续计划。版本号表示交付顺序，具体数值用于首次试玩，发布日期与工期尚未排定。每份计划末尾都有可勾选的验收项。
 
@@ -41,4 +41,4 @@ V1.3 至 V2.0 为后续计划。版本号表示交付顺序，具体数值用于
 
 ### 开发验证
 
-在项目目录先运行 `npm test` 和 `npm run balance`，再用 `npm run smoke -- --lap` 检查浏览器流程。生成新版桌面包后运行 `npm run smoke:desktop -- --lap`。现有脚本覆盖 V1.1 的基础能力，各版新增玩法需补充自动用例和真人试玩。桌面构建及归档步骤见 [Windows 打包说明](../DESKTOP.md)。
+在项目目录先运行 `npm test` 和 `npm run balance`，用 `npm run balance -- --formats` 覆盖宿敌对决与末位淘汰，再用 `npm run smoke -- --lap` 检查浏览器流程。生成新版桌面包后运行 `npm run smoke:desktop -- --lap`。构建、跨版本存档验证和截图更新见 [Windows 打包说明](../DESKTOP.md)。另按 [Android 安装说明](../ANDROID.md)检查 APK 签名、横屏、系统返回键和切换应用后的暂停状态。新增玩法需补充自动用例和真人试玩。

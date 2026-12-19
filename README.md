@@ -1,26 +1,34 @@
 # 极夜狂飙 · NIGHTRUSH
 
-一款可离线游玩的单人 3D 街头赛车游戏。开着苍隼穿过霓虹中环的雨幕，在赤霞湾贴着前车吃尾流，到零号禁区练连续漂移，最后驶上天穹之巅的黎明高架。
+一款可离线游玩的单人 3D 街头赛车游戏。驾驶苍隼穿过霓虹中环的雨幕，在赤霞湾借尾流超车，到零号禁区练连续漂移，最后驶上天穹之巅的黎明高架。
+
+**[下载 Windows x64 免安装版](https://github.com/Stranger6699/NightRush/releases/download/v1.2.0/NightRush-Windows-x64.zip)**　·　**[下载 Android 安装包](https://github.com/Stranger6699/NightRush/releases/download/v1.2.0/NightRush-1.2.0-android.apk)**　·　[正式版说明、源码与校验文件](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.0)
 
 ![Windows 桌面版主菜单](docs/screens/title.jpg)
 
-## V1.2 驾驶强化试玩版
+## V1.2.0 驾驶强化正式版
 
-**[下载 Windows x64 试玩版 v1.2.0-rc.1](https://github.com/Stranger6699/NightRush/releases/download/v1.2.0-rc.1/NightRush-Windows-x64.zip)** · [更新说明、源码与校验文件](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.0-rc.1) · [试玩与验证记录](docs/V1.2-TESTS.md)
-
-首次启动前请关闭稳定版，将试玩版解压到单独的文件夹。试玩版会尝试导入稳定版进度，之后独立存档，试玩成绩不会写回稳定版。
+- **两种新赛事**　参加六车末位淘汰赛，或从五位对手中选一位进行宿敌对决。每位车手的走线和氮气使用习惯都不同。
+- **三款车的驾驶舱**　按 C 切到驾驶舱，在雨刷和后视镜之间观察对手。四条赛道重制了场景、光照和路面，三首配乐都加入了末圈加强段。
+- **练习与复盘**　练习黄灯起步、尾流超车和完美出弯。赛后可跳到关键时刻，计时赛能回看落后于个人最佳幽灵最多的分段。
+- **Android 横屏游玩**　用双拇指转向、加速和漂移，比赛中按系统返回键暂停。Windows 也可用鼠标操作或收起底栏驾驶按键。
 
 **推荐试跑**　选择「苍隼 R7 → 霓虹中环 → 街头竞速 → 标准 → 2 圈」。发车时看最后一盏黄灯，从第六位跟车补能，等前车入弯后再切线。末圈留一些氮气，注意后视镜里的追兵。熟悉后可以在赤霞湾向 SORA 发起一对一挑战。
 
 ![苍隼 R7 在霓虹中环跟车充能](docs/screens/cockpit.jpg)
 
-## 启动游戏
+## 安装与升级
 
-**[下载 Windows x64 稳定版](https://github.com/Stranger6699/NightRush/releases/latest/download/NightRush-Windows-x64.zip)** · [稳定版源码与校验文件](https://github.com/Stranger6699/NightRush/releases/latest)
+| 平台 | 启动方法 | 运行要求 |
+| --- | --- | --- |
+| [Windows x64](docs/DESKTOP.md) | 完整解压 ZIP，双击 `NightRush-win32-x64/NightRush.exe`。程序未经代码签名。 | WebGL 2 和 [Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/#download) |
+| [Android](docs/ANDROID.md) | 打开 APK 完成安装，横握手机，在主菜单点「快速比赛」。 | Android 10 及以上、系统 WebView 105 及以上和 WebGL 2 |
 
-两个版本均免安装。将 ZIP 完整解压，进入 `NightRush-win32-x64`，双击 `NightRush.exe`。程序未经代码签名。
+两个平台均内置赛道、音轨、字体和美术资源，满足运行要求后可离线游玩。玩家无需安装 Rust 或 Node.js。
 
-桌面版采用 Rust 和 Tauri 2。界面、3D 场景、音轨和字体都在 EXE 内。游戏使用系统的 Microsoft Edge WebView2 运行时，运行时已安装时可以全程离线游玩。若电脑缺少该组件，请先安装 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download)。玩家无需安装 Rust 或 Node.js。
+**从 Windows V1.1 升级**　先关闭游戏，将新版解压到新文件夹，再用原 Windows 账户启动。正式版沿用原车库、设置和赛季，旧成绩在「车手档案 → 旧版纪录」中查看。V1.2 候选版的独立试玩进度不会自动合并。
+
+![Android 横屏触控与驾驶舱，摄于 Android 16 模拟器](docs/screens/android-race.png)
 
 **第一次上路**　在主菜单按空格可以立即开跑。想先熟悉路线，可以选「开始竞速 → 霓虹中环 → 街头竞速 → 轻松 → 1 圈」。倒计时期间按住 W，出弯后按 Shift。发现车头推向外侧，就松油门、回正方向，再重新加速。
 
@@ -62,6 +70,8 @@
 
 ## 选择赛事
 
+![霓虹中环的赛事设置、难度与圈数](docs/screens/events.jpg)
+
 | 赛道 | 环境 | 单圈长度 | 计时金牌 | 漂移金牌 |
 | --- | --- | ---: | ---: | ---: |
 | 霓虹中环 | 雨夜都市 | 2.76 km | 40 秒 | 23,000 分 |
@@ -89,7 +99,7 @@
 
 三款车有独立的动力、抓地、漂移特性和发动机声。苍隼 R7 适合熟悉赛道，赤刃 VX 擅长长直道，雷鸣 GT 容易甩尾。车漆、底盘灯、轮圈和拉花按车型保存。改装外观不会改变性能。
 
-完成比赛后选择「赛事回放」，可在 0.25 到 2 倍速之间切换。按空格暂停或播放，左右键跳转五秒，R 回到开头，C 切换自动运镜、跟车、前方跟拍、高位俯拍和自由环绕。拖动进度条可精确选取时刻。「关键时刻」能跳到本场的起步、跟车、超车、出弯和淘汰等片段。回放保存在当前比赛内存中，最长约八分钟。离开结算页或开始下一场后释放。
+冲线后，车辆会在结算画面继续滑行，成绩与回放定格在冲线时刻。选择「赛事回放」，可在 0.25 到 2 倍速之间切换。按空格暂停或播放，左右键跳转五秒，R 回到开头，C 切换自动运镜、跟车、前方跟拍、高位俯拍和自由环绕。拖动进度条可精确选取时刻。「关键时刻」能跳到本场的起步、跟车、超车、出弯和淘汰等片段。回放保存在当前比赛内存中，最长约八分钟。离开结算页或开始下一场后释放。
 
 比赛和回放中均可按 V 进入拍照模式。拖动旋转，滚轮、加减键或双指缩放，R 重置。U 隐藏界面，再按 U 或轻点画面恢复。按 X 保存无界面的 PNG。回放中也可直接按 X 保存当前镜头。
 
@@ -99,9 +109,9 @@
 
 ## 本地数据
 
-- Windows 稳定版存档目录为 `%LOCALAPPDATA%\com.nightrush.game`，V1.2 试玩版使用同级的 `com.nightrush.game.rc12`。首次运行且试玩档为空时，优先从稳定版复制有效进度。之后各自存档，试玩成绩不会写回稳定版。开发服务器使用浏览器的独立存储。照片保存在系统「图片」目录下的 `NightRush` 文件夹。
-- V1.1 和更早的纪录可以在「车手档案 → 旧版纪录」中查看。浏览器在同一地址首次升级会保留旧档，单独保存 V1.2 进度与幽灵车。新奖牌、纪录和分段对照使用新规则。
-- **从旧版升级**　先关闭旧版，再用同一 Windows 账户启动新版。试玩档为空且没有可用的稳定版档案时，会尝试从旧版 Electron 存档的内存副本导入车手和有效的个人最佳幽灵车。导入不会改写旧文件。
+- **Windows**　正式版存档在 `%LOCALAPPDATA%\com.nightrush.game`，候选版使用独立的 `com.nightrush.game.rc12`。若正式版没有车手档案，会尝试从旧版 Electron 存档的内存副本导入进度和有效的个人最佳幽灵车。照片保存在系统「图片」目录下的 `NightRush` 文件夹。
+- **Android**　进度保存在应用本机数据中。同签名覆盖安装可保留进度，卸载或清除应用数据会删除存档。照片保存到系统相册的 `Pictures/NightRush` 目录。
+- **浏览器**　进度按网站地址独立保存。与 Windows 版一样，在同一存储位置升级时保留 V1.1 旧档，单独保存 V1.2 进度和幽灵。新奖牌、纪录和分段对照使用新规则。各平台之间不自动同步。
 - 在车手档案里可以改名，点选赛道纪录可进入相应赛事。切换窗口时比赛自动暂停。关闭程序会丢弃未跑完的这一场。
 - 点击「重新加载」可以在图形设备断开后重新初始化。若存储空间不足，请先释放磁盘空间，再重试存档。
 
@@ -137,12 +147,14 @@ npm run desktop
 | `node scripts/scenes.mjs` | 采集固定雨夜、隧道、末圈场景的帧间隔，加 `--shots` 记录截图 |
 | `node --import tsx scripts/comparison.ts` | 用相同种子、出发顺序和键盘脚本对照第二圈的追逐情况 |
 | `npm run smoke:desktop -- --lap` | 在独立的 WebView2 数据目录内用正式 EXE 检查桌面功能、计时、回放和存档重启 |
+| `npm run smoke:desktop -- --lap --docs` | 使用全新测试档重新截取主菜单、车库、锦标赛、赛事选择、氮气加速和回放 |
 | `npm run format:check` | 检查源码格式，`npm run format` 可统一格式 |
 | `npm run package` | 在 Windows 上生成可直接运行的桌面目录 |
+| `npm run apk` | 构建并签名 Android 横屏安装包，输出至 `release/android/` |
 | `npm run dist` | 生成桌面目录、免安装 ZIP、源码 ZIP 和 SHA-256 清单 |
 | `node scripts/archive.mjs --verify` | 逐项核对已生成的 ZIP、源码和发行目录 |
 
-浏览器测试默认使用本机 Chrome，已安装 Edge 时可在 PowerShell 中设置 `$env:BROWSER_CHANNEL = 'msedge'`。构建桌面包前请退出正在运行的游戏。本地运行 `npm run dist` 后，在 `release/v1.2.0-rc.1/NightRush-win32-x64` 内启动 `NightRush.exe`。详细步骤见 [Windows 打包说明](docs/DESKTOP.md)。
+浏览器测试默认使用本机 Chrome，已安装 Edge 时可在 PowerShell 中设置 `$env:BROWSER_CHANNEL = 'msedge'`。构建桌面包前请退出正在运行的游戏。本地运行 `npm run dist` 后，在 `release/NightRush-win32-x64` 内启动 `NightRush.exe`。Android 安装包需另行运行 `npm run apk`。详见 [Windows 打包说明](docs/DESKTOP.md)和 [Android 构建说明](docs/ANDROID.md)。
 
 ## 代码导览
 
@@ -153,10 +165,11 @@ npm run desktop
 - [渲染器](src/graphics/renderer.ts) 使用 Three.js 与 WebGL 2。[车体](src/graphics/body.ts)、街区、桥梁和隧道由几何代码生成。[渲染管线](src/graphics/pipeline.ts) 负责画质调节、反射、抗锯齿和泛光。
 - [音频说明](src/audio/README.md) 包括引擎声、电台与三首配乐的制作方法。[美术说明](docs/ART.md) 包含广告纹理的生成提示词。
 - [Rust 桌面入口](src-tauri/src/main.rs) 负责窗口、单实例和本地导航。[桌面接口](src/desktop.ts) 连接全屏、退出和[照片保存](src-tauri/src/photo.rs)。[旧版存档读取](src-tauri/src/legacy.rs) 和[导入逻辑](src/legacy.ts) 在 Vue 挂载前执行。
+- [Android 入口](android/src/main/java/com/nightrush/game/MainActivity.java) 负责离线资源、横屏和系统返回键。[前端接口](src/android.ts) 负责照片导出，[渲染预算](src/graphics/renderBudget.ts) 控制分辨率和抗锯齿。
 
-## 后续版本
+## 测试与路线图
 
-[V1.2 驾驶强化](docs/roadmap/v1.2.md) 已进入候选版试玩，新增末位淘汰赛、宿敌对决和驾驶舱视角。[版本路线图](docs/roadmap/README.md) 收录本版验收清单和后续至 V2.0 的开发计划。
+[V1.2 验证记录](docs/V1.2-TESTS.md) 列出自动测试、实机范围与仍待验证的场景。可查阅 [V1.2 验收清单](docs/roadmap/v1.2.md)和[版本路线图](docs/roadmap/README.md)。下一版计划为 [V1.3 极夜生涯](docs/roadmap/v1.3.md)。
 
 ## 许可证
 

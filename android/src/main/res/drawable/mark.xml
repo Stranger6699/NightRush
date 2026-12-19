@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="208" android:viewportHeight="208">
+    <!-- NightRush mark from public/icon.svg, centred in the adaptive icon safe area. -->
+    <group android:translateX="40" android:translateY="42">
+        <path android:fillColor="#DCFF19"
+            android:pathData="M12,88 L33,37 H52 L66,62 L77,37 H116 L96,85 H77 L90,53 H88 L67,96 L46,62 L34,88 Z M46,26 H112 L110,31 H43 Z M80,91 H97 L94,98 H77 Z" />
+    </group>
+</vector>

@@ -1,0 +1,58 @@
+plugins {
+    id 'com.android.application' version '8.13.2'
+}
+
+def game = new groovy.json.JsonSlurper().parse(file('../package.json'))
+def keyDir = new File(System.getProperty('user.home'), '.android/nightrush')
+def passwordFile = new File(keyDir, 'password.txt')
+def notices = layout.buildDirectory.dir('generated/gameNotices')
+def packages = new groovy.json.JsonSlurper().parse(file('../package-lock.json')).packages
+
+tasks.register('syncGameNotices', Sync) {
+    into notices
+    from '../LICENSE'
+    packages.each { path, pkg ->
+        if (path && !pkg.dev) {
+            from("../${path}") {
+                include 'LICENSE*', 'NOTICE*', 'OFL*'
+                into "licenses/${path.substring('node_modules/'.length())}"
+            }
+        }
+    }
+}
+
+android {
+    namespace 'com.nightrush.game'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.nightrush.game'
+        minSdk 29
+        targetSdk 36
+        versionCode 10202
+        versionName game.version
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets.main.assets.srcDirs = ['../dist', notices]
+    signingConfigs {
+        release {
+            storeFile new File(keyDir, 'release.p12')
+            storePassword passwordFile.exists() ? passwordFile.text.trim() : null
+            keyAlias 'nightrush'
+            keyPassword storePassword
+        }
+    }
+    buildTypes {
+        debug { applicationIdSuffix '.debug' }
+        release { signingConfig signingConfigs.release }
+    }
+}
+
+tasks.named('preBuild').configure { dependsOn 'syncGameNotices' }
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.13.0'
+}

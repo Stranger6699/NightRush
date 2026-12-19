@@ -1,5 +1,17 @@
 # 美术资源
 
+## V1.2.0 赛道实景
+
+下图取自游戏的驾驶舱视角。霓虹中环、赤霞湾和零号禁区使用 1280 × 720 高画质，天穹之巅展示 844 × 390 低画质下的触控布局。
+
+| 霓虹中环 · 雨夜跟车 | 赤霞湾 · 跨海大桥 |
+| --- | --- |
+| ![苍隼 R7 的后视镜与湿路反光](screens/cockpit.jpg) | ![赤刃 VX 驶向落日下的桥塔](screens/v12-bay.jpg) |
+| **零号禁区 · 工业隧道** | **天穹之巅 · 黎明高架** |
+| ![雷鸣 GT 驶入隧道](screens/v12-tunnel.jpg) | ![雷鸣 GT 的横屏触控布局](screens/v12-sky.jpg) |
+
+用 `node scripts/roadtest.mjs --docs` 重新截取上述画面。Windows 主菜单、车库和回放由[桌面截图脚本](DESKTOP.md#更新文档截图)采集。Android 的两张[安装版截图](ANDROID.md)来自运行正式 APK 的模拟器。
+
 ## 场景与赛道封面
 
 四张[赛道封面](../public/covers/)来自游戏渲染器。运行 `node scripts/covers.mjs` 会启动本地 Chrome，用固定的车辆编队和机位生成 `1920 × 1080` 的 WebP 预览。照片保存在 `.qa/covers/`，不会改动游戏资源。需要使用 Edge 时，可先在 PowerShell 中设置 `$env:BROWSER_CHANNEL = 'msedge'`。

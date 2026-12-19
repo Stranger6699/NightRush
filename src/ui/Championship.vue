@@ -406,7 +406,9 @@ function enter() {
     padding-bottom: 7px;
   }
   .league-row {
-    min-height: 33px;
+    /* Fit all six drivers beside the difficulty and car selectors. */
+    min-height: clamp(22px, 12vh - 21px, 33px);
+    margin-bottom: 3px;
   }
   .cup-start .segment button {
     min-height: 28px;

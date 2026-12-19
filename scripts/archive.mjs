@@ -36,8 +36,22 @@ const requiredGame = [
   'licenses/@fontsource-exo-2.txt',
   'licenses/@fontsource-jetbrains-mono.txt',
 ]
-const sourceFolders = ['docs', 'public', 'scripts', 'src', 'src-tauri', 'tests']
-const requiredSource = ['package.json', 'package-lock.json', 'tsconfig.json', 'vite.config.ts', 'LICENSE']
+// Keep local SDK settings, signing material and build output out of the source ZIP.
+const sourceFolders = ['android/src', 'docs', 'public', 'scripts', 'src', 'src-tauri', 'tests']
+const requiredSource = [
+  'package.json',
+  'package-lock.json',
+  'tsconfig.json',
+  'vite.config.ts',
+  'LICENSE',
+  'android/build.gradle',
+  'android/settings.gradle',
+  'android/gradle.properties',
+  'android/gradlew',
+  'android/gradlew.bat',
+  'android/gradle/wrapper/gradle-wrapper.jar',
+  'android/gradle/wrapper/gradle-wrapper.properties',
+]
 const requiredNative = [
   '.cargo/config.toml',
   'Cargo.toml',
@@ -48,7 +62,7 @@ const requiredNative = [
   'icons/icon.ico',
   'icons/icon.png',
 ]
-const optionalSource = ['.gitignore', 'README.md', 'LICENSE.md', 'CHANGELOG.md', 'NOTICE']
+const optionalSource = ['.gitattributes', '.gitignore', 'README.md', 'LICENSE.md', 'CHANGELOG.md', 'NOTICE']
 const exclude = name =>
   name.startsWith('.') ||
   /^(?:node_modules|dist|release|target|gen|__pycache__|coverage|thumbs.db|desktop.ini|backup(?:s|[-_].*)?)$/i.test(

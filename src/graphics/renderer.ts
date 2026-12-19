@@ -95,7 +95,7 @@ export class GameRenderer {
     this.height = this.canvas.clientHeight || innerHeight
     this.camera.aspect = this.width / this.height
     this.output.resize(this.width, this.height, s.quality)
-    const low = s.quality === 'low'
+    const low = this.output.detail === 'low'
     if (low !== this.lowPower) {
       this.lowPower = low
       if (this.world.lighting && this.circuit) this.circuit.capture(this.output.renderer, low)
@@ -492,7 +492,7 @@ export class GameRenderer {
         this.world,
         this.road,
         this.cars[0],
-        settings.quality,
+        this.output.detail,
         step,
         this.cockpit.rightVisible,
         this.cockpit.mirrors

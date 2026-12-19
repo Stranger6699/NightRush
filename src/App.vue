@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, provide, ref } from 'vue'
 import { Session, sessionKey } from './session'
+import { isAndroidApp } from './android'
 import Home from './ui/Home.vue'
 import EventPicker from './ui/EventPicker.vue'
 import Championship from './ui/Championship.vue'
@@ -42,7 +43,8 @@ const reload = () => location.reload()
       <div class="load-error" v-else data-page role="alert">
         <h2>{{ state.loading === 1 ? '游戏画面已中断' : '无法启动游戏' }}</h2>
         <p>{{ state.error }}</p>
-        <p>请检查显卡驱动与 WebGL 2 硬件加速是否可用。</p>
+        <p v-if="isAndroidApp()">请更新 Android 系统 WebView，并确认设备支持 WebGL 2。</p>
+        <p v-else>请检查显卡驱动与 WebGL 2 硬件加速是否可用。</p>
         <button class="action primary" data-default @click="reload">重新加载</button>
       </div>
     </div>

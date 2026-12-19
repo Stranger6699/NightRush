@@ -1,20 +1,22 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useSession } from '../session'
 import { Keyboard, Gamepad2, ChevronRight } from '@lucide/vue'
 import TopBar from './TopBar.vue'
 import DrivingIcon from './DrivingIcon.vue'
 const game = useSession()
+const touch = computed(() => game.state.device === 'touch')
 const rows = [
-  ['gas', '油门加速', 'W / ↑', 'RT / A'],
-  ['brake', '刹车', 'S / ↓', 'LT'],
-  ['steer', '左右转向', 'A D / ← →', '左摇杆'],
-  ['handbrake', '手刹漂移', 'Space', 'X'],
-  ['nitro', '氮气加速', 'Shift', 'LB'],
-  ['rear', '按住后视', 'Q', 'RB'],
-  ['camera', '切换镜头', 'C', 'Y'],
-  ['skip', '跳过练习', 'H', '方向键 ↑'],
-  ['reset', '车辆复位', 'R', 'View'],
-  ['pause', '暂停 / 继续', 'Esc / P', 'Menu'],
+  ['gas', '油门加速', 'W / ↑', 'RT / A', '按住右下方的油门'],
+  ['brake', '刹车', 'S / ↓', 'LT', '停稳后继续按住可倒车'],
+  ['steer', '左右转向', 'A D / ← →', '左摇杆', '按住箭头，左右滑动换向'],
+  ['handbrake', '手刹漂移', 'Space', 'X', '转向时按住漂移'],
+  ['nitro', '氮气加速', 'Shift', 'LB', '按住氮气喷射'],
+  ['rear', '按住后视', 'Q', 'RB', '松开后回到原视角'],
+  ['camera', '切换镜头', 'C', 'Y', '轻点镜头切换视角'],
+  ['skip', '跳过练习', 'H', '方向键 ↑', '点练习提示旁的跳过图标'],
+  ['reset', '车辆复位', 'R', 'View', '发车后轻点复位'],
+  ['pause', '暂停 / 继续', 'Esc / P', 'Menu', '点暂停，再选继续比赛'],
 ] as const
 </script>
 <template>
@@ -23,30 +25,36 @@ const rows = [
       <span class="guide-cabin">横屏可切至驾驶舱</span>
     </TopBar>
     <div class="guide-content" data-scroll="page">
-      <section class="key-table">
+      <section class="key-table" :class="{ 'touch-guide': touch }">
         <div>
           <b>驾驶操作</b>
-          <b>
-            <Keyboard />
-            键盘
-          </b>
-          <b>
-            <Gamepad2 />
-            手柄
-          </b>
+          <b v-if="touch">触屏 · 支持多指操作</b>
+          <template v-else>
+            <b>
+              <Keyboard />
+              键盘
+            </b>
+            <b>
+              <Gamepad2 />
+              手柄
+            </b>
+          </template>
         </div>
-        <div v-for="[icon, label, key, pad] in rows" :key="icon">
+        <div v-for="[icon, label, key, pad, gesture] in rows" :key="icon">
           <span class="drive-legend">
             <DrivingIcon :name="icon" :data-action="icon" />
             <span>
               {{ label }}
-              <small v-if="icon === 'brake'">按住倒车</small>
+              <small v-if="icon === 'brake' && !touch">按住倒车</small>
             </span>
           </span>
-          <span>
-            <kbd>{{ key }}</kbd>
-          </span>
-          <span>{{ pad }}</span>
+          <span v-if="touch">{{ gesture }}</span>
+          <template v-else>
+            <span>
+              <kbd>{{ key }}</kbd>
+            </span>
+            <span>{{ pad }}</span>
+          </template>
         </div>
       </section>
       <section class="tips">
@@ -60,7 +68,9 @@ const rows = [
             ],
             [
               '回放与拍照',
-              '点计时结算的红色分段回看失时处，或在回放中选「关键时刻」。按 V 拍照，拖动旋转，按 X 保存。',
+              touch
+                ? '在回放中选「关键时刻」。从暂停菜单或回放进入拍照模式，拖动旋转，双指缩放。'
+                : '点计时结算的红色分段回看失时处，或在回放中选「关键时刻」。按 V 拍照，拖动旋转，按 X 保存。',
             ],
           ]"
           :key="pair[0]"
@@ -112,6 +122,9 @@ const rows = [
   color: var(--acid);
   background: #d9ff2312;
   border: 0;
+}
+.key-table.touch-guide > div {
+  grid-template-columns: 40% 1fr;
 }
 .key-table b {
   display: flex;

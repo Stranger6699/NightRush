@@ -1,5 +1,5 @@
 极夜狂飙   NIGHTRUSH
-V1.2 驾驶强化试玩版  ·  Windows x64 离线版
+V1.2.0 驾驶强化正式版  ·  Windows x64 离线版
 
 初次启动
   完整解压后，在 NightRush-win32-x64 目录双击 NightRush.exe。
@@ -51,9 +51,9 @@ V1.2 驾驶强化试玩版  ·  Windows x64 离线版
 
 本地数据
   照片放在系统“图片”目录下的 NightRush 文件夹。
-  首次运行前请关闭旧版。试玩档为空时，会尝试从同一账户的 V1.1 版
-  或旧 Electron 版导入车库、赛季、设置、纪录和有效的幽灵车。
-  试玩档放在 %LOCALAPPDATA%\com.nightrush.game.rc12，进度不会写回稳定版。
+  请先关闭旧版，再用同一 Windows 账户启动新版。正式版沿用 V1.1 的
+  %LOCALAPPDATA%\com.nightrush.game 目录，保留车库、赛季和设置。
+  若没有桌面档案，会尝试导入旧 Electron 存档。试玩版进度不会自动合并。
   旧成绩可在「车手档案 → 旧版纪录」中查看。新旧成绩和幽灵车分开保存。
 
 画面卡顿时可改用低画质，关闭速度模糊与霓虹泛光。

@@ -18,7 +18,9 @@ import {
   type Texture,
   type RenderTargetOptions,
 } from 'three'
+import { isAndroidApp } from '../android'
 import { randomSource } from '../game/math'
+import { renderBudget, renderSize, type RenderGrade } from './renderBudget'
 import type { World } from './world'
 import type { Road } from './road'
 import { seaLevel } from './harbour'
@@ -44,7 +46,7 @@ const filterFrag = `varying vec2 vUv;
     gl_FragColor=vec4(col,1.);
   }`
 
-export type RenderGrade = 'auto' | 'low' | 'medium' | 'high' | 'ultra'
+export type { RenderGrade } from './renderBudget'
 export type Effects = { speed: number; boost: number; hit: number; blur: number; bloom: number }
 
 export class Pipeline {
@@ -125,8 +127,11 @@ export class Pipeline {
   private interval = 0
   private avg = 0
   private sizeClass = ''
+  private readonly android = isAndroidApp()
+  private readonly maxSide: number
   private maxMsaa = 2
-  private autoMsaa = true
+  private autoMsaa = !this.android
+  detail: RenderGrade = 'auto'
   widthPx = 0
   heightPx = 0
   calls = 0
@@ -140,6 +145,7 @@ export class Pipeline {
       stencil: false,
     })
     const gl = this.renderer.getContext() as WebGL2RenderingContext
+    this.maxSide = Math.min(this.renderer.capabilities.maxTextureSize, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE))
     const hdr = !!gl.getExtension('EXT_color_buffer_float')
     const sampleCounts = hdr ? gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES) : null
     this.maxMsaa = Math.min(4, Math.max(0, ...(sampleCounts ?? [])))
@@ -169,25 +175,17 @@ export class Pipeline {
       if (this.hasSeaReflection && quality !== 'high' && quality !== 'ultra') this.releaseSea()
       this.grade = quality
       this.scale = 1
-      this.autoMsaa = true
+      this.autoMsaa = !this.android
       this.resetMeter()
     }
     this.width = Math.max(1, width)
     this.height = Math.max(1, height)
-    const dpr = Math.min(devicePixelRatio, 2)
-    const maxMpx = { auto: 2.25, low: 0.73, medium: 1.25, high: 2.35, ultra: 4.15 }[this.grade]
-    const k = Math.min(dpr, Math.sqrt((maxMpx * 1e6) / this.width / this.height)) * this.scale
-    const w = Math.max(16, Math.round(width * k * 0.5) * 2),
-      h = Math.max(16, Math.round(height * k * 0.5) * 2)
-    const samples =
-      quality === 'ultra'
-        ? this.maxMsaa
-        : quality === 'high' || (quality === 'auto' && this.autoMsaa)
-          ? Math.min(2, this.maxMsaa)
-          : 0
+    const { detail, pixels, samples } = renderBudget(quality, this.android, this.maxMsaa, this.autoMsaa)
+    const { w, h } = renderSize(this.width, this.height, devicePixelRatio, pixels, this.maxSide, this.scale)
     const sizeClass = w + 'x' + h + quality + samples
     if (this.sizeClass === sizeClass) return
     this.sizeClass = sizeClass
+    this.detail = detail
     this.widthPx = w
     this.heightPx = h
     this.renderer.setSize(w, h, false)
@@ -197,7 +195,7 @@ export class Pipeline {
     }
     this.screen.setSize(w, h)
     this.mirrorQuality = { low: 0, auto: this.scale < 0.76 ? 0.3 : 0.45, medium: 0.38, high: 0.52, ultra: 0.73 }[
-      quality
+      detail
     ]
     this.mirror.setSize(
       Math.max(16, Math.round(w * this.mirrorQuality)),
@@ -207,7 +205,7 @@ export class Pipeline {
     this.sea.setSize(Math.max(16, Math.round(w * waterScale)), Math.max(16, Math.round(h * waterScale)))
     this.bloom.forEach((rt, i) => rt.setSize(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1))))
     this.finish.uniforms.uPixel.value.set(1 / w, 1 / h)
-    this.finish.uniforms.uAA.value = quality === 'low' || samples > 0 ? 0 : 1
+    this.finish.uniforms.uAA.value = detail === 'low' || samples > 0 ? 0 : 1
   }
 
   resetMeter() {
@@ -329,7 +327,7 @@ export class Pipeline {
     // They refract the same HDR target without an extra full-screen pass.
     this.drops.visible = world.lens.drops > 0.001
     if (this.drops.visible) {
-      this.drops.geometry.setDrawRange(0, this.grade === 'low' || world.uniforms.uReduced.value ? 170 : 420)
+      this.drops.geometry.setDrawRange(0, this.detail === 'low' || world.uniforms.uReduced.value ? 170 : 420)
       this.drops.material.uniforms.uTravel.value = world.lens.travel
       this.drops.material.uniforms.uWipe.value = world.lens.wipers
       this.drops.material.uniforms.uGlassToClip.value = world.lens.glassToClip

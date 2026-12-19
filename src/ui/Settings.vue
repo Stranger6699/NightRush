@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { Monitor, Volume2, Gamepad2, RotateCcw, Check, ChevronLeft, ChevronRight, Play } from '@lucide/vue'
 import { useSession } from '../session'
+import { isAndroidApp } from '../android'
 import { defaultSettings, type Settings } from '../game/profile'
 import { songs } from '../audio'
 import TopBar from './TopBar.vue'
@@ -21,7 +22,7 @@ const qualities = [
   ['ultra', '极致'],
 ] as const
 const qualityHints = {
-  auto: '根据实时帧率调整分辨率。',
+  auto: isAndroidApp() ? '优先保证流畅度，根据帧率调整分辨率，关闭动态路面反射。' : '根据实时帧率调整分辨率。',
   low: '降低渲染分辨率，关闭动态镜面反射。',
   medium: '平衡反射精细度和渲染性能。',
   high: '增强路面反射和多重采样抗锯齿。',
@@ -120,7 +121,7 @@ function disabled(key: string) {
             </div>
           </div>
           <p class="pref-text">{{ qualityHints[s.quality] }}</p>
-          <div class="setting-row">
+          <div v-if="!isAndroidApp()" class="setting-row">
             <span>全屏显示</span>
             <button
               class="toggle"
@@ -187,7 +188,7 @@ function disabled(key: string) {
               {{ song }}
             </button>
           </div>
-          <p class="pref-text">按 N 切换曲目，按 M 切换静音。</p>
+          <p v-if="game.state.device !== 'touch'" class="pref-text">按 N 切换曲目，按 M 切换静音。</p>
         </template>
         <template v-else>
           <div class="setting-row">
@@ -461,6 +462,15 @@ function disabled(key: string) {
   height: 23px;
   background: #fcfcff;
   transform: skewX(-12deg);
+}
+@media (pointer: coarse) {
+  .range-wrap input {
+    height: 38px;
+    background-size: 100% 5px;
+    background-position: center;
+    background-repeat: no-repeat;
+    touch-action: pan-y;
+  }
 }
 .range-wrap b {
   width: 3.9em;

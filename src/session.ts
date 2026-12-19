@@ -1,5 +1,6 @@
 import { inject, type InjectionKey, nextTick, reactive, ref, shallowRef, watch } from 'vue'
 import { GameAudio } from './audio'
+import { isAndroidApp, saveAndroidPhoto } from './android'
 import { cars, courses, type EventSetup, type Mode } from './game/catalog'
 import { completeRound, newSeason } from './game/championship'
 import {
@@ -176,6 +177,19 @@ export class Session {
       { signal, capture: true }
     )
     window.addEventListener('pagehide', () => saveProfile(this.profile), { signal })
+    if (isAndroidApp()) {
+      window.addEventListener(
+        'night-back',
+        event => {
+          if (this.state.screen === 'error' || this.state.screen === 'loading') return
+          event.preventDefault()
+          this.back()
+        },
+        { signal }
+      )
+      window.addEventListener('night-pause', () => this.setActive(false), { signal })
+      window.addEventListener('night-resume', () => this.setActive(!document.hidden), { signal })
+    }
     canvas.addEventListener(
       'webglcontextlost',
       e => {
@@ -364,7 +378,7 @@ export class Session {
       return
     }
     if (now === 'home') {
-      if (this.desktop) this.open('exit', false)
+      if (this.desktop || isAndroidApp()) this.open('exit', false)
       return
     }
     if (now === 'settings' || now === 'garage' || now === 'guide') {
@@ -408,7 +422,8 @@ export class Session {
   }
   quit() {
     saveProfile(this.profile)
-    window.nightDesktop?.quit()
+    if (isAndroidApp()) window.nightAndroid?.postMessage('quit')
+    else window.nightDesktop?.quit()
   }
   cycleCar(dir: number) {
     this.chooseCar(mod(this.profile.car + dir, cars.length))
@@ -436,6 +451,7 @@ export class Session {
     this.profile.settings.muted = !this.profile.settings.muted
   }
   async full() {
+    if (isAndroidApp()) return
     try {
       if (window.nightDesktop) this.state.fullscreen = await window.nightDesktop.toggleFullscreen()
       else if (document.fullscreenElement) await document.exitFullscreen()
@@ -576,9 +592,9 @@ export class Session {
         this.profile.settings,
         this.state.screen === 'replay' ? this.playback : undefined
       )
-      if (window.nightDesktop) {
-        const path = await window.nightDesktop.savePhoto(data)
-        this.toast(path ? '照片已保存至「图片 / NightRush」' : '照片保存失败，请检查图片目录')
+      if (window.nightDesktop || isAndroidApp()) {
+        const saved = window.nightDesktop ? await window.nightDesktop.savePhoto(data) : await saveAndroidPhoto(data)
+        this.toast(saved ? '照片已保存至「图片 / NightRush」' : '照片保存失败，请检查图片目录')
       } else {
         const a = document.createElement('a')
         a.href = data
