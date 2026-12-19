@@ -1,26 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import {
-  Pause,
-  Timer,
-  Trophy,
-  Camera,
-  RotateCcw,
-  ChevronLeft,
-  ChevronRight,
-  Zap,
-  Wind,
-  Siren,
-  AlertTriangle,
-} from '@lucide/vue'
+import { Timer, Trophy, Wind, Siren, AlertTriangle } from '@lucide/vue'
 import { useSession } from '../session'
 import { clamp, intText, timeText, two } from '../game/math'
 import { cutTimes, lastCut } from '../game/race'
 import { bestFor } from '../game/profile'
-import type { Button } from '../game/controls'
 import TrackMap from './TrackMap.vue'
 import Tacho from './Tacho.vue'
 import Flag from './Flag.vue'
+import DriveControls from './DriveControls.vue'
+import DrivingIcon from './DrivingIcon.vue'
 const game = useSession()
 const { profile: p, state, pulse } = game
 const race = game.race.value!
@@ -43,7 +32,11 @@ const hud = computed(() => {
   const speed = car.kmh
   const ranks = race.order
   const offset = clamp(race.position - 2, 0, Math.max(0, ranks.length - 3))
-  const practice = p.settings.coach && !state.skipped ? race.practice : undefined
+  const danger = race.danger
+  const practice =
+    p.settings.coach && !state.skipped && !race.wrongWay && !(danger && danger.seconds <= 5)
+      ? race.practice
+      : undefined
   const boostKey = state.device === 'pad' ? 'LB' : touch.value ? '氮气' : 'Shift'
   const lesson =
     practice &&
@@ -70,7 +63,7 @@ const hud = computed(() => {
     lesson,
     practice,
     survivors: ranks.length,
-    danger: race.danger,
+    danger,
     gap,
     align: race.driftExit.correcting ? '回正车头' : race.driftExit.ready ? '松手刹后回正' : '',
     clock: timeText(race.elapsed),
@@ -85,23 +78,29 @@ const hud = computed(() => {
     ghost: race.ghostActive ? (race.ghostDelta >= 0 ? '+' : '') + race.ghostDelta.toFixed(2) + ' s' : '',
     guide: race.turn,
     wrong: race.wrongWay,
-    early: race.elapsed < 7,
-    ready: race.elapsed < 1 || speed < 3,
     ranks: ranks
       .slice(offset, offset + 3)
       .map((v, i) => ({ id: v.id, name: v.id === 0 ? p.name : v.name, n: offset + i + 1, delta: v.s - car.s })),
   }
 })
 const count = computed(() => Math.min(3, Math.ceil(state.countdown)))
-function hold(e: PointerEvent, key: Button) {
-  game.hold(e, key)
+// A second finger doesn't generate a compatibility click while a pedal is held.
+// Only activate a tap if it ends on the same button. Captured pedals are holds.
+function secondaryTap(e: PointerEvent) {
+  if (e.pointerType !== 'touch' || e.isPrimary) return
+  const button = (e.target as Element).closest('button')
+  if (button && button.tabIndex >= 0 && button.contains(document.elementFromPoint(e.clientX, e.clientY))) {
+    button.click()
+  }
 }
 </script>
 <template>
   <main
     data-page
     class="page hud"
+    @pointerup="secondaryTap"
     :class="{ touch, 'hud-ready': count > 0, cockpit: game.drivingCamera === 3, knockout: race.elimination }"
+    @contextmenu.prevent
   >
     <section class="hud-rank">
       <div v-if="field" class="counters">
@@ -169,6 +168,7 @@ function hold(e: PointerEvent, key: Button) {
       </div>
     </section>
     <div class="hud-progress">
+      <span v-if="p.settings.fps" class="fps">{{ state.fps }} FPS</span>
       <div class="race-line">
         <i :style="{ transform: 'scaleX(' + hud.progress + ')' }"></i>
         <span
@@ -179,14 +179,23 @@ function hold(e: PointerEvent, key: Button) {
         <em :style="{ left: 100 * hud.progress + '%' }"></em>
         <Flag />
       </div>
-      <section v-if="!count" class="pace-stack">
-        <div v-if="hud.wrong" class="turn wrong">
+      <section v-if="!count || state.toast" class="pace-stack">
+        <button
+          v-if="hud.wrong"
+          class="turn wrong"
+          aria-label="逆行，复位到赛道"
+          aria-keyshortcuts="R"
+          @click="game.resetCar($event.timeStamp)"
+        >
           <AlertTriangle />
           逆行
           <kbd v-if="!touch">{{ state.device === 'pad' ? 'View' : 'R' }}</kbd>
-          复位
-        </div>
-        <div v-else-if="hud.guide" class="turn" :class="'bend-' + hud.guide.grade">
+          <span>
+            <DrivingIcon name="reset" />
+            复位
+          </span>
+        </button>
+        <div v-else-if="!count && hud.guide" class="turn" :class="'bend-' + hud.guide.grade">
           <svg viewBox="0 0 36 36" aria-hidden="true" :style="{ transform: hud.guide.k < 0 ? 'scaleX(-1)' : '' }">
             <path
               :d="arrows[hud.guide.grade]"
@@ -223,6 +232,7 @@ function hold(e: PointerEvent, key: Button) {
             <strong>{{ messages.notice.text }}</strong>
             <span>{{ messages.notice.detail }}</span>
           </div>
+          <div v-else-if="state.toast" role="status" class="notice race-status">{{ state.toast }}</div>
         </template>
       </section>
     </div>
@@ -245,8 +255,14 @@ function hold(e: PointerEvent, key: Button) {
           <b>{{ best ? (mode === 'time' ? timeText(best.time) : intText(best.value)) : '––' }}</b>
         </span>
       </div>
-      <button class="icon-button" title="暂停 (Esc)" aria-label="暂停" @click="game.pause()">
-        <Pause fill="currentColor" />
+      <button
+        class="icon-button"
+        :title="state.device === 'pad' ? '暂停 (Menu)' : '暂停 (Esc / P)'"
+        aria-label="暂停"
+        aria-keyshortcuts="Escape P"
+        @click="game.pause()"
+      >
+        <DrivingIcon name="pause" />
       </button>
     </section>
     <div v-if="game.drivingCamera !== 3" class="hud-map">
@@ -258,7 +274,7 @@ function hold(e: PointerEvent, key: Button) {
         <span v-else>{{ (hud.distance / 1000).toFixed(2) }} km</span>
       </div>
     </div>
-    <div class="instrument" :class="{ 'has-gain': messages.fuel || hud.draft }">
+    <div class="instrument" :class="{ 'show-nitro': messages.fuel || hud.draft || hud.boost }">
       <Tacho
         :speed="hud.speed"
         :rpm="hud.rpm"
@@ -284,82 +300,38 @@ function hold(e: PointerEvent, key: Button) {
         {{ messages.skill.text }} · {{ messages.skill.detail }}
       </div>
     </div>
-    <div v-if="hud.lesson && !hud.wrong && !(hud.danger && hud.danger.seconds <= 5)" class="draft-coach">
+    <div v-if="hud.lesson" class="draft-coach">
       <Wind />
       <span>尾流练习</span>
       <b>{{ hud.lesson }}</b>
-      <button v-if="hud.practice !== 'passed'" aria-label="跳过练习" @click="state.skipped = true">
+      <button
+        v-if="hud.practice !== 'passed'"
+        aria-label="跳过练习"
+        :title="state.device === 'pad' ? '跳过练习 (↑)' : '跳过练习 (H)'"
+        aria-keyshortcuts="H"
+        @click="state.skipped = true"
+      >
         <kbd v-if="!touch">{{ state.device === 'pad' ? '↑' : 'H' }}</kbd>
-        跳过
+        <DrivingIcon v-else name="skip" />
+        <span>跳过</span>
       </button>
     </div>
-    <div v-else-if="game.drivingCamera !== 3 && !touch && (hud.early || hud.ready)" class="drive-hints hints">
-      <template v-if="state.device === 'pad'">
-        <span>
-          <kbd>RT</kbd>
-          油门
-        </span>
-        <span>
-          <kbd>LT</kbd>
-          刹车
-        </span>
-        <span>
-          <kbd>X</kbd>
-          漂移
-        </span>
-        <span>
-          <kbd>LB</kbd>
-          氮气
-        </span>
-      </template>
-      <template v-else>
-        <span>
-          <kbd>W</kbd>
-          油门
-        </span>
-        <span>
-          <kbd>A</kbd>
-          <kbd>D</kbd>
-          转向
-        </span>
-        <span>
-          <kbd>S</kbd>
-          刹车
-        </span>
-        <span>
-          <kbd>Space</kbd>
-          漂移
-        </span>
-        <span>
-          <kbd>Shift</kbd>
-          氮气
-        </span>
-      </template>
-    </div>
-    <div v-if="touch" class="touch-controls" @contextmenu.prevent>
-      <div class="touch-left">
-        <button aria-label="左转" @pointerdown.prevent="hold($event, 'left')"><ChevronLeft /></button>
-        <button aria-label="右转" @pointerdown.prevent="hold($event, 'right')"><ChevronRight /></button>
-      </div>
-      <div class="touch-right">
-        <button @pointerdown.prevent="hold($event, 'brake')">刹车</button>
-        <button class="accelerate" @pointerdown.prevent="hold($event, 'gas')">油门</button>
-        <button @pointerdown.prevent="hold($event, 'handbrake')">漂移</button>
-        <button class="nitrous" aria-label="氮气" @pointerdown.prevent="hold($event, 'nitro')">
-          <Zap fill="currentColor" />
-        </button>
-      </div>
-      <div class="touch-extra">
-        <button aria-label="切换镜头" @click="game.camera()"><Camera /></button>
-        <button aria-label="向后看" @pointerdown.prevent="hold($event, 'rear')">后视</button>
-        <button aria-label="复位" @click="game.resetCar($event.timeStamp)"><RotateCcw /></button>
-      </div>
-    </div>
+    <DriveControls
+      :starting="count > 0"
+      :launch="count === 1 && hud.signal === 'press'"
+      :boost="hud.practice === 'boost'"
+      :charge="Math.round(hud.nitro)"
+      :wrong="hud.wrong"
+      :reverse="hud.gear < 0"
+    />
   </main>
 </template>
 <style>
 .hud {
-  --pad: max(var(--edge), 3vw);
+  --pad: max(var(--edge), 3vw, env(safe-area-inset-left), env(safe-area-inset-right));
+  --key-size: max(40px, 48 * var(--u));
+  --key-gap: max(6px, 8 * var(--u));
+  --key-baseline: max(var(--edge), env(safe-area-inset-bottom));
   --pedal-width: clamp(54px, min(9vw, 14vh), 88px);
   --pedal-height: clamp(50px, min(9vw, 14vh), 78px);
   color: #f8faff;
@@ -371,13 +343,15 @@ function hold(e: PointerEvent, key: Button) {
 .hud button {
   pointer-events: auto;
 }
+.hud button:not(:disabled):active {
+  scale: 1;
+}
 .hud-rank,
 .hud-tr,
 .hud-map,
 .instrument,
 .draft-coach,
 .ready,
-.drive-hints,
 .hud-progress {
   position: absolute;
 }
@@ -588,6 +562,15 @@ function hold(e: PointerEvent, key: Button) {
   position: relative;
   box-shadow: 0 1px 6px #0a0d1c90;
 }
+.fps {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + max(4px, 8 * var(--u)));
+  transform: translateX(-50%);
+  color: var(--acid);
+  white-space: nowrap;
+  font: 700 clamp(10px, 13 * var(--u), 15px) / 1 var(--mono);
+}
 .race-line i {
   display: block;
   width: 100%;
@@ -620,8 +603,7 @@ function hold(e: PointerEvent, key: Button) {
   width: calc(18 * var(--u));
 }
 .draft-coach,
-.ready,
-.drive-hints {
+.ready {
   left: 50%;
   transform: translateX(-50%);
 }
@@ -643,6 +625,11 @@ function hold(e: PointerEvent, key: Button) {
   font: 900 italic 1.18em var(--display);
   color: var(--acid);
 }
+.race-status {
+  max-width: 78vw;
+  white-space: normal;
+  text-align: center;
+}
 .turn b {
   font-size: 1.52em;
   color: white;
@@ -659,6 +646,25 @@ function hold(e: PointerEvent, key: Button) {
 }
 .turn.wrong svg {
   color: #fffded;
+}
+.turn.wrong span {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  padding-left: 0.6em;
+  border-left: 1px solid #fff6;
+}
+.turn.wrong span svg {
+  width: 1.2em;
+  height: 1.2em;
+  stroke-width: 2.4;
+}
+.turn.wrong:is(:hover, :focus-visible) {
+  background-color: #b71632;
+  border-color: white;
+}
+.touch .turn.wrong {
+  min-height: 44px;
 }
 .drifting {
   display: flex;
@@ -726,80 +732,6 @@ function hold(e: PointerEvent, key: Button) {
     transform: scale(1);
     opacity: 1;
   }
-}
-.drive-hints {
-  position: absolute;
-  bottom: calc(37 * var(--u));
-  white-space: nowrap;
-  background: #0c0e19cc;
-  padding: calc(9 * var(--u)) calc(21 * var(--u));
-  border: 1px solid #f0f4ff17;
-  color: #fff;
-  animation: appear 0.25s;
-}
-.touch-left,
-.touch-right,
-.touch-extra {
-  position: absolute;
-  display: flex;
-  gap: 10px;
-}
-.touch-controls button {
-  display: grid;
-  place-items: center;
-  min-width: 48px;
-  min-height: 48px;
-  touch-action: none;
-  font-weight: 740;
-  background: #10172cbd;
-  backdrop-filter: blur(5px);
-  border: 1px solid #ceefff96;
-  border-radius: 14px;
-}
-.touch-controls button:active {
-  background: #c6ff3099;
-}
-.touch-controls button svg {
-  width: 28px;
-  height: 28px;
-}
-.touch-left,
-.touch-right {
-  bottom: max(22px, env(safe-area-inset-bottom));
-  align-items: flex-end;
-}
-.touch-left {
-  left: var(--gutter);
-}
-.touch-right {
-  right: var(--gutter);
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-}
-.touch-left button,
-.touch-right button {
-  width: var(--pedal-width);
-  height: var(--pedal-height);
-}
-.touch-right button:nth-child(-n + 2) {
-  grid-row: 2;
-}
-.touch-right .accelerate {
-  color: var(--acid);
-  border-color: var(--acid);
-}
-.touch-right .nitrous {
-  color: var(--ice);
-  border-color: var(--ice);
-}
-.touch-extra {
-  right: var(--gutter);
-  top: calc(var(--edge) + 78 * var(--u));
-  flex-direction: column;
-}
-.touch-extra button {
-  font-size: clamp(12px, 1.6vw, 15px);
-  padding: 0;
 }
 .touch .hud-map {
   bottom: calc(116px + 3vh);
@@ -969,7 +901,7 @@ function hold(e: PointerEvent, key: Button) {
   width: 1.4em;
   height: 1.4em;
 }
-.draft-coach span,
+.draft-coach > span,
 .draft-coach svg {
   color: var(--ice);
 }
@@ -977,6 +909,9 @@ function hold(e: PointerEvent, key: Button) {
   padding: 0.45em 0.62em;
   color: #e2eaff;
   border-left: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
 }
 .draft-coach button:hover {
   color: var(--acid);
@@ -984,14 +919,15 @@ function hold(e: PointerEvent, key: Button) {
 .draft-coach kbd {
   font-size: 0.82em;
 }
-/* Keep the mirrors and dashboard map clear. The physical display already
-   has the current gear, speed and fuel, so only show extra charging cues. */
-.cockpit .instrument:not(.has-gain),
+/* Keep mirrors and the dashboard map clear. Show the extra meter while
+   charging or accelerating under boost, even after leaving the slipstream. */
+.cockpit .instrument:not(.show-nitro),
 .cockpit .timing > span {
   display: none;
 }
 .cockpit .race-clock {
-  transform: translateY(-0.33em);
+  line-height: 1;
+  transform: translateY(-0.4em);
 }
 .cockpit .tacho {
   height: calc(60 * var(--u));
@@ -1010,6 +946,22 @@ function hold(e: PointerEvent, key: Button) {
   bottom: calc(var(--edge) + 70 * var(--u));
 }
 .touch .draft-coach button {
-  min-height: 40px;
+  min-height: 44px;
+  min-width: 44px;
+}
+.touch .draft-coach button svg {
+  color: currentColor;
+}
+.hud-tr button {
+  width: var(--key-size);
+  height: var(--key-size);
+  border-radius: 5px;
+}
+.touch .hud-tr button {
+  min-height: 44px;
+  min-width: 44px;
+}
+.hud:not(.touch, .cockpit) .draft-coach {
+  bottom: calc(var(--key-baseline) + var(--key-size) + var(--key-gap));
 }
 </style>

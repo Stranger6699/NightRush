@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Controls, type Action } from '../src/game/controls'
+import { Controls, type Action, type Button, type Device } from '../src/game/controls'
 import { RaceClock } from '../src/game/clock'
 import { defaultSettings } from '../src/game/profile'
 import { Race } from '../src/game/race'
@@ -28,13 +28,14 @@ function driver() {
   const clock = new RaceClock(race)
   const settings = defaultSettings()
   const actions: Action[] = []
+  const devices: Device[] = []
   const sample = (at: number): void => clock.input(at, controls.read(settings))
   const controls = new Controls(
     (action, _, at) => {
       actions.push(action)
       if (action === 'reset') clock.input(at, 'reset')
     },
-    () => {},
+    d => devices.push(d),
     () => {},
     sample
   )
@@ -51,14 +52,21 @@ function driver() {
     pad.buttons[i].value = value
     pad.timestamp = at
   }
-  function touch(type: 'pointerdown' | 'pointercancel', timeStamp: number) {
+  function touch(
+    type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel' | 'lostpointercapture',
+    timeStamp: number,
+    pointerId = 1,
+    button = 0,
+    action: Button = 'gas'
+  ) {
     const e = new Event(type)
     Object.defineProperties(e, {
-      pointerId: { value: 1 },
+      pointerId: { value: pointerId },
+      button: { value: button },
       timeStamp: { value: timeStamp },
       currentTarget: { value: bus },
     })
-    if (type === 'pointerdown') controls.touch(e as PointerEvent, 'gas')
+    if (type === 'pointerdown' || type === 'pointermove') controls.touch(e as PointerEvent, action)
     else bus.dispatchEvent(e)
   }
   function resume(at = 0, starting = true) {
@@ -83,6 +91,7 @@ function driver() {
     clock,
     race,
     actions,
+    devices,
     dispose() {
       controls.dispose()
       for (const reset of restore) reset()
@@ -150,6 +159,56 @@ test('a cancelled touch cannot be retried on the keyboard between two paints', (
       race.events.map(e => [e.type, e.value]),
       [['miss', Miss.Released]]
     )
+  })
+})
+
+test('driving buttons release each pointer independently and ignore secondary mouse buttons', () => {
+  simulate(({ settings, controls, touch, resume }) => {
+    const held = () => controls.read(settings).manualGas
+    resume()
+    touch('pointerdown', 1, 1, 2)
+    assert.equal(held(), false)
+    touch('pointerdown', 2, 1)
+    touch('pointerdown', 3, 2)
+    touch('pointerup', 4, 1)
+    assert.equal(held(), true)
+    touch('lostpointercapture', 5, 2)
+    assert.equal(held(), false)
+    touch('pointerdown', 6)
+    controls.setActive(false)
+    touch('pointerdown', 7)
+    assert.equal(held(), false)
+  })
+})
+
+test('a steering slide switches arrows without taking another finger or reviving a cancelled touch', () => {
+  simulate(({ controls, settings, touch, resume }) => {
+    resume()
+    touch('pointerdown', 1)
+    touch('pointerdown', 2, 2, 0, 'left')
+    assert.equal(controls.read(settings).steer, -1)
+    touch('pointermove', 3, 2, -1, 'right')
+    touch('pointermove', 4, 1, -1, 'left')
+    assert.equal(controls.read(settings).steer, 1)
+    assert.equal(controls.read(settings).manualGas, true)
+    touch('pointercancel', 5, 2)
+    touch('pointermove', 6, 2, -1, 'right')
+    assert.equal(controls.read(settings).steer, 0)
+    assert.equal(controls.holdingPointer, true)
+    touch('pointerup', 7)
+    assert.equal(controls.holdingPointer, false)
+  })
+})
+
+test('each analogue trigger and held driving button can bring up controller prompts', () => {
+  simulate(({ controls, devices, button, resume }) => {
+    resume()
+    for (const id of [2, 4, 5, 6, 7]) {
+      button(id, 1, id * 10)
+      controls.poll(id * 10, true)
+      assert.equal(devices.pop(), 'pad')
+      button(id, 0, id * 10 + 1)
+    }
   })
 })
 

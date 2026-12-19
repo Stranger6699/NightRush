@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Zap } from '@lucide/vue'
+import DrivingIcon from './DrivingIcon.vue'
 const props = defineProps<{
   speed: number
   gear: number
@@ -52,8 +52,8 @@ const charge = computed(() => Math.round(props.nitro))
     <span class="unit">KM/H</span>
     <div class="nitro">
       <div class="nitro-label">
-        <Zap :fill="charge ? 'currentColor' : 'none'" />
-        <span>{{ fuel || (draft ? '尾流充能' : 'NITRO') }}</span>
+        <DrivingIcon name="nitro" :class="{ empty: !charge }" />
+        <span>{{ fuel || (draft ? '尾流充能' : boost ? '加速中' : 'NITRO') }}</span>
         <b>{{ charge }}%</b>
       </div>
       <div class="nitro-meter">
@@ -129,8 +129,11 @@ const charge = computed(() => Math.round(props.nitro))
   letter-spacing: 0.053em;
 }
 .nitro-label svg {
-  width: 1.1em;
-  height: 1.1em;
+  width: 1.2em;
+  height: 1.2em;
+}
+.nitro-label .empty {
+  opacity: 0.55;
 }
 .nitro-label b {
   margin-left: auto;

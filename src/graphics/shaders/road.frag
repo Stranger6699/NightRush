@@ -9,6 +9,8 @@ uniform float uReflected;
 uniform vec4 uCars[6];
 uniform vec4 uGlow[6];
 uniform vec4 uMotion[6];
+uniform vec4 uAxles[6];
+uniform vec4 uLamps[6];
 uniform vec4 uPads[7];
 uniform int uCount;
 float line(float value,float center,float halfW) {
@@ -125,6 +127,7 @@ void main(){
   }
   reflection*=mix(.25,.81,wet)*(.72+.26*fresnel)*(.78+grain*.61);
   float occlusion=1.;
+  float tyreShade=1.;
   for(int i=0;i<6;i++) {
     if(i>=uCount) break;
     vec4 car=uCars[i];vec2 delta=q-car.xy;
@@ -137,21 +140,29 @@ void main(){
     occlusion*=1.-shade*.95*visible;
     float under=hotspot(max(abs(t)-vec2(.74,1.86),vec2(.0)),vec2(.76,.79));
     radiation+=uGlow[i].rgb*under*(.27+.46*sat(abs(t.x)))*visible;
-    float contact=hotspot(vec2(local.x-.94,abs(t.y)-1.39),vec2(.21,.56));
-    occlusion*=1.-.98*contact*visible;
-    float tail=hotspot(local-vec2(.68,2.54),vec2(.57,1.04));
-    tail+=hotspot(local-vec2(.73,3.92),vec2(.46,2.9))*.27;
+    vec4 axle=uAxles[i];
+    float dz=min(abs(local.y-axle.z),abs(local.y-axle.w));
+    float dx=abs(local.x-axle.x);
+    float well=hotspot(vec2(dx,dz),vec2(.24,.42));
+    float contact=hotspot(vec2(max(0.,dx-axle.y*.7),dz),vec2(.088,.159));
+    occlusion*=1.-.98*well*visible;
+    tyreShade*=1.-(.33*well+.62*contact)*visible;
+    vec4 lamps=uLamps[i];
+    vec2 rear=local-lamps.zw;
+    float tail=hotspot(rear-vec2(0.,.18),vec2(.57,1.04));
+    tail+=hotspot(rear-vec2(.05,1.56),vec2(.46,2.9))*.27;
     radiation+=vec3(1.,.024,.072)*tail*(.45+.72*uGlow[i].a)*visible;
-    radiation+=vec3(.14,.65,1.)*hotspot(local-vec2(.63,3.1),vec2(.62,2.54))*uMotion[i].x*.67*visible;
+    radiation+=vec3(.14,.65,1.)*hotspot(local-uMotion[i].zw-vec2(0.,.71),vec2(.62,2.54))*uMotion[i].x*.67*visible;
     float z=-local.y;
-    float beam=hotspot(vec2(local.x-.68,z-5.1),vec2(.94+max(.0,z)*.22,6.2));
-    float spill=smoothstep(1.94,3.56,z);
+    float beam=hotspot(vec2(local.x-lamps.x,z+lamps.y-2.76),vec2(.94+max(.0,z)*.22,6.2));
+    float spill=smoothstep(-.4,1.22,z+lamps.y);
     float light=beam*spill;
     radiation+=vec3(.575,.768,1.)*light*(.38+.49*markings+.42*grain)*visible;
   }
   vec3 color=diffuse*(.54+.46*occlusion)+reflection*occlusion*(1.-.61*markings);
   color+=radiation*(.85+grain*.73)*tar;
   color*=.31+.69*occlusion;
+  color*=tyreShade;
   if(uStudio>.5){
     float glitter=pow(sat((c.a+g.a)*.5+.18*(b.b-.5)),10.);
     color+=vec3(.095,.113,.21)*glitter*(1.-smoothstep(3.,25.,dist));

@@ -2,14 +2,19 @@ import { Matrix4, Mesh, type Texture, Uniform, Vector4 } from 'three'
 import { glows } from '../game/catalog'
 import { type Track } from '../game/track'
 import { Batch, type V } from './mesh'
+import { profiles } from './carProfile'
+import { emitters } from './body'
 import { CarModel, createMaterial, srgb, type World } from './world'
 import roadFrag from './shaders/road.frag?raw'
 import { wetRoad } from './weather'
 
+const colors = glows.map(g => srgb(g.hex))
 export class Road {
   private cars = Array.from({ length: 6 }, () => new Vector4())
   private glow = Array.from({ length: 6 }, () => new Vector4())
   private motion = Array.from({ length: 6 }, () => new Vector4())
+  private axles = Array.from({ length: 6 }, () => new Vector4())
+  private lamps = Array.from({ length: 6 }, () => new Vector4())
   readonly mirror = new Uniform<Texture | null>(null)
   readonly matrix = new Uniform(new Matrix4())
   readonly reflected = new Uniform(1)
@@ -20,6 +25,8 @@ export class Road {
       uCars: new Uniform(this.cars),
       uGlow: new Uniform(this.glow),
       uMotion: new Uniform(this.motion),
+      uAxles: new Uniform(this.axles),
+      uLamps: new Uniform(this.lamps),
       uMirror: this.mirror,
       uMirrorVP: this.matrix,
       uReflected: this.reflected,
@@ -73,10 +80,14 @@ export class Road {
       const car = models[i],
         root = car.root
       const yaw = -root.rotation.y
+      const p = profiles[car.model]
+      const { front, rear, exhaustX, exhaustZ } = emitters[car.model]
+      this.axles[i].set(p.trackHalf, p.tireHalfWidth, p.frontAxle, p.rearAxle)
+      this.lamps[i].set(front[0], front[2], rear[0], rear[2])
       this.cars[i].set(root.position.x, root.position.z, Math.cos(yaw), Math.sin(yaw))
-      const glow = srgb(glows[car.paintJob.glow].hex)
+      const glow = colors[car.paintJob.glow]
       this.glow[i].set(glow.r, glow.g, glow.b, car.material.uniforms.uBrake.value)
-      this.motion[i].set(boosts[i] || 0, car.visibility, 0, 0)
+      this.motion[i].set(boosts[i] || 0, car.visibility, exhaustX, exhaustZ)
     }
     this.mat.uniforms.uCount.value = count
   }

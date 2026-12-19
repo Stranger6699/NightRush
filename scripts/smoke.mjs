@@ -120,6 +120,7 @@ async function keyboard() {
   await visible('.hud')
   await checkSpeedReadout(page)
   await page.keyboard.down('w')
+  await visible('.desktop-controls .accelerate.held')
   await running()
   await page.waitForFunction(() => +document.querySelector('.speed').textContent >= 65)
   await page.keyboard.down('Shift')
@@ -176,7 +177,7 @@ async function keyboard() {
   await key('Escape')
   assert.equal(time, await text('.pause-menu p span'))
   await click('继续比赛')
-  await key('c')
+  await click('切换镜头')
   assert.equal((await profile()).settings.camera, 2)
   await key('c')
   await visible('.hud.cockpit')
@@ -190,7 +191,22 @@ async function keyboard() {
   await visible('.hud-ready.cockpit')
   await checkRearView(page)
   assert.equal((await profile()).settings.camera, 3)
-  await key('Escape')
+  await click('收起驾驶按键')
+  const pedal = page.getByRole('button', { name: '油门', exact: true })
+  assert.equal(await pedal.isVisible(), false)
+  await click('展开驾驶按键')
+  await pedal.hover()
+  await page.mouse.down()
+  await page.mouse.move(640, 400)
+  await page.keyboard.down('a')
+  await visible('.desktop-controls .accelerate.held')
+  await visible('.desktop-controls [aria-label="左转"].held')
+  await page.mouse.up()
+  await page.keyboard.up('a')
+  assert.equal(await page.locator('.drive-controls .held').count(), 0)
+  await page.getByRole('button', { name: '暂停', exact: true }).focus()
+  await key('Enter')
+  await visible('.pause-menu')
   await click('退出比赛')
   await click('取消')
   await click('退出比赛')
@@ -265,15 +281,31 @@ async function touch() {
   async function hold(id, name) {
     const button = page.getByRole('button', { name, exact: true })
     const b = await button.boundingBox()
-    assert.ok(b && b.width >= 40 && b.height >= 40)
+    assert.ok(b && b.width >= 44 && b.height >= 44)
     points.push({ x: b.x + b.width / 2, y: b.y + b.height / 2, id })
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points })
   }
+  async function tapWhileHeld(id, name) {
+    await hold(id, name)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [points.pop()] })
+  }
   await hold(1, '油门')
+  await page.keyboard.press('m')
+  await visible('.touch-controls .accelerate.held')
+  for (const camera of [0, 1, 2, 3]) {
+    await tapWhileHeld(10 + camera, '切换镜头')
+    assert.equal((await profile()).settings.camera, camera)
+  }
   await page.waitForFunction(() => +document.querySelector('.speed').textContent > 60)
-  await hold(2, '右转')
+  await hold(2, '左转')
+  await visible('.touch-controls [aria-label="左转"].held')
+  const right = await page.getByRole('button', { name: '右转' }).boundingBox()
+  points[1].x = right.x + right.width / 2
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points })
+  await visible('.touch-controls [aria-label="右转"].held')
   await hold(3, '漂移')
   await visible('.drifting')
+  assert.equal(await page.locator('.touch-controls .held').count(), 3)
   assert.ok((await text('.drifting')).includes('+'))
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   points.length = 0
@@ -282,7 +314,14 @@ async function touch() {
   await hold(5, '向后看')
   await page.waitForTimeout(320)
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
-  await tap('暂停')
+  points.length = 0
+  assert.equal(await page.locator('.touch-controls .held').count(), 0)
+  await hold(6, '油门')
+  await tapWhileHeld(8, '复位')
+  await page.locator('.notice').filter({ hasText: '已复位' }).waitFor()
+  await visible('.touch-controls .accelerate.held')
+  await tapWhileHeld(7, '暂停')
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   await tap('拍照模式')
   await tap('放大')
   await tap('隐藏界面')
@@ -305,11 +344,13 @@ async function touch() {
   assert.equal(await text('.race-clock'), '00:00.000')
   assert.equal((await profile()).stats.starts, 0)
   await page.close()
-  console.log('PASS portrait fallback, cockpit restore, 3-point touch drift, boost, touch cancel and retry')
+  console.log(
+    'PASS portrait fallback, cockpit restore, mixed input, multi-touch camera, drift, boost, cancel and pause'
+  )
 }
 
 async function controller() {
-  const { page, visible, running, profile } = await setup([1060, 640])
+  const { page, visible, running, profile, text } = await setup([1060, 640])
   await page.evaluate(() => {
     const pad = { connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ value: 0 })) }
     Object.defineProperty(navigator, 'getGamepads', { value: () => [pad, null, null, null] })
@@ -330,6 +371,7 @@ async function controller() {
   await visible('.hud')
   await running()
   await press(7, 850)
+  assert.equal(await text('.desktop-controls .accelerate kbd'), 'RT')
   await page.waitForFunction(() => +document.querySelector('.speed').textContent > 18)
   for (const camera of [1, 2, 3]) {
     await press(3, 240)

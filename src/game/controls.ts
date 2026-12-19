@@ -63,6 +63,7 @@ const keyBindings: Record<Button, string[]> = {
   rear: ['KeyQ'],
 }
 const startingKeys = new Set([...keyBindings.gas, ...keyBindings.left, ...keyBindings.right])
+const drivingButtons = [2, 4, 5, 6, 7] // X, LB, RB, LT, RT
 const padKeys: Partial<Record<Action, number>> = {
   up: 12,
   down: 13,
@@ -189,7 +190,8 @@ export class Controls {
       if (this.axis(1) < -0.57) pressed.add('up')
       if (this.axis(1) > 0.57) pressed.add('down')
     }
-    if (inRace && (Math.abs(this.axis(0)) > 0.2 || this.button(7) > 0.1)) this.device('pad')
+    if (inRace && (Math.abs(this.axis(0)) > 0.2 || drivingButtons.some(i => this.button(i) > 0.1)))
+      this.device('pad')
     for (const cmd of pressed) {
       if (this.blockedButtons.has(padKeys[cmd]!)) continue
       const repeat = this.lastPadKeys.has(cmd)
@@ -202,12 +204,22 @@ export class Controls {
     this.lastPadKeys = pressed
   }
 
+  get holdingPointer() {
+    return this.touched.size > 0
+  }
   touch(e: PointerEvent, action: Button) {
-    const target = e.currentTarget as HTMLElement
-    if (target.setPointerCapture) target.setPointerCapture(e.pointerId)
+    if (!this.active || e.button > 0) return
+    if (e.type === 'pointermove') {
+      // Only hand off steering between arrows. Never recapture a released
+      // finger or let a slide from another control become a steering input.
+      const from = this.touched.get(e.pointerId)
+      if (!((from === 'left' && action === 'right') || (from === 'right' && action === 'left'))) return
+    } else {
+      const target = e.currentTarget as HTMLElement
+      target.setPointerCapture?.(e.pointerId)
+    }
     this.touched.set(e.pointerId, action)
     this.sample(e.timeStamp)
-    this.device('touch')
   }
   private on(action: Button) {
     if (keyBindings[action].some(key => this.held.has(key))) return true

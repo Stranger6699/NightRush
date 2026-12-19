@@ -195,17 +195,6 @@
   .stack-item {
     touch-action: manipulation;
   }
-  .touch-extra {
-    right: var(--pad);
-    top: calc(var(--edge) + max(60px, 66 * var(--u)));
-  }
-  .touch .hud-tr button {
-    margin-top: 0;
-  }
-  .touch .road-info,
-  .touch .rankings {
-    display: none;
-  }
 }
 
 /* Phones held horizontally and reduced-height desktop windows. */
@@ -602,20 +591,26 @@
     font-size: 11px;
   }
   .touch-controls button {
-    min-width: 42px;
-    min-height: 42px;
+    min-width: 44px;
+    min-height: 44px;
     border-radius: 10px;
+  }
+  .touch-left button,
+  .touch:not(.cockpit) .touch-right button {
+    min-width: 67px;
   }
   .touch-extra {
     top: auto;
-    bottom: max(12px, env(safe-area-inset-bottom));
-    left: calc(var(--gutter) + 2 * var(--pedal-width) + 20px);
+    bottom: calc(10px + var(--pedal-height) + max(12px, env(safe-area-inset-bottom)));
+    left: var(--gutter);
     right: auto;
     flex-direction: row;
+    width: max(144px, 2 * var(--pedal-width) + 10px);
+    gap: 6px;
   }
   .touch-extra button {
-    width: 43px;
-    height: 43px;
+    flex: 1;
+    height: 44px;
   }
   .touch-extra button svg {
     width: 21px;
@@ -627,21 +622,16 @@
     scale: 0.79;
   }
   .touch .hud-map {
-    bottom: calc(var(--pedal-height) + max(12px, env(safe-area-inset-bottom)) + 23px);
+    bottom: calc(var(--pedal-height) + max(12px, env(safe-area-inset-bottom)) + 65px);
     scale: 0.93;
   }
   .touch-right,
   .touch-left {
     bottom: max(12px, env(safe-area-inset-bottom));
   }
-  .drive-hints {
-    bottom: 2.4vh;
-    padding: 3px 10px;
-    gap: 0.74em;
-  }
-  .drive-hints kbd {
-    padding: 0 3px;
-    font-size: 10px;
+  .touch .draft-coach {
+    bottom: max(12px, env(safe-area-inset-bottom));
+    font-size: 11px;
   }
 }
 @media (max-height: 400px) and (min-aspect-ratio: 27/25) {
@@ -753,22 +743,86 @@
   .results {
     padding-left: 3.5vw;
   }
-  .drive-hints {
-    display: none;
-  }
 }
 
-@media (max-width: 465px) and (min-aspect-ratio: 27/25) {
-  .touch-extra {
-    bottom: calc(32px + clamp(50px, min(9vw, 14vh), 78px));
-    left: calc(var(--gutter) + 116px);
-    flex-direction: column;
+@media (max-width: 580px) and (min-aspect-ratio: 27/25) {
+  .guide-content {
+    grid-template-columns: 1fr;
+    align-items: start;
   }
-  .touch-extra button {
-    height: 38px;
-    width: 38px;
-    min-height: 38px;
-    min-width: 38px;
+}
+@media (max-width: 479px) and (min-aspect-ratio: 27/25) {
+  .hud:not(.touch) {
+    --key-gap: 1vw;
+  }
+  .hud .desktop-controls .drive-pad button {
+    padding-inline: 0;
+  }
+  .hud .rankings,
+  .hud .hud-map,
+  .hud .timing > span,
+  .hud:has(.turn) .pass-call,
+  .hud:has(.cut-warning) .drift-area,
+  .hud.cockpit:has(.turn) .instrument,
+  .hud .turn ~ .race-status,
+  .hud.cockpit .race-status,
+  .desktop-controls .drive-tools kbd {
+    display: none;
+  }
+  .hud .hud-progress {
+    top: 6px;
+    width: 36vw;
+  }
+  .hud.cockpit .race-line {
+    width: 56%;
+    margin-left: 14%;
+  }
+  .hud .fps {
+    top: 6px;
+    bottom: auto;
+    left: 24%;
+  }
+  .hud .pace-stack {
+    top: max(49px, 21vh - 6px);
+  }
+  .hud .pace-stack .turn {
+    font-size: 11px;
+    padding: 3px 11px;
+  }
+  .hud .draft-coach b {
+    max-width: 6em;
+    white-space: normal;
+    text-wrap: balance;
+  }
+  .hud:not(.touch, .cockpit) .draft-coach {
+    font-size: 11px;
+  }
+  .touch:not(.cockpit) .draft-coach {
+    bottom: calc(18px + 2 * var(--pedal-height) + max(12px, env(safe-area-inset-bottom)));
+  }
+}
+@media (max-width: 399px) and (min-aspect-ratio: 27/25) {
+  .hud.touch {
+    --pedal-width: clamp(44px, 14vw, 54px);
+  }
+  .touch .touch-left button,
+  .touch:not(.cockpit) .touch-right button {
+    min-width: 44px;
+  }
+  .touch .touch-extra {
+    width: calc(2 * var(--pedal-width) + 10px);
+  }
+  .touch .touch-extra button:last-child {
+    position: absolute;
+    width: 44px;
+    top: calc(100% + 10px);
+    left: calc(100% + 7px);
+  }
+  .hud:not(.cockpit) .draft-coach {
+    left: 41%;
+  }
+  .touch:not(.cockpit) .cut-warning {
+    margin-right: 22vw;
   }
 }
 
@@ -1353,7 +1407,6 @@
     gap: 8px;
   }
   .rankings,
-  .drive-hints,
   .road-info,
   .race-clock svg {
     display: none;
@@ -1372,23 +1425,16 @@
   }
   .hud .instrument {
     right: 2.4vw;
-    scale: 0.84;
-  }
-  .hud .hud-map {
-    bottom: var(--edge);
-    scale: 0.79;
-  }
-  .touch .hud-map {
     bottom: auto;
-    top: calc(var(--edge) + 113px);
-    transform-origin: top left;
-    scale: 0.65;
-  }
-  .touch .instrument {
-    bottom: auto;
-    top: calc(var(--edge) + 113px);
+    top: calc(var(--edge) + 183px);
     transform-origin: top right;
     scale: 0.68;
+  }
+  .hud .hud-map {
+    bottom: auto;
+    top: calc(var(--edge) + 245px);
+    transform-origin: top left;
+    scale: 0.65;
   }
   .touch-extra {
     flex-direction: row;
@@ -1460,13 +1506,6 @@
   .xp-summary {
     margin: 2.1vh 0 3.4vh;
   }
-  .touch .hud-map,
-  .touch .instrument {
-    top: calc(var(--edge) + 86px);
-  }
-  .hud-progress {
-    top: calc(var(--edge) + 76px);
-  }
 }
 @media (max-width: 365px) and (max-aspect-ratio: 27/25) {
   .identity-copy {
@@ -1519,10 +1558,6 @@
     display: block;
     font-size: 9px;
   }
-  .hud-tr button {
-    min-width: 39px;
-    min-height: 39px;
-  }
   .timing span {
     letter-spacing: 0;
   }
@@ -1559,13 +1594,6 @@
   .hud .counters .cut-timer small {
     font-size: 10px;
   }
-  .touch .draft-coach {
-    left: 50%;
-    right: auto;
-    bottom: calc(51px + max(12px, env(safe-area-inset-bottom)));
-    transform: translateX(-50%);
-    font-size: 11px;
-  }
   .touch .nitro-label {
     font-size: 13px;
   }
@@ -1580,7 +1608,7 @@
 }
 @media (max-aspect-ratio: 27/25) {
   .hud .hud-progress {
-    top: calc(var(--edge) + 91px);
+    top: calc(var(--edge) + max(91px, 112 * var(--u)));
   }
   .hud .pace-stack {
     top: 12px;
@@ -1609,14 +1637,11 @@
   .hud .drifting {
     font-size: 19px;
   }
-  .touch.hud .hud-map {
-    top: calc(var(--edge) + 245px);
-  }
-  .touch.hud .instrument {
-    top: calc(var(--edge) + 183px);
-  }
   .touch.hud .nitro-label {
     font-size: 15px;
+  }
+  .hud .unit {
+    top: 64%;
   }
   .touch.hud .tacho .nitro {
     width: 90%;
@@ -1636,14 +1661,40 @@
     font-size: 11px;
   }
   .hud .ready {
+    --u: min(clamp(0.65px, 0.166vw, 1px), 0.125vh);
     top: 29%;
   }
 }
-@media (max-aspect-ratio: 27/25) and (max-height: 700px) {
-  .touch.hud .hud-map {
+/* Centre the lesson between the two hands when there's room beneath the car. */
+@media (max-aspect-ratio: 27/25) and (min-width: 530px) {
+  .hud.touch:not(.cockpit) .draft-coach {
+    bottom: max(22px, env(safe-area-inset-bottom));
+  }
+}
+@media (max-aspect-ratio: 27/25) and (min-width: 530px) and (max-width: 699px) {
+  /* Each side occupies two 86px pedals with a 10px gap. */
+  .hud.touch:not(.cockpit) .draft-coach {
+    max-width: calc(90vw - 364px);
+    white-space: normal;
+    text-wrap: balance;
+    padding-inline: 4px;
+    gap: 4px;
+  }
+  .hud.touch:not(.cockpit) .draft-coach > :is(svg, span) {
     display: none;
   }
-  .hud .draft-coach span {
+  .hud.touch:not(.cockpit) .draft-coach button {
+    flex-shrink: 0;
+  }
+}
+@media (max-aspect-ratio: 27/25) and (max-height: 710px) {
+  .hud:not(.cockpit) .instrument {
+    top: calc(var(--edge) + max(118px, 122 * var(--u)));
+  }
+  .hud .hud-map {
+    display: none;
+  }
+  .hud .draft-coach > span {
     display: none;
   }
 }
@@ -1664,7 +1715,7 @@
   .hud .counters small {
     letter-spacing: 0;
   }
-  .touch.hud .instrument {
+  .hud .instrument {
     top: calc(var(--edge) + 174px);
     scale: 0.55;
   }
@@ -1704,7 +1755,7 @@
     transform: none;
     font-size: max(11px, calc(14 * var(--u)));
   }
-  .touch.cockpit .draft-coach span {
+  .touch.cockpit .draft-coach > span {
     display: none;
   }
 }
@@ -1717,12 +1768,12 @@
   }
   .touch.cockpit .touch-left button,
   .touch.cockpit .touch-right button {
-    height: clamp(48px, 8.1vh, 78px);
+    height: clamp(44px, 8.1vh, 78px);
   }
 }
-/* A short 4:3 screen has room beside the brake, but not above it.
-   Keep the throttle, brake and boost under the same fingers. */
-@media (orientation: landscape) and (max-aspect-ratio: 5/3) and (max-height: 520px) {
+/* Move drift alongside the brake to clear the in-car route display. */
+@media (orientation: landscape) and (max-aspect-ratio: 5/3) and (max-height: 520px),
+  (orientation: landscape) and (max-height: 315px) {
   .touch.cockpit .touch-right {
     grid-template-columns: repeat(3, 1fr);
     gap: 6px;
@@ -1740,9 +1791,6 @@
   }
 }
 @media (orientation: landscape) and (max-height: 520px) {
-  .touch.cockpit {
-    --coach-edge: var(--pad);
-  }
   .touch.cockpit .tacho .nitro {
     min-width: 132px;
   }
@@ -1753,9 +1801,461 @@
     min-width: 126px;
   }
 }
-@media (min-width: 840px) and (max-height: 520px) {
-  .hud.touch:not(.cockpit) .draft-coach {
-    bottom: max(12px, env(safe-area-inset-bottom));
+/* The cockpit mirror occupies the upper-right corner down to 20% of the view. */
+@media (orientation: landscape) and (max-width: 1100px) {
+  .hud.cockpit {
+    --coach-edge: calc(var(--pad) + 56px);
+  }
+  .cockpit .hud-tr button {
+    position: fixed;
+    top: 21vh;
+    right: var(--pad);
+  }
+  .cockpit:not(.touch) .instrument {
+    top: 21%;
+    right: var(--coach-edge);
+    bottom: auto;
+  }
+  .cockpit:not(.touch) .tacho .nitro {
+    top: 0;
+    bottom: auto;
+  }
+  .cockpit:not(.touch) .draft-coach {
+    top: calc(21vh + max(39px, 54 * var(--u)));
+    right: var(--coach-edge);
+    bottom: auto;
+  }
+}
+@media (min-aspect-ratio: 27/25) and (max-width: 1100px) {
+  .cockpit:not(.touch) .drive-tools {
+    top: calc(21vh + var(--key-size) + var(--key-gap));
+  }
+}
+@media (min-width: 1101px) and (min-aspect-ratio: 27/25) and (max-aspect-ratio: 8/5) {
+  .cockpit .drive-tools {
+    top: 21vh;
+  }
+}
+@media (orientation: landscape) and (max-aspect-ratio: 27/25) {
+  .cockpit:not(.touch) .instrument {
+    top: 21%;
+  }
+  .hud.cockpit .hud-progress {
+    top: calc(var(--edge) + 12 * var(--u));
+    width: 24vw;
+  }
+  .hud.cockpit .drift-area {
+    position: absolute;
+    top: max(80px, 17vh);
+    left: 0;
+    bottom: auto;
+    margin-top: 0;
+  }
+}
+@media (max-aspect-ratio: 27/25) and (max-width: 640px) {
+  .hud.cockpit .counters {
+    --u: 0.56px;
+    gap: 9px;
+  }
+  .hud.cockpit .counters > div {
+    min-width: 50px;
+    width: 50px;
+  }
+  .hud.cockpit .counters small {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+  .hud.cockpit .pace-stack .turn {
+    padding-inline: 9px;
+    font-size: 11px;
+  }
+  .hud.cockpit .cut-warning {
+    margin-right: 10vw;
+    padding: 3px 7px;
+    gap: 4px;
+    font-size: 10px;
+  }
+  .hud.cockpit .turn.wrong kbd,
+  .hud.cockpit .turn ~ .race-status {
+    display: none;
+  }
+}
+@media (max-aspect-ratio: 27/25) and (max-height: 530px) and (max-width: 529px) {
+  .hud:not(.cockpit) .draft-coach {
+    left: var(--gutter);
+    transform: none;
+    max-width: 49vw;
+  }
+  .hud:not(.cockpit) .draft-coach b {
+    white-space: normal;
+    text-wrap: balance;
+  }
+  .hud:not(.cockpit) .draft-coach button {
+    flex-shrink: 0;
+  }
+  .hud .turn ~ .race-status,
+  .hud .draft-coach > svg {
+    display: none;
+  }
+  .hud:not(.cockpit) .instrument {
+    top: calc(var(--edge) + 112px);
+    scale: 0.55;
+  }
+  .hud:not(.cockpit) .drift-area {
+    top: 142px;
+  }
+  .hud.touch.cockpit .touch-extra {
+    gap: 4px;
+    left: max(4px, env(safe-area-inset-left));
+  }
+  .hud.touch.cockpit .touch-extra button {
+    min-width: 44px;
+    width: 44px;
+  }
+}
+@media (max-aspect-ratio: 27/25) and (max-width: 460px) {
+  .hud .pace-stack .turn {
+    font-size: 11px;
+    padding-inline: 8px;
+  }
+  .hud .cut-warning {
+    margin-right: 15vw;
+  }
+  .hud .turn.wrong kbd,
+  .hud:has(.cut-warning) .drift-area,
+  .hud.cockpit:has(.cut-warning) .instrument {
+    display: none;
+  }
+}
+@media (min-aspect-ratio: 27/25) and (min-height: 566px) {
+  .touch.cockpit .touch-extra {
+    top: 21%;
+  }
+}
+@media (min-aspect-ratio: 27/25) and (min-height: 566px) and (max-width: 1100px) {
+  .touch.cockpit .touch-extra {
+    top: calc(21% + 54px);
+  }
+}
+@media (min-aspect-ratio: 27/25) and (min-height: 566px) and (max-height: 620px) {
+  .touch:not(.cockpit) .touch-extra {
+    top: calc(var(--edge) + 52px);
+    gap: 8px;
+  }
+  .touch-extra button {
+    min-height: 44px;
+  }
+}
+@media (min-aspect-ratio: 27/25) and (max-height: 565px) {
+  .cockpit:not(.touch) .pass-call {
+    position: fixed;
+    top: 56vh;
+    left: var(--pad);
+    margin: 0;
+  }
+}
+@media (min-aspect-ratio: 27/25) and (max-width: 550px) {
+  .hud-progress {
+    width: 22vw;
+  }
+  .turn.wrong kbd,
+  .hud .draft-coach > span {
+    display: none;
+  }
+  .touch .draft-coach b {
+    max-width: 6em;
+    white-space: normal;
+    text-wrap: balance;
+  }
+  .touch .draft-coach button {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .touch .draft-coach button span {
+    display: none;
+  }
+}
+@media (orientation: landscape) and (max-height: 350px) {
+  .hud:not(.touch) .hud-map {
+    scale: 0.85;
+    transform-origin: bottom left;
+  }
+  .hud.touch.cockpit.knockout .instrument {
+    top: 90px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 350px), (orientation: landscape) and (max-width: 550px) {
+  .hud.touch:not(.cockpit) .tacho .nitro {
+    bottom: -1%;
+  }
+  .hud.cockpit:not(.touch) .pace-stack .turn:not(.wrong) {
+    padding-inline: 9px;
+  }
+}
+
+/* Compact desktop windows use the space below the map and gauges. */
+@media (max-width: 1100px) {
+  .desktop-controls .drive-pad button > span {
+    display: none;
+  }
+  .desktop-controls .drive-pad button:not(.fold-keys) {
+    padding-inline: 0.46em;
+  }
+}
+@media (max-width: 819px) {
+  .hud:not(.touch) {
+    --key-size: clamp(32px, 6.9vw, 40px);
+  }
+  .desktop-controls .drive-pad button {
+    width: var(--key-size);
+  }
+  .desktop-controls .drive-pad button > kbd,
+  .hud:not(.touch) .draft-coach > span {
+    display: none;
+  }
+}
+@media (max-width: 819px) and (min-aspect-ratio: 27/25) {
+  .hud:not(.touch) {
+    --key-size: clamp(24px, min(7.25vw, 16vh), 40px);
+  }
+  .desktop-controls .drive-pad {
+    left: var(--pad);
+    transform: none;
+  }
+  .hud .desktop-controls .drive-tools {
+    top: auto;
+    bottom: var(--key-baseline);
+    flex-direction: row;
+  }
+}
+@media (max-width: 819px) and (min-aspect-ratio: 27/25), (min-width: 820px) and (max-height: 340px) {
+  .hud:not(.touch, .cockpit) .hud-map {
+    bottom: calc(var(--key-baseline) + var(--key-size) + 32 * var(--u) + var(--key-gap));
+  }
+  .hud:not(.touch, .cockpit) .instrument,
+  .cockpit:not(.touch) .drift-area {
+    bottom: calc(var(--key-baseline) + var(--key-size) + var(--key-gap));
+  }
+}
+@media (max-aspect-ratio: 27/25) {
+  .desktop-controls .drive-tools {
+    top: auto;
+    bottom: calc(var(--key-baseline) + var(--key-size) + var(--key-gap));
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    flex-direction: row;
+  }
+  .hud:not(.touch, .cockpit) .draft-coach {
+    bottom: calc(var(--key-baseline) + 2 * (var(--key-size) + var(--key-gap)));
+  }
+}
+
+/* Landscape browser chrome can leave less height than a phone in fullscreen.
+   Preserve the pedal targets and give the clock room above the mirror. */
+@media (orientation: landscape) and (max-height: 315px) {
+  .hud .rankings,
+  .hud.touch .timing > span,
+  .hud.touch:has(.drift-area:not(:empty), .pass-call) .hud-map,
+  .hud.cockpit .pass-call {
+    display: none;
+  }
+  .hud.touch {
+    --pedal-height: 44px;
+  }
+  /* The navigation display extends up to 62vh to the right of the centre.
+     Reserve two 6px gaps and a small clearance between it and the pedals. */
+  .touch.cockpit .touch-right button {
+    max-width: max(44px, (50vw - 62vh - env(safe-area-inset-right) - 15px) / 3);
+  }
+  .hud .hud-map {
+    scale: 0.75;
+    transform-origin: bottom left;
+  }
+  .hud.cockpit .race-clock {
+    transform: translateY(-0.6em);
+  }
+  .hud.cockpit .drift-area {
+    margin-top: 2px;
+  }
+  .hud.cockpit .drift-area small {
+    margin-top: 2px;
+    padding-block: 1px;
+  }
+  .hud.cockpit .drifting {
+    font-size: 18px;
+  }
+  .hud.touch.cockpit .draft-coach {
+    top: calc(21vh + 30px);
+  }
+}
+@media (max-height: 340px) and (min-width: 820px) {
+  .hud:not(.touch) {
+    --key-size: clamp(24px, 9.5vh, 32px);
+    --key-gap: 4px;
+  }
+  .hud:not(.cockpit) .desktop-controls .drive-tools {
+    top: auto;
+    bottom: var(--key-baseline);
+    flex-direction: row;
+  }
+  .desktop-controls .drive-tools kbd {
+    display: none;
+  }
+}
+@media (max-height: 340px) and (min-width: 1101px) {
+  .cockpit:not(.touch) .draft-coach {
+    bottom: calc(var(--edge) + 45px);
+  }
+}
+
+/* Preserve full touch targets in split screen. Prioritise speed, position,
+   the countdown and critical warnings over the secondary gauges. */
+@media (orientation: landscape) and (max-height: 259px) {
+  .hud.touch {
+    --tool-right: max(4px, env(safe-area-inset-right));
+    --control-bottom: max(1px, env(safe-area-inset-bottom));
+  }
+  .hud
+    :is(
+      .hud-map,
+      .draft-coach,
+      .pass-call,
+      .drift-area,
+      .duel-gap,
+      .target-goal,
+      .time-gap,
+      .race-status,
+      .skill-call,
+      .start-lights
+    ),
+  .hud .timing > span,
+  .hud.touch :is(.race-line, .fps),
+  .hud.touch.cockpit .instrument,
+  .hud .drive-tools kbd {
+    display: none;
+  }
+  .hud .race-clock {
+    font-size: 11px;
+  }
+  .hud.cockpit .race-clock {
+    transform: translateY(-0.7em);
+  }
+  .hud .ready {
+    top: 28%;
+  }
+  .hud .ready b {
+    font-size: 34px;
+  }
+  .hud .launch-hint {
+    padding: 3px 7px;
+  }
+  .hud.touch .hud-progress {
+    top: 0;
+  }
+  .hud .pace-stack {
+    top: 50px;
+    gap: 2px;
+  }
+  .hud .pace-stack .turn:not(.wrong) {
+    padding: 1px 5px;
+  }
+  .hud.touch :is(.touch-left, .touch-right) {
+    bottom: var(--control-bottom);
+    gap: 4px;
+  }
+  .hud.touch :is(.touch-left, .touch-right) button {
+    min-width: 44px;
+    width: 44px;
+    height: 44px;
+  }
+  .hud.touch .touch-left {
+    left: max(4px, env(safe-area-inset-left));
+  }
+  .hud.touch .touch-right {
+    right: var(--tool-right);
+    display: flex;
+  }
+  .hud.touch .touch-right .accelerate {
+    order: 2;
+  }
+  .hud.touch .touch-right .brake {
+    order: 1;
+  }
+  .hud.touch .touch-extra {
+    left: calc(50% - 51px);
+    top: 3px;
+    bottom: auto;
+    width: 92px;
+    gap: 4px;
+  }
+  .hud.touch .touch-extra button:last-child {
+    position: fixed;
+    top: calc(21vh + 47px);
+    left: auto;
+    right: var(--tool-right);
+    width: 44px;
+  }
+  .hud.touch .hud-tr button {
+    position: fixed;
+    top: 21vh;
+    right: var(--tool-right);
+  }
+  .hud:not(.touch) .instrument {
+    scale: 0.72;
+    transform-origin: bottom right;
+  }
+
+  .hud.touch:not(.cockpit) .instrument {
+    top: 56px;
+    right: auto;
+    left: env(safe-area-inset-left);
+    bottom: auto;
+    scale: 0.7;
+    transform-origin: top left;
+  }
+  .hud.touch .instrument :is(.gear, .dial, .nitro) {
+    display: none;
+  }
+  .hud.touch .speed {
+    top: 0;
+  }
+  .hud.touch .unit {
+    top: 36%;
+  }
+  .hud.touch .cut-warning {
+    margin-right: 0;
+    font-size: 10px;
+    padding: 2px 5px;
+  }
+}
+@media (max-height: 259px) and (min-width: 640px) {
+  .hud.touch .touch-right {
+    flex-wrap: wrap;
+    width: 92px;
+  }
+  .hud.touch .touch-extra button:last-child {
+    top: 21vh;
+    right: calc(var(--tool-right) + 48px);
+  }
+}
+/* Stack the pedals beside the route display when the lowest seat brings it to the bottom edge. */
+@media (orientation: landscape) and (max-height: 205px) and (max-width: 639px) {
+  .hud.touch.cockpit .cut-warning {
+    margin-right: 32px;
+  }
+  .hud.touch.cockpit .touch-extra button:last-child {
+    top: 21vh;
+    right: calc(var(--tool-right) + 48px);
+  }
+  .hud.touch.cockpit .brake {
+    position: fixed;
+    bottom: calc(var(--control-bottom) + 48px);
+    right: var(--tool-right);
+  }
+  .hud.touch.cockpit .nitrous {
+    margin-right: calc(50vw - 84px - env(safe-area-inset-right));
   }
 }
 

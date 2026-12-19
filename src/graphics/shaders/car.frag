@@ -8,6 +8,7 @@ uniform sampler2D uSoftbox;
 uniform samplerCube uCity;
 uniform vec3 uPaint;
 uniform vec3 uWheels;
+uniform float uModel;
 uniform float uDecals;
 uniform float uBrake;
 uniform float uStreet;
@@ -24,6 +25,36 @@ vec3 env(vec3 r, float rough) {
   return mix(lights,city,.53*uCapture) + vec3(.08,.11,.18)*max(0.,r.y);
 }
 
+float stripe(float v,float center,float radius) {
+  float aa=max(.0005,fwidth(v)*.54);
+  return 1.-smoothstep(radius-aa,radius+aa,abs(v-center));
+}
+
+vec3 livery(vec3 c,vec3 p,vec3 n) {
+  float dark=step(.53,dot(c,vec3(.3,.56,.14)));
+  vec3 vinyl=mix(vec3(.92,.96,1.),vec3(.038,.042,.065),dark);
+  float x=abs(p.x);
+  // Project the numbers into the door opening of each model. In particular
+  // the VX door dives inwards well ahead of the side intake.
+  if(x>.745 && p.y<.83 && p.y>.13) {
+    vec3 door=uModel==1.?vec3(-.375,.798,.352):uModel==2.?vec3(.045,1.094,.339):vec3(-.139,1.23,.335);
+    vec2 uv=vec2(-(p.z-door.x)*sign(p.x)/door.y+.5,(p.y-door.z)/(.285*door.y));
+    if(uv.x>0. && uv.x<1. && uv.y>0. && uv.y<1.) {
+      vec4 logo=texture2D(uDesign,uv*vec2(1.,.62));
+      c=mix(c,mix(c,vinyl,logo.r),logo.a);
+    }
+    float belt=p.y-.013*p.z;
+    float tape=max(stripe(belt,.241,.024),stripe(belt,.282,.006));
+    float slash=p.z+(uModel==1.?.37*p.y+.085:.68*p.y);
+    float accents=max(stripe(slash,1.368,.051),stripe(slash,1.477,.017));
+    c=mix(c,vinyl,max(tape,accents));
+  }
+  if(uDecals>1.5 && n.y>.46 && p.y>.39) {
+    c=mix(c,vinyl,max(stripe(x,.096,.072),stripe(x,.193,.009)));
+  }
+  return c;
+}
+
 void main(){
   // Screen-door fade preserves depth on overlapping panels, tyres and glass.
   if (uBodyFade<1. && hash21(floor(gl_FragCoord.xy))>=uBodyFade) discard;
@@ -34,6 +65,14 @@ void main(){
   float f=1.-sat(dot(n,eye));
   float rim=f*f*f;
   float type=floor(vData.a+.5);
+  bool deck=type==22.;
+  bool doors=type==23.;
+  if(deck || doors) type=1.;
+  if(type==24. || type==25.) {
+    if(uStudio>.5) discard;
+    type=type==25.?2.:0.;
+  }
+  float opacity=1.;
   vec3 c=vData.rgb;
   if (type>=5.9 && type<8.5) {
     if (type==7.) c *= .84+.7*uBrake;
@@ -41,6 +80,7 @@ void main(){
   } else if(type==9. || type==10.) {
     vec2 uv=vec2((type==9.?0.:.5)+vUV.x*.5,.634+vUV.y*.366);
     vec4 mask=texture2D(uDesign,uv);
+    if(type==10. && mask.a<.24) discard;
     c=mix(vec3(.035,.031,.06),mask.rgb,mask.a)*.87;
   } else {
     float sky=sat(.36+n.y*.58);
@@ -50,45 +90,55 @@ void main(){
     float l=sat(dot(n,lightL)), r=sat(dot(n,lightR));
     float sunlight=sat(dot(n,uSun));
     vec3 envLight=env(refl,type==1.?0.24:.42);
-    vec3 direct=mix(vec3(.33,.38,.65),vec3(.53,.63,.98),sky);
-    direct+=mix(vec3(.15,.63,.87),uPrimary,.40)*l*.47;
-    direct+=mix(vec3(.82,.16,.42),uSecondary,.38)*r*.49;
+    vec3 direct=mix(vec3(.32,.36,.53),vec3(.63,.68,.81),sky);
+    direct+=mix(vec3(.18,.62,.87),uPrimary,.40)*l*.39;
+    direct+=mix(vec3(.82,.22,.42),uSecondary,.38)*r*.4;
     direct+=vec3(.34,.25,.18)*sunlight*float(uTheme==1.);
     direct*=1.-uTunnel*.24;
     float ao=.38+.62*smoothstep(.035,.72,dot(vWorld,uPlane.xyz)-uPlane.w);
     if(type==1.) {
       vec3 p=vLocal;
-      c=uPaint;
-      if(uDecals>0.5) {
-        float dark=step(.45,dot(c,vec3(.3,.51,.19)));
-        vec3 vinyl=mix(vec3(.92,.96,1.),vec3(.038,.042,.065),dark);
-        if(abs(p.x)>.88 && p.y<.81 && p.y>.13) {
-          vec2 uv=vec2(-p.z*sign(p.x)/1.46+.5,(p.y-.307)/.409);
-          if(uv.x>0. && uv.x<1. && uv.y>0. && uv.y<1.) {
-            vec4 logo=texture2D(uDesign,uv*vec2(1.,.62));
-            c=mix(c,mix(c,vinyl,logo.r),logo.a);
-          }
-          if(p.y<.283 || (p.y<.317 && p.y>.298)) c=vinyl;
-          float slash=p.z+.74*p.y;
-          if((slash>1.36&&slash<1.48)||(slash>1.52&&slash<1.57)) c=vinyl;
+      c=uDecals>.5 ? livery(uPaint,p,n) : uPaint;
+      float glitter=(texture2D(uNoise,p.xz*.74+vec2(p.y*.81,p.y*.3)).a-.5)*.025;
+      vec3 base=pow(c,vec3(1.19))*direct*(.59+.19*edge);
+      // Bright strip lights skim the clear coat. Roll off highlights on the
+      // body before bloom so pale colours retain their pressed contours.
+      vec3 coat=(.215+.49*rim)*envLight;
+      coat+=vec3(.24,.56,.77)*pow(sat(dot(refl,lightL)),40.)*.46;
+      coat+=vec3(1.,.29,.45)*pow(sat(dot(refl,lightR)),26.)*.315;
+      coat+=vec3(.66,.73,.84)*pow(sat(refl.y),78.)*.32;
+      coat+=vec3(.115,.16,.242)*pow(f,5.);
+      coat+=uStudio*vec3(.269,.024,.103)*pow(sat(dot(refl,normalize(vec3(.91,.23,-.3)))),13.);
+      coat+=uStudio*vec3(.247,.036,.093)*pow(sat(dot(n,normalize(vec3(-.28,.09,.93)))),6.);
+      c=base+coat+glitter;
+      float peak=max(c.r,max(c.g,c.b));
+      float over=max(0.,peak-.58);
+      c*=1.-over*over/((.382+over)*max(peak,.001));
+      float wing=uModel==0. ? .22 : uModel==1. ? .14 : 0.;
+      c*=1.-wing*smoothstep(1.66,2.08,p.z)*smoothstep(.77,.89,p.y)*(1.-smoothstep(.94,1.07,p.y));
+      if(deck || doors) {
+        float edge=vUV.y-vUV.x;
+        if(doors) {
+          // Signed distances to the nearest upright and to the sill. A
+          // rounded return keeps the seam attached through dents and LODs.
+          vec2 q=.08-vUV;
+          edge=length(max(q,vec2(0.)))+min(0.,max(q.x,q.y))-.08;
+        } else if(vUV.y<0.) {
+          // The nose uses a rounded intersection of the tapered side and
+          // curved front edge. At t=1 it meets the bonnet's UV seam exactly.
+          vec3 shape=uModel==0. ? vec3(.124,.626,.376) :
+                     uModel==1. ? vec3(.142,.472,.283) : vec3(.013,-.69,.612);
+          float v=-vUV.y-1., t=(v-.208)/.792;
+          float side=vUV.x+shape.x*(1.-t)*(1.-shape.y*t);
+          float x=sat(1.+(vUV.x+shape.x)/shape.z);
+          float lip=.208-(uModel==1. ? .13 : .024)*(1.-x*x);
+          vec2 q=vec2(side,.27*(lip-v))+.022;
+          edge=length(max(q,vec2(0.)))+min(0.,max(q.x,q.y))-.022;
         }
-        if(uDecals>1.5) {
-          float x=abs(p.x);
-          if(n.y>.48 && (x<.137 || (x>.173 && x<.21))) c=vinyl;
-          if(abs(p.x)>.88 && p.y<.75 && (p.z+.7*p.y>1.60)) c=vinyl;
-        }
+        float aa=max(.0005,fwidth(edge)*.63);
+        float seam=(1.-smoothstep(0.,aa+.0025,abs(edge)))*min(1.,.0041/aa);
+        c*=1.-.9*seam;
       }
-      float glitter=(texture2D(uNoise,p.xz*.41+vec2(p.y*.81,p.y*.3)).a-.5)*.05;
-      vec3 base=pow(max(c,vec3(.0)),vec3(1.25))*direct*(.55+.27*edge);
-      c=base + (.26+.55*rim)*envLight + glitter;
-      c+=vec3(.24,.56,.77)*pow(sat(dot(refl,lightL)),28.)*.55;
-      c+=vec3(1.,.22,.42)*pow(sat(dot(refl,lightR)),18.)*.44;
-      c+=vec3(.43,.56,.74)*pow(sat(refl.y),80.)*.5;
-      c+=vec3(.13,.19,.31)*pow(f,5.);
-      c+=uStudio*vec3(.42,.012,.12)*pow(sat(dot(refl,normalize(vec3(.91,.23,-.3)))),8.);
-      c+=uStudio*vec3(.38,.025,.075)*pow(sat(dot(n,normalize(vec3(-.28,.09,.93)))),4.);
-      float deckShadow=smoothstep(1.56,1.97,p.z)*smoothstep(.8,.9,p.y)*(1.-smoothstep(.90,1.,p.y));
-      c*=1.-.20*deckShadow;
       float damage=p.x<0.?uDamage.x:uDamage.y;
       if(damage>0. && abs(p.x)>.77 && p.y<.75) {
         // Long scrapes on the door continue around the rear corner. Break the
@@ -113,10 +163,25 @@ void main(){
         c=mix(c,scratch,edge*wear*(.69+.31*damage));
       }
       ao=.34+.66*smoothstep(.08,.76,p.y);
-    } else if(type==2. || type==12.) {
-      c=c*.25+envLight*(.39+.53*rim)+vec3(.038,.067,.096)*sky;
-      c+=uPrimary*.061*pow(f,1.8);
-      if(type==12.) {
+    } else if(type==19.) {
+      c=vData.rgb*.055+envLight*(.47+.46*rim)+vec3(.027,.039,.058);
+      opacity=.13+.36*rim;
+    } else if(type==2. || type==16. || type==17.) {
+      c=c*.19+envLight*(.37+.52*rim)+vec3(.034,.052,.079)*sky;
+      c+=uPrimary*.041*pow(f,1.8);
+      if (type!=2.) {
+        vec2 dist=min(vUV,1.-vUV);
+        float seal=1.-smoothstep(.008,.055,min(dist.x,dist.y));
+        opacity=.595+.29*rim+.115*seal;
+        c*=1.-.44*seal;
+        if(dot(vNormal,eye)<0.) {
+          // The camera sees the cabin side of the far window. Keep it
+          // tinted without reflecting the exterior studio a second time.
+          c=.24*c+vec3(.021,.027,.047);
+          opacity=.7+.22*seal;
+        }
+      }
+      if(type==17.) {
         // Pixel coverage prevents sub-pixel heater wires from sparkling.
         float row=11.*vUV.x;
         float width=max(fwidth(row),.023);
@@ -125,16 +190,60 @@ void main(){
         vec2 edge=min(vUV,1.-vUV);
         c*=.68+.32*smoothstep(.0,.057,min(edge.x,edge.y));
       }
-    } else if(type==13.) {
-      vec2 grille=vLocal.xy*vec2(39.,48.);
+    } else if(type==13. || type==20. || type==21.) {
+      vec2 grille=(type==13. ? vLocal.xy : type==20. ? vLocal.zy : vLocal.xz)*vec2(42.,51.);
       grille.x+=.5*mod(floor(grille.y),2.);
       vec2 cell=abs(fract(grille)-.5);
       float hexagon=max(.77*cell.x+.44*cell.y,cell.y);
       float mesh=smoothstep(.322,.418,hexagon);
       mesh=mix(mesh,.38,smoothstep(.2,.8,length(fwidth(grille))));
-      c=c*(.12+.46*mesh)+envLight*.063*mesh;
-    } else if(type==3.) {
-      c=c*(.41+.4*sky)+envLight*.04;
+      c=c*(.12+.41*mesh)+envLight*.048*mesh;
+    } else if(type==18.) {
+      // Filter the GT's diagonal slots and the staggered rows of holes
+      // on the other two rotors as the wheel recedes.
+      float slot=float(uModel==2.);
+      float turns=vUV.x*mix(24.,14.,slot);
+      float row=vUV.y*mix(3.,1.,slot);
+      float phase=turns+mix(floor(row)*.19,.42*row,slot);
+      float aspect=mix(1.9,1.,slot);
+      vec2 delta=abs(fract(vec2(phase,row))-.5);
+      float d=length(vec2(aspect*delta.x,max(0.,delta.y-.34*slot)));
+      float aa=max(.005,.5*max(aspect*fwidth(turns),fwidth(row)));
+      float bore=mix(.145,.034,slot);
+      float cut=(1.-smoothstep(bore-aa,bore+aa,d))*(1.-smoothstep(.16,.55,aa));
+      float rings=length(vLocal.yz)*280.;
+      float polish=sin(2.*PI*rings)*(1.-smoothstep(.13,.48,fwidth(rings)));
+      c=(c*(.3+.145*sky+.052*polish)+.12*envLight)*(1.-.89*cut);
+    } else if(type==3. || type==14. || type==15.) {
+      c=c*(.39+.34*sky)+envLight*(.028+.064*rim);
+      if(type==14.) {
+        // Three longitudinal channels and staggered shoulder cuts. Filter
+        // the fine grooves away when a wheel is only a few pixels across.
+        float t=abs(vUV.y-.5);
+        float pitch=vUV.x*54.+1.73*t+.5*step(.5,vUV.y);
+        float aa=max(fwidth(vUV.y),.001);
+        float gap=min(abs(t-.19),t);
+        float groove=1.-smoothstep(.014-aa,.014+aa,gap);
+        float band=max(.022,fwidth(pitch));
+        float notch=1.-smoothstep(.075-band,.075+band,abs(fract(pitch)-.5));
+        notch*=smoothstep(.14,.27,t)*(1.-smoothstep(.43,.5,t));
+        float sipe=1.-smoothstep(.032-band,.032+band,abs(fract(pitch-3.4*t)-.5));
+        sipe*=smoothstep(.024,.06,t)*(1.-smoothstep(.145,.2,t));
+        float tread=max(notch,.56*sipe)*(1.-smoothstep(.12,.62,band));
+        c*=1.-.58*max(groove*(1.-smoothstep(.04,.17,aa)),tread);
+      } else if(type==15.) {
+        // Read the existing make badge around each sidewall. UV winding
+        // changes on mirrored wheels, even while the tyre turns.
+        vec2 dx=dFdx(vUV), dy=dFdy(vUV);
+        float arc=fract(vUV.x*2.+.5)-.5;
+        float along=arc*sign(dx.y*dy.x-dx.x*dy.y);
+        vec2 uv=vec2(.75+clamp(1.42*along,-.24,.24),.818+(.5-vUV.y)*.18);
+        float logo=texture2D(uDesign,uv).a*(1.-smoothstep(.145,.17,abs(arc)));
+        float aa=max(fwidth(vUV.y),.015);
+        float rib=abs(abs(vUV.y-.5)-.386);
+        float bead=(1.-smoothstep(0.,aa,rib))*min(1.,.036/aa);
+        c+=vec3(.118,.126,.135)*logo*(.65+.4*sky)*(1.-smoothstep(.12,.32,aa))+.035*bead;
+      }
     } else if(type==4.) {
       float weave=(vLocal.x+vLocal.z-vLocal.y)*164.;
       float fiber=mix(step(.5,fract(weave)),.5,smoothstep(.15,.48,fwidth(weave)));
@@ -154,5 +263,5 @@ void main(){
   if (uGhost>0.) {
     c=mix(c,vec3(.16,.91,1.6),.37+.45*rim);
   }
-  gl_FragColor=vec4(fogged(c,vWorld),uGhost>0. ? .28+rim*.42:1.);
+  gl_FragColor=vec4(fogged(c,vWorld),uGhost>0. ? .28+rim*.42:opacity);
 }

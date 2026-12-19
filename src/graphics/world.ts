@@ -24,7 +24,8 @@ import {
 import { courses, cars, paints, type PaintJob } from '../game/catalog'
 import type { Vehicle } from '../game/vehicle'
 import { smooth } from '../game/math'
-import { carGeometry, profiles } from './body'
+import { carGeometry } from './body'
+import { profiles } from './carProfile'
 import { asphaltMap, carDecals, lightMap } from './textures'
 import vert from './shaders/mesh.vert?raw'
 import atmosphere from './shaders/atmosphere.glsl?raw'
@@ -140,6 +141,9 @@ export class CarModel {
   wheels: Mesh[] = []
   paintJob: PaintJob
   material: ShaderMaterial
+  private glazing: ShaderMaterial
+  private glass: Mesh
+  private distant = false
   body: Mesh
   constructor(
     public world: World,
@@ -153,9 +157,11 @@ export class CarModel {
     this.paintJob = job || { paint: spec.paint, glow: spec.glow, decals: 1, wheels: 0 }
     this.material = createMaterial(world, carFrag, {
       uDesign: u(carDecals(model)),
+      uModel: u(model),
       uBrake: u(0),
       uGhost: u(ghost ? 1 : 0),
       uBodyFade: u(1),
+      uWheelPhase: u(new Vector2(1, 0)),
       uDamage: u(new Vector2()),
       uDecals: u(0),
       uPaint: u(new Color()),
@@ -170,18 +176,40 @@ export class CarModel {
       this.material.forceSinglePass = true
     }
     this.body = new Mesh(g.body, this.material)
-    this.frame.add(this.body)
+    this.glazing = new ShaderMaterial({
+      vertexShader: this.material.vertexShader,
+      fragmentShader: this.material.fragmentShader,
+      defines: this.material.defines,
+      uniforms: this.material.uniforms,
+      side: DoubleSide,
+      transparent: true,
+      depthWrite: !ghost,
+      forceSinglePass: true,
+    })
+    this.glass = new Mesh(g.glass, this.glazing)
+    this.frame.add(this.body, this.glass)
     this.root.add(this.frame)
     for (const z of [profile.frontAxle, profile.rearAxle])
       for (const d of [-1, 1]) {
         const wheel = new Mesh(g.wheel, this.material)
-        wheel.position.set(d * 0.899, 0.353, z)
+        wheel.position.set(d * profile.trackHalf, profile.tireRadius + 0.001, z)
         wheel.scale.x = d
         wheel.rotation.order = 'YXZ'
         this.wheels.push(wheel)
         this.root.add(wheel)
       }
     world.fleet.add(this.root)
+  }
+  // Hysteresis avoids flicker when opponents are travelling side by side.
+  selectDetail(eye: Vector3, range: number) {
+    const limit = range * (this.distant ? 0.92 : 1.08)
+    const distant = this.root.position.distanceToSquared(eye) > limit * limit
+    if (distant === this.distant) return
+    this.distant = distant
+    const g = carGeometry(this.model, distant)
+    this.body.geometry = g.body
+    this.glass.geometry = g.glass
+    for (const wheel of this.wheels) wheel.geometry = g.wheel
   }
   setPaint(job: PaintJob) {
     this.paintJob = job
@@ -196,9 +224,12 @@ export class CarModel {
   update(driver: Vehicle, elapsed = 0) {
     this.root.position.set(driver.x, driver.y + 0.003, driver.z)
     this.root.rotation.set(driver.pitch, -driver.yaw, 0, 'YXZ')
-    this.frame.rotation.z = driver.lean
-    this.frame.rotation.x = driver.suspension
+    // Limit the visual suspension travel of the lowered bodies. Wheel
+    // contact points, handling and the recorded physics remain unchanged.
+    this.frame.rotation.z = 0.041 * Math.tanh(driver.lean / 0.053)
+    this.frame.rotation.x = 0.6 * driver.suspension
     this.material.uniforms.uBrake.value = driver.brake
+    this.material.uniforms.uWheelPhase.value.set(Math.cos(driver.spin), Math.sin(driver.spin))
     this.material.uniforms.uDamage.value.set(driver.damageLeft, driver.damageRight)
     const visibility = driver.eliminatedAt ? 1 - smooth(0, 0.72, elapsed - driver.eliminatedAt) : 1
     this.material.uniforms.uBodyFade.value = visibility
@@ -210,6 +241,7 @@ export class CarModel {
   }
   dispose() {
     this.root.removeFromParent()
+    this.glazing.dispose()
     this.material.dispose()
   }
 }

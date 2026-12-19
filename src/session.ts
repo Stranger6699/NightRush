@@ -64,6 +64,15 @@ export class Session {
   readonly race = shallowRef<Race | null>(null)
   readonly rewards = shallowRef<Rewards | null>(null)
   readonly pulse = ref(0)
+  readonly held = reactive<Record<Button, boolean>>({
+    left: false,
+    right: false,
+    gas: false,
+    brake: false,
+    handbrake: false,
+    nitro: false,
+    rear: false,
+  })
   tape?: RaceTape
   readonly playback = reactive({ moments: false, time: 0, playing: false, rate: 1, camera: 0, ui: true })
   private fromReplay = false
@@ -87,6 +96,7 @@ export class Session {
     fps: 0,
     audioReady: false,
     keyboard: false,
+    driveKeysHidden: false,
     photoUi: true,
     photoPending: false,
     saving: true,
@@ -123,6 +133,8 @@ export class Session {
     this.controls = new Controls(
       (a, d, at) => this.command(a, d, at),
       d => {
+        // Keep the touch targets under the driver's fingers when a key or stick is used mid-race.
+        if (this.state.device === 'touch' && this.controls.holdingPointer) return
         this.state.device = d
       },
       () => this.unlock(),
@@ -646,6 +658,7 @@ export class Session {
       }
     }
     if (page === 'playing') {
+      if (source === 'keys' && action === 'accept') acceptFocus()
       if (action === 'guide' || (source === 'pad' && action === 'up')) this.state.skipped = true
       if (action === 'pause') this.pause()
       if (action === 'camera') this.camera()
@@ -703,7 +716,17 @@ export class Session {
   }
 
   private sampleControls(time: number) {
-    if (this.state.screen === 'playing') this.clock?.input(time, this.controls.read(this.profile.settings))
+    if (this.state.screen !== 'playing') return
+    const input = this.controls.read(this.profile.settings)
+    this.clock?.input(time, input)
+    // Show the driver's input, independent of automatic throttle and free boosts.
+    this.held.left = input.steer < 0
+    this.held.right = input.steer > 0
+    this.held.gas = !!input.manualGas
+    this.held.brake = input.brake > 0.02
+    this.held.handbrake = input.handbrake
+    this.held.nitro = input.nitro
+    this.held.rear = this.controls.rear
   }
 
   private simulate(time: number) {

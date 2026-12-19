@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { Vector3, type BufferGeometry } from 'three'
+import { cars } from '../src/game/catalog'
+import { carGeometry, disposeModels, emitters } from '../src/graphics/body'
+import { endSection, profiles, sideSteps, topSteps } from '../src/graphics/carProfile'
+import type { V } from '../src/graphics/mesh'
+
+function checkMesh(g: BufferGeometry) {
+  const { position, normal, surface, uv } = g.attributes
+  assert.ok(g.index)
+  assert.equal(g.index.count % 3, 0)
+  for (const a of [position, normal, surface, uv]) {
+    assert.equal(a.count, position.count)
+    assert.ok(a.array.every(Number.isFinite))
+  }
+  const a = new Vector3(),
+    ab = new Vector3(),
+    ac = new Vector3()
+  for (let i = 0; i < normal.count; i++) {
+    const length = a.fromBufferAttribute(normal, i).lengthSq()
+    if (Math.abs(length - 1) > 1e-5) assert.fail('Invalid normal at vertex ' + i)
+  }
+  const ids = g.index.array
+  for (let i = 0; i < ids.length; i += 3) {
+    const j = ids[i],
+      k = ids[i + 1],
+      l = ids[i + 2]
+    a.fromBufferAttribute(position, j)
+    ab.fromBufferAttribute(position, k).sub(a)
+    ac.fromBufferAttribute(position, l).sub(a)
+    if (!(ab.cross(ac).lengthSq() > 1e-20)) assert.fail('Invalid or collapsed triangle at ' + i)
+    if (surface.getW(j) !== surface.getW(k) || surface.getW(j) !== surface.getW(l)) {
+      assert.fail('Triangle crosses a material boundary at ' + i)
+    }
+  }
+}
+
+test('every garage model has complete near and distant meshes sharing one set of vertices', () => {
+  assert.equal(profiles.length, cars.length)
+  for (const m of cars.keys()) {
+    const near = carGeometry(m),
+      far = carGeometry(m, true)
+    assert.equal(near, carGeometry(m))
+    assert.equal(far, carGeometry(m, true))
+    for (const key of ['body', 'glass', 'wheel'] as const) {
+      checkMesh(near[key])
+      checkMesh(far[key])
+      for (const name in near[key].attributes) assert.equal(near[key].attributes[name], far[key].attributes[name])
+      assert.ok(far[key].index!.count < near[key].index!.count)
+    }
+    const triangles = (g: typeof near) =>
+      (g.body.index!.count + g.glass.index!.count + 4 * g.wheel.index!.count) / 3
+    assert.ok(triangles(far) < triangles(near) * 0.5)
+  }
+})
+
+test('both bumpers meet the actual shell on both sides at each level of detail', () => {
+  for (const m of cars.keys())
+    for (const far of [false, true]) {
+      const { body } = carGeometry(m, far)
+      const p = body.attributes.position
+      const vertices = [...new Set(body.index!.array)]
+      for (const end of [-1, 1] as const) {
+        const section = endSection(m, end)
+        const points = vertices.filter(i => Math.abs(p.getZ(i) - section.z) < 1e-6)
+        // A vertex on the join must occur in the shell and the end panel.
+        for (const [curve, n] of [
+          [section.top, topSteps],
+          [section.side, sideSteps],
+        ] as const) {
+          for (let i = 0; i <= n; i += far ? 2 : 1) {
+            const [x, y, z] = curve(i / n)
+            for (const sign of [-1, 1]) {
+              const matches = points.filter(
+                j => Math.abs(p.getX(j) - sign * x) < 1e-6 && Math.abs(p.getY(j) - y) < 1e-6
+              )
+              assert.ok(matches.length >= 2, cars[m].code + ' gap at ' + [x * sign, y, z])
+            }
+          }
+        }
+      }
+    }
+})
+
+test('tyres, fixed calipers and visible light and exhaust anchors stay aligned with each model', () => {
+  for (const m of cars.keys()) {
+    const { body, wheel } = carGeometry(m)
+    const { tireRadius, tireHalfWidth } = profiles[m]
+    wheel.computeBoundingBox()
+    const { min, max } = wheel.boundingBox!
+    assert.ok(Math.abs(max.x - tireHalfWidth) < 1e-6)
+    assert.ok(Math.abs(min.y + tireRadius) < 1e-6 && Math.abs(max.y - tireRadius) < 1e-6)
+    const surface = wheel.attributes.surface
+    assert.ok(surface.array.some((v, i) => i % 4 === 3 && v >= 32))
+    const { position: p, surface: s } = body.attributes
+    const close = (v: V, type: number) => {
+      for (const sign of [-1, 1]) {
+        let distance = Infinity
+        for (let i = 0; i < p.count; i++)
+          if (s.getW(i) === type)
+            distance = Math.min(distance, Math.hypot(p.getX(i) - sign * v[0], p.getY(i) - v[1], p.getZ(i) - v[2]))
+        assert.ok(distance < 0.09, cars[m].code + ' detached emitter at ' + v)
+      }
+    }
+    const { front, rear, outlets } = emitters[m]
+    close(front, 8)
+    close(rear, 7)
+    for (const outlet of outlets) close(outlet, 5)
+  }
+})
+
+test('releasing the fleet disposes both detail levels and drops the model cache', () => {
+  const car = carGeometry(0)
+  const parts = [...Object.values(car), ...Object.values(carGeometry(0, true))]
+  let freed = 0
+  for (const part of parts) part.addEventListener('dispose', () => freed++)
+  disposeModels()
+  assert.equal(freed, parts.length)
+  assert.notEqual(car, carGeometry(0))
+  disposeModels()
+})

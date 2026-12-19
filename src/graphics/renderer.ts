@@ -443,6 +443,13 @@ export class GameRenderer {
     } else this.studio(view, settings, dt)
     this.lastView = view.mode
     this.camera.updateProjectionMatrix()
+    if (race) {
+      // Keep full detail for close-ups, including a rival framed in a replay.
+      // The same level is used by the main pass and the wet road reflection.
+      const range = Math.max(10, (this.output.heightPx * this.camera.projectionMatrix.elements[5]) / 112)
+      for (const car of this.cars) if (car.root.visible) car.selectDetail(this.camera.position, range)
+      if (this.ghost?.root.visible) this.ghost.selectDetail(this.camera.position, range)
+    }
     const isMoving = race && view.mode === 'play' && !settings.minimalMotion
     this.effects.update(
       this.cars,

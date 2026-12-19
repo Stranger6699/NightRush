@@ -4,6 +4,7 @@ import { TAU } from '../game/math'
 export type V = [number, number, number]
 export type Surface = number | [number, number, number?]
 type UV = [number, number, number, number]
+type Projection = (p: V, u: number, v: number) => [number, number]
 
 export const add = (a: V, b: V): V => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 export const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
@@ -34,6 +35,25 @@ export class Batch {
     return this.pos.length / 3
   }
 
+  // Duplicate a complete run of faces across the centre plane. With the
+  // same winding after reflection, cross products change sign in Y and Z.
+  mirrorX(start: number) {
+    const end = this.count
+    const offset = end - start
+    const stop = this.index.length
+    let first = stop
+    while (first > 0 && this.index[first - 1] >= start) first--
+    for (let i = start; i < end; i++) {
+      const p = 3 * i,
+        k = 4 * i
+      this.pos.push(-this.pos[p], this.pos[p + 1], this.pos[p + 2])
+      this.normal.push(this.normal[p], -this.normal[p + 1], -this.normal[p + 2])
+      this.surface.push(this.surface[k], this.surface[k + 1], this.surface[k + 2], this.surface[k + 3])
+      this.uv.push(this.uv[2 * i], this.uv[2 * i + 1])
+    }
+    for (let i = first; i < stop; i++) this.index.push(this.index[i] + offset)
+  }
+
   vertex(p: V, n: V, surface: Surface, u: number, v: number) {
     const [color, type, power] = typeof surface === 'number' ? [surface, 0, 1] : surface
     this.pos.push(...p)
@@ -60,18 +80,21 @@ export class Batch {
     this.index.push(i, i + 1, i + 2)
   }
 
-  grid(nx: number, ny: number, fn: (u: number, v: number) => V, s: Surface, uv: UV = [0, 0, 1, 1]) {
+  grid(nx: number, ny: number, fn: (u: number, v: number) => V, s: Surface, uv: UV | Projection = [0, 0, 1, 1]) {
     const base = this.count
     for (let j = 0; j <= ny; j++)
       for (let i = 0; i <= nx; i++) {
         const u = i / nx,
           v = j / ny
-        const dx = sub(fn(Math.min(u + 0.001, 1), v), fn(Math.max(0, u - 0.001), v))
-        const dy = sub(fn(u, Math.min(v + 0.001, 1)), fn(u, Math.max(0, v - 0.001)))
-        this.vertex(fn(u, v), unit(cross(dx, dy)), s, uv[0] + u * (uv[2] - uv[0]), uv[1] + v * (uv[3] - uv[1]))
+        const p = fn(u, v)
+        const dx = sub(i === nx ? p : fn(u + 0.001, v), i === 0 ? p : fn(u - 0.001, v))
+        const dy = sub(j === ny ? p : fn(u, v + 0.001), j === 0 ? p : fn(u, v - 0.001))
+        const n = unit(cross(dx, dy))
+        if (typeof uv === 'function') this.vertex(p, n, s, ...uv(p, u, v))
+        else this.vertex(p, n, s, uv[0] + u * (uv[2] - uv[0]), uv[1] + v * (uv[3] - uv[1]))
         if (i === nx || j === ny) continue
-        const p = base + j * (nx + 1) + i
-        this.index.push(p, p + 1, p + nx + 2, p, p + nx + 2, p + nx + 1)
+        const k = base + j * (nx + 1) + i
+        this.index.push(k, k + 1, k + nx + 2, k, k + nx + 2, k + nx + 1)
       }
   }
 

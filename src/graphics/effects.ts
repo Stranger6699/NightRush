@@ -14,7 +14,8 @@ import {
 import { clamp, damp, randomSource, smooth } from '../game/math'
 import type { Race } from '../game/race'
 import type { Vehicle } from '../game/vehicle'
-import { profiles } from './body'
+import { profiles } from './carProfile'
+import { emitters } from './body'
 import { Airflow } from './airflow'
 import type { CarModel, World } from './world'
 import { type V } from './mesh'
@@ -66,6 +67,12 @@ const particleVertex = `
     }
     gl_PointSize=clamp(size*uHeight*projectionMatrix[1][1]*.5/max(.04,-eye.z),1.,600.);
     gl_Position=projectionMatrix*eye;
+    // A flare has a single depth across its whole disc. A small bias keeps
+    // the painted surround from slicing through it at oblique angles.
+    if(shape.y==1. && eye.z<-.2){
+      vec4 bias=projectionMatrix*(eye+vec4(0.,0.,.095,0.));
+      gl_Position.z=bias.z*gl_Position.w/bias.w;
+    }
   }`
 const particleFrag = `
   uniform sampler2D uNoise;
@@ -115,6 +122,7 @@ interface Puff {
   kind: number
   gravity: number
 }
+const backfire: V = [1.9, 0.38, 0.063]
 const blue: V = [0.22, 0.64, 1.9],
   red: V = [1.5, 0.019, 0.041],
   ember: V = [2.3, 1.13, 0.27],
@@ -242,6 +250,9 @@ export class EffectsSystem {
     this.skids.geometry.setDrawRange(0, 0)
   }
 
+  private mounted(car: CarModel, x: number, y: number, z: number) {
+    return this.temp.set(x, y, z).applyMatrix4(car.frame.matrixWorld)
+  }
   private point(pos: Vector3, radius: number, rgb: V, alpha: number, kind = 0) {
     if (this.count >= capacity || alpha < 0.001) return
     this.xyz.setXYZ(this.count, pos.x, pos.y, pos.z)
@@ -254,10 +265,11 @@ export class EffectsSystem {
     const prev = this.previous[i]
     const elapsed = time - prev.time
     if (prev.time >= 0 && elapsed < (i === 0 ? 1 / 45 : 1 / 21)) return
-    const z = profiles[car.model].rearAxle
+    const { rearAxle: z, trackHalf, tireHalfWidth } = profiles[car.model]
     const next = this.next
     for (let k = 0; k < 4; k++) {
-      next[k].set((k < 2 ? -1 : 1) * (k % 2 ? 1.046 : 0.752), 0.023, z).applyMatrix4(car.root.matrixWorld)
+      const x = trackHalf + (k % 2 ? 1 : -1) * (tireHalfWidth - 0.016)
+      next[k].set((k < 2 ? -1 : 1) * x, 0.023, z).applyMatrix4(car.root.matrixWorld)
     }
     if (prev.time >= 0 && elapsed < 0.15) {
       const distance = next[0].distanceTo(prev.points[0])
@@ -316,7 +328,7 @@ export class EffectsSystem {
   ) {
     const speed = smooth(10, 78, driver.speed)
     const z = front ? profiles[car.model].frontAxle : profiles[car.model].rearAxle
-    const at = this.temp.set(0.899 * side, 0.084, z).applyMatrix4(car.root.matrixWorld)
+    const at = this.temp.set(profiles[car.model].trackHalf * side, 0.084, z).applyMatrix4(car.root.matrixWorld)
     const water = tireWater(driver.track, driver.s - z, at.x, at.z, this.world.uniforms.uNoise.value)
     if ((water && !rain) || (front && water < 0.47)) return
     const rate = water ? speed * (68 + 128 * water) + 58 * skid : 100 * skid
@@ -449,43 +461,37 @@ export class EffectsSystem {
         prev.hit = driver.collision
       }
       if (!car.root.visible) continue
-      const pos = (x: number, y: number, z: number) => this.temp.set(x, y, z).applyMatrix4(car.root.matrixWorld)
-      const { length: len } = profiles[car.model]
+      const { front, rear, outlets } = emitters[car.model]
       const fast = driver?.powered
       const throttle = driver?.throttle ?? 0
       const shift = !!driver && driver.shiftTimer > 0.116 && driver.gear > 1 && throttle > 0.75
-      for (const side of [-1, 1]) {
+      for (let side = -1; side <= 1; side += 2) {
         this.point(
-          pos(side * 0.651, 0.706, len + 0.147),
-          1.34,
+          this.mounted(car, side * rear[0], rear[1], rear[2]),
+          1.13,
           red,
-          (0.28 + (driver?.brake || 0) * 0.26) * car.visibility,
+          (0.2 + (driver?.brake || 0) * 0.31) * car.visibility,
           1
         )
-        this.point(
-          pos(side * 0.716, profiles[car.model].nose - 0.079, -len - 0.145),
-          1.48,
-          white,
-          0.41 * car.visibility,
-          1
-        )
+        this.point(this.mounted(car, side * front[0], front[1], front[2]), 1.29, white, 0.32 * car.visibility, 1)
         if ((fast || shift) && !race?.result && !driver?.eliminatedAt) {
           const burst = fast ? 1 : 0.41
-          const jet = fast ? blue : ([1.9, 0.38, 0.063] as V)
-          for (const x of car.model === 2 ? [0.704] : [0.578, 0.747]) {
+          const jet = fast ? blue : backfire
+          for (const [x, y, z] of outlets) {
             const phase = time * 53 + x * 77 + side * 8
             const length = burst * (0.86 + 0.114 * Math.sin(phase) + 0.068 * Math.sin(phase * 2.14))
             for (let k = 0; k < 11; k++) {
               const t = k / 11
-              const p = pos(
+              const p = this.mounted(
+                car,
                 side * x + 0.018 * t * Math.cos(phase + t * 9),
-                0.231 + 0.026 * t * Math.sin(phase + t * 7),
-                len + 0.2 + t * length
+                y + 0.026 * t * Math.sin(phase + t * 7),
+                z + 0.018 + t * length
               )
               this.point(p, (0.237 - 0.14 * t) * burst, jet, (1.1 - t) * 0.98, 0)
             }
+            this.point(this.mounted(car, side * x, y, z + 0.127), 1.26, jet, (0.49 * burst) / outlets.length, 1)
           }
-          this.point(pos(side * 0.653, 0.23, len + 0.31), 1.48, jet, 0.49, 1)
         }
       }
     }

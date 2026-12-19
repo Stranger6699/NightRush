@@ -207,7 +207,7 @@ try {
             }))
             .filter(({ r }) => r.width && r.height)
         const boxes = visible(
-          '.counters,.turn,.cut-warning,.nitro,.touch-controls button,.hud-tr button,.launch-hint,.draft-coach,.pass-call,.drift-area,.duel-gap,.skill-call,.timing'
+          '.counters,.turn,.cut-warning,.nitro,.drive-controls button,.hud-tr button,.launch-hint,.draft-coach,.pass-call,.drift-area,.duel-gap,.skill-call,.timing,.fps'
         )
         for (let i = 0; i < boxes.length; i++) {
           const { r: a, name: x } = boxes[i]
@@ -220,6 +220,15 @@ try {
           }
         }
         if (game.state.screen === 'playing') {
+          for (const button of document.querySelectorAll('.hud button')) {
+            const { x, y, width, height } = button.getBoundingClientRect()
+            if (!width || !height) continue
+            const name = button.getAttribute('aria-label')
+            if (!name || !button.querySelector('svg, kbd')) errors.push('missing action name or glyph: ' + name)
+            if (game.state.device === 'touch' && Math.min(width, height) < 43.9) errors.push(name + ' too small')
+            if (!button.contains(document.elementFromPoint(x + width / 2, y + height / 2)))
+              errors.push(name + ' cannot be tapped')
+          }
           const ranks = document.querySelectorAll('.rankings > div')
           const race = game.race.value
           if (race.rivals.length && ranks.length !== Math.min(3, race.active.length)) errors.push('rank rows')

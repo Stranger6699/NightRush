@@ -59,9 +59,8 @@ const reload = () => location.reload()
     <PauseMenu v-else-if="state.screen === 'pause'" />
     <Photo v-else-if="state.screen === 'photo'" />
     <ConfirmExit v-else-if="state.screen === 'exit' || state.screen === 'leave' || state.screen === 'resetCup'" />
-    <div v-if="state.toast" role="status" class="toast">{{ state.toast }}</div>
+    <div v-if="state.toast && state.screen !== 'playing'" role="status" class="toast">{{ state.toast }}</div>
     <div v-if="!state.saving" class="save-warning">存储不可用，进度仅保留到关闭游戏</div>
-    <span v-if="profile.settings.fps && state.screen === 'playing'" class="fps">{{ state.fps }} FPS</span>
   </div>
 </template>
 
@@ -124,23 +123,15 @@ const reload = () => location.reload()
   animation: appear 0.21s;
   pointer-events: none;
 }
-.save-warning,
-.fps {
+.save-warning {
   position: absolute;
   z-index: 30;
   background: #090d17d9;
   padding: 4px 11px;
   pointer-events: none;
   font: 500 12px var(--mono);
-}
-.save-warning {
   top: 0;
   left: 0;
   color: #ffa378;
-}
-.fps {
-  bottom: 0;
-  right: 0;
-  color: var(--acid);
 }
 </style>

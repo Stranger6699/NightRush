@@ -2,19 +2,20 @@
 import { useSession } from '../session'
 import { Keyboard, Gamepad2, ChevronRight } from '@lucide/vue'
 import TopBar from './TopBar.vue'
+import DrivingIcon from './DrivingIcon.vue'
 const game = useSession()
 const rows = [
-  ['加速', 'W / ↑', 'RT / A'],
-  ['刹车 · 按住倒车', 'S / ↓', 'LT'],
-  ['转向', 'A D / ← →', '左摇杆'],
-  ['手刹漂移', 'Space', 'X'],
-  ['氮气加速', 'Shift', 'LB'],
-  ['向后看', 'Q', 'RB'],
-  ['切换视角', 'C', 'Y'],
-  ['跳过尾流练习', 'H', '方向键 ↑'],
-  ['车辆复位', 'R', 'View'],
-  ['暂停 / 继续', 'Esc / P', 'Menu'],
-]
+  ['gas', '油门加速', 'W / ↑', 'RT / A'],
+  ['brake', '刹车', 'S / ↓', 'LT'],
+  ['steer', '左右转向', 'A D / ← →', '左摇杆'],
+  ['handbrake', '手刹漂移', 'Space', 'X'],
+  ['nitro', '氮气加速', 'Shift', 'LB'],
+  ['rear', '按住后视', 'Q', 'RB'],
+  ['camera', '切换镜头', 'C', 'Y'],
+  ['skip', '跳过练习', 'H', '方向键 ↑'],
+  ['reset', '车辆复位', 'R', 'View'],
+  ['pause', '暂停 / 继续', 'Esc / P', 'Menu'],
+] as const
 </script>
 <template>
   <main class="page screen shade guide" data-page>
@@ -34,12 +35,18 @@ const rows = [
             手柄
           </b>
         </div>
-        <div v-for="row in rows" :key="row[0]">
-          <span>{{ row[0] }}</span>
-          <span>
-            <kbd>{{ row[1] }}</kbd>
+        <div v-for="[icon, label, key, pad] in rows" :key="icon">
+          <span class="drive-legend">
+            <DrivingIcon :name="icon" :data-action="icon" />
+            <span>
+              {{ label }}
+              <small v-if="icon === 'brake'">按住倒车</small>
+            </span>
           </span>
-          <span>{{ row[2] }}</span>
+          <span>
+            <kbd>{{ key }}</kbd>
+          </span>
+          <span>{{ pad }}</span>
         </div>
       </section>
       <section class="tips">
@@ -67,7 +74,7 @@ const rows = [
       </section>
     </div>
     <footer class="guide-footer">
-      <span>横屏可切到第 4 个视角「驾驶舱」。触屏可同时按下多个按钮。</span>
+      <span>横屏可切换驾驶舱。触屏可同时按下多个按钮，拇指在左右箭头间滑动即可换向。</span>
       <button class="action primary" data-default @click="game.back()">
         知道了
         <ChevronRight />
@@ -114,6 +121,32 @@ const rows = [
 .key-table b svg {
   width: 1.27em;
   height: 1.27em;
+}
+.drive-legend {
+  display: flex;
+  align-items: center;
+  gap: 0.52em;
+  text-wrap: balance;
+  line-height: 1.15;
+}
+.drive-legend svg {
+  width: 1.34em;
+  height: 1.34em;
+}
+.drive-legend small {
+  display: inline-block;
+  color: #c3d0ea;
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+.drive-legend [data-action='gas'] {
+  color: var(--acid);
+}
+.drive-legend [data-action='brake'] {
+  color: #ff9699;
+}
+.drive-legend [data-action='nitro'] {
+  color: var(--ice);
 }
 .key-table kbd {
   font-size: max(12px, calc(14 * var(--u)));
