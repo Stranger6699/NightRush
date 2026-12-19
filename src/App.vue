@@ -16,6 +16,7 @@ import ConfirmExit from './ui/ConfirmExit.vue'
 import Logo from './ui/Logo.vue'
 import Records from './ui/Records.vue'
 import Results from './ui/Results.vue'
+import DreamResults from './ui/DreamResults.vue'
 import Replay from './ui/Replay.vue'
 
 const game = new Session()
@@ -79,9 +80,10 @@ const reload = () => location.reload()
     <Hud v-else-if="state.screen === 'playing'" />
     <Garage v-else-if="state.screen === 'garage'" />
     <Records v-else-if="state.screen === 'records'" />
+    <DreamResults v-else-if="state.screen === 'result' && game.race.value?.dream" />
     <Results v-else-if="state.screen === 'result'" />
     <Replay v-else-if="state.screen === 'replay'" />
-    <Settings v-else-if="state.screen === 'settings'" />
+    <Settings v-else-if="state.screen === 'settings' || state.screen === 'layout'" />
     <Guide v-else-if="state.screen === 'guide'" />
     <PauseMenu v-else-if="state.screen === 'pause'" />
     <Photo v-else-if="state.screen === 'photo'" />

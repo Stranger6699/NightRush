@@ -2,6 +2,7 @@
 uniform float uTravel;
 uniform float uStrength;
 uniform float uSpeed;
+uniform vec2 uRainAxis;
 uniform float uCockpit;
 uniform mat4 uGlassToClip;
 uniform vec2 uPixel;
@@ -28,8 +29,12 @@ void main() {
   float side = sign(position.x);
   float path = phase * phase * (.46 + .54 * seed);
   vec2 uv = vec2(.5 + .5 * position.x, position.y);
-  uv.x += side * path * .21;
-  uv.y += path * (.19 * position.y - .095 + uCockpit * .054);
+  vec2 airflow=vec2(side*.21,.19*position.y-.095+uCockpit*.054);
+  bool tilted=dot(uRainAxis,uRainAxis)>.001;
+  // A bead travels a bounded distance over its lifetime. Scale the wind
+  // separately so the gravity component stays legible even at full speed.
+  vec2 travel=tilted ? airflow*.39+uRainAxis*vec2(.17,.24) : airflow;
+  uv+=path*travel;
   float edge = max(abs(uv.x - .5), abs(uv.y - .5));
   float mask = smoothstep(.255, .414, edge);
   float scale = 1.;
@@ -44,5 +49,6 @@ void main() {
   vSize = .19 + .75 * pow(fract(seed * 37.), 2.65);
   vOpacity = uStrength * mask * life * (.51 + .30 * seed);
   vDrift = vec2(side * .94, position.y * .46 - .23 + uCockpit * .27) * uSpeed;
+  if(tilted) vDrift=vDrift*.34+uRainAxis*.81;
   gl_PointSize = min(52., max(5., vSize * .036 * scale / max(uPixel.x, uPixel.y)));
 }

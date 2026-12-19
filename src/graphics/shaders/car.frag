@@ -23,10 +23,11 @@ uniform float uDriverView;
 vec3 env(vec3 r, float rough) {
   vec2 uv=vec2(.5+atan(r.z,r.x)*.15915494, .5+asin(clamp(r.y,-1.,1.))*.31830989);
   vec3 strips=texture2D(uSoftbox,uv,rough*3.).rgb;
-  vec3 city=textureCube(uCity,r,rough*4.).rgb;
+  vec3 probeRay=r*uCityFrame;
+  vec3 city=textureCube(uCity,probeRay,rough*4.).rgb;
   vec3 lights=pow(strips,vec3(1.6))*1.53;
   if(uStudio>.5) return mix(lights,city,.53) + vec3(.08,.11,.18)*max(0.,r.y);
-  if(uLocalLight.z>0.) city=mix(city,textureCube(uCityNext,r,rough*4.).rgb,uLocalLight.z);
+  if(uLocalLight.z>0.) city=mix(city,textureCube(uCityNext,probeRay,rough*4.).rgb,uLocalLight.z);
   // The road is deliberately excluded during capture to avoid feedback.
   // Tint downward-facing panels with the dark tarmac directly below them.
   city=mix(city,vec3(.079,.084,.12)+city*.12,1.-smoothstep(-.51,-.085,r.y));
@@ -108,6 +109,7 @@ void main(){
   if (type>=5.9 && type<8.5) {
     if (type==7.) c *= .84+.7*uBrake;
     if (type==8.) c*=1.3;
+    c*=1.-.975*uBlackout;
   } else if(type==9. || type==10.) {
     vec2 uv=vec2((type==9.?0.:.5)+vUV.x*.5,.634+vUV.y*.366);
     vec4 mask=texture2D(uDesign,uv);

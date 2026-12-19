@@ -3,7 +3,7 @@ import { computed, nextTick, ref } from 'vue'
 import { ArrowUpRight, Check, PencilLine, Medal, X, Trophy } from '@lucide/vue'
 import { useSession } from '../session'
 import { label, lapsText, playerName, t } from '../i18n'
-import { cars, courses, modes, difficultyNames, opponents, type Mode } from '../game/catalog'
+import { cars, courses, rankedModes, difficultyNames, opponents, type Mode } from '../game/catalog'
 import { intText, timeText, two } from '../game/math'
 import { bestFor, level, medals, type Best } from '../game/profile'
 import TopBar from './TopBar.vue'
@@ -34,14 +34,14 @@ function closeEdit(save: boolean) {
 const group = ref<'standard' | 'versus' | 'archive'>('standard')
 const archived = computed(() => group.value === 'archive')
 const counts = computed(() => medals(p, archived.value))
-const visibleModes = computed(() => (group.value === 'versus' ? modes.slice(3) : modes.slice(0, 3)))
-const maxMedals = computed(() => courses.length * (archived.value ? 3 : modes.length))
+const visibleModes = computed(() => (group.value === 'versus' ? rankedModes.slice(3) : rankedModes.slice(0, 3)))
+const maxMedals = computed(() => courses.length * (archived.value ? 3 : rankedModes.length))
 const history = computed(() =>
   Object.entries(p.archive)
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([key, best]) => {
       const [track, id, level, laps] = key.split('-')
-      const mode = modes.find(m => m.id === id)!
+      const mode = rankedModes.find(m => m.id === id)!
       const detail =
         id === 'race'
           ? label(difficultyNames[+level]) + ' · ' + lapsText(+laps)
@@ -97,8 +97,8 @@ const rows = computed(() =>
   }))
 )
 function challenge(course: number, mode: Mode, difficulty?: number, laps?: number, rival?: number) {
-  p.event.course = course
   game.mode(mode)
+  p.event.course = course
   if (difficulty !== undefined) p.event.difficulty = difficulty
   if (laps !== undefined) p.event.laps = laps
   if (rival !== undefined) p.event.rival = rival

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { label, t } from '../i18n'
+import { dreamGaps } from '../game/dream'
 import { trackFor } from '../game/track'
 import type { Race } from '../game/race'
 const props = defineProps<{ index: number; race?: Race; pulse?: number; full?: boolean }>()
@@ -24,6 +25,18 @@ const drivers = computed(() => {
     <g fill="none" stroke-linecap="round" stroke-linejoin="round">
       <path :d="track.path" stroke="#05091bd9" :stroke-width="race ? 11 : 8" />
       <path :d="track.path" :stroke="race ? '#c6cdecbb' : '#f3f7ff'" :stroke-width="race ? 5.5 : 4" />
+      <template v-if="race?.dream && race.lap === 3">
+        <path
+          v-for="gap in dreamGaps"
+          :key="gap.id"
+          :d="track.path"
+          stroke="#ff487e"
+          stroke-width="7"
+          stroke-linecap="butt"
+          :pathLength="track.length"
+          :stroke-dasharray="`0 ${gap.start} ${gap.end - gap.start} ${track.length}`"
+        />
+      </template>
       <path
         v-if="full"
         :d="track.path"

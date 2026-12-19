@@ -8,6 +8,7 @@ import {
   Group,
   HalfFloatType,
   LinearMipmapLinearFilter,
+  Matrix3,
   Matrix4,
   Mesh,
   RepeatWrapping,
@@ -51,6 +52,11 @@ function shared() {
     uTunnel: u(0),
     uMouth: u(new Vector4()),
     uReduced: u(0),
+    uCityFrame: u(new Matrix3()),
+    uGravity: u(new Vector3(0, -1, 0)),
+    uDreamRoad: u(new Vector4()),
+    uDreamRoof: u(0),
+    uBlackout: u(0),
     uLampColor: u(new Color()),
     uHeadlights: u(new Vector4()),
     uGlassCity: u<CubeTexture | null>(null),
@@ -87,6 +93,7 @@ export class World {
     mist: 0,
     exposure: 1,
     cockpit: false,
+    rainAxis: new Vector2(),
     wipers: new Vector3(),
     glassToClip: new Matrix4(),
     pane: null as DataTexture | null,
@@ -135,6 +142,11 @@ export class World {
     a.uTunnel.value = 0
     a.uMouth.value.set(0, 0, 0, 0)
     a.uWeatherTime.value = 0
+    a.uCityFrame.value.identity()
+    a.uGravity.value.set(0, -1, 0)
+    a.uDreamRoad.value.set(0, 0, 0, 0)
+    a.uDreamRoof.value = a.uBlackout.value = 0
+    this.lens.rainAxis.set(0, 0)
     a.uHeadlights.value.set(0, 0, 0, 0)
     a.uLampColor.value = srgb(roadLamps[id].color)
     a.uPlane.value.set(0, 1, 0, 0)

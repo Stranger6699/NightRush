@@ -5,6 +5,7 @@ varying vec2 vUV;
 uniform sampler2D uSigns;
 uniform sampler2D uAds;
 uniform sampler2D uStores;
+uniform float uDreamRoof;
 // A staggered, soft scan across the four existing billboard designs. Do
 // not animate the track signs, storefronts or directional graphics this way.
 vec3 billboard() {
@@ -29,7 +30,7 @@ vec3 glass(vec3 view,vec3 n,float day,float sun) {
   vec3 sky=mix(uHorizon,uSky,smoothstep(.025,.71,r.y));
   vec3 street=mix(uPrimary,uSecondary,smoothstep(-.56,.56,r.x+r.z));
   vec3 reflected=sky*(.074+.16*day+.18*rim*rim);
-  reflected+=textureLod(uGlassCity,r,2.1).rgb*(.21+.24*rim*rim);
+  reflected+=textureLod(uGlassCity,r*uCityFrame,2.1).rgb*(.21+.24*rim*rim);
   reflected+=street*(1.-day)*(.023+.092*rim*rim)*exp(-abs(r.y)*8.);
   reflected+=vec3(1.,.73,.48)*day*sun*pow(sat(dot(r,uSun)),87.);
   return reflected;
@@ -87,6 +88,14 @@ void main() {
   vec3 n=normalize(vNormal);
   if(dot(n,eye)<0.) n=-n;
   float type=floor(vData.a+.5);
+  // Skylight bays use the real tunnel UVs. Its ribs, fans, light fittings
+  // and central gate stay in front of the inverted district outside.
+  if(uDreamRoof>.5 && (type==18. || type==19.)) {
+    float bay=abs(mod(vUV.x+6.,12.)-6.);
+    bool roof=type==19. && abs(vUV.y)<7.85;
+    bool pane=type==18. && (vUV.y>5.35 || (vUV.y>1.57 && vUV.y<4.48));
+    if((roof || pane) && bay>(roof?.33:.8)) discard;
+  }
   vec3 c=vData.rgb;
   float sun=sat(dot(uSun,n));
   float brightDay=float(uTheme==1. || uTheme==3.);

@@ -137,6 +137,7 @@ export class StreetScene {
     const starts = firstVertices.map(vertex => index.array.indexOf(vertex))
     starts.push(index.count)
     train.rotation.y = -yaw
+    return train
   }
 
   private stand(at: number, side: number) {

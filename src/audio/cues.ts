@@ -5,6 +5,19 @@ import { filter, gain, Mixer, type UIAction } from './graph'
 // The three scores are in E, F# and A minor.
 const transpose = [0, 2, 5]
 
+// Only the third chime crosses the stereo field. At the line the radio
+// resolves the unfinished phrase, instead of playing the first two again.
+const blueSign = [76, 79, 83] as const
+export function dreamPhrase(stage: number, song: number) {
+  const notes = stage === 4 ? blueSign.slice(2) : stage === 3 ? blueSign.slice(0, 2) : blueSign
+  return notes.map((note, i) => ({
+    hz: 440 * 2 ** ((note + transpose[song] - 69) / 12),
+    after: i * 0.18,
+    behindGlass: stage === 2 && i === 2,
+    length: stage === 4 ? 1.48 : 0.67,
+  }))
+}
+
 export class Cues {
   song = 0
   private readonly random = randomSource(7439)
@@ -28,11 +41,12 @@ export class Cues {
     after = 0,
     type: OscillatorType = 'sine',
     ramp = 0.004,
-    hold = 0
+    hold = 0,
+    out: AudioNode = this.mixer.effects
   ) {
-    const { ctx, effects } = this.mixer
+    const { ctx } = this.mixer
     const t = ctx.currentTime + after
-    const env = gain(ctx, effects, 0)
+    const env = gain(ctx, out, 0)
     env.gain.setValueAtTime(0, t)
     env.gain.linearRampToValueAtTime(volume, t + ramp)
     if (hold) env.gain.linearRampToValueAtTime(volume * 0.83, t + ramp + hold)
@@ -72,6 +86,23 @@ export class Cues {
       this.pulse(hz * 1.006, hz, 0.58, gain, delayed + interval * i, 'triangle', 0.011)
       this.pulse(hz * 2.012, hz * 2, 0.24, gain * 0.22, delayed + interval * i + 0.004)
     })
+  }
+
+  private radio(stage: number) {
+    const { ctx, effects } = this.mixer
+    for (const { hz, after, behindGlass, length } of dreamPhrase(stage, this.song)) {
+      let out: AudioNode = effects
+      if (behindGlass) {
+        const side = ctx.createStereoPanner()
+        side.pan.value = -0.82
+        side.connect(effects)
+        out = filter(ctx, side, 'lowpass', hz * 1.12, 1.13)
+      }
+      const level = stage === 4 ? 0.215 : 0.17
+      this.pulse(hz * 1.003, hz, length, level, after, 'sine', 0.009, 0.054, out)
+      this.pulse(hz * 2.005, hz * 2, length * 0.55, level * 0.27, after, 'sine', 0.004, 0, out)
+      if (stage === 4) this.pulse(hz / 2, hz / 2, length, 0.108, 0.018, 'triangle', 0.08)
+    }
   }
 
   ui(action: UIAction) {
@@ -122,6 +153,13 @@ export class Cues {
     if (!this.allow(name, name === 'shift' ? 0.115 : name === 'draft' ? 0.6 : 0.171)) return
     this.pitch = 1
     switch (name) {
+      case 'dreamRadio':
+        this.radio(value)
+        break
+      case 'dreamFall':
+        this.burst(4100, 148, 0.49, 0.34, 0, 1.2)
+        this.pulse(196, 39, 0.59, 0.19, 0, 'sine', 0.03)
+        break
       case 'launch':
       case 'exit':
         this.burst(445, 2880, 0.52, 0.404, 0, 0.56)

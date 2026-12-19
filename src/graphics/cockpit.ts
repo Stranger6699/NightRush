@@ -176,6 +176,7 @@ export class Cockpit {
           uSecondary: world.uniforms.uSecondary,
           uRain: new Uniform(0),
           uTravel: new Uniform(0),
+          uRainAxis: new Uniform(world.lens.rainAxis),
         },
       })
     )

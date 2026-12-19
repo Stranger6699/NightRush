@@ -55,9 +55,14 @@ async function languages() {
   await click('English')
   assert.equal(await language(), 'en')
   await checkEnglish()
-  for (const tab of ['Audio', 'Driving', 'Display']) {
+  for (const tab of ['Audio', 'Controls', 'Driving', 'Display']) {
     await click(tab)
     await checkEnglish()
+    if (tab === 'Controls') {
+      await click('Desktop layout')
+      await checkEnglish()
+      await key('Escape')
+    }
   }
   await key('Escape')
   await click('Next car')
@@ -424,6 +429,87 @@ async function touch() {
   )
 }
 
+async function customControls() {
+  const { page, click, key, visible, text } = await setup([844, 390], true)
+  const tap = name => page.getByRole('button', { name, exact: true }).tap()
+  const openControls = async () => {
+    await click('游戏设置')
+    await page.locator('.tab-list button').nth(2).click()
+  }
+  const gas = page.locator('.drive-controls [data-control="gas"]')
+  const pedal = () =>
+    gas.evaluate(el => {
+      const { x, y, width, height } = el.getBoundingClientRect()
+      return { x: x + width / 2, y: y + height / 2, width, opacity: +getComputedStyle(el).opacity }
+    })
+  const checkPedal = async expected => {
+    const current = await pedal()
+    assert.ok(
+      Math.hypot(current.x - expected.x, current.y - expected.y) < 2,
+      'Throttle position mismatch ' + JSON.stringify({ expected, current })
+    )
+    assert.ok(Math.abs(current.width - expected.width) < 1)
+    assert.equal(current.opacity, expected.opacity)
+  }
+  const cdp = await page.context().newCDPSession(page)
+  const finger = (type, point) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: point ? [{ x: point.x, y: point.y }] : [] })
+
+  await openControls()
+  await page.locator('[data-binding="gas"]').click()
+  await key('i')
+  assert.equal(await text('[data-binding="gas"] kbd'), 'I')
+  await tap('触屏布局')
+  const initial = await pedal()
+  await finger('touchStart', initial)
+  await finger('touchMove', { x: 560, y: 270 })
+  await finger('touchEnd')
+  const sliders = page.locator('.layout-editor input[type=range]')
+  await sliders.nth(0).fill('120')
+  await sliders.nth(1).fill('55')
+  const preview = await pedal()
+  assert.ok(preview.x < initial.x - 100 && preview.y < initial.y - 40)
+  assert.ok(Math.abs(preview.width / initial.width - 1.2) < 0.01)
+  assert.equal(preview.opacity, 0.55)
+  await tap('保存布局')
+  await visible('.settings-screen .layout-choices')
+  assert.match(await text('.layout-choices button'), /已自定义/)
+  await page.reload()
+  await visible('.home')
+  await tap('开始竞速')
+  await tap('开始比赛')
+  await visible('.hud .touch-controls .accelerate')
+  await checkPedal(preview)
+  await finger('touchStart', preview)
+  await visible('.touch-controls .accelerate.held')
+  await finger('touchEnd')
+  await page.keyboard.down('w')
+  assert.equal(await page.locator('.accelerate.held').count(), 0)
+  await page.keyboard.up('w')
+  await page.keyboard.down('i')
+  await visible('.desktop-controls .accelerate.held')
+  assert.equal(await text('.desktop-controls .accelerate kbd'), 'I')
+  await page.keyboard.up('i')
+  await key('Escape')
+  await openControls()
+  await tap('触屏布局')
+  await tap('恢复默认')
+  await tap('取消')
+  await tap('触屏布局')
+  await checkPedal(preview)
+  await tap('恢复默认')
+  await tap('保存布局')
+  await click('恢复键盘默认')
+  await key('Escape')
+  await tap('继续比赛')
+  await visible('.hud .touch-controls .accelerate')
+  await checkPedal(initial)
+  await page.keyboard.down('w')
+  await visible('.desktop-controls .accelerate.held')
+  await page.close()
+  console.log('PASS layout drag, size, opacity, reload, race inputs, cancel and defaults')
+}
+
 async function controller() {
   const { page, visible, running, profile, text } = await setup([1060, 640])
   await page.evaluate(() => {
@@ -680,6 +766,7 @@ try {
     await upgrade()
     await keyboard()
     await touch()
+    await customControls()
     await controller()
   }
   if (lap) await timeTrial()

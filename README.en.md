@@ -6,6 +6,16 @@ NightRush is a single-player 3D street racing game you can play offline. Take th
 
 **[Download for Windows x64](https://github.com/Stranger6699/NightRush/releases/download/v1.2.1/NightRush-Windows-x64.zip)** · **[Download for Android](https://github.com/Stranger6699/NightRush/releases/download/v1.2.1/NightRush-1.2.1-android.apk)** · [Release notes, source and checksums](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.1)
 
+## In this checkout · 06 Dream Race
+
+Choose **Race → Dream Race** to enter **Before You Wake**. Pick a car for three solo laps of Neon Central. Remember the boost strip under the blue sign on lap one. On lap two, pass it again on a glass wall. By lap three, watch the road beneath you and the city overhead.
+
+If you fall, the clock keeps running while you return to the approach. Finish without a reset to turn the sign upright on the results poster. Watch any of three highlights or retry in the same car. To keep the horizon level, pause and enable **Reduce motion**.
+
+This offline challenge is available in the local source build. The V1.2.1 downloads above predate it. [Design and playtest notes in Chinese](docs/DREAM-RACE.md)
+
+![The Hayate R7 passes the blue sign on the glass wall on lap two](docs/screens/dream-replay-wall-en.jpg)
+
 ## V1.2.1 · English and Simplified Chinese
 
 Select **English** or **中文** in the top right of the main menu, or choose a language under **Settings → Display**. On first launch, the game uses Simplified Chinese if your browser or device language is Chinese and English otherwise. Changes take effect immediately. The game remembers your choice on this device and keeps your custom driver name, garage, season and records intact.
@@ -46,7 +56,12 @@ Both versions include the tracks, music, fonts and artwork. Once the requirement
 
 ## Controls
 
-| Action | Keyboard | Standard gamepad |
+Open **Settings → Controls** from the main menu or while paused. Touch, desktop and keyboard preferences are saved separately on this device.
+
+- **On-screen controls**　Choose **Touch layout** or **Desktop layout**. Drag a button and adjust its size (70–160%) and opacity (20–100%). Use the four-way arrow for fine positioning or the eye to hide the toolbar. You can reset one button or the whole layout. Select **Save layout** to apply changes. Cancel or press Esc to discard them.
+- **Keyboard controls**　Select a driving action and press a new key. Changes take effect immediately. Reusing a driving key swaps the two actions. Arrow keys and menu shortcuts stay the same.
+
+| Action | Default keyboard | Standard gamepad |
 | --- | --- | --- |
 | Accelerate | W or ↑ | RT or A |
 | Brake, then keep holding to reverse | S or ↓ | LT |
@@ -150,6 +165,7 @@ npm run desktop
 | `npm run balance -- --formats` | Simulate 480 Duels against five rivals and 48 Knockout races |
 | `npm run smoke` | Check the production build, language switching and persistence, touch and simulated gamepad input in a private browser context |
 | `npm run smoke -- --lap` | Run two time trials, one Knockout and one Duel to check replays, rewards, reloading and ghosts |
+| `npm run smoke:dream` | Run three Dream Race challenges in the browser to check routes, rescues, controls, sound, replays, retries and saved data. Add `-- --en` for English |
 | `node scripts/roadtest.mjs` | Check full races, controls and music transitions at three window sizes. Add `--compact` for seven more sizes, `--en` to test English or `--docs` to refresh screenshots for the selected language |
 | `node scripts/cockpit.mjs` | Compare camera projection with shader output to check seating, steering, mirrors, wipers and rear-view reset for all three cars. Add `--shots` to capture each aspect ratio |
 | `node scripts/scenes.mjs` | Record frame intervals in fixed rainy-night, tunnel and final-lap scenes. Add `--shots` for screenshots |

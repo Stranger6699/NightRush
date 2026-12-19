@@ -6,11 +6,15 @@ import { isEnglish, label, playerName, t } from '../i18n'
 import { clamp, intText, timeText, two } from '../game/math'
 import { cutTimes, lastCut } from '../game/race'
 import { bestFor } from '../game/profile'
+import { keyLabel } from '../game/keyBindings'
 import TrackMap from './TrackMap.vue'
 import Tacho from './Tacho.vue'
 import Flag from './Flag.vue'
 import DriveControls from './DriveControls.vue'
 import DrivingIcon from './DrivingIcon.vue'
+import DreamCalls from './DreamCalls.vue'
+import DreamSurface from './DreamSurface.vue'
+import { dreamReadout } from './dreamHud'
 const game = useSession()
 const { profile: p, state, pulse } = game
 const race = game.race.value!
@@ -37,10 +41,10 @@ function turnText(left: boolean, grade: number) {
   const bend = turnGrades.value[grade]
   return isEnglish.value ? bend + (left ? ' left' : ' right') : (left ? '左' : '右') + bend
 }
-const best = bestFor(p, race.setup.course, mode)
+const best = race.dream ? undefined : bestFor(p, race.setup.course, mode)
 const touch = computed(() => state.device === 'touch')
 const lessons = computed(() => {
-  const boostKey = state.device === 'pad' ? 'LB' : touch.value ? t('氮气', 'Nitro') : 'Shift'
+  const boostKey = state.device === 'pad' ? 'LB' : touch.value ? t('氮气', 'Nitro') : keyLabel('nitro')
   return {
     follow: t('跟在前车正后方', 'Line up behind a car'),
     hold: t('保持车距，积蓄氮气', 'Stay close to charge'),
@@ -64,6 +68,7 @@ const hud = computed(() => {
   const gap = race.duel ? Math.round(car.s - race.rivals[0].s) : 0
   return {
     frame,
+    dream: dreamReadout(race, p.settings.minimalMotion),
     signal: game.launchSignal,
     pos: race.position,
     lap: race.lap,
@@ -125,6 +130,7 @@ function secondaryTap(e: PointerEvent) {
       cockpit: game.drivingCamera === 3,
       'look-back': game.held.rear,
       knockout: race.elimination,
+      dream: race.dream,
     }"
     @contextmenu.prevent
   >
@@ -144,6 +150,18 @@ function secondaryTap(e: PointerEvent) {
           <small>{{ t('圈数', 'LAP') }}</small>
           <b>{{ hud.lap }}</b>
           <em>/ {{ race.laps }}</em>
+        </div>
+      </div>
+      <div v-else-if="hud.dream" class="dream-lap">
+        <div class="dream-stage">
+          <b>{{ two(hud.lap) }}</b>
+          <span>/ {{ two(race.laps) }}</span>
+          <strong>{{ hud.dream.stage }}</strong>
+        </div>
+        <div class="dream-orientation">
+          <DreamSurface :angle="hud.dream.angle" />
+          <b>{{ hud.dream.angle }}°</b>
+          <span>{{ t('救援', 'Rescues') }} {{ hud.dream.rescues }}</span>
         </div>
       </div>
       <div v-else class="solo-figure">
@@ -168,7 +186,7 @@ function secondaryTap(e: PointerEvent) {
       <div v-else-if="hud.ghost" class="time-gap" :class="{ ahead: race.ghostDelta <= 0 }">
         {{ t('幽灵车', 'Ghost') }} {{ hud.ghost }}
       </div>
-      <div v-else class="target-goal">
+      <div v-else-if="!hud.dream" class="target-goal">
         <Trophy />
         {{ t('金牌', 'Gold') }}
         {{ mode === 'time' ? timeText(track.course.targets[0]) : intText(track.course.scores[0]) }}
@@ -182,7 +200,7 @@ function secondaryTap(e: PointerEvent) {
         {{ messages.pass.text }}
         <b>{{ messages.pass.detail }}</b>
       </div>
-      <div v-if="!count && !hud.wrong" class="drift-area">
+      <div v-if="!count && !hud.wrong && !hud.dream" class="drift-area">
         <div v-if="hud.chain" class="drifting">
           <b>+{{ intText(hud.chain) }}</b>
           <em>×{{ hud.combo }}</em>
@@ -207,7 +225,7 @@ function secondaryTap(e: PointerEvent) {
         <em :style="{ left: 100 * hud.progress + '%' }"></em>
         <Flag />
       </div>
-      <section v-if="!count || state.toast" class="pace-stack">
+      <section v-if="!count || state.toast" class="pace-stack" :class="{ 'dream-calls': hud.dream }">
         <button
           v-if="hud.wrong"
           class="turn wrong"
@@ -238,6 +256,7 @@ function secondaryTap(e: PointerEvent) {
           <b>{{ Math.max(0, Math.round(hud.guide.distance / 5) * 5) }}</b>
           m
         </div>
+        <DreamCalls v-if="hud.dream" :frame="hud.dream" />
         <div
           v-if="hud.danger && hud.danger.seconds <= 5"
           class="cut-warning"
@@ -249,7 +268,7 @@ function secondaryTap(e: PointerEvent) {
             {{ t('距安全位 ' + Math.ceil(hud.danger.gap) + ' m', Math.ceil(hud.danger.gap) + ' m to safety') }}
           </span>
         </div>
-        <template v-else-if="!hud.wrong">
+        <template v-else-if="!hud.wrong && !hud.dream?.turn && !hud.dream?.gap && !hud.dream?.rescue">
           <div
             v-if="messages.skill && !state.go"
             class="event-call skill-call"
@@ -272,7 +291,7 @@ function secondaryTap(e: PointerEvent) {
           <Timer />
           {{ hud.clock }}
         </div>
-        <span v-if="field && !race.elimination">
+        <span v-if="(field || hud.dream) && !race.elimination">
           {{ t('本圈', 'Lap') }}
           <b>{{ hud.lapTime }}</b>
         </span>
@@ -280,7 +299,7 @@ function secondaryTap(e: PointerEvent) {
           {{ t('最佳', 'Best') }}
           <b>{{ hud.bestLap }}</b>
         </span>
-        <span v-if="!field">
+        <span v-if="!field && !hud.dream">
           {{ t('最佳', 'Best') }}
           <b>{{ best ? (mode === 'time' ? timeText(best.time) : intText(best.value)) : '––' }}</b>
         </span>
@@ -347,6 +366,8 @@ function secondaryTap(e: PointerEvent) {
       </button>
     </div>
     <DriveControls
+      :touch="touch"
+      :layout="game.layouts[touch ? 'touch' : 'desktop']"
       :starting="count > 0"
       :launch="count === 1 && hud.signal === 'press'"
       :boost="hud.practice === 'boost'"
@@ -388,6 +409,75 @@ function secondaryTap(e: PointerEvent) {
 .hud-rank {
   top: var(--edge);
   left: var(--pad);
+}
+.dream-lap {
+  --mint: #55ffdb;
+  font-size: max(13px, 17 * var(--u));
+}
+.dream-stage,
+.dream-orientation {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+}
+.dream-stage {
+  line-height: 1;
+  align-items: baseline;
+}
+.dream-stage b {
+  color: var(--mint);
+  font: 900 italic 2.3em / 1 var(--display);
+}
+.dream-stage span {
+  font: 700 italic 1em var(--display);
+  color: #e5e9fd;
+}
+.dream-stage strong {
+  font-size: 1.17em;
+  transform: skewX(-8deg);
+}
+.dream-orientation {
+  width: max-content;
+  margin-top: 0.45em;
+  background: linear-gradient(100deg, #08112bee, #08112b8f);
+  padding: 0.12em 0.87em 0.12em 0.32em;
+  gap: 0.35em;
+  clip-path: var(--corners);
+}
+.dream-orientation svg {
+  height: 1.95em;
+  color: var(--mint);
+}
+.dream-orientation b {
+  font: 700 italic 1em var(--display);
+  min-width: 2.62em;
+}
+.dream-orientation span {
+  font-size: 0.88em;
+  border-left: 1px solid var(--line);
+  padding-left: 0.65em;
+}
+@media (max-height: 520px), (max-width: 650px) {
+  .dream-lap {
+    font-size: 12px;
+  }
+  .dream-stage:lang(en) strong {
+    font-family: var(--condensed);
+  }
+}
+@media (max-width: 600px) and (orientation: landscape), (max-width: 310px), (max-height: 315px) {
+  .dream-orientation span {
+    display: none;
+  }
+  .dream-lap {
+    font-size: 10px;
+  }
+  .dream-stage b {
+    font-size: 1.8em;
+  }
+  .dream-orientation {
+    margin-top: 1px;
+  }
 }
 .counters {
   display: flex;
@@ -507,6 +597,7 @@ function secondaryTap(e: PointerEvent) {
   height: 1em;
 }
 .hud-tr {
+  z-index: 2;
   right: var(--pad);
   top: var(--edge);
   display: flex;

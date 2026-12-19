@@ -11,6 +11,10 @@ export class FinishDrive {
   constructor(race: Race) {
     const view = (this.view = new Race({ ...race.setup }, race.player.model))
     view.elapsed = race.elapsed
+    if (race.dream && view.dream) {
+      view.dream.restore(race.dream)
+      view.dream.awake = true
+    }
     for (const [i, car] of view.all.entries()) {
       const source = race.all[i]
       car.place(source.s, source.offset)

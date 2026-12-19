@@ -109,7 +109,14 @@ export const modes = [
     desc: '30 秒后淘汰末位，此后每 20 秒淘汰一辆，存活到最后。',
   },
   { id: 'duel', name: '宿敌对决', title: 'DUEL', desc: '与一名宿敌并排发车，先冲线者胜。' },
+  {
+    id: 'dream',
+    name: '梦境赛车',
+    title: 'DREAM RACE',
+    desc: '三圈穿过街道、楼墙和倒挂隧道。末圈看清断路，找到归途。',
+  },
 ] as const
+export const rankedModes = modes.filter(m => m.id !== 'dream')
 export type Mode = (typeof modes)[number]['id']
 export type Theme = 'night' | 'sunset' | 'underground' | 'sky'
 export type PaintJob = { paint: number; glow: number; decals: number; wheels: number }
@@ -348,8 +355,10 @@ export const courses: Course[] = [
 export const difficultyNames = ['轻松', '标准', '专家']
 export type EventSetup = { course: number; mode: Mode; laps: number; difficulty: number; rival?: number }
 export const competitive = (mode: Mode) => mode === 'race' || mode === 'elimination' || mode === 'duel'
+export const dreamSetup = (difficulty = 1): EventSetup => ({ mode: 'dream', course: 0, laps: 3, difficulty })
 
 export function medalFor(setup: EventSetup, value: number) {
+  if (setup.mode === 'dream') return 0
   const c = courses[setup.course]
   if (setup.mode === 'duel') return value === 1 ? 3 : 0
   const limits = competitive(setup.mode) ? [1, 2, 3] : setup.mode === 'time' ? c.targets : c.scores

@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="256" viewBox="0 0 1024 256">
+  <defs>
+    <linearGradient id="blue" x2=".96" y2=".24">
+      <stop stop-color="#1347ac"/>
+      <stop offset=".43" stop-color="#092d96"/>
+      <stop offset=".85" stop-color="#0b49c0"/>
+      <stop offset="1" stop-color="#071d72"/>
+    </linearGradient>
+    <linearGradient id="ice" x2=".2" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset=".7" stop-color="#e5fcff"/>
+      <stop offset="1" stop-color="#7be6ff"/>
+    </linearGradient>
+    <path id="glint" d="M0-1Q.08-.1 1 0 .08.1 0 1-.08.1-1 0-.08-.1 0-1"/>
+  </defs>
+  <path fill="url(#blue)" stroke="#7de8ff" stroke-width="7" d="M36 4H1020V220L988 252H4V36Z"/>
+  <path d="M38 16H315L154 240H16V38ZM174 240 335 16H457L296 240ZM861 240 1008 35V217L985 240Z" fill="#47dfff" opacity=".11"/>
+  <path fill="none" stroke="#4db4ff" stroke-width="3" d="M42 17H1007V214L982 239H17V42Z"/>
+  <path fill="#c8faff" d="M49 14H172L167 20H43ZM852 236H981L975 242H847Z"/>
+  <g fill="url(#ice)">
+    <path d="M171 45a82 82 0 1 0 62 105A67 67 0 0 1 171 45Z"/>
+    <use href="#glint" transform="translate(199 86) scale(28 32)"/>
+    <use href="#glint" transform="translate(238 61) scale(9 10)"/>
+    <use href="#glint" transform="translate(187 121) scale(7 8)"/>
+  </g>
+  <path fill="#55e6ff" d="M79 142Q-4 218 173 158 302 108 244 104 278 110 170 147 42 192 79 142Z"/>
+  <g transform="translate(348 48) skewX(-13)" fill="url(#ice)" fill-rule="evenodd">
+    <path d="M28 0H132L158 26V134L132 160H26L0 134V28ZM50 39V121H108V39Z"/>
+    <path d="M205 0H330V37H227V61H308L334 85V134L308 160H205L177 134V28ZM227 95V124H285V95Z"/>
+  </g>
+  <g transform="translate(736 57) skewX(-13)">
+    <path fill="#7cdfff" d="M0 66H68V100H0Z"/>
+    <path fill="#b8f7ff" d="M79 33H147V100H79Z"/>
+    <path fill="#fff" d="M158 0H226V100H158Z"/>
+    <path stroke="#83dfff" stroke-width="2" fill="none" d="M0 47V0H128"/>
+    <path fill="#e6fbff" fill-rule="evenodd" transform="translate(0 121)"
+      d="M0 0H20L26 6V22L20 28H0ZM7 6V22H19V6Z
+         M32 0H53L58 5V14L53 19H50L59 28H49L40 18H39V28H32ZM39 6V12H51V6Z
+         M64 0H88V6H71V11H85V17H71V22H88V28H64Z
+         M93 28 103 0H114L124 28H116L114 23H103L101 28ZM105 17H112L108.5 6Z
+         M129 0H137L145 12L153 0H161V28H154V10L145 23L136 10V28H129Z
+         M174-2H179L169 30H164Z
+         M183 0H188L200 16V0H206V28H200L189 12V28H183Z
+         M212 0H233L238 5V14L233 19H230L239 28H229L220 18H219V28H212ZM219 6V12H231V6Z"/>
+  </g>
+</svg>

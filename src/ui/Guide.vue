@@ -2,24 +2,37 @@
 import { computed } from 'vue'
 import { t } from '../i18n'
 import { useSession } from '../session'
+import { keyLabel } from '../game/keyBindings'
 import { Keyboard, Gamepad2, ChevronRight } from '@lucide/vue'
 import TopBar from './TopBar.vue'
 import DrivingIcon from './DrivingIcon.vue'
 const game = useSession()
 const touch = computed(() => game.state.device === 'touch')
 const rows = [
-  ['gas', t('油门加速', 'Throttle'), 'W / ↑', 'RT / A', t('按住右下方的油门', 'Hold the lower-right pedal')],
-  ['brake', t('刹车', 'Brake'), 'S / ↓', 'LT', t('停稳后继续按住可倒车', 'Keep holding to reverse')],
+  ['gas', t('油门加速', 'Throttle'), keyLabel('gas') + ' / ↑', 'RT / A', t('按住油门加速', 'Hold the throttle')],
+  [
+    'brake',
+    t('刹车', 'Brake'),
+    keyLabel('brake') + ' / ↓',
+    'LT',
+    t('停稳后继续按住可倒车', 'Keep holding to reverse'),
+  ],
   [
     'steer',
     t('左右转向', 'Steer'),
-    'A D / ← →',
+    keyLabel('left') + ' ' + keyLabel('right') + ' / ← →',
     t('左摇杆', 'Left stick'),
     t('按住箭头，左右滑动换向', 'Slide between arrows to steer'),
   ],
-  ['handbrake', t('手刹漂移', 'Drift'), 'Space', 'X', t('转向时按住漂移', 'Hold Drift while turning')],
-  ['nitro', t('氮气加速', 'Nitro'), 'Shift', 'LB', t('按住氮气喷射', 'Hold Nitro to boost')],
-  ['rear', t('按住后视', 'Look back'), 'Q', 'RB', t('松开后回到原视角', 'Release to face forward')],
+  [
+    'handbrake',
+    t('手刹漂移', 'Drift'),
+    keyLabel('handbrake'),
+    'X',
+    t('转向时按住漂移', 'Hold Drift while turning'),
+  ],
+  ['nitro', t('氮气加速', 'Nitro'), keyLabel('nitro'), 'LB', t('按住氮气喷射', 'Hold Nitro to boost')],
+  ['rear', t('按住后视', 'Look back'), keyLabel('rear'), 'RB', t('松开后回到原视角', 'Release to face forward')],
   ['camera', t('切换镜头', 'Camera'), 'C', 'Y', t('轻点镜头切换视角', 'Tap to switch views')],
   [
     'skip',
@@ -111,6 +124,13 @@ const rows = [
                     '点计时结算的红色分段回看失时处，或在回放中选「关键时刻」。按 V 拍照，拖动旋转，按 X 保存。',
                     'Select the red split in Time Attack results to review lost time, or see Highlights in a replay. Press V for Photo Mode, drag to orbit and press X to save.'
                   ),
+            ],
+            [
+              t('梦境赛车', 'Dream Race'),
+              t(
+                '上墙或倒挂时，左右仍以车手为准。末圈第一处断口靠右，第二处走两侧。沿实线开，别在断口中换道。救援时计时继续。',
+                'Steer from the driver’s perspective, even upside down. On lap three, keep right at the first gap. Use either side at the second. Follow the solid lines and stay in your lane. The clock keeps running during rescues.'
+              ),
             ],
           ]"
           :key="pair[0]"
@@ -209,6 +229,7 @@ const rows = [
   color: var(--ice);
 }
 .key-table kbd {
+  white-space: nowrap;
   font-size: max(12px, calc(14 * var(--u)));
   padding: 0 0.76em;
 }
@@ -247,9 +268,6 @@ const rows = [
   height: auto;
   padding-block: 0.25em;
   column-gap: 4px;
-}
-.key-table:lang(en) kbd {
-  white-space: nowrap;
 }
 .tips:lang(en) p {
   line-height: 1.45;

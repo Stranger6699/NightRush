@@ -1,3 +1,4 @@
+import type { DreamResult } from './dream'
 import { angleDiff, clamp, mix } from './math'
 import { Race, STEP } from './race'
 
@@ -48,8 +49,12 @@ const SPEED = linear.indexOf('speed'),
   HIT = linear.indexOf('collision'),
   RESET = linear.indexOf('immunity')
 
+// Dream frames share one immutable snapshot between events. The remaining
+// rescue time can be recovered at any point between two recorded poses.
+type DreamPose = DreamResult & { rescueEnd: number; lastRescueAt: number }
+
 // A full six-car recording uses 11,521 × (34 + 6 × (23 × 4 + 16)) bytes.
-function page(cars: number, frames: number) {
+function page(cars: number, frames: number, dream: boolean) {
   return {
     time: new Float64Array(frames),
     ticks: new Uint8Array(frames),
@@ -59,6 +64,7 @@ function page(cars: number, frames: number) {
     controls: new Uint8Array(frames * cars * INPUTS),
     damage: new Uint8Array(frames * cars),
     wake: new Uint8Array(frames * 4),
+    dream: dream ? new Array<DreamPose>(frames) : undefined,
   }
 }
 
@@ -86,6 +92,7 @@ export class RaceTape {
   private readonly speed = new Float32Array(TICKS)
   private readonly damage: Uint8Array
   private readonly wake = new Uint8Array(4)
+  private dreamPose?: DreamPose
   // Exact timing survives Float32 pose quantisation and the shortened
   // final tick. Even two cars crossing in the same tick have a stable order.
   private readonly timing: { splits: number[]; finish: number; out: number }[] = []
@@ -152,9 +159,31 @@ export class RaceTape {
         if (pushed || impulse || Math.abs(v.yawRate) > 5 || v.collision > this.pending[j + HIT] + 0.04)
           impact = true
       }
+    const dream = race.dream
+    const prior = this.dreamPose
+    const dreamChange =
+      dream &&
+      (!prior ||
+        prior.resets !== dream.resets ||
+        !!prior.rescueEnd !== !!dream.rescueRemaining ||
+        prior.routes[0] !== dream.routes[0] ||
+        prior.routes[1] !== dream.routes[1])
+    if (dreamChange && prior) {
+      // Consecutive manual resets may have identical immunity. Explicitly
+      // cut on landing even when the old and new poses are very close.
+      if (!dream.rescueRemaining && (prior.rescueEnd || prior.resets !== dream.resets)) cuts |= 1
+      else impact = true
+    }
     // Preserve both sides of a collision. Without the preceding pose the car
     // starts slowing and turning away before it actually reaches the wall.
     if ((impact || cuts) && this.ticks) this.commit(this.lastTick, 0)
+    if (dreamChange) {
+      this.dreamPose = {
+        ...dream.result(),
+        rescueEnd: dream.rescueRemaining ? time + dream.rescueRemaining : 0,
+        lastRescueAt: dream.lastRescueAt,
+      }
+    }
     this.speed[this.ticks] = race.player.speed
     this.wake[0] = race.draftTarget
     this.wake[1] = Math.round(255 * race.wake)
@@ -205,7 +234,11 @@ export class RaceTape {
     const slot = (this.first + this.size) % CAPACITY
     const block = Math.floor(slot / PAGE),
       frame = slot % PAGE
-    const data = (this.pages[block] ??= page(this.view.all.length, Math.min(PAGE, CAPACITY - block * PAGE)))
+    const data = (this.pages[block] ??= page(
+      this.view.all.length,
+      Math.min(PAGE, CAPACITY - block * PAGE),
+      !!this.view.dream
+    ))
     data.time[frame] = time
     data.ticks[frame] = this.ticks
     data.cuts[frame] = cuts
@@ -214,6 +247,7 @@ export class RaceTape {
     data.poses.set(this.pending, frame * this.pending.length)
     data.damage.set(this.damage, frame * this.damage.length)
     data.wake.set(this.wake, frame * 4)
+    if (data.dream && this.dreamPose) data.dream[frame] = this.dreamPose
     this.ticks = 0
     this.latest = time
     this.size++
@@ -303,6 +337,12 @@ export class RaceTape {
       else car.padBoost = padB ? padB + (to - time) : 1.2
     }
     const player = this.view.player
+    if (this.view.dream && a.dream) {
+      const pose = a.dream[ia]
+      this.view.dream.restore(pose)
+      this.view.dream.rescueRemaining = Math.max(0, pose.rescueEnd - time)
+      this.view.dream.awake = !!player.finish
+    }
     this.view.lap = 1 + player.lapTimes.length
     if (!this.view.elimination) this.view.lap = Math.min(this.view.lap, this.view.laps)
     this.view.lapStart = player.splits[3 * (this.view.lap - 1) - 1] ?? 0

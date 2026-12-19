@@ -14,11 +14,13 @@ import {
   RotateCw,
 } from '@lucide/vue'
 import { useSession } from '../session'
-import { label, t } from '../i18n'
-import { intText, timeText } from '../game/math'
+import { dreamRoute, dreamStage, label, t } from '../i18n'
+import { intText, timeText, two } from '../game/math'
 import { replayCameras } from '../graphics/replayCamera'
 import TopBar from './TopBar.vue'
 import OrbitSurface from './OrbitSurface.vue'
+import DreamCalls from './DreamCalls.vue'
+import { dreamReadout } from './dreamHud'
 
 const game = useSession()
 const tape = game.tape!
@@ -29,11 +31,16 @@ const speed = computed(() => {
   return tape.view.player.kmh
 })
 const race = game.race.value!
+const dream = computed(() => {
+  void play.time
+  return dreamReadout(tape.view, game.profile.settings.minimalMotion)
+})
 const moments = computed(() =>
   race.events
     .flatMap(e => {
       if (e.time < tape.start || e.time > tape.end || e.type === 'miss') return []
       const who = label(race.all.find(d => d.id === e.driver)?.name)
+      const gap = race.dream ? t('断口 ', 'Gap ') + two(Math.abs(e.value)) + ' · ' : ''
       const name = {
         launch: t('完美起步', 'Perfect Start'),
         exit: t('完美出弯', 'Perfect Exit'),
@@ -46,6 +53,13 @@ const moments = computed(() =>
         elimination: who + t(' 淘汰 · P', ' out · P') + e.value,
         drift: t('漂移结算', 'Drift scored'),
         turn: e.value < 0 ? t('左弯', 'Left turn') : t('右弯', 'Right turn'),
+        dreamWall: label('第一次上墙'),
+        dreamGap: label('断口选线') + ' · ' + two(e.value),
+        dreamRoute: gap + dreamRoute(e.value < 0 ? 'left' : 'right'),
+        dreamFall: gap + (e.value < 0 ? t('手动复位', 'Reset') : t('失足', 'Fall')),
+        dreamReset: e.value ? gap + t('救援完成', 'Rescued') : t('车辆复位', 'Car reset'),
+        dreamRadio: e.value === 4 ? '' : t('蓝色灯牌', 'Blue sign') + ' · ' + dreamStage(e.value),
+        dreamWake: label('醒来'),
       }[e.type]
       return name ? [{ name, time: e.time, distance: e.distance }] : []
     })
@@ -107,11 +121,14 @@ function seek(e: Event) {
             <EyeOff />
           </button>
         </TopBar>
+        <div v-if="dream" class="dream-calls replay-calls">
+          <DreamCalls :frame="dream" />
+        </div>
         <footer class="replay-controls">
           <div class="replay-readout">
             <span>
               <i :class="{ active: play.playing }"></i>
-              {{ label(tape.view.track.course.name) }}
+              {{ dream ? two(tape.view.lap) + ' · ' + dream.stage : label(tape.view.track.course.name) }}
               <em>{{ tape.start > 0 ? t('保留最近 ', 'Last ') + timeText(tape.end - tape.start, false) : '' }}</em>
             </span>
             <button v-if="moments.length" class="moment-open" @click="game.showMoments(true)">
@@ -216,6 +233,27 @@ function seek(e: Event) {
 }
 .replay:not(.clean) {
   background: linear-gradient(#040716a1, transparent 20%, transparent 70%, #050818eb);
+}
+.replay-calls {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--edge) + max(50px, 55 * var(--u)));
+  transform: translateX(-50%);
+  display: grid;
+  width: max-content;
+  justify-items: center;
+  gap: 5px;
+  pointer-events: none;
+}
+@media (max-height: 375px) {
+  .replay-calls:has(.dream-gap) .dream-turn {
+    display: none;
+  }
+}
+@media (max-height: 290px) {
+  .replay-calls {
+    display: none;
+  }
 }
 .angle-select,
 .replay-time,
@@ -495,6 +533,19 @@ function seek(e: Event) {
   .angle-select button:nth-child(2) {
     padding: 0;
     width: 5em;
+  }
+}
+@media (max-width: 600px) and (max-height: 260px) {
+  .replay.screen {
+    gap: 3px;
+    padding-block: 4px;
+  }
+  .replay-controls .replay-buttons {
+    gap: 3px;
+  }
+  .replay-controls .replay-time {
+    margin-block: 0;
+    padding-block: 0;
   }
 }
 </style>

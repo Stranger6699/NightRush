@@ -4,13 +4,13 @@ import { idleInput } from '../src/game/vehicle'
 
 // A deterministic driver for end-to-end simulation runs. No direct changes to
 // the world or the car. It only steers, uses the pedals and activates boost.
-export function testDriver(r: Race, drift = false, boost = true) {
+export function testDriver(r: Race, drift = false, boost = true, lane = 0) {
   const p = r.player,
     t = r.track,
     v = p.speed
   const input = idleInput()
   const d = Math.max(12, v * 0.45)
-  const a = t.at(p.s + d, 0)
+  const a = t.at(p.s + d, lane)
   const k = t.node(p.s + d * 0.55).curvature
   const correction = angleDiff(p.heading, Math.atan2(a.x - p.x, p.z - a.z))
   const angularLimit = Math.min(1.39, (58 + v * 0.13) / Math.max(v, 1)) * p.spec.grip

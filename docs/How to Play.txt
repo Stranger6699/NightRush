@@ -28,6 +28,14 @@ Events
                how far they are from safety. The final cut comes at 110s.
   Duel         Start side by side. First across the line wins.
                Try taking on SORA at Ember Bay.
+  Dream Race   Choose Race > Dream Race. Drive solo for three laps of
+               Neon Central. Left and right always follow the driver.
+               Watch the blue sign and the solid lines on the last lap.
+               Rescues cost time. Finish without resetting to turn the
+               sign upright on your poster. Replay the wall ride, route
+               choice and finish. Records, XP and Grand Prix stay intact.
+               For a steady horizon, pause and turn on Reduce motion
+               under Settings > Display.
   Grand Prix   Four rounds of one lap with the same car and difficulty.
                Points save after each round. If you quit a race, you can
                retry that round. Change cars before starting a new season.

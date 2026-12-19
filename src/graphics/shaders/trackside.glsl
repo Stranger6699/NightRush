@@ -14,7 +14,7 @@ float headlightSpill(vec3 p) {
   float rise=dot(uPlane.xyz,p)-uPlane.w;
   float beam=smoothstep(.2,5.,forward)*(1.-smoothstep(10.,37.,forward));
   beam*=1.-smoothstep(.6,2.25+max(0.,forward)*.043,rise);
-  return beam*exp(-sq(max(0.,side-.81)/(1.4+.25*max(0.,forward))));
+  return (1.-uBlackout)*beam*exp(-sq(max(0.,side-.81)/(1.4+.25*max(0.,forward))));
 }
 
 vec3 guardrail(vec3 base,vec3 world,vec3 n,vec2 uv,float dist,vec3 tint) {

@@ -13,6 +13,7 @@ uniform float uBloom;
 uniform float uAA;
 uniform float uExposure;
 uniform float uMist;
+uniform float uFade;
 uniform float uCockpit;
 
 float luma(vec3 c){return dot(c,vec3(.263,.63,.107));}
@@ -75,5 +76,6 @@ void main(){
   color=min(color,vec3(.78))+.22*(1.-exp(-max(vec3(.0),color-.78)*4.24));
   color+=vec3(.006,.007,.017);
   color+=(grain(gl_FragCoord.xy+fract(uTime)*9.)-.5)*.014;
-  gl_FragColor=vec4(color,1.);
+  vec3 night=vec3(.013,.028,.081)+vec3(.017,.036,.082)*(1.-smoothstep(.0,.59,radius));
+  gl_FragColor=vec4(mix(color,night,uFade),1.);
 }

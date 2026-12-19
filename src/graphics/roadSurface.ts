@@ -15,21 +15,25 @@ export const lampStride = 16
 export const tunnelStride = 5
 export const pierStride = 21
 
-// Two vertices per cross section. Only the finish duplicates the start,
-// keeping metre UVs continuous along every segment, including the last one.
-export function roadGeometry(track: Track) {
+// A custom deck may split into two strips with the same longitudinal UVs.
+// The ordinary course keeps the original pair of vertices per track node.
+export type RoadSlice = { s: number; left: number; right: number; detached?: boolean }
+export function roadGeometry(track: Track, slices?: readonly RoadSlice[], across = 1) {
   const count = track.count
   const width = track.half + 0.8
-  const vertices = 2 * (count + 1)
+  const rows = slices?.length ?? count + 1
+  const stride = across + 1
+  const vertices = stride * rows
   const position = new BufferAttribute(new Float32Array(vertices * 3), 3)
   const normal = new BufferAttribute(new Float32Array(vertices * 3), 3)
   const uv = new BufferAttribute(new Float32Array(vertices * 2), 2)
   const surface = new BufferAttribute(new Float32Array(vertices * 4), 4)
   const indices: number[] = []
   let yaw = track.nodes[0].yaw
-  for (let i = 0; i <= count; i++) {
-    const s = i * track.step
-    const p = track.nodes[i % count]
+  for (let i = 0; i < rows; i++) {
+    const slice = slices?.[i]
+    const s = slice?.s ?? i * track.step
+    const p = slice ? track.at(s) : track.nodes[i % count]
     const grade = Math.sin(p.pitch)
     // Low quality traces the lamps in the road's local axes. Unwrap the
     // heading before interpolation to avoid a flash where it crosses ±π.
@@ -37,15 +41,22 @@ export function roadGeometry(track: Track) {
     const wet = Number(wetRoad(track, s))
     const { cover } = portalLight(track, s, false)
     const bend = clamp(angleDiff(track.node(s - 18).yaw, track.node(s + 18).yaw) * 2.15, -1, 1)
-    const j = i * 2
-    for (let side = 0; side < 2; side++) {
-      const x = side ? width : -width
-      position.setXYZ(j + side, p.x + p.rx * x, p.y, p.z + p.rz * x)
-      normal.setXYZ(j + side, -p.rz * grade, Math.cos(p.pitch), p.rx * grade)
-      surface.setXYZW(j + side, wet, cover, bend, yaw)
-      uv.setXY(j + side, x, s)
+    const left = slice?.left ?? -width
+    const right = slice?.right ?? width
+    // A full-width diagonal visibly kinks the painted lines on a twisting
+    // section. Shorter diagonals follow the roll without adding road samples.
+    for (let side = 0; side <= across; side++) {
+      const j = i * stride + side
+      const x = side === across ? right : left + ((right - left) * side) / across
+      position.setXYZ(j, p.x + p.rx * x, p.y, p.z + p.rz * x)
+      normal.setXYZ(j, -p.rz * grade, Math.cos(p.pitch), p.rx * grade)
+      surface.setXYZW(j, wet, cover, bend, yaw)
+      uv.setXY(j, x, s)
+      if (i > 0 && side < across && !slice?.detached) {
+        const prev = j - stride
+        indices.push(prev, prev + 1, j + 1, prev, j + 1, j)
+      }
     }
-    if (i < count) indices.push(j, j + 1, j + 3, j, j + 3, j + 2)
   }
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', position)

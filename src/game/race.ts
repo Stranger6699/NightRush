@@ -1,5 +1,17 @@
 import type { EventSetup } from './catalog'
-import { competitive, grids, medalFor, opponents } from './catalog'
+import { competitive, dreamSetup, grids, medalFor, opponents } from './catalog'
+import {
+  type DreamGap,
+  type DreamResult,
+  DreamState,
+  dreamGapAt,
+  dreamGaps,
+  dreamMetres,
+  dreamRescueOffset,
+  dreamRescueSeconds,
+  dreamWall,
+  sweepDreamGap,
+} from './dream'
 import { angleDiff, clamp, damp, mix, smooth } from './math'
 import { trackFor, type Track, type Turn } from './track'
 import { DriftExit, Miss } from './techniques'
@@ -14,6 +26,8 @@ export const lastCut = cutTimes[cutTimes.length - 1]
  * the player), independent of grid position. A draft event accumulates actual
  * charge until the tow ends. A drift records metres when the chain closes.
  * Sector values count gates from 1 across laps, elimination values are ranks.
+ * Dream routes use signed gap numbers (negative left, positive right).
+ * A negative dreamFall indicates manual rescue. dreamReset marks the cut.
  * Read the finished race for rewards, never the seekable replay view. */
 export type RaceEvent = {
   type:
@@ -29,6 +43,13 @@ export type RaceEvent = {
     | 'elimination'
     | 'impact'
     | 'turn'
+    | 'dreamWall'
+    | 'dreamGap'
+    | 'dreamRoute'
+    | 'dreamFall'
+    | 'dreamReset'
+    | 'dreamRadio'
+    | 'dreamWake'
   time: number
   distance: number
   driver: number
@@ -61,9 +82,12 @@ export type RaceResult = {
   overtakes: number
   value: number
   ghost?: GhostData
+  dream?: DreamResult
 }
 
 export class Race {
+  readonly setup: EventSetup
+  readonly dream?: DreamState
   readonly track: Track
   readonly player: Vehicle
   readonly all: Vehicle[]
@@ -143,17 +167,25 @@ export class Race {
   private readonly ghostProgress: number[] = []
   private lastDriftDir = 0
   private maxProgress = 0
+  private progressSinceRescue = 0
+  private rescueGap?: DreamGap
+  private rescueUntil = 0
 
   constructor(
-    readonly setup: EventSetup,
+    setup: EventSetup,
     model: number,
     ghost?: GhostData,
     { grid = grids[setup.course], showGhost = true }: { grid?: readonly number[]; showGhost?: boolean } = {}
   ) {
+    if (setup.mode === 'dream') {
+      setup = dreamSetup(setup.difficulty)
+      this.dream = new DreamState()
+    }
+    this.setup = setup
     const t = (this.track = trackFor(setup.course))
     this.duel = setup.mode === 'duel'
     this.elimination = setup.mode === 'elimination'
-    this.laps = this.duel ? clamp(setup.laps, 1, 2) : setup.mode === 'race' ? setup.laps : 1
+    this.laps = this.duel ? clamp(setup.laps, 1, 2) : setup.mode === 'race' || this.dream ? setup.laps : 1
     this.length = this.elimination ? Infinity : this.laps * t.length
     this.player = new Vehicle(t, model, 0, '你')
     this.player.place(0, this.duel ? -3.15 : 0)
@@ -293,25 +325,119 @@ export class Race {
     }
   }
 
-  resetCar() {
-    if (this.result) return
+  // Audio and replay cues are one-shot crossings, even when a rescue
+  // moves the player back behind the sign on the final lap.
+  private dreamCues(previousS: number) {
+    const base = (this.lap - 1) * this.track.length
+    const from = Math.max(previousS, this.maxProgress) - base
+    const to = this.player.s - base
+    if (this.lap === 2 && from < dreamWall.start && to >= dreamWall.start) this.mark('dreamWall')
+    if (this.lap === 3)
+      for (const gap of dreamGaps) {
+        if (from < gap.warning && to >= gap.warning) this.mark('dreamGap', gap.id)
+      }
+    if (from < 600 && to >= 600) {
+      this.mark('dreamRadio', this.lap)
+      this.emit('dreamRadio', this.lap)
+    }
+  }
+
+  private checkDreamRoad(previousS: number, previousOffset: number, previousNitro: number, allowPads: boolean) {
     const p = this.player
+    const s0 = previousS - 2 * this.track.length
+    const s1 = p.s - 2 * this.track.length
+    for (const gap of dreamGaps) {
+      const side = sweepDreamGap(gap, s0, previousOffset, s1, p.offset)
+      if (!side) continue
+      if (side === 'fall') {
+        // Undo even passive recharge or boost expenditure on the failed
+        // tick. No pad may be claimed before this sweep succeeds.
+        p.nitro = previousNitro
+        this.beginRescue(gap, false)
+        return
+      }
+      if (gap.id === 1) allowPads = false
+      const routes = this.dream!.routes
+      if (s0 < gap.end && s1 >= gap.end && routes[gap.id - 1] !== side) {
+        routes[gap.id - 1] = side
+        this.mark('dreamRoute', side === 'left' ? -gap.id : gap.id)
+      }
+    }
+    if (allowPads) p.boostPads(this.emit)
+  }
+
+  private interruptDriving() {
     this.interruptSkills()
     this.endChain(true)
-    const s = clamp(Math.max(p.s, this.maxProgress - 100), 0, this.length - 0.5)
-    const lane = [0, -3.4, 3.4, -6.8, 6.8].find(x =>
-      this.rivals.every(
-        r => r.eliminatedAt || Math.abs(this.track.delta(s, r.s)) > 6 || Math.abs(r.offset - x) > 2.8
-      )
-    )
-    p.place(s, lane ?? 0)
-    p.speed = clamp(p.speed * 0.25, 0, 13)
-    p.immunity = 1.8
     this.wallTimer = 0
     this.wrongWay = false
     this.draft = this.wake = this.draftTarget = 0
     this.lastDraft = undefined
     this.turn = undefined
+  }
+
+  private beginRescue(gap: DreamGap, manual: boolean) {
+    const dream = this.dream!
+    const p = this.player
+    this.interruptDriving()
+    this.maxProgress = Math.max(p.s, this.maxProgress)
+    p.speed = p.throttle = p.brake = p.padBoost = p.skillBoost = p.drift = p.collision = 0
+    p.boosting = false
+    p.rpm = 0.16
+    dream.rescues++
+    dream.resets++
+    dream.rescueRemaining = dreamRescueSeconds
+    this.rescueGap = gap
+    this.rescueUntil = this.frame + Math.round(dreamRescueSeconds / STEP)
+    const value = manual ? -gap.id : gap.id
+    this.mark('dreamFall', value)
+    this.emit('dreamFall', value)
+  }
+
+  private advanceRescue(gap: DreamGap) {
+    this.dream!.rescueRemaining = (this.rescueUntil - this.frame) * STEP
+    if (this.frame < this.rescueUntil) return
+    this.rescueGap = undefined
+    this.dream!.lastRescueAt = this.elapsed
+    const p = this.player
+    p.place(2 * this.track.length + gap.respawn, dreamRescueOffset)
+    p.speed = 60 / 3.6
+    p.gear = 1
+    p.shiftTimer = 0
+    p.immunity = 1.8
+    // Keep credited distance and the last claimed pad, but allow a new
+    // approach without tripping the anti-reverse reset on the next tick.
+    this.progressSinceRescue = p.s
+    this.mark('dreamReset', gap.id)
+    this.emit('reset', gap.id)
+  }
+
+  resetCar(automatic = false) {
+    if (this.result || this.rescueGap) return
+    const p = this.player
+    const broken = this.dream && this.lap === 3
+    const gap = broken && dreamGapAt(dreamMetres(this))
+    if (gap) {
+      this.beginRescue(gap, !automatic)
+      return
+    }
+    this.interruptDriving()
+    const s = clamp(Math.max(p.s, this.progressSinceRescue - 100), 0, this.length - 0.5)
+    const lane = [0, -3.4, 3.4, -6.8, 6.8].find(x =>
+      this.rivals.every(
+        r => r.eliminatedAt || Math.abs(this.track.delta(s, r.s)) > 6 || Math.abs(r.offset - x) > 2.8
+      )
+    )
+    const inGap = broken && dreamGapAt(s - 2 * this.track.length)
+    p.place(s, inGap ? dreamRescueOffset : (lane ?? 0))
+    p.speed = clamp(p.speed * 0.25, 0, 13)
+    p.immunity = 1.8
+    if (this.dream) {
+      this.dream.resets++
+      // RaceClock reads the manual button just before the next tick.
+      // Put its replay marker on the first pose after the cut.
+      this.mark('dreamReset', 0, 0, automatic ? this.elapsed : (this.frame + 1) * STEP)
+    }
     this.emit('reset')
   }
 
@@ -490,7 +616,19 @@ export class Race {
     this.frame++
     this.elapsed = this.frame * STEP
     this.timeInLap = this.elapsed - this.lapStart
-    p.step(STEP, input, assist, this.emit)
+    if (this.rescueGap) {
+      this.advanceRescue(this.rescueGap)
+      return
+    }
+    const previousOffset = p.offset
+    const previousNitro = p.nitro
+    const broken = !!this.dream && this.lap === 3
+    const allowPads = p.step(STEP, input, assist, this.emit, broken)
+    if (this.dream) {
+      this.dreamCues(previousS)
+      if (broken) this.checkDreamRoad(previousS, previousOffset, previousNitro, allowPads)
+      if (this.rescueGap) return
+    }
     for (const driver of this.rivals) {
       if (driver.eliminatedAt) continue
       this.before[driver.id] = driver.s
@@ -502,17 +640,19 @@ export class Race {
     this.wrongWay = (p.speed > 1 && facing < -0.15) || (p.speed < -2 && facing > 0.15) || p.s < -14
     if (Math.abs(p.offset) > t.half - 2.6 && p.speed < 6 && input.gas > 0) this.wallTimer += STEP
     else this.wallTimer = 0
-    if (this.wallTimer > 2 || p.s < -90 || p.s < this.maxProgress - 185) this.resetCar()
+    if (this.wallTimer > 2 || p.s < -90 || p.s < this.progressSinceRescue - 185) this.resetCar(true)
+    if (this.rescueGap) return
     if (this.rivals.length) this.standings(previousS)
     this.callTurn()
     this.driftScore(input)
     this.maxProgress = Math.max(p.s, this.maxProgress)
+    this.progressSinceRescue = Math.max(p.s, this.progressSinceRescue)
     if (this.duel && this.rivals[0].finish && this.position === 2) {
       this.complete(this.rivals[0].finish)
       return
     }
     const nextSplit = ((this.sectors.length + 1) / 3) * t.length
-    if (p.s >= nextSplit) {
+    if (p.s >= nextSplit && (!this.dream || previousS < nextSplit)) {
       const time = this.crossing(previousS, p.s, nextSplit)
       this.sectors.push(time)
       this.mark('sector', this.sectors.length, 0, time)
@@ -526,7 +666,7 @@ export class Race {
         this.emit('sector', this.sectors.length)
       }
     }
-    if (p.s >= this.lap * t.length) {
+    if (p.s >= this.lap * t.length && (!this.dream || previousS < this.lap * t.length)) {
       const time = this.sectors[this.lap * 3 - 1] ?? this.crossing(previousS, p.s, this.lap * t.length)
       const lapTime = time - this.lapStart
       p.lapTimes.push(lapTime)
@@ -599,9 +739,16 @@ export class Race {
     this.ghostActive = false
     this.endChain(false)
     if (mode === 'time') this.sampleCar()
-    const value = competitive(mode) ? this.position : mode === 'time' ? time : this.score
+    if (this.dream) {
+      this.dream.awake = true
+      this.mark('dreamWake')
+      this.mark('dreamRadio', 4)
+      this.emit('dreamRadio', 4)
+    }
+    const value = competitive(mode) ? this.position : mode === 'drift' ? this.score : time
     this.result = {
       setup: { ...this.setup, ...(this.duel ? { laps: this.laps, rival: this.rivals[0].id } : {}) },
+      ...(this.dream && { dream: this.dream.result() }),
       model: p.model,
       lapTimes: [...p.lapTimes],
       total: time,

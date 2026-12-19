@@ -12,15 +12,42 @@ float cloudField(vec2 p) {
   float c=texture2D(uNoise,p*5.41+vec2(.6,.12)).r;
   return .59*a+.28*b+.13*c;
 }
+
+// The far side of a wall ride looks *down*. Project the distant street
+// grid onto the ground, never onto the screen. Keep traffic small enough
+// to read as depth, with no directional marks resembling route arrows.
+vec3 lowerCity(vec3 ray,vec3 sky) {
+  vec2 p=(cameraPosition.xz+ray.xz*(158./max(.09,-ray.y)))*.031;
+  p=mat2(.94,.342,-.342,.94)*p;
+  vec2 px=clamp(fwidth(p),vec2(.0005),vec2(.15));
+  vec2 cell=fract(p)-.5;
+  vec2 road=.5-abs(cell);
+  vec2 avenue=1.-smoothstep(.006-px,.014+px,road);
+  float seed=hash21(floor(p));
+  vec2 grid=abs(fract(p*4.)-.5);
+  vec2 roof=1.-smoothstep(.36-px*2.,.41+px*2.,grid);
+  vec3 block=vec3(.034,.047,.095)+vec3(.026,.027,.065)*seed;
+  block+=vec3(.025,.018,.061)*roof.x*roof.y*hash21(floor(p*4.));
+  vec3 tint=mix(vec3(.17,.61,.96),vec3(1.,.39,.43),step(.68,seed));
+  block+=tint*(.21*avenue.x+.11*avenue.y);
+  block+=vec3(.24,.16,.51)*exp(-26.*min(road.x,road.y))*.26;
+  vec2 dash=fract(p.yx*6.+floor(p)*.397+sign(cell)*uWeatherTime*1.3);
+  float car=dot(avenue,1.-smoothstep(vec2(.02),vec2(.22),abs(dash-.5)));
+  block+=vec3(1.14,.83,.61)*car*.78*(1.-smoothstep(.009,.042,max(px.x,px.y)));
+  return mix(sky,block,smoothstep(.05,.36,-ray.y)*smoothstep(.0,.24,uGravity.y+1.));
+}
+
 void main() {
-  vec3 d=normalize(vDirection);
+  vec3 d=normalize(vDirection*uCityFrame);
   float v=max(.0,d.y);
   float night=float(uTheme==0. || uTheme==2.);
   float bay=float(uTheme==1.);
   float dawn=float(uTheme==3.);
   vec3 horizon=horizonLight(d);
   if(d.y<0.) {
-    gl_FragColor=vec4(mix(horizon,uSky*.44,smoothstep(.0,.38,-d.y)),1.);
+    vec3 ground=mix(horizon,uSky*.44,smoothstep(.0,.38,-d.y));
+    if(uGravity.y>-.999) ground=lowerCity(d,ground);
+    gl_FragColor=vec4(ground,1.);
     return;
   }
   float sun=sat(dot(uSun,d));

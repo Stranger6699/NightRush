@@ -33,6 +33,8 @@ export type Trigger =
   | 'sector'
   | 'pass'
   | 'reset'
+  | 'dreamRadio'
+  | 'dreamFall'
 export type Emit = (name: Trigger, value?: number) => void
 const ratios = [0.21, 0.35, 0.5, 0.66, 0.83, 1.1]
 const halfLengths = [2.34, 2.39, 2.31] // Body, including exposed bumpers and splitters.
@@ -155,7 +157,7 @@ export class Vehicle {
     }
   }
 
-  step(dt: number, input: Input, assist: number, emit: Emit) {
+  step(dt: number, input: Input, assist: number, emit: Emit, partialRoad = false) {
     const road = this.track.at(this.s)
     const spec = this.spec
     const top = spec.top / 3.6
@@ -257,7 +259,12 @@ export class Vehicle {
     this.x += Math.sin(this.heading) * this.speed * dt
     this.z -= Math.cos(this.heading) * this.speed * dt
     this.spin += (this.speed * dt) / 0.352
-    const { s, offset, p } = this.track.project(this.x, this.z, this.s)
+    // Reprojecting a parked car onto the sampled spline introduces a small
+    // offset error. Keep a stopped car exactly on a legal gap boundary.
+    const { s, offset, p } =
+      partialRoad && !this.speed
+        ? { s: this.s, offset: this.offset, p: road }
+        : this.track.project(this.x, this.z, this.s)
     this.s = s
     this.offset = offset
     this.y = p.y
@@ -286,7 +293,8 @@ export class Vehicle {
         this.slip *= 0.48
       }
     }
-    if (!pedal && !stopping) this.boostPads(emit)
+    const allowPads = !pedal && !stopping
+    if (allowPads && !partialRoad) this.boostPads(emit)
     let gear = this.speed < -0.4 ? -1 : Math.max(1, this.gear)
     if (gear > 0) {
       while (gear < 6 && this.speed / top > ratios[gear - 1]) gear++
@@ -300,6 +308,7 @@ export class Vehicle {
     const ratio = v / (top * ratios[Math.max(0, this.gear - 1)])
     const rpm = clamp(0.16 + ratio * 0.78 + gas * 0.07 + this.drift * 0.18 - (this.shiftTimer > 0.12 ? 0.13 : 0))
     this.rpm = damp(this.rpm, rpm, 14, dt)
+    return allowPads
   }
 
   roadLimit(roadYaw: number) {

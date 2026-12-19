@@ -1,4 +1,5 @@
 import type { Input } from './vehicle'
+import { drivingButton, shortcuts } from './keyBindings'
 import { smooth } from './math'
 import type { Settings } from './profile'
 
@@ -25,44 +26,6 @@ export type Action =
   | 'shot'
   | 'toggleUi'
 
-const shortcuts: Record<string, Action> = {
-  ArrowUp: 'up',
-  ArrowDown: 'down',
-  ArrowLeft: 'left',
-  ArrowRight: 'right',
-  KeyW: 'up',
-  KeyS: 'down',
-  KeyA: 'left',
-  KeyD: 'right',
-  Escape: 'back',
-  Enter: 'accept',
-  NumpadEnter: 'accept',
-  Space: 'quick',
-  KeyP: 'pause',
-  KeyC: 'camera',
-  KeyR: 'reset',
-  KeyF: 'full',
-  KeyH: 'guide',
-  KeyM: 'mute',
-  KeyN: 'next',
-  KeyV: 'photo',
-  KeyX: 'shot',
-  KeyU: 'toggleUi',
-  Equal: 'zoomIn',
-  NumpadAdd: 'zoomIn',
-  Minus: 'zoomOut',
-  NumpadSubtract: 'zoomOut',
-}
-const keyBindings: Record<Button, string[]> = {
-  left: ['KeyA', 'ArrowLeft'],
-  right: ['KeyD', 'ArrowRight'],
-  gas: ['KeyW', 'ArrowUp'],
-  brake: ['KeyS', 'ArrowDown'],
-  handbrake: ['Space'],
-  nitro: ['ShiftLeft', 'ShiftRight'],
-  rear: ['KeyQ'],
-}
-const startingKeys = new Set([...keyBindings.gas, ...keyBindings.left, ...keyBindings.right])
 const drivingButtons = [2, 4, 5, 6, 7] // X, LB, RB, LT, RT
 const padKeys: Partial<Record<Action, number>> = {
   up: 12,
@@ -85,7 +48,7 @@ export function steeringInput(buttons: number, axis: number, cfg: Pick<Settings,
 }
 
 export class Controls {
-  private held = new Set<string>()
+  private held = new Map<string, Button | undefined>()
   private touched = new Map<number, Button>()
   private pad?: Gamepad
   private lastPoll = 0
@@ -101,7 +64,8 @@ export class Controls {
     private command: (action: Action, source: Device, at: number) => void,
     private device: (d: Device) => void,
     private unlock: () => void,
-    private sample: (time: number) => void
+    private sample: (time: number) => void,
+    private driving: () => boolean
   ) {
     const { signal } = this.abort
     window.addEventListener('keydown', this.keyDown, { signal })
@@ -138,13 +102,14 @@ export class Controls {
       return
     }
     const cmd = shortcuts[e.code]
-    if (!cmd && !['KeyQ', 'ShiftLeft', 'ShiftRight'].includes(e.code)) return
+    const button = this.driving() ? drivingButton(e.code) : undefined
+    if (!cmd && !button) return
     e.preventDefault()
     if (e.repeat && (!this.held.has(e.code) || !['up', 'down', 'left', 'right', 'zoomIn', 'zoomOut'].includes(cmd)))
       return
     this.device('keys')
     if (!e.repeat) this.unlock()
-    this.held.add(e.code)
+    this.held.set(e.code, button)
     if (!e.repeat) this.sample(e.timeStamp)
     if (cmd) this.command(cmd, 'keys', e.timeStamp)
   }
@@ -222,7 +187,7 @@ export class Controls {
     this.sample(e.timeStamp)
   }
   private on(action: Button) {
-    if (keyBindings[action].some(key => this.held.has(key))) return true
+    for (const val of this.held.values()) if (val === action) return true
     for (const val of this.touched.values()) if (val === action) return true
     return false
   }
@@ -269,8 +234,8 @@ export class Controls {
   enterRace(starting: boolean) {
     // Keep deliberate acceleration and steering pressed during loading.
     // On resume, require a fresh press from every device.
-    for (const key of this.held) {
-      if (!starting || !startingKeys.has(key)) this.held.delete(key)
+    for (const [key, button] of this.held) {
+      if (!starting || (button !== 'gas' && button !== 'left' && button !== 'right')) this.held.delete(key)
     }
     this.touched.clear()
     if (this.active) this.readPad()

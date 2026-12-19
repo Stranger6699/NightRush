@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
 import { cars, courses } from './game/catalog'
+import type { DreamRoute } from './game/dream'
 
 export type Language = 'zh' | 'en'
 const languageKey = 'nightrush.language'
@@ -103,6 +104,14 @@ const english = new Map<string, string>([
   ['漂移挑战', 'Drift'],
   ['末位淘汰赛', 'Knockout'],
   ['宿敌对决', 'Duel'],
+  ['梦境赛车', 'Dream Race'],
+  ['醒来之前', 'Before You Wake'],
+  ['现实', 'Reality'],
+  ['失重', 'Weightless'],
+  ['崩坏', 'Collapse'],
+  ['第一次上墙', 'First wall ride'],
+  ['断口选线', 'Choosing a line'],
+  ['醒来', 'Wake up'],
   ['与五名车手同场竞速，争夺第一。', 'Beat five rivals to the finish.'],
   ['单圈冲刺，挑战自己的最快幽灵车。', 'Race your best ghost over one lap.'],
   ['连续甩尾获得高分，碰撞会打断连击。', 'Chain drifts to score. Crashes break your combo.'],
@@ -111,6 +120,10 @@ const english = new Map<string, string>([
     'Last place is out at 30s, then every 20s. Be the last car left.',
   ],
   ['与一名宿敌并排发车，先冲线者胜。', 'Start side by side. First across the line wins.'],
+  [
+    '三圈穿过街道、楼墙和倒挂隧道。末圈看清断路，找到归途。',
+    'Race from street to wall to ceiling. Watch for gaps on the last lap.',
+  ],
   ['轻松', 'Easy'],
   ['标准', 'Normal'],
   ['专家', 'Expert'],
@@ -124,4 +137,13 @@ const english = new Map<string, string>([
 export function label(text: string | undefined) {
   if (!text) return ''
   return isEnglish.value ? (english.get(text) ?? text) : text
+}
+
+const stages = ['现实', '失重', '崩坏']
+export function dreamStage(lap: number) {
+  return label(stages[lap - 1])
+}
+
+export function dreamRoute(side: DreamRoute | null) {
+  return side === 'left' ? t('左侧', 'Left') : side === 'right' ? t('右侧', 'Right') : '—'
 }

@@ -15,6 +15,7 @@ import { gateLightHeight, lampAt, onGantry, RouteLighting } from './routeLightin
 import { airLight } from './airLight'
 import { tubeSection, tubeFixtures } from './tunnel'
 import { hiddenExterior } from './visibility'
+import { DreamScene } from './dreamScene'
 
 const lightRange = [625, 1120, 756, 940]
 
@@ -151,13 +152,17 @@ function clearance(t: Track, x: number, z: number, r: number) {
   return true
 }
 
-function districts(city: City, t: Track) {
+function districts(city: City, t: Track, dream?: DreamScene) {
   if (t.index === 1) return waterfront(city, t)
   if (t.index === 0) {
     const ground = new Batch()
     const p = (x: number, z: number): V => [t.mapX + x * 1620, -0.37, t.mapZ + z * 1620]
     ground.quad(p(-1, 1), p(1, 1), p(1, -1), p(-1, -1), 0x292941)
-    city.batch(ground)
+    const base = city.batch(ground)
+    if (dream) {
+      dream.ground = base
+      return dream.buildSkyline()
+    }
   }
   const rand = randomSource(85 + t.index * 101)
   const floor = t.index === 3 ? -94 : -22
@@ -197,13 +202,16 @@ export class Circuit {
   private enclosed = false
   private structures: Mesh[] = []
   readonly street: StreetScene
+  readonly dream?: DreamScene
   constructor(
     readonly city: City,
     readonly track: Track,
-    low = false
+    low = false,
+    dreaming = false
   ) {
     this.lighting = new RouteLighting(track, low)
     this.street = new StreetScene(city, track)
+    if (dreaming) this.dream = new DreamScene(city, track)
   }
   async build(report: (v: number) => Promise<void>) {
     const city = this.city,
@@ -231,7 +239,8 @@ export class Circuit {
           )
       }
     }
-    city.batch(opening)
+    const gates = city.batch(opening)
+    this.dream?.trackside(gates)
     // Separate chunks let the frustum and distance tests reject whole blocks.
     for (let j = 0; j < t.count; j += 50) {
       const b = new Batch()
@@ -239,7 +248,7 @@ export class Circuit {
         const s = t.step * i
         const tunnel = t.inTunnel(s + t.step * 0.5)
         for (const d of [-1, 1]) {
-          fence(b, t, i, d, tunnel)
+          fence(b, t, i, d, tunnel, !this.dream)
           if (!tunnel && lampAt(i, d, tunnel) && !onGantry(t, s)) lightPole(b, t.nodes[i], t, d)
         }
         if (tunnel) tubeSection(b, t, i, primary, secondary)
@@ -250,7 +259,12 @@ export class Circuit {
           if (!shadowed && !outsideBend(t, s, side)) roadsideSign(b, t.nodes[i], t, side, i / 38)
         }
         if (theme === 0 && i % 14 === 0)
-          for (const d of [-1, 1]) streets(b, t, s + (d > 0 ? 8 : 0), d, i + (d > 0 ? 1 : 0))
+          for (const d of [-1, 1]) {
+            const at = s + (d > 0 ? 8 : 0),
+              id = i + (d > 0 ? 1 : 0)
+            if (this.dream) this.dream.street(at, d, id, i)
+            else streets(b, t, at, d, id)
+          }
         if (theme !== 0) elevatedDeck(b, t, i)
       }
       // Put small fittings at the tail of the same index buffer. At a
@@ -258,9 +272,10 @@ export class Circuit {
       const farCount = b.indexCount
       for (let i = j; i < Math.min(t.count, j + 50); i++) {
         if (t.inTunnel((i + 0.5) * t.step)) tubeFixtures(b, t, i)
-        else if (theme === 0) for (const d of [-1, 1]) sidewalk(b, t, i, d)
+        else if (theme === 0 && !this.dream) for (const d of [-1, 1]) sidewalk(b, t, i, d)
       }
       const mesh = city.batch(b)
+      this.dream?.trackside(mesh)
       if (mesh) this.sections.push({ mesh, farCount })
       if (j % 200 === 0) await report(0.08 + (0.57 * j) / t.count)
     }
@@ -270,9 +285,12 @@ export class Circuit {
       for (const f of overpassFractions) {
         const at = t.length * f
         if (t.inTunnel(at)) continue
-        const rail = overhead(special, t, at, rand() < 0.5 ? primary : secondary, rand() > 0.5)
+        const bridge = this.dream ? new Batch() : special
+        const rail = overhead(bridge, t, at, rand() < 0.5 ? primary : secondary, rand() > 0.5)
+        let train
         if (theme === 0 && (f === 0.044 || f === 0.425 || f === 0.736))
-          this.street.train(special, at, rail.origin, rail.yaw, f === 0.425 ? -1 : 1)
+          train = this.street.train(bridge, at, rail.origin, rail.yaw, f === 0.425 ? -1 : 1)
+        this.dream?.crossing(at, bridge, train)
       }
     }
     city.batch(special)
@@ -284,7 +302,7 @@ export class Circuit {
     await report(0.82)
     // StreetScene keeps movable meshes hidden until the first simulation frame.
     if (theme === 1 || theme === 3) this.structures = city.meshes.filter(m => m.visible)
-    districts(city, t)
+    districts(city, t, this.dream)
     this.exterior = city.meshes.slice(firstExterior).filter(m => m.visible)
     if (theme === 1 || theme === 3) {
       this.water = buildWater(city, t)
@@ -299,6 +317,7 @@ export class Circuit {
     this.lighting.setQuality(low)
     this.enclosed = false
     for (const m of this.exterior) m.visible = true
+    this.dream?.pose(0, 0, false, low, false, true)
     for (const { mesh } of this.sections) {
       mesh.visible = true
       mesh.geometry.setDrawRange(0, Infinity)
@@ -311,14 +330,15 @@ export class Circuit {
     world.sunlight.bake(renderer, this.track, world.uniforms.uSun.value, this.structures, low)
     world.captureCity(renderer, this.lighting)
   }
-  update(eye: Vector3, progress: number, low: boolean) {
-    const enclosed = hiddenExterior(this.track, eye, progress)
+  update(eye: Vector3, progress: number, low: boolean, lap = 0, metres = 0, reduced = false) {
+    const enclosed = !(lap === 3 && !reduced) && hiddenExterior(this.track, eye, progress)
     if (enclosed !== this.enclosed) {
       this.enclosed = enclosed
       for (const m of this.exterior) m.visible = !enclosed
       if (this.water) this.water.visible = !enclosed
     }
     const far = enclosed ? 362 : lightRange[this.track.index]
+    this.dream?.pose(lap, metres, reduced, low, enclosed)
     for (const section of this.sections) {
       const geo = section.mesh.geometry
       const distance = geo.boundingSphere!.distanceToPoint(eye)
@@ -327,6 +347,7 @@ export class Circuit {
     }
   }
   dispose() {
+    this.dream?.dispose()
     if (this.haze) {
       this.haze.removeFromParent()
       this.haze.geometry.dispose()

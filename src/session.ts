@@ -2,7 +2,7 @@ import { computed, inject, type InjectionKey, nextTick, reactive, ref, shallowRe
 import { label, setLanguage, t, type Language } from './i18n'
 import { GameAudio } from './audio'
 import { isAndroidApp, saveAndroidPhoto } from './android'
-import { cars, courses, type EventSetup, type Mode } from './game/catalog'
+import { cars, courses, dreamSetup, type EventSetup, type Mode } from './game/catalog'
 import { completeRound, newSeason } from './game/championship'
 import {
   type Action,
@@ -14,6 +14,7 @@ import {
   navigate,
 } from './game/controls'
 import { clamp, intText, mod, timeText } from './game/math'
+import { loadLayouts, type LayoutMode } from './game/controlLayout'
 import { drivingCamera, finishEvent, personalGhost, loadProfile, type Rewards, saveProfile } from './game/profile'
 import { Race } from './game/race'
 import { RaceClock } from './game/clock'
@@ -35,6 +36,7 @@ export type Screen =
   | 'records'
   | 'guide'
   | 'settings'
+  | 'layout'
   | 'playing'
   | 'pause'
   | 'photo'
@@ -63,6 +65,7 @@ export const sessionKey: InjectionKey<Session> = Symbol('NightRush')
 export const useSession = () => inject(sessionKey)!
 
 export class Session {
+  readonly layouts = reactive(loadLayouts())
   readonly profile = reactive(loadProfile(window.matchMedia('(prefers-reduced-motion: reduce)').matches))
   readonly race = shallowRef<Race | null>(null)
   readonly rewards = shallowRef<Rewards | null>(null)
@@ -79,6 +82,7 @@ export class Session {
   tape?: RaceTape
   readonly playback = reactive({ moments: false, time: 0, playing: false, rate: 1, camera: 0, ui: true })
   private fromReplay = false
+  private beforeDream?: Pick<EventSetup, 'course' | 'laps'>
   inCup = false
   cupDifficulty = ref(this.profile.cup?.difficulty ?? this.profile.event.difficulty)
   readonly desktop = !!window.nightDesktop
@@ -100,6 +104,7 @@ export class Session {
     audioReady: false,
     keyboard: false,
     driveKeysHidden: false,
+    layoutMode: 'touch' as LayoutMode,
     photoUi: true,
     photoPending: false,
     saving: true,
@@ -142,7 +147,8 @@ export class Session {
         this.state.device = d
       },
       () => this.unlock(),
-      time => this.sampleControls(time)
+      time => this.sampleControls(time),
+      () => this.state.screen === 'playing' || this.state.screen === 'loading'
     )
     window.addEventListener(
       'resize',
@@ -287,8 +293,9 @@ export class Session {
   }
 
   private trigger = (kind: Trigger, value = 0) => {
-    this.audio.event(kind, value)
     const r = this.race.value!
+    // Let the missing note finish on its own, without the victory fanfare.
+    if (kind !== 'finish' || !r.dream) this.audio.event(kind, value)
     switch (kind) {
       case 'impact':
         this.renderer?.impact(value)
@@ -358,8 +365,11 @@ export class Session {
           )
         break
       case 'reset':
-        this.hint(t('已复位', 'Reset'), t('回到赛道', 'Back on track'), 1.48, 4)
+        if (!r.dream || !value) this.hint(t('已复位', 'Reset'), t('回到赛道', 'Back on track'), 1.48, 4)
         this.renderer?.resetCamera()
+        break
+      case 'dreamFall':
+        this.state.messages = {}
         break
     }
   }
@@ -392,6 +402,10 @@ export class Session {
     }
     if (now === 'pause') {
       this.resume()
+      return
+    }
+    if (now === 'layout') {
+      this.open('settings', false)
       return
     }
     if (now === 'resetCup') {
@@ -472,9 +486,16 @@ export class Session {
     this.sound('change')
   }
   mode(mode: Mode) {
-    this.profile.event.mode = mode
+    const ev = this.profile.event
+    if (mode === 'dream' && ev.mode !== 'dream') {
+      this.beforeDream = { course: ev.course, laps: ev.laps }
+      Object.assign(ev, dreamSetup(ev.difficulty))
+    } else if (ev.mode === 'dream' && mode !== 'dream') {
+      if (this.beforeDream) Object.assign(ev, this.beforeDream)
+      this.beforeDream = undefined
+    }
+    ev.mode = mode
     if (mode === 'duel') {
-      const ev = this.profile.event
       ev.rival ??= 3
       ev.laps = Math.min(2, ev.laps)
     }
@@ -516,9 +537,12 @@ export class Session {
     const cup = championship ? this.profile.cup : null
     if (cup && cup.rounds.length >= courses.length) return
     this.inCup = !!cup
+    const event = this.profile.event
     const setup: EventSetup = cup
       ? { course: cup.rounds.length, mode: 'race', difficulty: cup.difficulty, laps: 1 }
-      : { ...this.profile.event }
+      : event.mode === 'dream'
+        ? dreamSetup(event.difficulty)
+        : { ...event }
     const model = cup?.model ?? this.profile.car
     const ghost = setup.mode === 'time' ? personalGhost(this.profile, setup.course) : undefined
     this.open('loading', false)
@@ -571,8 +595,8 @@ export class Session {
   }
   openReplay(at?: number) {
     if (!this.tape || this.state.screen !== 'result') return
-    const time = at === undefined ? this.tape.start : Math.max(0, at - 3)
-    if (time < this.tape.start || time > this.tape.end) {
+    const time = at === undefined ? this.tape.start : Math.max(this.tape.start, at - 3)
+    if (at !== undefined && (at < this.tape.start || at > this.tape.end)) {
       this.toast(t('该片段已超出回放范围', 'This moment is outside the recorded replay.'))
       return
     }
@@ -610,6 +634,15 @@ export class Session {
   private advanceReplay(dt: number) {
     if (!this.tape || !this.playback.playing) return
     const time = Math.min(this.tape.end, this.playback.time + dt * this.playback.rate)
+    // Only continuous playback can cross a cue. A scrub or photo never
+    // dispatches the live race's events or restarts its music.
+    const race = this.race.value
+    if (race?.dream) {
+      for (const event of race.events) {
+        if (event.time <= this.playback.time || event.time > time) continue
+        if (event.type === 'dreamRadio' || event.type === 'dreamFall') this.audio.event(event.type, event.value)
+      }
+    }
     this.tape.seek(time)
     this.playback.time = time
     if (time >= this.tape.end) {
@@ -809,10 +842,12 @@ export class Session {
     for (const key of Object.keys(messages) as Area[])
       if (race.elapsed >= messages[key]!.until) delete messages[key]
     if (race.result) {
-      const bonus = this.inCup ? completeRound(this.profile, race) : 0
-      this.rewards.value = finishEvent(this.profile, race.result, race.result.distance, undefined, bonus)
-      if (!this.rewards.value.saved)
-        this.toast(t('存档空间不足，本次纪录可能无法保存', 'Storage full. This result may not be saved.'))
+      if (!race.dream) {
+        const bonus = this.inCup ? completeRound(this.profile, race) : 0
+        this.rewards.value = finishEvent(this.profile, race.result, race.result.distance, undefined, bonus)
+        if (!this.rewards.value.saved)
+          this.toast(t('存档空间不足，本次纪录可能无法保存', 'Storage full. This result may not be saved.'))
+      }
       if (!race.elimination) {
         this.finishDrive = new FinishDrive(race)
         this.renderer?.setRaceView(this.finishDrive.view)

@@ -1,20 +1,47 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Monitor, Volume2, Gamepad2, RotateCcw, Check, ChevronLeft, ChevronRight, Play } from '@lucide/vue'
+import {
+  Monitor,
+  Volume2,
+  Gamepad2,
+  RotateCcw,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Play,
+  Keyboard,
+  MousePointer2,
+  Pointer,
+} from '@lucide/vue'
 import { isEnglish, t } from '../i18n'
 import { useSession } from '../session'
 import { isAndroidApp } from '../android'
 import { defaultSettings, type Settings } from '../game/profile'
+import type { LayoutMode } from '../game/controlLayout'
 import { songs } from '../audio'
 import TopBar from './TopBar.vue'
+import LayoutEditor from './LayoutEditor.vue'
+import KeyboardBindings from './KeyboardBindings.vue'
 const game = useSession()
 const s = game.profile.settings
 const tab = ref(0)
 const tabs = computed(() => [
   { icon: Monitor, name: t('显示与画面', 'Display'), en: 'DISPLAY' },
   { icon: Volume2, name: t('声音与电台', 'Audio'), en: 'AUDIO' },
+  { icon: Keyboard, name: t('按键设置', 'Controls'), en: 'CONTROLS' },
   { icon: Gamepad2, name: t('驾驶辅助', 'Driving'), en: 'DRIVING' },
 ])
+const modes = computed(
+  () =>
+    [
+      { mode: 'touch', name: t('触屏布局', 'Touch layout'), icon: Pointer },
+      { mode: 'desktop', name: t('桌面布局', 'Desktop layout'), icon: MousePointer2 },
+    ] as const
+)
+function editLayout(mode: LayoutMode) {
+  game.state.layoutMode = mode
+  game.go('layout')
+}
 const qualities = computed(
   () =>
     [
@@ -66,6 +93,7 @@ const seats = computed(() => [t('开阔', 'Wide'), t('均衡', 'Balanced'), t('�
 const keys: (keyof Settings)[][] = [
   ['quality', 'bloom', 'rain', 'blur', 'shake', 'minimalMotion', 'fps'],
   ['volume', 'music', 'sound', 'muted', 'song'],
+  [],
   ['camera', 'seat', 'assist', 'steering', 'stick', 'coach', 'autoGas', 'ghost'],
 ]
 const sensitivities = computed(
@@ -108,9 +136,10 @@ function disabled(key: string) {
 }
 </script>
 <template>
-  <main class="page screen shade settings-screen" data-page>
+  <LayoutEditor v-if="game.state.screen === 'layout'" />
+  <main v-else class="page screen shade settings-screen" data-page>
     <TopBar title="游戏设置" en="Settings">
-      <button class="text-button" @click="restore">
+      <button v-if="tab !== 2" class="text-button" @click="restore">
         <RotateCcw />
         {{ t('恢复本页默认', 'Reset tab') }}
       </button>
@@ -122,7 +151,7 @@ function disabled(key: string) {
           :key="i"
           :aria-pressed="tab === i"
           :class="{ current: i === tab }"
-          :data-default="i === 0 ? true : undefined"
+          :data-default="i === 0 && tab !== 2 ? true : undefined"
           @click="chooseTab(i)"
         >
           <component :is="tabInfo.icon" />
@@ -191,7 +220,15 @@ function disabled(key: string) {
               </small>
               <small v-if="option.key === 'minimalMotion'">
                 {{
-                  t('关闭镜头晃动、雨线、雨刷和动态模糊', 'Disables shake, rain streaks, wipers and motion blur')
+                  game.race.value?.dream || (!game.race.value && game.profile.event.mode === 'dream')
+                    ? t(
+                        '固定地平线，关闭坠落镜头，保留方向提示',
+                        'Steady horizon and route cues. No falling camera.'
+                      )
+                    : t(
+                        '关闭镜头晃动、雨线、雨刷和动态模糊',
+                        'Disables shake, rain streaks, wipers and motion blur'
+                      )
                 }}
               </small>
             </span>
@@ -253,6 +290,36 @@ function disabled(key: string) {
           <p v-if="game.state.device !== 'touch'" class="pref-text">
             {{ t('按 N 切换曲目，按 M 切换静音。', 'Press N to skip tracks and M to mute.') }}
           </p>
+        </template>
+        <template v-else-if="tab === 2">
+          <h3 class="eyebrow layout-heading">{{ t('屏幕按键', 'On-screen controls') }}</h3>
+          <p class="pref-text">
+            {{
+              t(
+                '拖动按键调整位置，单独设置大小和透明度。',
+                'Drag each button into place and adjust its size and opacity.'
+              )
+            }}
+          </p>
+          <div class="layout-choices">
+            <button
+              v-for="{ mode, name, icon } in modes"
+              :key="mode"
+              :aria-label="name"
+              :data-default="mode === game.state.layoutMode ? true : undefined"
+              @click="editLayout(mode)"
+            >
+              <component :is="icon" />
+              <span>
+                {{ name }}
+                <small>
+                  {{ Object.keys(game.layouts[mode]).length ? t('已自定义', 'Custom') : t('默认', 'Default') }}
+                </small>
+              </span>
+              <ChevronRight />
+            </button>
+          </div>
+          <KeyboardBindings />
         </template>
         <template v-else>
           <div class="setting-row">
@@ -417,6 +484,7 @@ function disabled(key: string) {
 }
 .tab-list {
   width: 27%;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: calc(8 * var(--u));
@@ -459,6 +527,71 @@ function disabled(key: string) {
 }
 .pref-box h3 {
   margin: 1.6em 0 0.92em;
+}
+.pref-box .layout-heading {
+  margin-top: 0.4em;
+}
+.layout-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.layout-choices button {
+  display: flex;
+  align-items: center;
+  gap: 0.9em;
+  background: linear-gradient(110deg, #283453eb, #171f34eb);
+  border-left: 3px solid var(--acid);
+  padding: 0.95em;
+  font-size: max(14px, calc(17 * var(--u)));
+  font-weight: 700;
+  text-align: left;
+}
+.layout-choices svg:first-child {
+  width: 1.52em;
+  height: 1.52em;
+  color: var(--acid);
+}
+.layout-choices svg:last-child {
+  margin-left: auto;
+}
+.layout-choices small {
+  display: block;
+  font-size: 0.83em;
+  margin-top: 0.12em;
+  font-weight: 500;
+  color: #bac6df;
+}
+@media (hover: hover) {
+  .layout-choices button:hover {
+    background: #2b3857;
+    color: var(--acid);
+  }
+}
+@media (max-width: 660px) {
+  .settings-screen .layout-choices button {
+    font-size: 13px;
+    gap: 0.6em;
+    padding: 0.82em 0.62em;
+  }
+  .settings-screen .layout-choices svg:last-child,
+  .settings-screen .tab-list svg {
+    display: none;
+  }
+}
+@media (max-aspect-ratio: 27/25) and (max-width: 660px) {
+  .settings-screen .tab-list button {
+    font-size: clamp(11px, 3.2vw, 15px);
+  }
+}
+@media (max-height: 360px) {
+  .settings-screen .tab-list button {
+    padding-block: 0.45em;
+    min-height: 38px;
+  }
+  .settings-screen .tab-list b {
+    display: none;
+  }
 }
 .setting-row {
   display: flex;

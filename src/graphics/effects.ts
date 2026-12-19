@@ -24,15 +24,21 @@ import { portalLight, tireWater, wetRoad } from './weather'
 const rainVertex = `attribute float atEnd;
   uniform float uTime;
   uniform vec3 uVelocity;
+  uniform mat3 uCityFrame;
+  uniform vec4 uHeadlights;
   uniform float uRain;
   varying float vAlpha;
   void main(){
     vec3 area=vec3(53.,17.,53.);
     vec3 motion=vec3(-1.8,-14.-position.y*.252,1.);
-    vec3 p=mod(position+motion*uTime-cameraPosition+area*.5,area)-area*.5;
+    // Rotate each drop around the local road, not around the map origin.
+    // This keeps the rain coherent through a bend and in all three mirrors.
+    vec3 anchor=vec3(uHeadlights.x,0.,uHeadlights.y);
+    vec3 eye=(cameraPosition-anchor)*uCityFrame+anchor;
+    vec3 p=mod(position+motion*uTime-eye+area*.5,area)-area*.5;
     float strength=fract(position.x*.617+position.z*.271);
-    p+=(motion-uVelocity)*atEnd*(.009+.013*strength);
     float k=1.-smoothstep(16.,26.,length(p.xz));
+    p=uCityFrame*p+(uCityFrame*motion-uVelocity)*atEnd*(.009+.013*strength);
     vAlpha=(.092+strength*.177)*k*mix(.91,.23,atEnd)*uRain;
     gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+p,1.);
   }`
@@ -205,6 +211,8 @@ export class EffectsSystem {
           uVelocity: this.motion,
           uTime: world.uniforms.uTime,
           uRain: new Uniform(1),
+          uCityFrame: world.uniforms.uCityFrame,
+          uHeadlights: world.uniforms.uHeadlights,
           uCockpit: new Uniform(0),
         },
       })
@@ -473,7 +481,7 @@ export class EffectsSystem {
         }
         prev.hit = driver.collision
       }
-      if (!car.root.visible) continue
+      if (!car.root.visible || race?.dream?.rescueRemaining) continue
       const { front, rear, outlets } = emitters[car.model]
       const fast = driver?.powered
       const throttle = driver?.throttle ?? 0
@@ -522,7 +530,7 @@ export class EffectsSystem {
         f.v.x *= drag
         f.v.z *= drag
       }
-      f.v.y -= f.gravity * ageStep
+      f.v.addScaledVector(this.world.uniforms.uGravity.value, f.gravity * ageStep)
       f.p.addScaledVector(f.v, ageStep)
       const radius = f.radius + f.expand * f.age,
         alpha = f.alpha * (1 - f.age / f.life)

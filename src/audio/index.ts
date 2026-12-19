@@ -82,6 +82,8 @@ export class GameAudio {
     if (name === 'boost' || name === 'pad' || name === 'exit') this.music?.accent(0.24, 0.117)
     if (name === 'turn' || name === 'warning') this.music?.accent(0.33, 0.149)
     if (name === 'draft') this.music?.accent(0.19, 0.108)
+    if (name === 'dreamRadio') this.music?.accent(value === 4 ? 0.7 : 0.51, value === 4 ? 1.04 : 0.54)
+    if (name === 'dreamFall') this.music?.accent(0.8, 0.53)
     if (name === 'impact' && (value ?? 0) > 0.41) this.music?.accent(0.39, 0.084)
     if (name === 'finish') this.music?.accent(0.64, 1)
     this.cues?.event(name, value, this.race?.player.model, this.race?.player.impactSide)

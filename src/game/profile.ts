@@ -2,10 +2,12 @@ import {
   cars,
   competitive,
   courses,
+  dreamSetup,
   glows,
   modes,
   opponents,
   paints,
+  rankedModes,
   type EventSetup,
   type Mode,
   type PaintJob,
@@ -148,6 +150,7 @@ export function loadProfile(reduced = false, storage?: LocalData) {
     if (ev.rival !== undefined || p.event.mode === 'duel')
       p.event.rival = numberIn(ev.rival, 1, opponents.length, 3)
     p.event.difficulty = numberIn(ev.difficulty, 0, 2, 1)
+    if (p.event.mode === 'dream') Object.assign(p.event, dreamSetup(p.event.difficulty))
   }
   for (const [i, job] of p.garage.entries()) {
     const val = data.garage?.[i]
@@ -285,6 +288,7 @@ export function recordKey(event: EventSetup) {
   return difficulty + '-' + event.laps
 }
 export function bestFor(p: Profile, course: number, mode: Mode, archived = false): Best | undefined {
+  if (mode === 'dream') return
   const table = archived ? p.archive : p.records
   if (!competitive(mode)) return table[course + '-' + mode]
   const entries = Object.entries(table).filter(([k]) => k.startsWith(course + '-' + mode + '-'))
@@ -293,13 +297,17 @@ export function bestFor(p: Profile, course: number, mode: Mode, archived = false
 }
 export function medals(p: Profile, archived = false) {
   const count = [0, 0, 0, 0]
-  for (const i of courses.keys())
-    for (const m of modes.slice(0, archived ? 3 : modes.length)) count[bestFor(p, i, m.id, archived)?.medal ?? 0]++
+  const events = archived ? rankedModes.slice(0, 3) : rankedModes
+  for (const i of courses.keys()) for (const m of events) count[bestFor(p, i, m.id, archived)?.medal ?? 0]++
   return count
 }
 export const level = (p: Profile) => Math.floor(p.xp / 1000) + 1
 
 export function finishEvent(p: Profile, r: RaceResult, distance: number, storage?: LocalData, bonus = 0) {
+  // Dream runs live entirely on the results screen and its tape. Guard this
+  // boundary as well as the session so a future caller cannot award XP.
+  if (r.setup.mode === 'dream')
+    return { record: false, xp: 0, bonus: 0, prev: undefined, levelUp: false, saved: true }
   // In a lost duel the clock belongs to the winner. Reward a closer finish,
   // not a quicker opponent. An actual win still ranks above every loss.
   const byDistance = r.setup.mode === 'elimination' || (r.setup.mode === 'duel' && r.position !== 1)

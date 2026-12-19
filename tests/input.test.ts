@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Controls, type Action, type Button, type Device } from '../src/game/controls'
+import { bindKey, keyLabel, keyShortcut, loadKeys, resetKeys } from '../src/game/keyBindings'
 import { RaceClock } from '../src/game/clock'
 import { defaultSettings } from '../src/game/profile'
 import { Race } from '../src/game/race'
@@ -15,7 +16,14 @@ function driver() {
     buttons: Array.from({ length: 17 }, () => ({ value: 0 })),
   }
   const bus = new EventTarget()
-  const globals = { window: bus, navigator: { getGamepads: () => [pad] }, HTMLInputElement: class {} }
+  const prefs = new Map<string, string>()
+  const context = { driving: true }
+  const globals = {
+    window: bus,
+    navigator: { getGamepads: () => [pad] },
+    HTMLInputElement: class {},
+    localStorage: { getItem: prefs.get.bind(prefs), setItem: prefs.set.bind(prefs) },
+  }
   const restore = Object.entries(globals).map(([key, value]) => {
     const previous = Object.getOwnPropertyDescriptor(globalThis, key)
     Object.defineProperty(globalThis, key, { configurable: true, value })
@@ -37,7 +45,8 @@ function driver() {
     },
     d => devices.push(d),
     () => {},
-    sample
+    sample,
+    () => context.driving
   )
   function key(code: string, timeStamp: number, repeat = false) {
     const e = new Event('keydown', { cancelable: true })
@@ -47,6 +56,9 @@ function driver() {
       repeat: { value: repeat },
     })
     bus.dispatchEvent(e)
+  }
+  function release(code: string) {
+    bus.dispatchEvent(Object.assign(new Event('keyup'), { code }))
   }
   function button(i: number, value: number, at: number) {
     pad.buttons[i].value = value
@@ -84,6 +96,9 @@ function driver() {
     controls,
     settings,
     key,
+    release,
+    prefs,
+    context,
     button,
     touch,
     draw,
@@ -94,6 +109,7 @@ function driver() {
     devices,
     dispose() {
       controls.dispose()
+      resetKeys()
       for (const reset of restore) reset()
     },
   }
@@ -107,6 +123,65 @@ function simulate<T>(run: (d: ReturnType<typeof driver>) => T) {
     d.dispose()
   }
 }
+
+test('remapped keys work during loading and driving while menu shortcuts and backup arrows stay fixed', () => {
+  simulate(({ key, release, controls, context, settings, actions, resume }) => {
+    const input = () => controls.read(settings)
+    bindKey('gas', 'KeyI')
+    context.driving = false
+    key('KeyI', 1)
+    key('KeyW', 2)
+    assert.deepEqual(actions, ['up'])
+    assert.equal(input().manualGas, false)
+
+    context.driving = true
+    key('KeyI', 3)
+    resume(5)
+    assert.equal(input().manualGas, true)
+    release('KeyI')
+    key('KeyW', 6)
+    assert.equal(input().manualGas, false)
+    key('ArrowUp', 7)
+    assert.equal(input().manualGas, true)
+    resume(8, false)
+    assert.equal(input().manualGas, false)
+
+    assert.equal(bindKey('rear', 'ShiftRight')?.swapped, 'nitro')
+    assert.equal(keyLabel('nitro'), 'Q')
+    key('ShiftLeft', 9)
+    key('ShiftRight', 10)
+    release('ShiftLeft')
+    assert.equal(controls.rear, true)
+    release('ShiftRight')
+    assert.equal(controls.rear, false)
+    key('KeyQ', 11)
+    assert.equal(input().nitro, true)
+  })
+})
+
+test('keyboard preferences reject reserved and corrupt bindings, reset, and survive blocked writes in memory', () => {
+  simulate(({ prefs }) => {
+    const defaults = loadKeys()
+    for (const code of ['KeyP', 'KeyR', 'KeyC', 'KeyF', 'KeyV', 'Enter', 'Escape', 'ArrowLeft'])
+      assert.equal(bindKey('gas', code), undefined)
+    assert.equal(prefs.size, 0)
+    assert.equal(bindKey('gas', 'KeyI')?.saved, true)
+    assert.equal(keyShortcut('gas'), 'I ArrowUp')
+    assert.deepEqual(loadKeys(), { ...defaults, gas: 'KeyI' })
+    for (const raw of ['{', '{}', ...['KeyS', 'KeyM', 5].map(gas => JSON.stringify({ ...defaults, gas }))]) {
+      prefs.set('nightrush.keyboard', raw)
+      assert.deepEqual(loadKeys(), defaults)
+    }
+    assert.equal(resetKeys(), true)
+    assert.equal(keyLabel('gas'), 'W')
+    localStorage.setItem = () => {
+      throw new Error('Storage full')
+    }
+    assert.equal(bindKey('gas', 'Numpad8')?.saved, false)
+    assert.equal(keyLabel('gas'), 'Num8')
+    assert.deepEqual(loadKeys(), defaults)
+  })
+})
 
 test('RT launch uses the gamepad timestamp across render rates even with automatic gas', () => {
   for (const hz of [30, 60, 120])

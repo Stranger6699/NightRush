@@ -4,6 +4,7 @@ uniform vec3 uPrimary;
 uniform vec3 uSecondary;
 uniform float uRain;
 uniform float uTravel;
+uniform vec2 uRainAxis;
 varying vec2 vUV;
 varying vec3 vPoint;
 varying vec3 vNormal;
@@ -12,16 +13,27 @@ varying vec3 vNormal;
 // The pattern is measured along the car, independent of the camera pose.
 vec2 droplets(vec2 p){
   vec2 q=13.*p;
-  q.x-=uTravel*.023;
-  q.y+=uTravel*.0013;
+  bool tilted=dot(uRainAxis,uRainAxis)>.001;
+  q.x-=uTravel*(tilted?.009:.023);
+  if(!tilted) q.y+=uTravel*.0013;
   vec3 v=fract(floor(q).xyx*vec3(.1031,.11369,.13787));
   v+=dot(v,v.yzx+19.19);
   vec3 seed=fract((v.xxy+v.yzz)*v.zyx);
   vec2 d=fract(q)-.15-.70*seed.xy;
-  d.x*=.75;
+  float life=1.;
+  if(tilted) {
+    // Stagger the beads. Rotating a travelled distance of several kilometres
+    // here would make the window flicker as the car turns onto a wall.
+    float phase=fract(seed.z*17.+uTravel*(.008+.006*seed.x));
+    life=smoothstep(.0,.15,phase)*(1.-smoothstep(.74,1.,phase));
+    vec2 slide=vec2(.14+.53*abs(uRainAxis.x),.58*uRainAxis.y);
+    d=fract(q)-.32-.36*seed.xy-slide*(phase-.5);
+  }
+  d.x*=.75-.37*abs(uRainAxis.x);
+  d.y*=1.-.34*max(0.,uRainAxis.y);
   float radius=.019+.036*seed.z;
   float aa=clamp(length(fwidth(q)),.006,.08);
-  float wet=uRain*smoothstep(.26,.41,seed.z);
+  float wet=uRain*life*smoothstep(.26,.41,seed.z);
   return vec2((1.-smoothstep(radius-aa,radius+aa,length(d)))*wet,smoothstep(-.018,.035,d.y));
 }
 

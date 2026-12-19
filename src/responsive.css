@@ -2530,15 +2530,215 @@
     padding-inline: 0.46em;
   }
 }
-@media (max-width: 365px) {
+/* Keep the six event modes grouped in reading order on narrow panels. */
+@container (min-width: 386px) and (max-width: 446px) {
+  .event-screen .event-mode .segment button {
+    padding-inline: 0.2em;
+    font-size: clamp(11px, 3.12cqi, 13px);
+  }
+}
+@container (max-width: 385px) {
   .event-screen .event-mode .segment {
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .event-screen .event-mode .segment button {
-    grid-column: span 2;
+}
+@media (max-width: 505px) and (orientation: landscape) {
+  .event-screen .events-bottom .start-race {
+    width: 80px;
+    padding: 0;
+    font-size: 13px;
   }
-  .event-screen .event-mode .segment button:nth-child(n + 4) {
-    grid-column: span 3;
+  .event-screen .start-race svg {
+    display: none;
+  }
+  .event-screen .event-summary {
+    width: 100%;
+    margin-left: 0;
+  }
+}
+@media (min-width: 440px) and (max-width: 795px) and (min-aspect-ratio: 27/25) and (max-height: 520px) {
+  .event-screen.dream-event .event-img {
+    left: 35%;
+    top: 38%;
+    height: min(76vh, 42vw);
+    mask-image:
+      linear-gradient(90deg, transparent, black 24%), linear-gradient(transparent, black 15% 84%, transparent);
+    mask-composite: intersect;
+  }
+  .event-screen.dream-event .event-summary {
+    width: 56vw;
+  }
+  .dream-event .dream-stages:lang(en),
+  .dream-event .dream-rules:lang(en) {
+    font-family: var(--condensed);
+  }
+  .dream-event .event-mode {
+    margin-block: 6px;
+  }
+  .dream-event .dream-stages {
+    height: 54px;
+  }
+  .dream-event .dream-stages em {
+    display: none;
+  }
+  .dream-event .event-stats {
+    gap: 0.8em;
+    font-size: 11px;
+  }
+}
+@media (max-aspect-ratio: 27/25) and (max-height: 710px) {
+  .dream-event .dream-stages {
+    height: 64px;
+  }
+  .dream-event .dream-rules {
+    height: 36px;
+  }
+}
+@media (max-aspect-ratio: 27/25) and (max-height: 580px),
+  (max-width: 505px) and (orientation: landscape),
+  (max-width: 304px) {
+  .event-screen .course-map {
+    display: none;
+  }
+  .dream-event .event-mode {
+    margin: 6px 0;
+  }
+  .dream-event .dream-stages {
+    height: 56px;
+  }
+  .dream-event .dream-stages svg {
+    height: 27px;
+  }
+  .dream-event .dream-rules {
+    height: 29px;
+  }
+}
+@media (max-aspect-ratio: 27/25) and (max-height: 520px), (max-height: 330px) {
+  .dream-event .event-mode p,
+  .dream-event .dream-rules {
+    display: none;
+  }
+  .dream-event .dream-stages {
+    height: 34px;
+  }
+  .dream-event .dream-stages > div {
+    display: flex;
+    justify-content: center;
+  }
+  .dream-event .dream-stages em {
+    display: none;
+  }
+  .dream-event .dream-stages:lang(en) > div {
+    font-family: var(--condensed);
+  }
+}
+@media (max-width: 439px) and (orientation: landscape), (max-width: 304px) {
+  .event-screen .event-car {
+    font-size: 0;
+    width: 38px;
+    justify-content: center;
+  }
+  .event-screen:lang(en) .event-car svg:first-child,
+  .event-screen .event-car svg:first-child {
+    display: block;
+    width: 18px;
+    height: 18px;
+  }
+  .event-screen .event-car svg:last-child {
+    display: none;
+  }
+}
+@media (max-width: 439px) and (orientation: landscape) {
+  .event-screen .event-summary.is-duel .event-stats {
+    position: static;
+    margin-top: 0;
+  }
+  .event-screen:lang(en) .is-duel .race-options {
+    display: block;
+  }
+  .event-screen:lang(en) .track-button b,
+  .event-screen .track-button b {
+    width: 100%;
+    text-align: center;
+    left: 0;
+    font-size: 11px;
+    line-height: 1;
+    letter-spacing: 0;
+  }
+  .event-screen.dream-event .event-img {
+    left: 48%;
+    height: 29vw;
+    top: 2%;
+    transform: none;
+  }
+  .event-screen.dream-event:before {
+    background: linear-gradient(90deg, #070b15 43%, transparent 66%), linear-gradient(transparent 20%, #070b15 42%);
+  }
+}
+@media (max-height: 290px) {
+  .dream-event .event-summary h2 {
+    font-size: 18px;
+  }
+  .dream-event .event-stats,
+  .dream-event .course-map {
+    display: none;
+  }
+  .dream-event .event-mode {
+    margin: 2px 0;
+  }
+  .dream-event .dream-stages {
+    height: 24px;
+  }
+  .dream-event .dream-stages svg {
+    display: none;
+  }
+}
+
+/* The second row in Dream Race shows the safe lane as well as the bend. */
+@media (max-aspect-ratio: 27/25) and (max-height: 710px) {
+  .hud.dream:not(.cockpit) .hud-progress {
+    top: calc(var(--edge) + 73px);
+  }
+  .hud.dream:not(.cockpit) .instrument {
+    top: calc(var(--edge) + 164px);
+  }
+}
+@media (min-aspect-ratio: 27/25) and (max-width: 565px) {
+  .hud.dream:not(.cockpit) .pace-stack {
+    top: 41px;
+  }
+}
+@media (max-width: 450px) and (orientation: landscape) {
+  .hud.dream.touch:not(.cockpit) .instrument {
+    top: 52px;
+    right: auto;
+    left: var(--gutter);
+    scale: 0.7;
+    transform-origin: top left;
+  }
+  .hud.dream.touch .tacho {
+    width: 80px;
+    height: 52px;
+  }
+  .hud.dream.touch .speed {
+    font-size: 34px;
+    top: 0;
+  }
+  .hud.dream.touch .tacho :is(.nitro, .gear, .dial) {
+    display: none;
+  }
+  .hud.dream:not(.cockpit) .pace-stack {
+    top: 49px;
+  }
+}
+@media (max-height: 315px) {
+  .hud.dream.cockpit:has(.dream-gap) .instrument {
+    display: none;
+  }
+  .hud.dream.touch.cockpit .timing {
+    top: 5px;
+    left: auto;
+    right: var(--gutter);
   }
 }

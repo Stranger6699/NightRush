@@ -23,7 +23,7 @@ export function outsideBend(track: Track, s: number, side: number) {
 
 // Join each profile to the next road sample, including the last-to-first
 // segment. Wall UVs are in metres so the concrete never stretches on a hill.
-export function fence(b: Batch, t: Track, i: number, side: number, covered: boolean) {
+export function fence(b: Batch, t: Track, i: number, side: number, covered: boolean, withPavement = true) {
   const p = t.nodes[i]
   const q = t.nodes[(i + 1) % t.count]
   const s = i * t.step
@@ -64,11 +64,18 @@ export function fence(b: Batch, t: Track, i: number, side: number, covered: bool
     if (i % 2 === 0) b.box(...a(0.633, 1.506), 0.085, 0.8, 0.073, steel, p.yaw)
     if (i % 24 === 7) b.box(...c(0.633, 1.506), 0.085, 0.8, 0.073, steel, q.yaw)
   }
-  if (t.index === 0 && !covered) {
-    b.quad(a(0.86, 0.16), a(11, 0.16), c(11, 0.16), c(0.86, 0.16), [0x505268, 14], [0.86, s, 11, s + t.step])
-    ribbon(11, 0.16, 11, -0.4, steel)
-    b.quad(a(11, 0), a(40, 0), c(40, 0), c(11, 0), [0x373449, 27], [11, s, 40, s + t.step])
-  }
+  if (t.index === 0 && !covered && withPavement) pavement(b, t, i, side)
+}
+
+// The pedestrian street belongs to the buildings. The guardrail belongs to
+// the deck even when it peels away from its original street in Dream Race.
+export function pavement(b: Batch, t: Track, i: number, side: number) {
+  const s = i * t.step
+  const a = (dx: number, h: number) => place(t.nodes[i], side * (t.half + dx), h)
+  const c = (dx: number, h: number) => place(t.nodes[(i + 1) % t.count], side * (t.half + dx), h)
+  b.quad(a(0.86, 0.16), a(11, 0.16), c(11, 0.16), c(0.86, 0.16), [0x505268, 14], [0.86, s, 11, s + t.step])
+  b.quad(a(11, 0.16), c(11, 0.16), c(11, -0.4), a(11, -0.4), steel, [s, 0.16, s + t.step, -0.4])
+  b.quad(a(11, 0), a(40, 0), c(40, 0), c(11, 0), [0x373449, 27], [11, s, 40, s + t.step])
 }
 
 export function lightPole(b: Batch, p: RoadPoint, t: Track, side: number) {

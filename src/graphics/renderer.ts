@@ -1,5 +1,6 @@
 import { PerspectiveCamera, Vector3 } from 'three'
-import { angleDiff, clamp, damp, mix, smooth } from '../game/math'
+import { angleDiff, clamp, damp, mix, mod, smooth } from '../game/math'
+import { dreamMetres } from '../game/dream'
 import { type PaintJob } from '../game/catalog'
 import { drivingCamera, type Profile, type Settings } from '../game/profile'
 import type { Race } from '../game/race'
@@ -7,6 +8,7 @@ import { City } from './architecture'
 import { disposeModels } from './body'
 import { cabinMounts } from './carProfile'
 import { Circuit } from './circuit'
+import { fallProgress } from './dreamFrame'
 import { Cockpit } from './cockpit'
 import { EffectsSystem } from './effects'
 import { cockpitSeats, cockpitZoom, shoulderCheck } from './interior'
@@ -53,6 +55,7 @@ export class GameRenderer {
   private ghost?: CarModel
   private anchor = new Vector3()
   private readonly goal = new Vector3()
+  private readonly gravity = new Vector3()
   private normal = new Vector3(0, 1, 0)
   private time = 0
   private boost = 0
@@ -98,7 +101,10 @@ export class GameRenderer {
     const low = this.output.detail === 'low'
     if (low !== this.lowPower) {
       this.lowPower = low
-      if (this.world.lighting && this.circuit) this.circuit.capture(this.output.renderer, low)
+      if (this.world.lighting && this.circuit) {
+        if (this.circuit.dream) this.road.setDream(0, 0, false, low, 0)
+        this.circuit.capture(this.output.renderer, low)
+      }
     }
   }
 
@@ -149,14 +155,18 @@ export class GameRenderer {
   }
 
   async loadRace(race: Race, job: PaintJob, report: (n: number) => Promise<void>) {
-    const restart = this.race?.track === race.track
+    const restart = this.race?.track === race.track && !!this.race.dream === !!race.dream
     if (!restart) {
       this.clear()
       this.world.setWeather(race.track.index)
       this.road = new Road(this.world, race.track)
-      this.circuit = new Circuit(this.city, race.track, this.lowPower)
+      this.circuit = new Circuit(this.city, race.track, this.lowPower, !!race.dream)
       await this.circuit.build(report)
       this.circuit.capture(this.output.renderer, this.lowPower)
+      if (this.circuit.dream) {
+        await this.road.prepareDream()
+        this.circuit.dream.bindRoad()
+      }
     } else {
       this.effects.reset()
       for (const car of this.cars) car.dispose()
@@ -196,8 +206,7 @@ export class GameRenderer {
   // Reset temporal effects on discontinuities without rebuilding the city.
   setRaceView(race: Race) {
     this.race = race
-    this.effects.reset()
-    this.cameraReady = false
+    this.resetCamera()
     if (this.ghost) this.ghost.root.visible = false
     this.world.uniforms.uTunnel.value = Number(race.track.inTunnel(race.player.s))
   }
@@ -438,7 +447,14 @@ export class GameRenderer {
     const step = view.frozen ? 0 : dt * (view.replay?.rate ?? 1)
     this.driveOrbit(dt, settings)
     this.time += step
-    this.world.uniforms.uTime.value = this.time
+    const dream = race?.dream
+    const lap = race && dream && !dream.awake ? race.lap : 0
+    const metres = race && dream ? (lap ? dreamMetres(race) : mod(race.player.s, race.track.length)) : 0
+    const remaining = dream?.rescueRemaining ?? 0
+    const fall = fallProgress(remaining)
+    const drop = settings.minimalMotion ? 0 : fall * fall
+    this.world.uniforms.uBlackout.value = Number(remaining > 0)
+    this.world.uniforms.uTime.value = race && dream ? race.elapsed : this.time
     this.city.clock.value = settings.minimalMotion ? 0 : (race?.elapsed ?? this.time)
     this.world.uniforms.uWeatherTime.value = this.city.clock.value
     // A portrait window temporarily falls back to chase without overwriting
@@ -447,25 +463,44 @@ export class GameRenderer {
     const inside = view.mode === 'play' && cam === 3
     this.camera.zoom = inside ? cockpitZoom(this.camera.aspect) : 1
     if (race) {
+      if (dream) this.road.setDream(lap, metres, settings.minimalMotion, this.lowPower, race.elapsed)
       this.prepareCars(race, view.mode === 'result' ? this.cinematic : 0)
+      if (drop) {
+        // Only displace the rendered chassis. Recordings and the on-road
+        // physics pose stay at the exact edge until the rescue cut.
+        const root = this.cars[0].root
+        root.position.y -= 4.2 * drop
+        root.rotateX(-0.32 * drop)
+      }
       this.circuit?.street.update(race.player.s, this.city.clock.value, this.lowPower)
       if (view.replay && view.replay.camera !== 4)
-        positionReplayCamera(this.camera, race, view.replay.camera, view.replay.time)
+        positionReplayCamera(this.camera, race, view.replay.camera, view.replay.time, settings.minimalMotion)
       else if (view.mode === 'result' || view.mode === 'photo' || view.replay) this.photo(race, view, settings, dt)
       else this.follow(race, view, settings, step, cam)
+      if (drop && !inside && (view.mode !== 'play' || cam < 2 || view.lookBack)) {
+        this.camera.position.y -= 0.91 * drop
+        this.camera.rotateX(-0.13 * drop)
+      }
       this.cockpit?.update(inside, race, this.cars[0], this.camera, settings.minimalMotion, view.lookBack)
     } else this.studio(view, settings, dt)
     this.lastView = view.mode
     this.camera.updateProjectionMatrix()
     if (race) {
-      this.circuit?.update(this.camera.position, race.player.s, this.lowPower)
+      this.circuit?.update(this.camera.position, race.player.s, this.lowPower, lap, metres, settings.minimalMotion)
+      if (dream) {
+        // Project actual gravity, including for rear-view and orbit cameras.
+        this.camera.updateMatrixWorld()
+        this.gravity.copy(this.world.uniforms.uGravity.value).transformDirection(this.camera.matrixWorldInverse)
+        if (settings.minimalMotion) this.world.lens.rainAxis.set(0, 0)
+        else this.world.lens.rainAxis.set(this.gravity.x, this.gravity.y)
+      }
       // Keep full detail for close-ups, including a rival framed in a replay.
       // The same level is used by the main pass and the wet road reflection.
       const range = Math.max(10, (this.output.heightPx * this.camera.projectionMatrix.elements[5]) / 112)
       for (const car of this.cars) if (car.root.visible) car.selectDetail(this.camera.position, range)
       if (this.ghost?.root.visible) this.ghost.selectDetail(this.camera.position, range)
     }
-    const isMoving = race && view.mode === 'play' && !settings.minimalMotion
+    const isMoving = race && view.mode === 'play' && !settings.minimalMotion && !remaining
     this.effects.update(
       this.cars,
       race,
@@ -505,6 +540,11 @@ export class GameRenderer {
       hit: isMoving ? race.player.collision : 0,
       blur: settings.blur ? 0.79 : 0,
       bloom: settings.bloom ? 1 : 0,
+      fade:
+        dream && race
+          ? (settings.minimalMotion ? 0.56 : 1) *
+            Math.max(smooth(0, 0.81, fall), 1 - smooth(0, 0.15, race.elapsed - dream.lastRescueAt))
+          : 0,
     })
     if (view.mode === 'play' && view.countdown === 0 && step > 0 && !view.frozen) this.output.meter(step)
   }

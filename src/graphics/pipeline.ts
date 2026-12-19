@@ -47,7 +47,7 @@ const filterFrag = `varying vec2 vUv;
   }`
 
 export type { RenderGrade } from './renderBudget'
-export type Effects = { speed: number; boost: number; hit: number; blur: number; bloom: number }
+export type Effects = { speed: number; boost: number; hit: number; blur: number; bloom: number; fade: number }
 
 export class Pipeline {
   readonly renderer: WebGLRenderer
@@ -91,6 +91,7 @@ export class Pipeline {
       uAA: new Uniform(1),
       uExposure: new Uniform(1),
       uMist: new Uniform(0),
+      uFade: new Uniform(0),
       uCockpit: new Uniform(0),
     },
   })
@@ -109,6 +110,7 @@ export class Pipeline {
         uCockpit: this.finish.uniforms.uCockpit,
         uSpeed: this.finish.uniforms.uSpeed,
         uTravel: new Uniform(0),
+        uRainAxis: new Uniform(new Vector2()),
         uWipe: new Uniform([0, 0, 0]),
         uGlassToClip: new Uniform<Matrix4 | null>(null),
         uPane: new Uniform<Texture | null>(null),
@@ -322,6 +324,7 @@ export class Pipeline {
     uni.uBloom.value = fx.bloom
     uni.uExposure.value = world.lens.exposure
     uni.uMist.value = world.lens.mist
+    uni.uFade.value = fx.fade
     uni.uCockpit.value = Number(world.lens.cockpit)
     // The transparent point sprites render after the final opaque triangle.
     // They refract the same HDR target without an extra full-screen pass.
@@ -329,12 +332,13 @@ export class Pipeline {
     if (this.drops.visible) {
       this.drops.geometry.setDrawRange(0, this.detail === 'low' || world.uniforms.uReduced.value ? 170 : 420)
       this.drops.material.uniforms.uTravel.value = world.lens.travel
+      this.drops.material.uniforms.uRainAxis.value = world.lens.rainAxis
       this.drops.material.uniforms.uWipe.value = world.lens.wipers
       this.drops.material.uniforms.uGlassToClip.value = world.lens.glassToClip
       this.drops.material.uniforms.uPane.value = world.lens.pane
       this.drops.material.uniforms.uGlass.value = world.lens.glass
       this.drops.material.uniforms.uSpindles.value = world.lens.spindles
-      this.drops.material.uniforms.uStrength.value = world.lens.drops
+      this.drops.material.uniforms.uStrength.value = world.lens.drops * (1 - fx.fade)
     }
     r.setRenderTarget(null)
     r.render(this.tri, this.ortho)

@@ -1,7 +1,9 @@
 import { Euler, Quaternion, Vector3, type PerspectiveCamera } from 'three'
+import { dreamMetres } from '../game/dream'
 import type { Vehicle } from '../game/vehicle'
 import { clamp, mix, smooth } from '../game/math'
 import type { Race } from '../game/race'
+import { cityAngle } from './dreamFrame'
 
 export const replayCameras = ['自动运镜', '跟车', '前方跟拍', '高位俯拍', '自由环绕'] as const
 
@@ -32,7 +34,7 @@ const bounds = [
 // projected corner first reaches the safe area. No state persists after a seek.
 const excess = (v: number) => (v <= 0 ? 0 : v < 0.04 ? (v * v) / 0.08 : v - 0.02)
 
-function frameCar(c: PerspectiveCamera, p: Vehicle) {
+function frameCar(c: PerspectiveCamera, p: Vehicle, wallRide = false) {
   inverse.copy(c.quaternion).invert()
   center.set(p.x, p.y, p.z).sub(c.position).applyQuaternion(inverse)
   chassis.setFromEuler(angles.set(p.pitch, -p.yaw, 0)).premultiply(inverse)
@@ -51,20 +53,45 @@ function frameCar(c: PerspectiveCamera, p: Vehicle) {
     bottom = Math.max(bottom, y)
   }
   const width = c.aspect
-  const half = Math.max(Math.tan((c.fov * Math.PI) / 360), (right - left) / (1.69 * width), (bottom - top) / 1.06)
+  // In a very wide window the central Highlights button rises into the
+  // bottom of the portrait-shaped silhouette of a car on the wall.
+  const reserve = wallRide ? smooth(1.78, 2.13, width) * 0.093 : 0
+  const half = Math.max(
+    Math.tan((c.fov * Math.PI) / 360),
+    (right - left) / (1.69 * width),
+    (bottom - top) / (1.06 - 2 * reserve)
+  )
   const dx = excess(right / (2 * half * width) - 0.425) - excess(-0.425 - left / (2 * half * width))
-  const dy = excess(bottom / (2 * half) - 0.221) - excess(-0.326 - top / (2 * half))
+  const dy = excess(bottom / (2 * half) - 0.221 + reserve) - excess(-0.326 - top / (2 * half))
   c.fov = (Math.atan(half) * 360) / Math.PI
   if (dx || dy) c.setViewOffset(width, 1, width * dx, dy, width, 1)
 }
 
 // Position cameras in track coordinates. Every shot is a pure function of
 // race time and pose, so scrubbing back lands on exactly the same framing.
-export function positionReplayCamera(c: PerspectiveCamera, race: Race, mode: number, seconds: number) {
+export function positionReplayCamera(
+  c: PerspectiveCamera,
+  race: Race,
+  mode: number,
+  seconds: number,
+  reduced = false
+) {
   const p = race.player
   const track = race.track
   const cycle = seconds % 24
-  const shot = mode || (cycle < 4.5 ? 2 : cycle < 9 ? 5 : cycle < 14 ? 3 : cycle < 19 ? 1 : 6)
+  let shot = mode || (cycle < 4.5 ? 2 : cycle < 9 ? 5 : cycle < 14 ? 3 : cycle < 19 ? 1 : 6)
+  const s = race.dream ? dreamMetres(race) : 0
+  if (!mode && race.dream) {
+    // Two long takes with a fixed city horizon show the wall ride and
+    // inverted tunnel from outside. At a gap, keep left/right driver-relative.
+    if (reduced) shot = 1
+    else if (race.lap === 2 && s >= 100 && s < 950) shot = 7
+    else if (race.lap === 3) {
+      if (s >= 1160 && s < 1950) shot = 7
+      else if ((s >= 215 && s < 825) || (s >= 1950 && s < 2440)) shot = 3
+      else if (s >= 2440) shot = 1
+    }
+  }
   const phase = seconds * 0.52
   const motion = mode === 0 ? 1 : 0.32
   const tall = 1 - smooth(0.5, 1.46, c.aspect)
@@ -77,7 +104,16 @@ export function positionReplayCamera(c: PerspectiveCamera, race: Race, mode: num
   let fov = 53 + speed * 4,
     bank = 0,
     aimY = 0.59
-  if (shot === 2) {
+  if (shot === 7) {
+    const phase = smooth(0, 1, race.lap === 2 ? (s - 100) / 850 : (s - 1160) / 790)
+    distance = -8.95 + phase * 1.68
+    offset = p.offset * 0.96 + (race.lap === 2 ? -2.5 : 2.65) * Math.cos(phase * Math.PI)
+    aim = 1.19
+    rise = 1.95 + 0.6 * Math.cos(phase * Math.PI)
+    aimY = 0.92
+    fov = 45.5
+    bank = -cityAngle(race.lap, s, false)
+  } else if (shot === 2) {
     distance = 9.25 + motion * (2.24 + Math.sin(phase) * 2.06)
     offset =
       p.offset * 0.48 + (2.84 + motion * 1.53 * Math.sin(phase * 0.78)) * (Math.floor(seconds / 24) % 2 ? -1 : 1)
@@ -125,7 +161,7 @@ export function positionReplayCamera(c: PerspectiveCamera, race: Race, mode: num
   c.position.set(at.x, at.y + rise, at.z)
   const target = track.at(p.s + aim, p.offset * 0.92)
   c.lookAt(mix(p.x, target.x, 0.94), target.y + aimY, mix(p.z, target.z, 0.94))
-  c.rotateZ(bank)
+  c.rotateZ(race.dream && reduced ? 0 : bank)
   c.fov = fov + (shot === 6 ? 35 : 17) * tall
-  frameCar(c, p)
+  frameCar(c, p, shot === 7)
 }

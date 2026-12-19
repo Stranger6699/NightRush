@@ -12,9 +12,10 @@ import {
   Trophy,
   Medal,
   CircleGauge,
+  Timer,
 } from '@lucide/vue'
 import { useSession } from '../session'
-import { label, lapsText, t } from '../i18n'
+import { dreamStage, label, lapsText, t } from '../i18n'
 import { cars, competitive, courses, difficultyNames, modes, opponents } from '../game/catalog'
 import { intText, timeText, two } from '../game/math'
 import { bestFor, recordKey } from '../game/profile'
@@ -23,12 +24,16 @@ import { trackFor } from '../game/track'
 import TopBar from './TopBar.vue'
 import TrackMap from './TrackMap.vue'
 import Flag from './Flag.vue'
+import DreamSurface from './DreamSurface.vue'
+import DreamCars from './DreamCars.vue'
 const game = useSession()
 const { profile: p } = game
 const config = p.event
 const car = computed(() => cars[p.car])
 const course = computed(() => courses[config.course])
 const mode = computed(() => modes.find(m => m.id === config.mode)!)
+const dream = computed(() => config.mode === 'dream')
+const cover = computed(() => (dream.value ? 'dream' : 'track-' + config.course))
 const rival = computed(() => opponents[(config.rival ?? 3) - 1])
 const tactic = computed(() => {
   const driver = rival.value
@@ -68,14 +73,14 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
 }
 </script>
 <template>
-  <main class="page screen event-screen" data-page>
-    <div
-      class="event-img"
-      :key="config.course"
-      :style="{ backgroundImage: 'url(./covers/track-' + config.course + '.webp)' }"
-    ></div>
+  <main class="page screen event-screen" :class="{ 'dream-event': dream }" data-page>
+    <div class="event-img" :key="cover" :style="{ backgroundImage: 'url(./covers/' + cover + '.webp)' }"></div>
     <TopBar title="赛事选择" en="Race Setup">
-      <button class="event-car text-button" @click="game.go('garage')">
+      <button
+        class="event-car text-button"
+        :aria-label="t('前往车库', 'Open garage') + ' · ' + car.make + ' ' + car.code"
+        @click="game.go('garage')"
+      >
         <CarFront />
         {{ car.make }} {{ car.code }}
         <ChevronRight />
@@ -83,23 +88,32 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
     </TopBar>
     <div class="event-center">
       <section class="event-summary" :class="{ 'is-duel': config.mode === 'duel' }">
-        <div class="course-num">
+        <div v-if="dream" class="course-num">
+          <b>06</b>
+          <i></i>
+          {{ mode.title }}
+        </div>
+        <div v-else class="course-num">
           <b>{{ two(config.course + 1) }}</b>
           <span>/ 04</span>
           <i></i>
           {{ t(course.en, 'TRACK') }}
         </div>
-        <h2>{{ label(course.name) }}</h2>
+        <h2>{{ label(dream ? '醒来之前' : course.name) }}</h2>
         <div class="event-stats">
           <span>
             <component :is="weather[config.course]" />
-            {{ label(course.label) }}
+            {{ label(dream ? course.name : course.label) }}
           </span>
           <span>
             <Route />
-            {{ (trackFor(config.course).length / 1000).toFixed(2) }} km
+            {{ ((trackFor(config.course).length * (dream ? config.laps : 1)) / 1000).toFixed(2) }} km
           </span>
-          <span class="heat">
+          <span v-if="dream">
+            <Flag />
+            {{ t('单人', 'Solo') }} · {{ lapsText(config.laps) }}
+          </span>
+          <span v-else class="heat">
             <i v-for="n in 4" :key="n" :class="{ on: n <= course.level }"></i>
             {{
               [t('入门', 'Rookie'), t('进阶', 'Advanced'), t('挑战', 'Hard'), t('极限', 'Extreme')][
@@ -113,7 +127,7 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
             <button
               v-for="m in modes"
               :key="m.id"
-              :class="{ selected: config.mode === m.id }"
+              :class="{ selected: config.mode === m.id, 'dream-mode': m.id === 'dream' }"
               :aria-pressed="config.mode === m.id"
               @click="game.mode(m.id)"
             >
@@ -182,6 +196,16 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
             </div>
           </div>
         </div>
+        <div v-else-if="dream" class="race-options goal-options dream-stages">
+          <div v-for="(angle, i) in [0, 90, 180]" :key="angle">
+            <DreamSurface :angle="angle" />
+            <span>
+              <strong>{{ two(i + 1) }}</strong>
+              {{ dreamStage(i + 1) }}
+              <em>{{ angle }}°</em>
+            </span>
+          </div>
+        </div>
         <div v-else class="race-options goal-options">
           <div v-for="(v, i) in goals" :key="i">
             <span>
@@ -191,7 +215,14 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
             <b>{{ v }}</b>
           </div>
         </div>
-        <div class="pb-row">
+        <div v-if="dream" class="pb-row dream-rules">
+          <span>
+            <Timer />
+            {{ t('救援时计时继续', 'Clock runs during rescues') }}
+          </span>
+          <small>{{ t('仅显示本场成绩', 'Results for this run only') }}</small>
+        </div>
+        <div v-else class="pb-row">
           <span>
             <Trophy />
             {{ t('个人最佳', 'Personal Best') }}
@@ -202,7 +233,8 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
       <div class="course-map"><TrackMap :index="config.course" :full="!p.settings.minimalMotion" /></div>
     </div>
     <footer class="events-bottom">
-      <nav class="track-list" :aria-label="t('选择赛道', 'Choose a track')">
+      <DreamCars v-if="dream" />
+      <nav v-else class="track-list" :aria-label="t('选择赛道', 'Choose a track')">
         <button
           v-for="(c, i) in courses"
           :key="c.id"
@@ -332,9 +364,102 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
 }
 .event-mode {
   margin-top: calc(40 * var(--u));
+  container-type: inline-size;
 }
 .event-mode .segment button {
   padding: 0 0.5em;
+}
+.event-mode .segment .dream-mode:not(.selected, :hover) {
+  color: var(--ice);
+  background: #28679438;
+}
+.event-screen.dream-event .course-num,
+.event-summary .dream-stages svg,
+.dream-stages strong,
+.event-summary .dream-rules svg {
+  color: #55ffdb;
+}
+.event-screen.dream-event .event-img {
+  height: min(88vh, 52vw);
+  top: 43%;
+  transform: translateY(-50%);
+  background-position: left center;
+  mask-image: linear-gradient(transparent, black 13% 84%, transparent);
+}
+.event-screen.dream-event:before {
+  background:
+    linear-gradient(90deg, #070b15 20%, #071125ee 31%, #071336a6 42%, transparent 58%),
+    linear-gradient(0deg, #04071a 0%, #070a1cba 15%, transparent 36%, transparent 77%, #070a1cbb);
+}
+.event-summary .dream-stages svg {
+  width: calc(43 * var(--u));
+  height: calc(43 * var(--u));
+  min-height: 25px;
+  min-width: 25px;
+}
+.dream-stages > div {
+  line-height: 1.35;
+  gap: 0.25em;
+}
+.dream-stages strong,
+.dream-stages em {
+  font: 700 italic 1em var(--display);
+}
+.dream-stages em,
+.dream-rules small {
+  color: #bdc9ea;
+}
+.dream-rules small {
+  font-size: 0.94em;
+}
+.dream-event .event-mode p {
+  text-wrap: balance;
+}
+@media (max-aspect-ratio: 27/25) {
+  .event-screen.dream-event .event-img {
+    top: 0;
+    height: min(33vh, 70vw);
+    transform: none;
+    background-position: 58% top;
+  }
+  .event-screen.dream-event .course-map {
+    top: 0;
+    right: 4px;
+    width: min(17vw, 8.2vh);
+    height: min(17vw, 8.2vh);
+  }
+  .event-screen.dream-event:before {
+    background: linear-gradient(#070b15d1, transparent 13%, #070b1544 25%, #070b15f5 37%, #070b15 52%);
+  }
+}
+@media (min-aspect-ratio: 17/25) and (max-aspect-ratio: 27/25) {
+  .event-screen.dream-event .event-img {
+    left: auto;
+    width: 67.5vh;
+    height: 38vh;
+    mask-image: linear-gradient(90deg, transparent, black 20%), linear-gradient(black 82%, transparent);
+    mask-composite: intersect;
+  }
+  .event-screen.dream-event:before {
+    background: linear-gradient(#070b15cf, transparent 14%, transparent 30%, #070b15 40%);
+  }
+}
+@media (max-height: 565px), (max-width: 580px) {
+  .dream-stages span {
+    gap: 0.3em;
+  }
+}
+@media (max-width: 460px) {
+  .dream-stages em {
+    display: none;
+  }
+  .dream-rules {
+    font-size: 12px;
+  }
+  .dream-rules:lang(en) {
+    font-family: var(--condensed);
+    font-weight: 700;
+  }
 }
 .rival-picker {
   margin-top: calc(14 * var(--u));

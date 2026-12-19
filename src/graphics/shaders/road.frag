@@ -131,6 +131,17 @@ void main(){
   float wet=vData.r*(.43+.52*pool);
   float fresnel=pow(1.-sat(dot(eye,normal)),3.);
   float x=vUV.x,s=vUV.y,ax=abs(x);
+#ifdef DREAM_ROAD
+  float lap=uDreamDeck.x;
+  float glazing=lap>2.5?vPanel.y:lap>1.5?vPanel.x:0.;
+  float signDist=s-uPads[1].x;
+  // The sign reflects in the run-up; the gap itself is empty geometry.
+  float polish=smoothstep(-144.,-70.,signDist)*(1.-smoothstep(-12.,22.,signDist));
+  polish*=lap>2.5?.93:lap>.5?.51:0.;
+  if(lap>1.5 && lap<2.5)
+    polish+=.71*smoothstep(1360.,1390.,s)*(1.-smoothstep(1620.,1650.,s));
+  wet=mix(wet,1.,max(polish,.69*glazing));
+#endif
   float edge=uWidth-ax;
   vec3 albedo=vec3(.094,.105,.15);
   float tar=1.;
@@ -221,6 +232,9 @@ void main(){
     for(int i=0;i<7;i++){
       vec2 p=vec2(x-uPads[i].y,s-uPads[i].x);
       if(abs(p.y)<9. && abs(p.x)<4.8) {
+#ifdef DREAM_ROAD
+        if(lap>2.5 && (i==1 || (i==4 && x>uDreamGaps[1].z))) continue;
+#endif
         float plate=stripe(p.x,2.9,px.x)*stripe(p.y,5.6,px.y);
         paint*=1.-plate;
         radiation*=1.-plate;
@@ -257,6 +271,9 @@ void main(){
       radiation+=vec3(.069,.086,.119)*wave;
     }
   }
+#ifdef DREAM_ROAD
+  ripple*=1.-.73*polish;
+#endif
   vec3 reflection=vec3(.0);
   vec4 mirror=uMirrorVP*vec4(vWorld,1.);
   if(uReflected>.0 && mirror.w>.0) {
@@ -297,13 +314,33 @@ void main(){
       float block=uLength/blocks;
       float alongWall=repeatAt(s+ray.y*k+12.*sign(ray.x),block);
       float fade=smoothstep(.13,.39,abs(ray.x))*(1.-smoothstep(.37,.5,abs(alongWall)/block));
-      vec3 probe=textureLod(uCity,vec3(wall*sign(ray.x),rise*k-1.,-alongWall),1.82+rough*2.45).rgb;
+      vec3 sampleRay=vec3(wall*sign(ray.x),rise*k-1.,-alongWall);
+#ifdef DREAM_ROAD
+      sampleRay=transpose(uCityFrame)*sampleRay;
+#endif
+      vec3 probe=textureLod(uCity,sampleRay,1.82+rough*2.45).rgb;
       reflection=mix(reflection,min(probe,vec3(.68)),.78*fade);
       reflection+=(strip*.79*rail+uPole.rgb*glow)*(.38+.69*pool);
+#ifdef DREAM_ROAD
+      if(lap>.5 && abs(signDist)<105.) {
+        float reach=1.-smoothstep(65.,105.,abs(signDist));
+        reflection+=dreamMirror(vWorld,reflect(-eye,normal),ripple)*reach*(lap>2.5?.46:.74);
+      }
+#endif
     }
   }
   if(studio) reflection*=mix(.25,.81,wet)*(.72+.26*fresnel)*(.78+grain*.61);
   else reflection*=(.073+.101*fresnel+.067*cover+wet*(.42+.28*fresnel))*(.91+grain*.67)*(1.-.81*equipment)*(1.-.51*daylight);
+#ifdef DREAM_ROAD
+  if(glazing>.001 && dist<66.) {
+    float mixGlass=glazing*(1.-smoothstep(26.,66.,dist))*(1.-equipment);
+    reflection=mix(reflection,facadeGlass(reflection,vUV,px,eye,vData.a,uWidth),mixGlass);
+  }
+  if(lap>2.5 && abs(signDist+38.)<11.)
+    reflection+=fracturedEcho(vec2(x-uPads[1].y,signDist+38.),ripple,px);
+  if(lap>1.5 && lap<2.5 && s>1370. && s<1640.)
+    reflection=submergedTunnel(reflection,vUV,eye,vData.a,uStreetLayout.y);
+#endif
   float occlusion=1.;
   float tyreShade=1.;
   float direct=daylight>0.?sunVisibility(vWorld):0.;
@@ -319,7 +356,7 @@ void main(){
     float shade=hotspot(shadow,vec2(.62,.86));
     occlusion*=1.-shade*.95*visible;
     float under=hotspot(max(abs(t)-vec2(.74,1.86),vec2(.0)),vec2(.76,.79));
-    radiation+=uGlow[i].rgb*under*(.27+.46*sat(abs(t.x)))*visible*(1.-.34*daylight);
+    radiation+=uGlow[i].rgb*under*(.27+.46*sat(abs(t.x)))*visible*(1.-.34*daylight)*(1.-uBlackout);
     vec4 axle=uAxles[i];
     float dz=min(abs(local.y-axle.z),abs(local.y-axle.w));
     float dx=abs(local.x-axle.x);
@@ -327,6 +364,7 @@ void main(){
     float contact=hotspot(vec2(max(0.,dx-axle.y*.7),dz),vec2(.088,.159));
     occlusion*=1.-.98*well*visible;
     tyreShade*=1.-(.33*well+.62*contact)*visible;
+    if(uBlackout>.5) continue;
     vec4 lamps=uLamps[i];
     vec2 rear=local-lamps.zw;
     float tail=hotspot(rear-vec2(0.,.18),vec2(.57,1.04));
@@ -353,6 +391,12 @@ void main(){
   }
   vec3 color=diffuse*(.54+.46*occlusion)+reflection*occlusion*(1.-.61*markings);
   color+=radiation*(.85+grain*.73)*tar;
+#ifdef DREAM_ROAD
+  if(lap>2.5) {
+    vec3 guide=dreamGuide(vUV,px,dist);
+    color=color*(1.-.69*sat(guide.g+guide.r))+guide*(.92+grain*.21);
+  }
+#endif
   color*=.31+.69*occlusion;
   color*=tyreShade;
   if(studio){
