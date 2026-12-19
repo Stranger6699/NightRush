@@ -21,6 +21,7 @@ import {
 import { randomSource } from '../game/math'
 import type { World } from './world'
 import type { Road } from './road'
+import { seaLevel } from './harbour'
 import windscreen from './shaders/windscreen.glsl?raw'
 import final from './shaders/final.frag?raw'
 import dropsVertex from './shaders/drops.vert?raw'
@@ -51,6 +52,10 @@ export class Pipeline {
   private screen: WebGLRenderTarget
   private bloom: WebGLRenderTarget[]
   private mirror: WebGLRenderTarget
+  private readonly sea = new WebGLRenderTarget(1, 1)
+  private readonly seaOrigin = new Vector3(0, seaLevel, 0)
+  private readonly up = new Vector3(0, 1, 0)
+  private readonly reflectedRay = new Vector3()
   private readonly virtual = new PerspectiveCamera()
   private readonly ortho = new OrthographicCamera(-1, 1, 1, -1, 0, 1)
   private readonly filter = new ShaderMaterial({
@@ -160,6 +165,8 @@ export class Pipeline {
 
   resize(width: number, height: number, quality: RenderGrade) {
     if (quality !== this.grade) {
+      // A small viewport can keep the same texture size across grades.
+      if (this.hasSeaReflection && quality !== 'high' && quality !== 'ultra') this.releaseSea()
       this.grade = quality
       this.scale = 1
       this.autoMsaa = true
@@ -196,6 +203,8 @@ export class Pipeline {
       Math.max(16, Math.round(w * this.mirrorQuality)),
       Math.max(16, Math.round(h * this.mirrorQuality))
     )
+    const waterScale = quality === 'ultra' ? 0.37 : 0.28
+    this.sea.setSize(Math.max(16, Math.round(w * waterScale)), Math.max(16, Math.round(h * waterScale)))
     this.bloom.forEach((rt, i) => rt.setSize(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1))))
     this.finish.uniforms.uPixel.value.set(1 / w, 1 / h)
     this.finish.uniforms.uAA.value = quality === 'low' || samples > 0 ? 0 : 1
@@ -230,35 +239,62 @@ export class Pipeline {
     this.interval = 0
   }
 
-  private reflect(world: World, road: Road, camera: PerspectiveCamera, anchor: Vector3, normal: Vector3) {
+  private reflect(
+    world: World,
+    road: Road,
+    camera: PerspectiveCamera,
+    anchor: Vector3,
+    normal: Vector3,
+    sea = false
+  ) {
     const mirror = this.virtual
     const eye = camera.position
     mirror.position.copy(eye).addScaledVector(normal, 2 * (anchor.dot(normal) - eye.dot(normal)))
     mirror.up.set(0, 1, 0).applyQuaternion(camera.quaternion).reflect(normal)
-    const dir = camera.getWorldDirection(new Vector3()).reflect(normal)
+    const dir = camera.getWorldDirection(this.reflectedRay).reflect(normal)
     mirror.lookAt(dir.add(mirror.position))
     mirror.projectionMatrix.copy(camera.projectionMatrix)
     mirror.projectionMatrixInverse.copy(camera.projectionMatrixInverse)
     mirror.updateMatrixWorld()
-    road.matrix.value.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse)
-    road.mirror.value = this.mirror.texture
-    world.uniforms.uReflection.value = 1
+    const target = sea ? this.sea : this.mirror
+    const matrix = sea ? world.water.uSeaVP : road.matrix
+    matrix.value.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse)
+    if (sea) world.water.uSea.value = target.texture
+    else road.mirror.value = target.texture
+    const fleet = world.fleet.visible
+    const effects = world.fx.visible
+    const surface = world.road.visible
+    world.uniforms.uReflection.value = sea ? 2 : 1
+    world.uniforms.uPlane.value.set(normal.x, normal.y, normal.z, anchor.dot(normal))
     world.road.visible = false
     world.fx.visible = false
-    this.renderer.setRenderTarget(this.mirror)
-    this.renderer.render(world.scene, mirror)
-    world.uniforms.uReflection.value = 0
-    world.road.visible = true
-    world.fx.visible = true
+    if (sea) world.fleet.visible = false
+    try {
+      this.renderer.setRenderTarget(target)
+      this.renderer.render(world.scene, mirror)
+    } finally {
+      world.uniforms.uReflection.value = 0
+      world.road.visible = surface
+      world.fx.visible = effects
+      world.fleet.visible = fleet
+    }
   }
 
   draw(world: World, road: Road, camera: PerspectiveCamera, anchor: Vector3, normal: Vector3, fx: Effects) {
     const r = this.renderer
+    // The bay is horizontal, several metres below the sloping asphalt.
+    // Sharing a single plane would make the bases of the pylons slide.
+    const bay = world.theme === 1 && this.hasSeaReflection
+    if (bay) this.reflect(world, road, camera, this.seaOrigin, this.up, true)
+    else world.water.uSea.value = null
+    world.water.uSeaActive.value = Number(bay)
     world.uniforms.uPlane.value.set(normal.x, normal.y, normal.z, anchor.dot(normal))
     road.reflected.value = this.mirrorQuality > 0 ? 1 : 0
     if (this.mirrorQuality > 0) this.reflect(world, road, camera, anchor, normal)
+    else road.mirror.value = null
     r.setRenderTarget(this.screen)
     r.render(world.scene, camera)
+    world.water.uSeaActive.value = 0
     this.calls = r.info.render.calls
     this.tris = r.info.render.triangles
     const uni = this.finish.uniforms
@@ -306,7 +342,16 @@ export class Pipeline {
     r.render(this.tri, this.ortho)
   }
 
+  private get hasSeaReflection() {
+    return this.grade === 'high' || this.grade === 'ultra'
+  }
+
+  releaseSea() {
+    this.sea.dispose()
+  }
+
   dispose() {
+    this.releaseSea()
     this.screen.dispose()
     this.bloom.forEach(t => t.dispose())
     this.mirror.dispose()

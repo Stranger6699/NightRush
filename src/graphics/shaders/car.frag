@@ -6,14 +6,16 @@ varying vec2 vUV;
 uniform sampler2D uDesign;
 uniform sampler2D uSoftbox;
 uniform samplerCube uCity;
+uniform samplerCube uCityNext;
+uniform vec4 uLocalLight;
+uniform vec4 uFixtures[4];
+uniform vec3 uLampColor;
 uniform vec3 uPaint;
 uniform vec3 uWheels;
 uniform float uModel;
 uniform float uDecals;
 uniform float uBrake;
-uniform float uStreet;
 uniform float uGhost;
-uniform float uCapture;
 uniform vec2 uDamage;
 uniform float uBodyFade;
 uniform float uDriverView;
@@ -23,7 +25,31 @@ vec3 env(vec3 r, float rough) {
   vec3 strips=texture2D(uSoftbox,uv,rough*3.).rgb;
   vec3 city=textureCube(uCity,r,rough*4.).rgb;
   vec3 lights=pow(strips,vec3(1.6))*1.53;
-  return mix(lights,city,.53*uCapture) + vec3(.08,.11,.18)*max(0.,r.y);
+  if(uStudio>.5) return mix(lights,city,.53) + vec3(.08,.11,.18)*max(0.,r.y);
+  if(uLocalLight.z>0.) city=mix(city,textureCube(uCityNext,r,rough*4.).rgb,uLocalLight.z);
+  // The road is deliberately excluded during capture to avoid feedback.
+  // Tint downward-facing panels with the dark tarmac directly below them.
+  city=mix(city,vec3(.079,.084,.12)+city*.12,1.-smoothstep(-.51,-.085,r.y));
+  return city*.82+lights*.295+vec3(.029,.047,.087)*max(0.,r.y);
+}
+
+vec3 passingLamps(vec3 n,vec3 refl,float gloss) {
+  vec3 sum=vec3(0.);
+  vec3 tube=mix(uTheme==0.?uSecondary:uPrimary,vec3(.8,.91,1.),.33);
+  float daylight=float(uTheme==1. || uTheme==3.);
+  for (int i=0;i<4;i++) {
+    vec4 source=uFixtures[i];
+    vec3 v=source.xyz-vWorld;
+    float d2=max(.01,dot(v,v));
+    vec3 l=v*inversesqrt(d2);
+    vec3 tint=source.w<0.?tube:uLampColor*(1.-.73*daylight);
+    float distanceFalloff=abs(source.w)*135./(36.+d2);
+    float beam=sat(dot(n,l));
+    float glint=sat(dot(refl,l));
+    float sparkle=.39*pow(glint,42.)+.86*pow(glint,234.);
+    sum+=tint*distanceFalloff*beam*(.078+gloss*sparkle);
+  }
+  return sum;
 }
 
 float stripe(float v,float center,float radius) {
@@ -93,13 +119,20 @@ void main(){
     vec3 lightL=normalize(vec3(-.74,.61,-.34));
     vec3 lightR=normalize(vec3(.76,.43,.31));
     float l=sat(dot(n,lightL)), r=sat(dot(n,lightR));
-    float sunlight=sat(dot(n,uSun));
+    float incident=(uTheme==1. || uTheme==3.)?sunVisibility(vWorld)*(1.-uLocalLight.w):0.;
+    float sunlight=sat(dot(n,uSun))*incident;
     vec3 envLight=env(refl,type==1.?0.24:.42);
     vec3 direct=mix(vec3(.32,.36,.53),vec3(.63,.68,.81),sky);
     direct+=mix(vec3(.18,.62,.87),uPrimary,.40)*l*.39;
     direct+=mix(vec3(.82,.22,.42),uSecondary,.38)*r*.4;
-    direct+=vec3(.34,.25,.18)*sunlight*float(uTheme==1.);
-    direct*=1.-uTunnel*.24;
+    direct+=vec3(.41,.265,.16)*sunlight;
+    direct*=1.-uLocalLight.w*.24;
+    float gleam=pow(sat(dot(refl,uSun)),165.)+.15*pow(sat(dot(refl,uSun)),32.);
+    envLight+=vec3(1.56,.97,.51)*incident*gleam;
+    if(uStudio<.5 && (type<6. || type==16. || type==17. || type==19.)) {
+      float range=1.-smoothstep(32.,63.,distance(cameraPosition,vWorld));
+      if(range>0.) envLight+=passingLamps(n,refl,type==3.?.12:1.)*1.74*range;
+    }
     float ao=.38+.62*smoothstep(.035,.72,dot(vWorld,uPlane.xyz)-uPlane.w);
     if(type==1.) {
       vec3 p=vLocal;
@@ -261,12 +294,6 @@ void main(){
       c=metal*(.3+.14*sky+envLight*1.46)+rim*.18;
     } else c*=.42+.35*sky;
     c*=mix(1.,ao, type==1. ? .88 : .45);
-  }
-  if(uStudio<.5 && type<6.) {
-    float stripe=mod(uStreet-vLocal.z+11.+n.z*3.,19.)-9.5;
-    vec3 light=mix(uPrimary,uSecondary,smoothstep(-.73,.73,n.x));
-    c+=light*(.058+.19*sat(n.y))*exp(-stripe*stripe*.65);
-    c+=uTunnel*light*.076;
   }
   if (uGhost>0.) {
     c=mix(c,vec3(.16,.91,1.6),.37+.45*rim);

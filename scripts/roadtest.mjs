@@ -246,6 +246,22 @@ try {
   }
   const start = (mode, course, pilot) => page.evaluate(args => raceStart(...args), [mode, course, pilot])
   const run = time => page.evaluate(value => runTo(value), time)
+  const checkFinishDrive = () =>
+    page.evaluate(() => {
+      const race = game.race.value
+      const car = game.renderer.race.player
+      const { s, spin } = car
+      const now = performance.now()
+      for (const at of [now, now + 100]) {
+        game.tick(at)
+        cancelAnimationFrame(game.raf)
+      }
+      if (game.state.screen !== 'result' || car.s <= s || car.spin <= spin)
+        throw Error('Car stopped on the results screen')
+      if (race.elapsed !== race.result.total || game.tape.end !== race.elapsed || race.player.s >= car.s)
+        throw Error('Results advanced the recorded race')
+      return { start: s, end: car.s }
+    })
   const finish = async name => {
     const [position, , elapsed] = await run(180)
     assert.equal(await page.evaluate(() => game.state.screen), 'result')
@@ -324,6 +340,7 @@ try {
   await run(14.52)
   await draw('exit', 3)
   await finish('race')
+  const afterFinish = await checkFinishDrive()
   await page.evaluate(() => {
     game.openReplay(60.28)
     game.showMoments(true)
@@ -332,6 +349,7 @@ try {
   await page.evaluate(() => game.showMoments(false))
   await draw('replay')
   await page.evaluate(() => game.back())
+  assert.equal((await checkFinishDrive()).start, afterFinish.end, 'returning from replay resumes the same drive')
   await start('elimination')
   await run(26)
   // Deliberately stack long labels for rare simultaneous notifications.

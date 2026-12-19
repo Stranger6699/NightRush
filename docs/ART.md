@@ -1,8 +1,23 @@
 # 美术资源
 
+## 场景与赛道封面
+
+四张[赛道封面](../public/covers/)来自游戏渲染器。运行 `node scripts/covers.mjs` 会启动本地 Chrome，用固定的车辆编队和机位生成 `1920 × 1080` 的 WebP 预览。照片保存在 `.qa/covers/`，不会改动游戏资源。需要使用 Edge 时，可先在 PowerShell 中设置 `$env:BROWSER_CHANNEL = 'msedge'`。
+
+确认赛事页的背景和缩略图都能看清主车后，按同名文件更新 `public/covers/`。保留 `track-0` 至 `track-3` 与[赛道目录](../src/game/catalog.ts)的对应关系。为避免画面上出现镜头雨滴，拍封面时关闭了雨滴特效，霓虹中环仍保留湿地反射。
+
+| 场景 | 主要入口 | 检查重点 |
+| --- | --- | --- |
+| 雨夜街区与车库 | [街区地块](../src/graphics/streetLots.ts)、[店面](../src/graphics/storefronts.ts)、[人行道](../src/graphics/streetlife.ts) | 检查内弯、首尾地块和招牌净距。橱窗、店招、树叶和站牌纹理由本地代码绘制。 |
+| 海湾与高架 | [海港](../src/graphics/harbour.ts)、[岸线](../src/graphics/coastline.ts)、[水面](../src/graphics/shaders/water.frag) | 岸线与码头入口共用坐标。浪花沿静态几何体与水面的交线分布。「高」和「极致」画质用单独的海面反射，其他档位使用天空和波面光照。 |
+| 隧道与厂区 | [隧道](../src/graphics/tunnel.ts)、[工业设施](../src/graphics/districts.ts)、[雾光与蒸汽](../src/graphics/airLight.ts) | 检查洞口明暗过渡、排风机和灯架净高，以及暂停和回放跳转时的蒸汽位置。 |
+| 路面与反射 | [路面](../src/graphics/roadSurface.ts)、[沿线灯光](../src/graphics/routeLighting.ts)、[日照](../src/graphics/sunlight.ts) | 日照阴影和车辆周围的环境反射在加载时生成。低画质跳过日照阴影、减少环境采样点，保留车灯与隧道内外的光色变化。 |
+
+## 广告灯箱
+
 [广告灯箱图集](../public/art/billboards.png) 由内置 image_gen 生成。四个画面按横向 UV 分区，作为城市里独立发光的广告灯箱纹理使用。没有调用 CLI。
 
-## 最终提示词
+### 最终提示词
 
 Use case: stylized-concept. Asset type: flat emissive texture atlas for an original cyberpunk street racing game's building advertisements. Create ONE wide 2:1 landscape rectangle, divided into FOUR equal-width full-height portrait print panels side by side in ONE ROW (each panel 1:2 vertical). Hard vertical changes at exactly 25%, 50%, 75%. NO borders, gutters or margins. A different beautiful bold illustrated advertising design fills each entire quarter. Pure flat digital graphics head on, no scene, no perspective, no photographic setting, no billboard frames or room mockup. Art directed futuristic high-fashion Japanese graphic design, meticulous mature late-1990s sci-fi anime film cel shading, strong ink contours, restrained halftone textures, spectacular saturated luminous colors and black negative space. Legibility from a moving car: one strong iconic motif per design, very few words.
 LEFT quarter: a captivating, stylish adult woman cybernetic DJ with short windswept magenta hair, chrome high tech over-ear headphones and a high black racing collar, side profile looking LEFT over her shoulder, electric cyan rim light on her face. Beautiful close up portrait against hot fuchsia red background with a pink-white disk, vivid exquisite eyes. A small very bold white condensed italic word "ECHO" near the bottom.

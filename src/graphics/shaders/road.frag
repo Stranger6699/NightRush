@@ -1,18 +1,27 @@
 varying vec3 vWorld;
+varying vec3 vNormal;
 varying vec4 vData;
 varying vec2 vUV;
 uniform sampler2D uMirror;
+uniform samplerCube uCity;
 uniform mat4 uMirrorVP;
 uniform float uWidth;
 uniform float uLength;
 uniform float uReflected;
+uniform float uRoadRain;
+uniform vec4 uPole;
+// Pole spacing, tunnel bay length, lamp offset from centre, bridge span (m).
+uniform vec4 uStreetLayout;
+uniform float uMarkerSpacing;
 uniform vec4 uCars[6];
 uniform vec4 uGlow[6];
 uniform vec4 uMotion[6];
 uniform vec4 uAxles[6];
 uniform vec4 uLamps[6];
+uniform vec4 uShadows[6];
 uniform vec4 uPads[7];
 uniform int uCount;
+
 float line(float value,float center,float halfW) {
   float aa=clamp(fwidth(value)*.61,.001,.4);
   return 1.-smoothstep(halfW-aa,halfW+aa,abs(value-center));
@@ -21,73 +30,207 @@ float hotspot(vec2 p,vec2 radius) {
   vec2 q=p/radius;
   return exp(-dot(q,q));
 }
+// Sample a strip using the unwrapped pixel footprint in metres. Even a
+// stripe narrower than a pixel contributes only its actual coverage.
+float stripe(float d,float radius,float pixel){
+  return min(sat(.5+(radius-abs(d))/pixel),2.*radius/pixel);
+}
+float repeatAt(float d,float period){
+  return mod(d+.5*period,period)-.5*period;
+}
+float dash(float d,float period,float radius,float pixel){
+  float band=stripe(repeatAt(d,period),radius,pixel);
+  return mix(band,2.*radius/period,smoothstep(.25,.85,pixel/period));
+}
+float gridPaint(vec2 px){
+  float x=vUV.x;
+  float s=vUV.y;
+  float start=min(s,uLength-s);
+  float paint=0.;
+  if(start<3.){
+    float row=dash(s>.5*uLength?s-uLength+.31:s+.31,1.24,.31,px.y);
+    float column=dash(x,1.24,.31,px.x);
+    paint=stripe(start,.62,px.y)*mix(column,1.-column,row)+stripe(start-.775,.041,px.y);
+  }else if(s>=5. && s<=38.){
+    // The five rival boxes match Race's 6.3 m stagger. The player starts
+    // on the finish stripe, with no phantom box to the left.
+    float first=x<0.?15.3:9.;
+    float slot=clamp(floor((s-first)/12.6+.5),0.,x<0.?1.:2.);
+    float y=s-first-slot*12.6;
+    float dx=abs(abs(x)-3.15);
+    float front=stripe(y-2.55,.069,px.y)*stripe(dx,1.59,px.x);
+    float sides=stripe(dx-1.52,.069,px.x)*stripe(y-1.76,.84,px.y);
+    float rear=stripe(y+2.46,.048,px.y)*stripe(dx,.73,px.x);
+    paint=max(front,sides)+rear;
+  }
+  return paint;
+}
+
+// Keep both staggered rows continuous where the last, partial span wraps.
+float poleDistance(float s,float first){
+  float spacing=uStreetLayout.x;
+  float last=first+spacing*floor((uLength-first-.01)/spacing);
+  float nearest=clamp(s-repeatAt(s-first,spacing),first,last);
+  return min(abs(s-nearest),uLength-max(last-s,s-first));
+}
+vec3 streetLight(float cover,float daylight){
+  float x=vUV.x,s=vUV.y;
+  float left=poleDistance(s,uStreetLayout.x*.5);
+  float right=poleDistance(s,0.);
+  vec2 size=uPole.a*vec2(.85,1.04);
+  float pools=hotspot(vec2(x+uStreetLayout.z,left),size)+hotspot(vec2(x-uStreetLayout.z,right),size);
+  vec3 exterior=uPole.rgb*pools*mix(.13,.052,daylight);
+  float bay=repeatAt(s,uStreetLayout.y);
+  float lamps=hotspot(vec2(abs(x)-4.18,bay),vec2(4.8,3.75));
+  float strips=exp(-sq((uWidth-abs(x)-2.)*.26));
+  vec3 tint=uTheme==0.?uSecondary:uPrimary;
+  vec3 interior=(vec3(.043,.042,.057)+tint*.085)*lamps+vec3(.036,.055,.069)*strips;
+  return mix(exterior,interior,cover);
+}
+
+// A swept box has two more sides perpendicular to the sun's ground ray.
+// Separate lower body and roof silhouettes preserve the foreshortening of
+// a low sports car without drawing six more models into a depth target.
+float sweptBox(vec2 p,vec2 halfSize,vec2 ray,vec2 across,float height,float span){
+  vec2 d=p-ray*height;
+  vec2 edges=abs(d)-halfSize-abs(ray)*span;
+  float bevel=abs(dot(across,d))-dot(abs(across),halfSize);
+  return max(max(edges.x,edges.y),bevel);
+}
+float carShadow(vec2 p,vec4 shape,float dist){
+  float invLen=1./max(.01,dot(shape.xy,shape.xy));
+  vec2 axis=vec2(-shape.y,shape.x)*sqrt(invLen);
+  float taper=smoothstep(.64,shape.w,dot(p,shape.xy)*invLen);
+  vec2 roofSize=mix(vec2(.94,shape.z-.14),vec2(.71,1.07),taper);
+  float body=sweptBox(p,vec2(.94,shape.z-.14),shape.xy,axis,.44,.32);
+  float roof=sweptBox(p-vec2(0.,.16*taper),roofSize,shape.xy,axis,(shape.w+.72)*.5,(shape.w-.72)*.5);
+  float penumbra=.124+.071*taper+min(.36,dist*.004);
+  return 1.-smoothstep(-penumbra,penumbra,min(body,roof));
+}
+
 void main(){
   vec3 eye=normalize(cameraPosition-vWorld);
   float dist=length(cameraPosition-vWorld);
+  vec3 normal=normalize(vNormal);
   vec2 q=vWorld.xz;
+  vec2 px=max(fwidth(vUV),vec2(.0001));
   vec4 a=texture2D(uNoise,q*.03125);
   vec4 b=texture2D(uNoise,q*.256);
   vec4 c=texture2D(uNoise,q*1.35);
-  vec4 g=texture2D(uNoise,q*6.4);
-  float grain=(c.b-.5)*.49+(c.g-.49)*.55+(g.a-.5)*.39+(b.a-.5)*.075;
+  bool studio=uStudio>.5;
+  // Fit a whole number of long asphalt sections around each closed lap.
+  float blocks=max(1.,floor(uLength/78.+.5));
+  vec4 g=texture2D(uNoise,studio?q*6.4:vUV*vec2(.24,blocks/max(uLength,1.)));
+  float grain=(b.b-.5)*.64+(b.g-.5)*.57+(c.g-.5)*.63+(c.a-.5)*.42;
+  if(studio) grain=(c.b-.5)*.49+(c.g-.49)*.55+(g.a-.5)*.39+(b.a-.5)*.075;
+  // Keep the two puddle layers in sync with tireWater() and wheel spray.
   float patches=sat((a.r-.4)*1.3+(b.r-.39)*.8+(b.g-.43)*.21+.13);
   float pool=smoothstep(.25,.625,patches+grain*.064);
-  float night=vData.r;
-  float wet=mix(.10,.93,night)*mix(.69,1.,pool);
-  float rough=(.16+.7*(1.-pool))*(.5+.5*(1.-eye.y));
-  float fresnel=pow(1.-sat(eye.y),3.);
-  vec3 albedo=mix(vec3(.071,.078,.138),vec3(.229,.196,.264),float(uTheme==1.));
-  albedo=mix(albedo,vec3(.168,.128,.209),float(uTheme==3.));
-  float x=vUV.x, s=vUV.y, ax=abs(x);
+  float cover=studio?0.:vData.g;
+  float daylight=float(uTheme==1. || uTheme==3.)*(1.-cover);
+  float wet=vData.r*(.43+.52*pool);
+  float fresnel=pow(1.-sat(dot(eye,normal)),3.);
+  float x=vUV.x,s=vUV.y,ax=abs(x);
   float edge=uWidth-ax;
-  vec2 seams=abs(fract((q+vec2(.19,1.07))*.16667)-.5)*6.;
-  float joint=min(seams.x,seams.y);
-  float cut=line(joint,.0,.014)*.75+line(joint,.026,.008)*.25;
-  float tar=1.-cut*(1.-smoothstep(10.,32.,dist));
+  vec3 albedo=vec3(.094,.105,.15);
+  float tar=1.;
+  float equipment=0.;
   float wear=smoothstep(.28,.59,b.r+c.g*.31+grain*.56);
   float paint=0.;
   vec3 paintColor=vec3(.66,.7,.81);
   vec3 radiation=vec3(0.);
-  if(uStudio>.5){
+  if(studio){
+    // The showroom's polished concrete has square joints and parking lines.
+    vec2 seams=abs(fract((q+vec2(.19,1.07))*.16667)-.5)*6.;
+    float joint=min(seams.x,seams.y);
+    float cut=line(joint,.0,.014)*.75+line(joint,.026,.008)*.25;
+    tar=1.-cut*(1.-smoothstep(10.,32.,dist));
     float strip=line(x,-3.71,.078)+line(x,-4.12,.032)+line(x,4.14,.087)+line(s,-3.58,.067)*step(ax,3.72);
     if(abs(x-4.86)<.62) strip+=step(.65,fract((x+s)*.81));
     paint=strip*.51;
     paintColor=vec3(.94,.73,.26);
     paint+=line(x,2.98,.049)*step(abs(s+1.81),5.41)*.8;
-    albedo*=.64;
+    albedo=vec3(.071,.078,.138)*.64;
+    wet=.93*mix(.69,1.,pool);
   }else{
-    float lane=mod(ax+uWidth*.237,uWidth*.474)-uWidth*.237;
-    float dash=1.-smoothstep(1.82,2.,abs(mod(s+3.,10.)-5.));
-    paint=line(lane,.0,.087)*dash*.85;
-    paint+=line(edge,.825,.102)+line(edge,.479,.042);
-    float skid=exp(-sq((abs(lane)-.96)*1.65));
-    albedo*=1.-skid*(.17+.25*b.g);
-    float ticks=line(edge,1.512,.38)*step(.9,fract(s/5.));
-    paint+=ticks*.46;
-    if(s<2. || s>uLength-2.){
-      float start=s>2. ? s-uLength:s;
-      float flag=mod(floor((x+.32)*1.62)+floor((start+.62)*1.62),2.);
-      paint+=line(start,0.,.62)*flag + line(abs(start),.775,.041);
+    vec3 dry=uTheme==1.?vec3(.263,.238,.248):vec3(.218,.193,.248);
+    albedo=mix(albedo,dry,daylight);
+    float laneWidth=(uWidth-.94)*.5;
+    float lane=min(ax,abs(ax-laneWidth));
+    float bend=vData.b;
+    float side=x<0.?-1.:1.;
+    float detail=1.-smoothstep(16.,56.,dist);
+
+    // Broad tracks in each traffic lane and a narrower, sweeping pair
+    // where cars repeatedly brake and clip the inside of a bend.
+    float tread=abs(abs(ax-laneWidth)-.5*laneWidth)-.89;
+    float tracks=exp(-sq(tread*2.43))*(.77+.46*g.g);
+    float path=abs(x-bend*(uWidth-3.8)+.43*(g.r-.5))-.86;
+    float rubber=exp(-sq(path*2.95))*smoothstep(.21,.84,abs(bend));
+    albedo*=1.-(.18+.23*(g.g-.5))*tracks-(.29+.16*(b.g-.5))*rubber;
+    wet*=1.-.13*tracks-.24*rubber;
+    float flecks=smoothstep(.22,.78,b.g+grain*.68);
+    wear*=.74+.26*flecks;
+    paintColor=vec3(.77,.79,.815);
+    float shoulder=stripe(edge-.96,.096,px.x)+.73*stripe(edge-.694,.037,px.x);
+    float roadDashes=stripe(lane,.083,px.x)*dash(s-5.,10.,1.88,px.y)*smoothstep(1.35,1.73,min(s,uLength-s));
+    paint=shoulder+roadDashes*.95+.95*gridPaint(px);
+    float apex=smoothstep(.39,.69,side*bend)*stripe(edge-1.39,.296,px.x);
+    float block=dash(s,3.4,.85,px.y);
+    paintColor=mix(paintColor,mix(vec3(.78,.19,.13),vec3(.91,.88,.79),block),apex);
+    paint+=apex*.94;
+    float studs=stripe(lane,.071,px.x)*dash(s-2.26,10.,.066,px.y)*detail;
+    radiation+=vec3(.79,.83,.89)*studs;
+
+    // Weathered resurfacing runs with the road. Expansion joints only
+    // cross it at bridge piers, never as a world-aligned tiling grid.
+    float seam=ax-laneWidth*.93+(a.r-.5)*.33+(a.g-.5)*.113;
+    float seal=stripe(seam,.022,px.x+.009)*smoothstep(.25,.59,g.r);
+    tar-=.48*seal*detail;
+    if(uTheme!=0. && s>3. && uLength-s>3.){
+      float joint=abs(repeatAt(s,uStreetLayout.w));
+      float plate=stripe(joint,.136,px.y)*detail;
+      albedo=mix(albedo,vec3(.19,.193,.217),plate);
+      tar-=detail*(.74*stripe(joint,.031,px.y)+.4*stripe(joint-.118,.013,px.y));
+      equipment=plate;
     }
-    if(s>3. && s<41.) {
-      float side=x>0. ? 1. : -1.;
-      float row=mod(s + (side<0.? 6.3:0.) - 2.7,12.6)-6.3;
-      float boxX=abs(ax-3.15);
-      paint+=.74*max(line(row,2.55,.063)*step(boxX,1.58),line(boxX,1.52,.065)*step(abs(row-1.73),.82));
-      paint+=line(row,-2.41,.032)*step(boxX,.62);
+
+    // Shallow longitudinal gutter, recessed steel drain and slotted grate.
+    if(edge<.85 && detail>0.){
+      float gutter=stripe(edge-.319,.283,px.x)*detail;
+      albedo=mix(albedo,vec3(.167,.161,.187),gutter*.67);
+      tar-=.37*stripe(edge-.604,.015,px.x)*detail;
+      float dz=repeatAt(s+side*4.7,18.);
+      float frame=stripe(edge-.328,.233,px.x)*stripe(dz,.72,px.y)*detail;
+      float slots=dash(dz,.104,.033,px.y)*stripe(abs(edge-.328)-.11,.076,px.x)*stripe(dz,.674,px.y);
+      albedo=mix(albedo,vec3(.25,.267,.29)*(1.-.91*slots),frame);
+      tar-=frame*.83*slots;
+      equipment=max(equipment,frame);
     }
-    float neon=exp(-max(.0,edge)*.47)*(.58+.52*a.r);
+    tar=max(.065,tar);
+    float neon=exp(-max(.0,edge)*.61)*(.58+.52*a.r);
     vec3 rail=mix(uPrimary,uSecondary,step(.0,x));
-    radiation+=rail*neon*(.16+.08*cos(s*.34));
-    radiation+=rail*hotspot(vec2(edge-.75,mod(s+9.,18.)-9.),vec2(1.5,2.9))*.24;
-    radiation+=rail*line(edge,.251,.023)*.9;
+    radiation+=rail*neon*.246;
+    // The LED strip runs continuously. Only the small amber markers above
+    // each pair of road sections cast a local pool on the shoulder.
+    float markerDist=min(abs(repeatAt(s,uMarkerSpacing)),uLength-s);
+    float marker=hotspot(vec2(edge-.54,markerDist),vec2(.91,.88));
+    radiation+=vec3(.084,.068,.042)*marker*(1.-.62*daylight)*detail;
+    tar*=.68+.32*smoothstep(.0,.29,edge);
+    radiation+=streetLight(cover,daylight);
     for(int i=0;i<7;i++){
       vec2 p=vec2(x-uPads[i].y,s-uPads[i].x);
       if(abs(p.y)<9. && abs(p.x)<4.8) {
-        float fy=abs(mod(p.y+abs(p.x)*.47+1.2,2.4)-1.2);
-        float arrow=line(fy,0.,.46)*step(abs(p.y),5.8)*step(abs(p.x),2.5);
-        float fringe=line(abs(p.x),2.69,.066)*step(abs(p.y),6.);
-        radiation+=vec3(.04,.94,1.24)*((1.06+.27*sin(p.y*1.6-uTime*9.))*arrow+fringe+hotspot(p,vec2(2.6,5.))*.27);
+        float plate=stripe(p.x,2.9,px.x)*stripe(p.y,5.6,px.y);
+        paint*=1.-plate;
+        radiation*=1.-plate;
+        tar=max(tar,plate);
+        equipment=max(equipment,plate);
+        albedo=mix(albedo,vec3(.038,.064,.09),plate);
+        float arrow=dash(p.y+abs(p.x)*.47,2.4,.385,px.y+.47*px.x)*stripe(p.y,5.6,px.y)*stripe(p.x,2.5,px.x);
+        float fringe=stripe(abs(p.x)-2.84,.066,px.x)*stripe(p.y,5.6,px.y);
+        float tick=dash(p.y,.8,.24,px.y)*stripe(abs(p.x)-2.635,.067,px.x)*plate;
+        radiation+=vec3(.04,.9,1.24)*((1.+.27*sin(p.y*1.6-uWeatherTime*9.))*arrow+fringe+tick*.52+hotspot(p,vec2(2.6,5.))*.125);
       }
     }
   }
@@ -95,51 +238,88 @@ void main(){
   vec3 diffuse=mix(albedo,paintColor*.91,markings);
   diffuse*=tar*(.84+grain*.48+.43*(b.r-.27)+.51*(a.r-.5));
   diffuse*=mix(1.,.64,wet*pool);
-  vec4 mirror=uMirrorVP*vec4(vWorld,1.);
-  vec2 uv=mirror.xy/mirror.w*.5+.5;
+  if(!studio) diffuse*=.88+.23*g.r+.31*grain+.10*(g.g-.5);
+  float rough=studio?(.16+.7*(1.-pool))*(.5+.5*(1.-eye.y)):.91-.76*wet;
   vec2 slopes=(a.gb-.5)*.019+(b.ga-.5)*.027+(c.ga-.5)*.017;
   vec2 streak=(texture2D(uNoise,vec2(q.x*.135+q.y*.053,q.y*2.3)).ba-.5)*.042;
   vec2 ripple=(slopes+streak*.55)*vec2(.63,1.75)*(.5+rough*1.72);
+  if(!studio){
+    // Pooled water resolves a steadier image than pebbled, damp asphalt.
+    ripple=vec2(.54,1.69)*((a.gr-.5)*.009+(b.ag-.5)*.022+streak*.31)*(.29+rough*1.52);
+    if(uRoadRain>.001 && dist<14. && pool>.01 && wet>0.){
+      vec2 cell=q*1.73;
+      float seed=hash21(floor(cell));
+      float age=fract(seed+uWeatherTime*(.92+.76*seed));
+      vec2 p=fract(cell)-.5+(vec2(seed,fract(seed*13.4))-.5)*.39;
+      float ring=length(p)-age*.278;
+      float wave=exp(-sq(ring/.032))*(1.-age)*uRoadRain*vData.r*pool*(1.-smoothstep(7.,14.,dist));
+      ripple+=p*(wave*.119);
+      radiation+=vec3(.069,.086,.119)*wave;
+    }
+  }
   vec3 reflection=vec3(.0);
+  vec4 mirror=uMirrorVP*vec4(vWorld,1.);
   if(uReflected>.0 && mirror.w>.0) {
+    vec2 uv=mirror.xy/mirror.w*.5+.5;
     vec2 st=clamp(uv+ripple,vec2(.002),vec2(.998));
-    float stretch=.003+rough*.014;
-    reflection=texture2D(uMirror,st).rgb*.48;
-    reflection+=texture2D(uMirror,st+vec2(.001,stretch)).rgb*.27;
-    reflection+=texture2D(uMirror,st-vec2(.001,stretch)).rgb*.25;
+    // Keep adjacent filter taps within about two mirror texels. A fixed
+    // UV spread splits a single LED rail into several lines at high DPI.
+    vec2 size=vec2(textureSize(uMirror,0));
+    vec2 offset=studio?vec2(.001,.003+rough*.014):vec2(.23,1.)*(1.22+.79*rough)/size;
+    vec3 weights=studio?vec3(.48,.27,.25):vec3(.39,.305,.305);
+    reflection=texture2D(uMirror,st).rgb*weights.x;
+    reflection+=texture2D(uMirror,st+offset).rgb*weights.y;
+    reflection+=texture2D(uMirror,st-offset).rgb*weights.z;
+    if(!studio && size.y>420.){
+      reflection*=.78;
+      reflection+=texture2D(uMirror,st+2.*offset).rgb*.11;
+      reflection+=texture2D(uMirror,st-2.*offset).rgb*.11;
+    }
     reflection*=smoothstep(.0,.06,min(uv.x,1.-uv.x))*smoothstep(.0,.12,min(uv.y,1.-uv.y));
   } else {
-    reflection=mix(uSky,uHorizon,fresnel);
-    if(night>.0 && uStudio<.5) {
-      // Intersect a rippled ray with the rail and staggered overhead lamps
-      // in road coordinates. Reuse the asphalt samples, no mirror texture.
-      vec2 ray=vec2(dot(-eye.xz,vData.gb)+ripple.x,dot(-eye.xz,vec2(vData.b,-vData.g)));
+    reflection=mix(mix(uSky,uHorizon,fresnel),vec3(.18,.13,.19),cover);
+    if(wet>.0 && !studio) {
+      // Intersect a rippled ray with the guardrail and lamps in road
+      // coordinates for low quality and nonrecursive rear mirrors.
+      vec2 right=vec2(cos(vData.a),sin(vData.a));
+      vec2 ray=vec2(dot(-eye.xz,right)+ripple.x,dot(-eye.xz,vec2(right.y,-right.x)));
       float rise=max(.02,eye.y+ripple.y*.82);
       float h=(uWidth+.26-sign(ray.x)*x)*rise/max(.01,abs(ray.x));
       float rail=1.-smoothstep(.022,.37+rough*.23,abs(h-.656));
-      vec2 lamp=vUV+ray*(8.2/rise);
-      float period=vData.a;
-      float along=mod(lamp.y+step(0.,lamp.x)*period*.5,period)-period*.5;
-      float glow=hotspot(vec2(abs(lamp.x)-uWidth+1.32,along),vec2(1.68,3.5));
+      vec2 lamp=vUV+ray*(uPole.a/rise);
+      float along=poleDistance(mod(lamp.y,uLength),step(lamp.x,0.)*uStreetLayout.x*.5);
+      float glow=hotspot(vec2(abs(lamp.x)-uStreetLayout.z,along),vec2(1.68,3.5));
       vec3 strip=mix(uPrimary,uSecondary,step(.0,ray.x));
-      reflection+=(strip*.79*rail+vec3(.55,.79,1.)*glow)*night*(.38+.69*pool);
+      // Reproject the car's existing cubemap onto a pair of storefronts
+      // running parallel to the road. Fade each block before it repeats.
+      float wall=uWidth+5.8;
+      float k=(wall-sign(ray.x)*x)/max(.1,abs(ray.x+3.2*ripple.x));
+      float block=uLength/blocks;
+      float alongWall=repeatAt(s+ray.y*k+12.*sign(ray.x),block);
+      float fade=smoothstep(.13,.39,abs(ray.x))*(1.-smoothstep(.37,.5,abs(alongWall)/block));
+      vec3 probe=textureLod(uCity,vec3(wall*sign(ray.x),rise*k-1.,-alongWall),1.82+rough*2.45).rgb;
+      reflection=mix(reflection,min(probe,vec3(.68)),.78*fade);
+      reflection+=(strip*.79*rail+uPole.rgb*glow)*(.38+.69*pool);
     }
   }
-  reflection*=mix(.25,.81,wet)*(.72+.26*fresnel)*(.78+grain*.61);
+  if(studio) reflection*=mix(.25,.81,wet)*(.72+.26*fresnel)*(.78+grain*.61);
+  else reflection*=(.073+.101*fresnel+.067*cover+wet*(.42+.28*fresnel))*(.91+grain*.67)*(1.-.81*equipment)*(1.-.51*daylight);
   float occlusion=1.;
   float tyreShade=1.;
+  float direct=daylight>0.?sunVisibility(vWorld):0.;
   for(int i=0;i<6;i++) {
     if(i>=uCount) break;
     vec4 car=uCars[i];vec2 delta=q-car.xy;
     float visible=uMotion[i].y;
     if(dot(delta,delta)>970. || visible<=.0)continue;
     vec2 t=vec2(dot(delta,car.zw),dot(delta,vec2(-car.w,car.z)));
+    if(daylight>0.) direct*=1.-visible*carShadow(t,uShadows[i],dist);
     vec2 local=vec2(abs(t.x),t.y);
     vec2 shadow=max(abs(t)-vec2(.83,1.908),vec2(0.));
     float shade=hotspot(shadow,vec2(.62,.86));
     occlusion*=1.-shade*.95*visible;
     float under=hotspot(max(abs(t)-vec2(.74,1.86),vec2(.0)),vec2(.76,.79));
-    radiation+=uGlow[i].rgb*under*(.27+.46*sat(abs(t.x)))*visible;
+    radiation+=uGlow[i].rgb*under*(.27+.46*sat(abs(t.x)))*visible*(1.-.34*daylight);
     vec4 axle=uAxles[i];
     float dz=min(abs(local.y-axle.z),abs(local.y-axle.w));
     float dx=abs(local.x-axle.x);
@@ -151,19 +331,31 @@ void main(){
     vec2 rear=local-lamps.zw;
     float tail=hotspot(rear-vec2(0.,.18),vec2(.57,1.04));
     tail+=hotspot(rear-vec2(.05,1.56),vec2(.46,2.9))*.27;
-    radiation+=vec3(1.,.024,.072)*tail*(.45+.72*uGlow[i].a)*visible;
+    radiation+=vec3(1.,.024,.072)*tail*(.45+.72*uGlow[i].a)*visible*(1.-.46*daylight);
     radiation+=vec3(.14,.65,1.)*hotspot(local-uMotion[i].zw-vec2(0.,.71),vec2(.62,2.54))*uMotion[i].x*.67*visible;
     float z=-local.y;
-    float beam=hotspot(vec2(local.x-lamps.x,z+lamps.y-2.76),vec2(.94+max(.0,z)*.22,6.2));
-    float spill=smoothstep(-.4,1.22,z+lamps.y);
-    float light=beam*spill;
+    float range=z+lamps.y;
+    float beam=hotspot(vec2(local.x-lamps.x,range-2.76),vec2(.94+max(.0,z)*.22,6.2));
+    if(!studio){
+      float farLobe=hotspot(vec2(local.x-lamps.x,range-9.),vec2(1.46+max(0.,range)*.17,8.61));
+      beam=(.64*beam+.46*farLobe)*(1.-daylight*.61);
+    }
+    float light=beam*smoothstep(-.4,1.22,range);
     radiation+=vec3(.575,.768,1.)*light*(.38+.49*markings+.42*grain)*visible;
+  }
+  if(daylight>0.){
+    vec3 sunTint=uTheme==1.?vec3(1.,.69,.42):vec3(1.,.83,.94);
+    float glint=pow(sat(dot(reflect(-eye,normal),uSun)),57.);
+    float skyLight=sat(dot(normal,uSun)*3.51);
+    vec3 indirect=vec3(.615,.681,.79);
+    diffuse*=mix(vec3(1.),indirect+sunTint*(.35+.24*skyLight)*direct,daylight);
+    diffuse+=sunTint*(glint*.153*daylight*direct)*(.93+grain+.6*(b.g-.5));
   }
   vec3 color=diffuse*(.54+.46*occlusion)+reflection*occlusion*(1.-.61*markings);
   color+=radiation*(.85+grain*.73)*tar;
   color*=.31+.69*occlusion;
   color*=tyreShade;
-  if(uStudio>.5){
+  if(studio){
     float glitter=pow(sat((c.a+g.a)*.5+.18*(b.b-.5)),10.);
     color+=vec3(.095,.113,.21)*glitter*(1.-smoothstep(3.,25.,dist));
   }

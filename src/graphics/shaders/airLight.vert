@@ -1,0 +1,42 @@
+attribute vec3 origin;
+attribute vec4 params;
+uniform float uWeatherTime;
+uniform vec3 uLampColor;
+uniform float uTheme;
+uniform vec3 uPrimary;
+uniform vec3 uSecondary;
+varying vec2 vOffset;
+varying vec4 vTint;
+varying vec2 vSteam;
+void main(){
+  vOffset=position.xy;
+  vec3 location=origin;
+  vec2 extent;
+  float distanceToEye=distance(cameraPosition,origin);
+  if(params.x==0.){
+    float age=fract(params.y+uWeatherTime*params.z);
+    float fold=age*age;
+    float scale=.77+params.w*.57;
+    // Buoyancy dominates at the lip. Farther up the crosswind spreads
+    // the plume and carries it towards the leeward side of the chimneys.
+    location+=vec3(18.*fold,age*(28.+scale*6.),-9.*fold);
+    location.xz+=vec2(sin(params.w*13.+age*5.),cos(params.w*8.+age*4.))*age*2.94;
+    extent=vec2(1.,1.13)*(2.87+13.6*age)*scale;
+    vec3 tint=mix(vec3(.814,.467,.357),vec3(.44,.59,.697),smoothstep(.0,.24,age));
+    float density=smoothstep(.0,.064,age)*(1.-smoothstep(.23,1.,age));
+    vTint=vec4(tint,.31*density*(1.-smoothstep(51.,282.,distanceToEye)));
+    vSteam=vec2(age,params.w);
+  } else {
+    bool tube=params.x<0.;
+    vec3 color=tube?(uTheme==0.?uSecondary:uPrimary):uLampColor;
+    float power=tube?.143:uTheme==0.?.44:uTheme==2.?.32:.137;
+    float falloff=(1.-smoothstep(28.,176.,distanceToEye))*smoothstep(.6,4.2,distanceToEye);
+    extent=vec2(tube?3.59:3.27,tube?1.67:3.25);
+    vTint=vec4(color,power*falloff);
+    vSteam=vec2(-1.);
+  }
+  vec4 eye=viewMatrix*vec4(location,1.);
+  eye.xy+=position.xy*extent;
+  if(params.x!=0.) eye.z+=.139;
+  gl_Position=vTint.a>.001 ? projectionMatrix*eye : vec4(2.,2.,2.,1.);
+}

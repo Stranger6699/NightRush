@@ -4,6 +4,7 @@ varying vec4 vData;
 varying vec2 vUV;
 uniform sampler2D uSigns;
 uniform sampler2D uAds;
+uniform sampler2D uStores;
 // A staggered, soft scan across the four existing billboard designs. Do
 // not animate the track signs, storefronts or directional graphics this way.
 vec3 billboard() {
@@ -20,29 +21,63 @@ vec3 billboard() {
   }
   return current;
 }
-vec3 tower(vec3 base,float sun, float dist) {
-  vec2 id=floor(vUV*vec2(1.64,1.05));
-  vec2 local=fract(vUV*vec2(1.64,1.05));
+// Frosted highlights share the paint's city probe. World unbinds the probe
+// during its own capture, leaving just sky and street light in the glass.
+vec3 glass(vec3 view,vec3 n,float day,float sun) {
+  vec3 r=reflect(-view,n);
+  float rim=1.-sat(dot(view,n));
+  vec3 sky=mix(uHorizon,uSky,smoothstep(.025,.71,r.y));
+  vec3 street=mix(uPrimary,uSecondary,smoothstep(-.56,.56,r.x+r.z));
+  vec3 reflected=sky*(.074+.16*day+.18*rim*rim);
+  reflected+=textureLod(uGlassCity,r,2.1).rgb*(.21+.24*rim*rim);
+  reflected+=street*(1.-day)*(.023+.092*rim*rim)*exp(-abs(r.y)*8.);
+  reflected+=vec3(1.,.73,.48)*day*sun*pow(sat(dot(r,uSun)),87.);
+  return reflected;
+}
+
+vec3 tower(vec3 base,vec3 view,vec3 n,float home,float day,float sun) {
+  vec2 id=floor(vUV), local=fract(vUV)-.5;
   float seed=hash21(id);
-  float bank=hash21(floor(vUV*vec2(.25,1.)));
-  float band=hash21(vec2(floor(vUV.x/5.),.1));
-  vec2 size=vec2(.418,.24+band*.118);
-  vec2 win=abs(local-.5)-size;
-  float dx=sat(.5-max(win.x,win.y)/max(.018,dist*.00081));
-  float shade=step(local.y,.64+.19*seed);
-  float roll=step(.733,hash21(id+3.7));
-  float blind=1.-roll*.51*step(.5,local.y);
-  float lamp=step(.85,seed*.82+bank*.49);
-  float warm=step(.74,hash21(id+9.16));
-  vec3 tint=mix(vec3(.43,.76,1.),vec3(1.,.726,.453),warm);
-  float border=step(.086,local.x)*step(.038,local.y);
-  vec3 metal=base*(.51+.21*border+.17*band+.16*bank);
-  metal+=base*sat(sun)*.48;
-  vec3 pane=mix(base*.46,base*1.27,bank);
-  pane+=tint*lamp*(.15+seed*.55)*blind*(.57+.43*shade);
-  pane+=vec3(.063,.04,.05)*step(.949,bank);
-  float frame=1.-(1.-smoothstep(.015,.036,abs(local.x-.5)))*.42*step(0.32,band);
-  return mix(metal,pane*frame,dx)*mix(1.,.78,uStudio);
+  float suite=hash21(floor(vUV*vec2(.25,1.)));
+  float roll=hash21(id+vec2(21.4,10.7));
+  vec2 halfPane=mix(vec2(.471,.391),vec2(.361,.302),home);
+  vec2 aa=max(fwidth(vUV),vec2(.003));
+  vec2 edge=abs(local)-halfPane;
+  vec2 cover=1.-smoothstep(-.55*aa,.55*aa,edge);
+  float detail=1.-smoothstep(.21,.83,max(aa.x,aa.y));
+  vec3 grain=texture2D(uNoise,vUV*vec2(.14,.26)).rgb;
+  vec3 frame=base*(.54+.09*suite+.15*home+.46*sun+.32*grain.r+.12*grain.g);
+  frame*=1.-.29*smoothstep(.42,.5,abs(local.y))*detail;
+  float jamb=max(edge.x,edge.y);
+  float px=edge.x>edge.y?aa.x:aa.y;
+  float inset=(1.-smoothstep(.014-px*.5,.04+px*.5,abs(jamb)))*min(1.,.058/px);
+  float lip=(1.-smoothstep(-px*.5,.017+px*.5,abs(jamb-.026)))*min(1.,.021/px);
+  frame*=1.+(.54*lip-.75*inset)*detail;
+
+  // Project the eye ray into a shallow room behind each pane. The first
+  // wall hit limits the projection, keeping neighbouring atlas cells apart.
+  vec2 entry=local/(2.*halfPane)+.5;
+  vec2 ray=-vec2(dot(view.xz,vec2(n.z,-n.x)),view.y)*vec2(.53,.39)/max(.065,dot(view,n));
+  vec2 wall=abs(step(vec2(0.),ray)-entry)/max(vec2(.001),abs(ray));
+  float depth=min(1.,min(wall.x,wall.y));
+  vec2 back=clamp(entry+depth*ray,.026,.974);
+  vec2 tile=(back+vec2(floor(8.*seed),0.))*.125;
+  // Explicit derivatives skip the discontinuity between atlas tiles.
+  float room=textureGrad(uStores,tile,dFdx(vUV)*.15,dFdy(vUV)*.15).r;
+  float shade=.55+.45*depth;
+  float blind=smoothstep(.19+roll,.23+roll,entry.y);
+  float slats=cos(entry.y*112.)*(1.-smoothstep(.009,.035,aa.y));
+  room=mix(room*shade,.31+.091*slats,blind);
+  float lit=step(.82+.11*day,mix(suite,seed,.44+.24*home)*1.32);
+  vec3 tint=mix(vec3(.52,.78,1.),vec3(1.,.75,.51),step(.77-.41*home,suite));
+  vec3 pane=base*(.19+.14*roll)+glass(view,n,day,sun)*(.58+.38*seed);
+  pane+=tint*room*(.037+lit*(.52+.36*roll))*(1.-.41*day);
+  pane*=1.-.24*inset*detail;
+  float mullion=min(.034/aa.x,1.-smoothstep(.017-.5*aa.x,.017+.5*aa.x,abs(local.x)));
+  pane*=1.-mullion*detail*.76;
+  vec3 facade=mix(frame,pane,cover.x*cover.y);
+  vec3 farColor=base*.68+.097*tint*(1.-day*.4)+uHorizon*day*.19;
+  return mix(farColor,facade,detail)*mix(1.,.78,uStudio);
 }
 
 void main() {
@@ -57,14 +92,22 @@ void main() {
   float brightDay=float(uTheme==1. || uTheme==3.);
   if(type==14. || type>=16.) {
     c=trackSurface(type,c,vWorld,n,vUV,dist);
-  }else if(type==1.) {
+  }else if(type==1. || type==7.) {
     if(brightDay>.5) sun*=sunVisibility(vWorld);
-    c=tower(c,sun,dist);
+    c=tower(c,eye/max(.001,dist),n,float(type==7.),brightDay,sun);
+  }else if(type==12. || type==13.) {
+    vec3 tex=texture2D(uStores,vUV).rgb;
+    if(type==12.) {
+      vec3 view=eye/max(dist,.001);
+      float facing=sat(dot(view,n));
+      c=tex*c*(.36+.47*facing)+glass(view,n,brightDay,sun);
+    }else c=tex*c;
+    c*=mix(1.,type==12.?.58:.82,uStudio);
   }else if(type==2. || type==9.) {
     if(type==9.) c*=.61+.39*smoothstep(.16,.73,sin(uTime*3.2+.015*vWorld.x));
   }else if(type==3. || type==4.) {
     vec3 tex=type==3.?billboard():texture2D(uSigns,vUV).rgb;
-    float pixel=mix(.895+.105*sin(vUV.y*1263.),1.,smoothstep(10.,46.,dist));
+    float pixel=1.-.074*(1.-cos(vUV.y*1263.))*(1.-smoothstep(.0007,.0025,fwidth(vUV.y)));
     float scan=.91+.085*sin(vUV.y*7.+uTime*.8);
     c=tex*c*scan*pixel;
   }else if(type==5.) {
@@ -81,14 +124,22 @@ void main() {
     vec2 st=vec2(p.x+p.z,p.y)*.25;
     vec3 noise=texture2D(uNoise,st*.34).rgb;
     float light=sat(dot(n,normalize(vec3(-.38,.79,-.51))));
+    if(brightDay>.5) {
+      sun*=sunVisibility(vWorld);
+      light=mix(light,sun,.77);
+    }
     float key=sat(.32+light*.5+n.y*.2);
     c*=mix(vec3(.54,.58,.77),vec3(.82,.78,.92),brightDay)*(key*.68+.45);
     c*=.75+.38*noise.r+.12*noise.b;
     c+=vec3(.009,.014,.025)*noise.g;
-    if(brightDay>.5) c+=vec3(.08,.04,.031)*sun*sunVisibility(vWorld);
+    c+=vec3(.12,.065,.042)*brightDay*sun;
     if(type==6.) {
-      float shutter=.72+.28*smoothstep(.07,.14,fract(p.y*4.8));
-      c*=shutter;
+      float gate=p.y*6.;
+      float slat=.58+.42*smoothstep(.05,.27,fract(gate));
+      c*=mix(slat,.92,smoothstep(.12,.54,fwidth(gate)));
+    }
+    if(type==15.) {
+      c+=glass(eye/max(dist,.001),n,brightDay,sun)*.53;
     }
     if(type==8.) {
       float stripes=step(.5,fract((vUV.x+vUV.y*.41)*1.89));

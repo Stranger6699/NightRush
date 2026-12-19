@@ -1,14 +1,15 @@
 import type { Mesh } from 'three'
-import { mod, randomSource } from '../game/math'
+import { mod, randomSource, TAU } from '../game/math'
 import type { Track } from '../game/track'
 import { type City, billboard, dark, neon, offset, steel, wall } from './architecture'
+import { seaLevel } from './harbour'
 import { Batch, type V } from './mesh'
 
 type Actor = {
   at: number
   mesh: Mesh
-  pose: (mesh: Mesh, seconds: number) => void
-  detail?: boolean
+  pose: (mesh: Mesh, seconds: number, low: boolean) => void
+  range?: number
 }
 
 // City owns and disposes all of the batches. Geometry stays static.
@@ -21,11 +22,11 @@ export class StreetScene {
   ) {
     if (track.index === 1) {
       for (const [s, d] of [
-        [54, 1],
+        [38, 1],
         [150, -1],
         [245, 1],
-        [track.length * 0.568, 1],
-        [track.length * 0.912, -1],
+        [track.length * 0.542, 1],
+        [track.length * 0.923, -1],
       ])
         this.stand(s, d)
     }
@@ -35,19 +36,23 @@ export class StreetScene {
     }
   }
 
-  private actor(batch: Batch, at: number, pose: Actor['pose'], detail = false) {
+  private actor(batch: Batch, at: number, pose: Actor['pose'], range?: number) {
     const mesh = this.city.batch(batch)!
     // The initial cube-map capture should not bake moving objects into the car paint.
     mesh.visible = false
-    this.actors.push({ at, mesh, pose, detail })
+    this.actors.push({ at, mesh, pose, range })
     return mesh
+  }
+
+  hide() {
+    for (const a of this.actors) a.mesh.visible = false
   }
 
   update(location: number, seconds: number, low: boolean) {
     const range = low ? 132 : 255
     for (const a of this.actors) {
-      a.mesh.visible = !(low && a.detail) && Math.abs(this.track.delta(location, a.at)) < range
-      if (a.mesh.visible) a.pose(a.mesh, seconds)
+      a.mesh.visible = Math.abs(this.track.delta(location, a.at)) < (a.range ?? range)
+      if (a.mesh.visible) a.pose(a.mesh, seconds, low)
     }
   }
 
@@ -136,64 +141,89 @@ export class StreetScene {
 
   private stand(at: number, side: number) {
     const rand = randomSource(Math.round(at) * 17)
-    const shirts = [0xff3c55, 0xf9cc49, 0x28dbf1, 0x625af7, 0xe4e3ef, 0xf48641]
+    const shirts = [0xd74948, 0xecbd49, 0x36b3da, 0x6e62cc, 0xe4e3ef, 0xd46d41, 0x4b4a57, 0x50807c]
     const platform = new Batch()
-    const seats = this.track.half + 4.23
+    const shade = side === 1 ? 0x497387 : 0xa9584a
+    const track = this.track
+    // Both tiers follow the road slope. The cantilevers sit on their own
+    // piles, with the back columns carrying the fabric sunshade.
+    for (let j = -2; j <= 2; j++) {
+      const s = at + j * 5.04,
+        p = track.at(s)
+      const pt = (x: number, y: number, dz = 0): V => {
+        const q = track.at(s + dz, side * (track.half + x))
+        return [q.x, q.y + y, q.z]
+      }
+      const span = (x: number, y: number, dz = 2.52) => [pt(x, y, -dz), pt(x, y, dz)] as const
+      platform.beam(...span(4.1, 0.36), 5.4, 0.63, wall)
+      platform.beam(...span(4.36, 1.02), 1.52, 0.8, steel)
+      platform.beam(...span(5.91, 1.4), 1.58, 1.46, wall)
+      platform.beam(pt(6.47, 0.15), pt(6.47, 4.88), 0.17, 0.18, steel)
+      platform.beam(pt(6.47, 4.85), pt(3.3, 5.24), 0.13, 0.13, steel)
+      platform.beam(pt(6.47, 3.77), pt(5.11, 5.02), 0.095, 0.101, steel)
+      platform.beam(...span(6.47, 3.15), 0.078, 0.077, steel)
+      platform.quad(...span(3.19, 5.24), pt(6.91, 4.8, 2.52), pt(6.91, 4.8, -2.52), j % 2 ? shade : 0xddd1b7)
+      platform.beam(...span(3.19, 5.16), 0.14, 0.22, shade)
+      platform.beam(...span(3.19, 5.02), 0.098, 0.051, neon(0xffd59a, 1.3))
+      platform.beam(...span(3.45, 2.22), 0.083, 0.074, steel)
+      platform.beam(...span(3.45, 2.31), 0.046, 0.036, neon(0x7affff, 1.22))
+      platform.beam(pt(3.47, 0.62), pt(3.47, 2.31), 0.13, 0.15, wall)
+      const sponsor = j === 0 ? 16 : Math.abs(j) === 1 ? 12 : 17
+      const width = 4.74 * (1 - side * (track.half + 3.3) * p.curvature)
+      billboard(platform, ...pt(3.28, 1.52), width, 1.1, p.yaw + side * Math.PI * 0.5, sponsor, 0.91)
+      if (j % 2 === 0) {
+        platform.beam(pt(4.45, seaLevel - 1 - p.y), pt(4.45, 0.07), 0.83, 1.01, steel)
+        platform.beam(pt(4.45, -2.04), pt(1.61, 0.06), 0.31, 0.34, steel)
+        platform.beam(pt(4.45, -2.04), pt(6.48, 0.06), 0.31, 0.34, steel)
+        platform.beam(pt(4.45, seaLevel - p.y), pt(4.45, seaLevel + 1.07 - p.y), 1.28, 1.52, 0xd98743)
+      }
+    }
+    this.city.batch(platform)
+
+    const crowd = new Batch()
+    let rear = 0
     for (let row = 0; row < 2; row++) {
-      const crowd = new Batch()
-      for (let i = -13; i <= 13; i++) {
-        const p = this.track.at(at + i * 0.84 + 0.3 * row, side * (seats + 1.13 * row))
-        const direction = p.yaw + side * (1.23 + rand() * 0.28)
-        const base = 1.42 + row * 0.73
+      if (row) rear = crowd.count
+      for (let i = -11; i <= 11; i++) {
+        const start = crowd.count
+        const seat = track.half + 4.36 + 1.55 * row
+        const p = track.at(at + i + 0.27 * row + rand() * 0.13, side * seat)
+        const direction = p.yaw + side * (1.02 + rand() * 0.77)
+        const base = 1.42 + row * 0.71
         const pt = (x: number, y: number, z = 0) => offset(p.x, p.y + base, p.z, direction, x, y, z)
-        platform.box(p.x, p.y + base - 0.21, p.z, 1.6, 0.42, 1.15, wall, p.yaw)
         const h = 1.5 + rand() * 0.32
         const jersey = shirts[Math.floor(rand() * shirts.length)]
         const skin = [0xb8755a, 0xedbd96, 0x9c6549, 0xd19079][Math.floor(rand() * 4)]
-        crowd.tube(pt(0, h * 0.48), pt(0, h * 0.84), 0.194, jersey, 6, 0.252)
-        if (rand() < 0.44) crowd.tube(pt(0, h * 0.65), pt(0, h * 0.7), 0.225, 0xe5ecfa, 6, 0.235)
-        crowd.tube(pt(0, h * 0.84), pt(0, h * 0.986), 0.138, skin, 7, 0.154)
-        crowd.tube(pt(0, h * 0.94), pt(0, h + 0.035), 0.168, dark, 7, 0.108)
-        if (rand() < 0.3) crowd.box(...pt(0, h * 0.91, 0.119), 0.226, 0.046, 0.04, dark, direction)
-        if (rand() < 0.37) crowd.box(...pt(0, h - 0.04, 0.11), 0.309, 0.049, 0.29, jersey, direction)
+        const hair = [0x201d27, 0x764946, 0x593c34, 0x332732][Math.floor(rand() * 4)]
+        crowd.tube(pt(0, h * 0.46), pt(0, h * 0.81), 0.171, [jersey, 34], 6, 0.23)
+        if (rand() < 0.4) crowd.tube(pt(0, h * 0.66), pt(0, h * 0.71), 0.218, [0xeeeeef, 34], 6, 0.221, false)
+        crowd.tube(pt(0, h * 0.81), pt(0, h * 0.97), 0.109, [skin, 34], 7, 0.143, false)
+        crowd.tube(pt(0, h * 0.94, -0.024), pt(0, h + 0.024, -0.024), 0.16, [hair, 34], 7, 0.091)
+        if (rand() < 0.27) crowd.box(...pt(0, h * 0.905, 0.121), 0.211, 0.043, 0.04, [dark, 34], direction)
+        if (rand() < 0.29) crowd.box(...pt(0, h - 0.046, 0.1), 0.28, 0.046, 0.28, [jersey, 34], direction)
         for (const d of [-1, 1]) {
-          const raised = rand() > 0.36
-          const reach = d * (0.11 + rand() * 0.34)
-          const height = h + (raised ? 0.05 + rand() * 0.23 : -0.55)
-          const hand = pt(reach, height, 0.35)
-          const elbow = pt(d * 0.32, h - (raised ? 0.09 : 0.57), 0.16)
-          crowd.beam(pt(d * 0.16, h * 0.78), elbow, 0.146, 0.148, jersey)
-          crowd.beam(elbow, hand, 0.111, 0.11, skin)
-          if (raised && rand() < 0.55)
-            crowd.beam(
-              hand,
-              pt(reach + d * (rand() - 0.5) * 0.47, height + 0.42, 0.39),
-              0.079,
-              0.079,
-              neon(rand() < 0.5 ? 0x47faff : 0xffcc32, 1.91)
-            )
-          crowd.beam(pt(d * 0.115, h * 0.51), pt(d * 0.148, -0.09), 0.161, 0.175, dark)
+          const raised = rand() > 0.47
+          const reach = d * (0.12 + rand() * 0.24)
+          const height = h + (raised ? 0.015 + rand() * 0.2 : -0.55)
+          const hand = pt(reach, height, 0.32)
+          const elbow = pt(d * 0.317, h - (raised ? 0.12 : 0.58), 0.121)
+          crowd.beam(pt(d * 0.159, h * 0.766), elbow, 0.146, 0.129, [jersey, 34])
+          crowd.beam(elbow, hand, 0.105, 0.102, [skin, 34])
+          if (raised && rand() < 0.57)
+            crowd.beam(hand, pt(reach + d * (rand() - 0.5) * 0.51, height + 0.41, 0.37), 0.065, 0.065, [
+              rand() < 0.5 ? 0x49faff : 0xffcf46,
+              36,
+              1.77,
+            ])
+          crowd.beam(pt(d * 0.102, h * 0.5), pt(d * 0.148, -0.028), 0.151, 0.162, [dark, 34])
         }
-        if (i % 6 === 0 && row === 0) {
-          const q = this.track.at(at + i * 0.84, side * (seats - 1.03))
-          const sponsor = i === 0 ? 16 : Math.abs(i) === 6 ? 12 : 17
-          billboard(platform, q.x, q.y + 1.53, q.z, 4.84, 1.12, p.yaw + (side * Math.PI) / 2, sponsor, 0.97)
-          platform.box(q.x, q.y + 2.27, q.z, 0.083, 0.074, 5.1, steel, p.yaw)
-          platform.box(q.x, q.y + 2.36, q.z, 0.045, 0.031, 5.1, neon(0x5bffff, 1.4), p.yaw)
-          platform.box(...offset(q.x, q.y, q.z, p.yaw, side * 0.081, 1.95, 0), 0.105, 0.89, 0.105, wall, p.yaw)
-          platform.box(p.x, p.y - 3, p.z, 0.39, 9, 0.41, steel, p.yaw)
-        }
+        crowd.setUVFrom(start, rand() * TAU, p.y + base)
       }
-      this.actor(
-        crowd,
-        at,
-        (mesh, time) => {
-          mesh.position.y = 0.064 * Math.sin(time * (row ? 6.7 : 8.2) + at)
-        },
-        row === 1
-      )
     }
-    this.city.batch(platform)
+    // Both tiers share one draw. Low quality stops at the front row,
+    // which remains visible from the full length of the bridge.
+    const mesh = this.actor(crowd, at, (m, _, low) => m.geometry.setDrawRange(0, low ? frontCount : Infinity), 535)
+    const frontCount = mesh.geometry.getIndex()!.array.indexOf(rear)
   }
 
   private drone(at: number, side: number) {
@@ -220,11 +250,15 @@ export class StreetScene {
         b.quad([x - r, 0.44, z - r], [x + r, 0.44, z - r], [x + r, 0.44, z + r], [x - r, 0.44, z + r], [dark, 11])
       }
     }
-    this.actor(b, at, (mesh, time) => {
+    // Keep the entire orbit outboard of the lamps and above the sight
+    // line from the far chase camera, even on the inside of a banked bend.
+    const drone = this.actor(b, at, (mesh, time) => {
       const phase = time * 0.93 + at * 0.07
-      const p = this.track.at(at + 17 * Math.sin(phase), side * (this.track.half - 2.12))
-      mesh.position.set(p.x, p.y + 5.32 + 0.45 * Math.sin(phase * 2), p.z)
-      mesh.rotation.set(0.11, -p.yaw - side * 0.29, 0.087 * Math.sin(phase), 'YXZ')
+      const swing = Math.sin(phase)
+      const p = this.track.at(at + 17 * swing, side * (this.track.half + 4.8))
+      mesh.position.set(p.x, p.y + 10.3 + 0.45 * Math.sin(phase * 2), p.z)
+      mesh.rotation.set(0.25, -p.yaw - side * 0.48, 0.087 * swing, 'YXZ')
     })
+    drone.scale.setScalar(0.72)
   }
 }

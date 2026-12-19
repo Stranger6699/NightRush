@@ -35,6 +35,10 @@ export class Batch {
     return this.pos.length / 3
   }
 
+  get indexCount() {
+    return this.index.length
+  }
+
   // Uniform scaling about the local origin preserves all surface normals.
   scaleFrom(start: number, scale: number) {
     for (let i = 3 * start; i < this.pos.length; i++) this.pos[i] *= scale

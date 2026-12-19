@@ -15,6 +15,7 @@ import { clamp, intText, mod, timeText } from './game/math'
 import { drivingCamera, finishEvent, personalGhost, loadProfile, type Rewards, saveProfile } from './game/profile'
 import { Race } from './game/race'
 import { RaceClock } from './game/clock'
+import { FinishDrive } from './game/finish'
 import { Miss } from './game/techniques'
 import { RaceTape } from './game/replay'
 import { replayCameras } from './graphics/replayCamera'
@@ -108,6 +109,7 @@ export class Session {
   private currentTime = 0
   private frameTime = 0
   private clock?: RaceClock
+  private finishDrive?: FinishDrive
   private lastFrame = 0
   private fpsInterval = 0
   private frameCount = 0
@@ -349,7 +351,7 @@ export class Session {
         return
       }
       this.playback.playing = false
-      this.renderer?.setRaceView(this.race.value!)
+      this.renderer?.setRaceView(this.finishDrive?.view ?? this.race.value!)
       this.open('result', false)
       return
     }
@@ -393,6 +395,7 @@ export class Session {
   leave(destination: 'home' | 'events' | 'cup' = 'home') {
     this.inCup = false
     this.clock = undefined
+    this.finishDrive = undefined
     this.tape = undefined
     this.playback.playing = false
     this.race.value = null
@@ -464,6 +467,7 @@ export class Session {
     const model = cup?.model ?? this.profile.car
     const ghost = setup.mode === 'time' ? personalGhost(this.profile, setup.course) : undefined
     this.open('loading', false)
+    this.finishDrive = undefined
     this.state.messages = {}
     this.state.skipped = false
     this.rewards.value = null
@@ -744,6 +748,10 @@ export class Session {
       const bonus = this.inCup ? completeRound(this.profile, race) : 0
       this.rewards.value = finishEvent(this.profile, race.result, race.result.distance, undefined, bonus)
       if (!this.rewards.value.saved) this.toast('存档空间不足，本次纪录可能无法保存')
+      if (!race.elimination) {
+        this.finishDrive = new FinishDrive(race)
+        this.renderer?.setRaceView(this.finishDrive.view)
+      }
       this.open('result', false)
     }
   }
@@ -773,7 +781,8 @@ export class Session {
       this.currentTime += dt
       this.controls.poll(time, inRace(this.state.screen))
       if (this.state.screen !== 'loading' && !document.hidden) {
-        this.simulate(time)
+        if (this.state.screen === 'result') this.finishDrive?.advance(dt)
+        else this.simulate(time)
         const screen = this.state.screen
         if (screen === 'replay') this.advanceReplay(dt)
         const replaying = screen === 'replay' && this.playback.playing
@@ -791,7 +800,7 @@ export class Session {
         if (this.state.audioReady !== this.audio.ready) this.state.audioReady = this.audio.ready
         const delta = this.currentTime - this.frameTime
         const interval =
-          active || ['garage', 'photo', 'replay'].includes(screen)
+          active || (screen === 'result' && this.finishDrive) || ['garage', 'photo', 'replay'].includes(screen)
             ? 0
             : screen === 'home' || screen === 'result'
               ? 1 / 39

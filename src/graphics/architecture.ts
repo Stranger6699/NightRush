@@ -2,6 +2,7 @@ import { type Mesh, type ShaderMaterial, Uniform } from 'three'
 import { randomSource, TAU } from '../game/math'
 import { Batch, type Surface, type V } from './mesh'
 import { signalUV, signMap } from './signs'
+import { storeAtlas } from './storeAtlas'
 import { createMaterial, type World } from './world'
 import trackside from './shaders/trackside.glsl?raw'
 import cityFrag from './shaders/city.frag?raw'
@@ -70,48 +71,104 @@ export function tower(
 ) {
   const rand = randomSource(seed)
   const p = (dx: number, dy: number, dz: number) => offset(x, y, z, yaw, dx, dy, dz)
-  const pt = (a: number, k = 0) => p(((a === 0 || a === 3 ? -1 : 1) * w) / 2, k, ((a < 2 ? 1 : -1) * d) / 2)
-  const stepX = 1.67 + rand() * 1.45,
-    stepY = 2.57 + rand() * 1.85
+  const residential = rand() < 0.36
+  const stepX = (residential ? 2.87 : 1.78) + rand() * 0.86
+  const floors = Math.max(1, Math.round(h / ((residential ? 2.91 : 3.28) + rand() * 0.7)))
+  const stepY = h / floors
   const a = Math.floor(rand() * 433),
     t = Math.floor(rand() * 297)
-  for (let i = 0; i < 4; i++) {
-    const j = (i + 1) % 4,
-      l = i % 2 ? d : w
-    b.quad(
-      pt(i),
-      pt(j),
-      pt(j, h),
-      pt(i, h),
-      [color, 1],
-      [a, t, a + Math.max(1, Math.round(l / stepX)), t + h / stepY]
-    )
+  const bevel = detail === 1 && !residential && w > 18 && h > 72 && rand() < 0.54 ? 0.16 : 0
+  // The window grid uses whole floors. Setbacks, cornices and the glazed
+  // crown all meet a slab edge, so they never slice through a lit room.
+  const section = (first: number, end: number, width: number, depth: number) => {
+    const rx = width / 2
+    const rz = depth / 2
+    const cut = bevel * Math.min(width, depth)
+    const rim = cut
+      ? [
+          [-rx + cut, rz],
+          [rx - cut, rz],
+          [rx, rz - cut],
+          [rx, -rz + cut],
+          [rx - cut, -rz],
+          [-rx + cut, -rz],
+          [-rx, -rz + cut],
+          [-rx, rz - cut],
+        ]
+      : [
+          [-rx, rz],
+          [rx, rz],
+          [rx, -rz],
+          [-rx, -rz],
+        ]
+    const top = rim.map(([x, z]) => p(x, end * stepY, z))
+    for (let i = 0; i < rim.length; i++) {
+      const j = (i + 1) % rim.length
+      const [x1, z1] = rim[i],
+        [x2, z2] = rim[j]
+      const bays = Math.max(1, Math.round(Math.hypot(x2 - x1, z2 - z1) / stepX))
+      const start = a + i * 31
+      b.quad(
+        p(x1, first * stepY, z1),
+        p(x2, first * stepY, z2),
+        top[j],
+        top[i],
+        [color, residential ? 7 : 1],
+        [start, t + first, start + bays, t + end]
+      )
+    }
+    for (let i = 1; i < top.length - 1; i += 2) b.quad(top[0], top[i], top[i + 1], top[i + 2], wall)
   }
-  b.quad(pt(0, h), pt(1, h), pt(2, h), pt(3, h), wall)
+  const setback = detail > 0 && h > 52 && rand() > 0.46
+  const level = setback ? Math.ceil(floors * (0.69 + 0.15 * rand())) : floors
+  section(0, level, w, d)
   if (detail === 0) return
-  const edge = [0x39ceff, 0xff4262, 0x31ffe9, 0x8465ff, 0xff8e3f, 0xf557bc][Math.floor(rand() * 6)]
-  const y0 = h * 0.45 + rand() * 0.38 * h
-  if (rand() > 0.44) {
-    for (const v of [-1, 1])
-      b.box(...p(v * w * 0.499, (h + y0) * 0.5, d * 0.503), 0.127, h - y0, 0.127, neon(edge, 0.9), yaw)
-    if (rand() > 0.37) b.box(...p(0, h - 0.35, d * 0.507), w, 0.23, 0.13, neon(edge, 0.85), yaw)
+  const roofW = setback ? w * (0.66 + rand() * 0.2) : w
+  const roofD = setback ? d * (0.7 + rand() * 0.2) : d
+  if (setback) {
+    section(level, floors, roofW, roofD)
+    if (!bevel) b.box(...p(0, level * stepY, 0), w + 0.28, 0.46, d + 0.28, steel, yaw)
   }
-  if (rand() > 0.25) {
-    const h2 = rand() * 11 + 4
-    b.box(...p(0, h + h2 * 0.5, 0), w * 0.7, h2, d * 0.78, dark, yaw)
-    const m = rand() * 21 + 7
-    b.box(...p(w * 0.18, h + h2 + m * 0.5, -d * 0.14), 0.38, m, 0.38, steel, yaw)
-    b.box(...p(w * 0.18, h + h2 + m, -d * 0.14), 0.43, 0.79, 0.43, [0xff2442, 9, 2], yaw)
+  const edge = [0x39ceff, 0xff4262, 0x31ffe9, 0x8465ff, 0xff8e3f, 0xf557bc][Math.floor(rand() * 6)]
+  if (!residential && rand() > 0.28) {
+    const base = (setback ? level : Math.floor(floors * 0.5)) * stepY
+    const span = roofW - 2 * bevel * Math.min(roofW, roofD)
+    for (const v of [-1, 1])
+      panel(
+        b,
+        ...p(v * (span * 0.5 - 0.18), (base + h) / 2, roofD / 2 + 0.07),
+        0.17,
+        h - base,
+        yaw,
+        neon(edge, 0.89)
+      )
+    panel(b, ...p(0, h - 0.34, roofD / 2 + 0.08), span, 0.23, yaw, neon(edge, 0.94))
+  }
+  const penthouse = Math.min(roofW * 0.23, 7.6)
+  if (rand() > 0.19) {
+    b.box(...p(roofW * 0.08, h + penthouse / 2, 0), roofW * 0.54, penthouse, roofD * 0.58, [0x2a3143, 6], yaw)
+    if (rand() > 0.38) {
+      const mast = rand() * 18 + 5
+      const top = h + penthouse + mast
+      b.box(...p(roofW * 0.18, top - mast / 2, 0), 0.29, mast, 0.29, steel, yaw)
+      b.box(...p(roofW * 0.18, top, 0), 0.47, 0.76, 0.47, [0xff2442, 9, 2], yaw)
+    }
   }
   if (detail < 2) return
-  for (let f = 4; f < h; f += stepY * (rand() > 0.69 ? 2 : 4)) {
-    const r = rand()
-    b.box(...p(0, f, 0), w + 0.4, 0.32, d + 0.4, wall, yaw)
-    if (r > 0.67) b.box(...p(0, f + 0.26, d * 0.5 + 0.21), w * 0.966, 0.119, 0.116, neon(edge, 0.94), yaw)
+  b.box(...p(0, h, 0), roofW + 0.28, 0.39, roofD + 0.28, steel, yaw)
+  const height = level * stepY
+  for (const side of [-1, 1]) {
+    b.box(...p(side * (w / 2 - 0.19), height / 2, d / 2), 0.5, height, 0.44, wall, yaw)
+    if (!residential && w > 15) b.box(...p(side * (w / 2), height / 2, -d * 0.25), 0.29, height, 1.57, dark, yaw)
   }
-  for (let j = 0; j < 4; j++) {
-    const loc = pt(j, h * 0.5)
-    b.box(...loc, 0.61, h, 0.61, dark, yaw)
+  const every = residential ? 2 : 4 + Math.floor(rand() * 3)
+  for (let i = every; i < level; i += every) {
+    const f = i * stepY
+    b.box(...p(0, f, 0), w + 0.46, 0.33, d + 0.46, wall, yaw)
+    if (residential && f > 11) {
+      const points = (x: number, h: number) => p(x, f + h, d / 2 + 0.25)
+      b.quad(points(-w / 2, 0), points(w / 2, 0), points(w / 2, 0.8), points(-w / 2, 0.8), [0x455570, 6])
+    } else if (rand() > 0.49) panel(b, ...p(0, f, d / 2 + 0.26), w - 0.7, 0.115, yaw, neon(edge, 0.94))
   }
 }
 
@@ -120,12 +177,15 @@ export class City {
   readonly meshes: Mesh[] = []
   readonly clock = new Uniform(0)
   private signs = signMap()
+  private stores = storeAtlas()
   constructor(readonly world: World) {
     this.material = createMaterial(world, trackside + cityFrag, {
       uTime: this.clock,
       uAds: new Uniform(world.ads),
       uSigns: new Uniform(this.signs),
+      uStores: new Uniform(this.stores),
     })
+    this.material.defines.CITY = 1
   }
   batch(b: Batch) {
     if (!b.count) return
@@ -148,8 +208,9 @@ export class City {
         const base = [0x21264a, 0x242339, 0x29284b, 0x183351, 0x34314d][i % 5]
         tower(b, x, floor, z, w, h, w * 1.1, a, base, i * 763 + k, 1)
         if (rand() > 0.84) {
-          const v = offset(x, floor + h * 0.7, z, a, 0, 0, w * 0.55 + 0.39)
-          billboard(b, ...v, w * 0.55, w * 1.1, a, -1 - Math.floor(rand() * 4), 1.11, false)
+          const size = Math.min(w * 0.55, h * 0.21)
+          const v = offset(x, floor + h * 0.47, z, a, 0, 0, w * 0.55 + 0.39)
+          billboard(b, ...v, size, size * 2, a, -1 - Math.floor(rand() * 4), 1.11, false)
         }
       }
       this.batch(b)
@@ -167,5 +228,6 @@ export class City {
     this.clear()
     this.material.dispose()
     this.signs.dispose()
+    this.stores.dispose()
   }
 }

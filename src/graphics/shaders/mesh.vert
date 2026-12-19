@@ -7,6 +7,8 @@ varying vec2 vUV;
 #ifdef CAR
 uniform vec2 uDamage;
 uniform vec2 uWheelPhase;
+#elif defined(CITY)
+uniform float uTime;
 #endif
 void main() {
   vec3 local = position;
@@ -31,6 +33,24 @@ void main() {
     float depth = sign(position.x) * .071 * damage * dome;
     local.x -= depth * dome;
     n.yz -= 4. * depth * d * scale * n.x;
+  }
+#elif defined(CITY)
+  // The UV of a blade is its position in the plane normal to the shaft.
+  // Rotate there, keeping the static hub and its world-space lighting fixed.
+  if(surface.a>=32. && surface.a<34.) {
+    float angle=(surface.a-32.)*uTime;
+    float c=cos(angle),s=sin(angle);
+    vec2 d=mat2(c,s,-s,c)*uv-uv;
+    local+=vec3(normal.z*d.x,d.y,-normal.x*d.x);
+    vData.a=0.;
+  }else if(surface.a>=34.){
+    // The crowd's feet stay planted. Each spectator has a phase and a
+    // seat height, shared by their clothing, hands and light sticks.
+    float h=max(0.,local.y-uv.y);
+    float phase=uv.x+uTime*(4.5+.48*uv.x);
+    local.y+=.033*min(h,1.)*sin(phase);
+    local.x+=.016*h*h*sin(phase*.57);
+    vData.a-=34.;
   }
 #endif
   vec4 p = modelMatrix * vec4(local, 1.);

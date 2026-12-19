@@ -2,7 +2,7 @@ import { canvasMap } from './textures'
 
 // A single atlas supplies the in-world light boxes. The type is rasterised
 // once after local fonts are ready so distance filtering works on thin strokes.
-const vertical = [
+export const vertical = [
   ['极夜電装', 'NIGHT TECH', '#2cfcff'],
   ['雾港大楼', 'FOG PORT', '#ff276c'],
   ['霓虹中环', 'CENTRAL', '#b179ff'],
@@ -11,7 +11,7 @@ const vertical = [
   ['夜行专线', 'EXPRESS', '#ff429e'],
   ['光速时代', 'VELOCITY', '#4dffd6'],
   ['空中庭園', 'SKY GARDEN', '#ffcd57'],
-]
+] as const
 const wide = [
   ['KAIRO', '海路物流', '#12e3ff'],
   ['// APEX', '极 限 动 力', '#a459ff'],

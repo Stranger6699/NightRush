@@ -1,0 +1,114 @@
+import { angleDiff } from '../game/math'
+import type { RoadPoint, Track } from '../game/track'
+import type { Batch, Surface, V } from './mesh'
+import { lampOffset, pierStride, roadLamps } from './roadSurface'
+
+export const overpassFractions = [0.044, 0.209, 0.324, 0.425, 0.534, 0.616, 0.736, 0.892, 0.95]
+
+export const place = (p: RoadPoint, lateral: number, h: number, back = 0): V => [
+  p.x + p.rx * lateral - p.rz * back,
+  p.y + h,
+  p.z + p.rz * lateral + p.rx * back,
+]
+
+const rail: Surface = [0x555b69, 15]
+const steel: Surface = [0x454a5a, 15]
+const rubber = 0x171929
+const lamp: Surface = [0xffdf9c, 2, 1.42]
+
+export function outsideBend(track: Track, s: number, side: number) {
+  const bend = angleDiff(track.node(s - 18).yaw, track.node(s + 29).yaw)
+  return Math.abs(bend) > 0.27 && Math.sign(bend) !== side
+}
+
+// Join each profile to the next road sample, including the last-to-first
+// segment. Wall UVs are in metres so the concrete never stretches on a hill.
+export function fence(b: Batch, t: Track, i: number, side: number, covered: boolean) {
+  const p = t.nodes[i]
+  const q = t.nodes[(i + 1) % t.count]
+  const s = i * t.step
+  const a = (dx: number, h: number) => place(p, side * (t.half + dx), h)
+  const c = (dx: number, h: number) => place(q, side * (t.half + dx), h)
+  const ribbon = (x: number, y: number, x1: number, y1: number, surface: Surface) =>
+    b.quad(a(x, y), c(x, y), c(x1, y1), a(x1, y1), surface, [s, y, s + t.step, y1])
+  const concrete: Surface = [0x9a9ca8, side < 0 ? 16 : 17]
+  ribbon(0.005, -0.28, 0.005, 0.119, concrete)
+  ribbon(0.005, 0.119, 0.257, 0.528, concrete)
+  ribbon(0.257, 0.528, 0.28, 0.84, concrete)
+  ribbon(0.28, 0.84, 0.881, 0.84, rail)
+  ribbon(0.881, 0.84, 0.981, -0.25, 0x545464)
+  ribbon(0.5, 1.014, 0.5, 1.12, steel)
+  ribbon(0.5, 1.12, 0.68, 1.12, rail)
+  if (i % 2 === 0) {
+    // The visible webs and return flanges of an I-post share the rail cap.
+    b.quad(a(0.53, 0.84), a(0.69, 0.84), a(0.69, 1.09), a(0.53, 1.09), steel)
+    const f = (h: number, z: number) => place(p, side * (t.half + 0.519), h, z)
+    b.quad(f(0.84, -0.087), f(0.84, 0.087), f(1.05, 0.087), f(1.05, -0.087), rail)
+    const marker = (h: number, z: number) => place(p, side * (t.half + 0.483), h, z)
+    b.quad(marker(1.021, -0.13), marker(1.021, 0.13), marker(1.096, 0.13), marker(1.096, -0.13), lamp)
+  }
+  if (outsideBend(t, s, side)) {
+    const start = -s / 2.7
+    b.quad(
+      a(0.54, 1.12),
+      c(0.54, 1.12),
+      c(0.54, 2.41),
+      a(0.54, 2.41),
+      [0xffdf4b, 5, 1.19],
+      [start, 0, start - t.step / 2.7, 1]
+    )
+    ribbon(0.51, 2.41, 0.51, 2.488, [0xff952e, 2, 1.24])
+  } else if (!covered && t.index !== 1 && i % 24 < 8) {
+    ribbon(0.68, 1.11, 0.68, 1.85, [0x778196, 21])
+    ribbon(0.645, 1.85, 0.645, 1.904, rail)
+    if (i % 2 === 0) b.box(...a(0.633, 1.506), 0.085, 0.8, 0.073, steel, p.yaw)
+    if (i % 24 === 7) b.box(...c(0.633, 1.506), 0.085, 0.8, 0.073, steel, q.yaw)
+  }
+  if (t.index === 0 && !covered) {
+    b.quad(a(0.86, 0.16), a(11, 0.16), c(11, 0.16), c(0.86, 0.16), [0x505268, 14], [0.86, s, 11, s + t.step])
+    ribbon(11, 0.16, 11, -0.4, steel)
+    b.quad(a(11, 0), a(40, 0), c(40, 0), c(11, 0), [0x373449, 27], [11, s, 40, s + t.step])
+  }
+}
+
+export function lightPole(b: Batch, p: RoadPoint, t: Track, side: number) {
+  const { height: h, color } = roadLamps[t.index]
+  const root = 0.95
+  const reach = root + lampOffset
+  const pt = (dx: number, y: number, z = 0) => place(p, side * (t.half + root - dx), y, z)
+  const box = (x: number, y: number, w: number, height: number, depth: number, s: Surface) =>
+    b.box(...pt(x, y), w, height, depth, s, p.yaw)
+  box(0, 0.36, 0.59, 1.36, 0.69, 0x5c5d6d)
+  box(0, 1.064, 0.49, 0.105, 0.54, rubber)
+  b.tube(pt(0, 1.09), pt(0, h + 0.13), 0.167, steel, 6, 0.087, false)
+  box(0, 1.39, 0.353, 0.57, 0.356, rail)
+  box(0, 1.58, 0.362, 0.063, 0.367, [color, 2, 1.03])
+  b.beam(pt(0, h - 0.45), pt(1.18, h + 0.157), 0.143, 0.155, steel)
+  b.beam(pt(0, h - 1.14), pt(0.98, h + 0.095), 0.078, 0.081, rail)
+  box(reach - 0.12, h + 0.143, 2.22, 0.128, 0.367, steel)
+  box(reach, h + 0.047, 1.94, 0.095, 0.515, rubber)
+  box(reach, h - 0.027, 1.78, 0.063, 0.368, [color, 2, t.index % 2 ? 1.53 : 2.28])
+}
+
+export function elevatedDeck(b: Batch, t: Track, i: number) {
+  const p = t.nodes[i]
+  const q = t.nodes[(i + 1) % t.count]
+  const x = t.half + 1.24
+  b.quad(place(p, -x, -0.84), place(p, x, -0.84), place(q, x, -0.84), place(q, -x, -0.84), 0x24263b)
+  for (const side of [-1, 1]) {
+    const a = (w: number, h: number) => place(p, side * w, h)
+    const c = (w: number, h: number) => place(q, side * w, h)
+    b.quad(a(x, -0.84), c(x, -0.84), c(x, 0.04), a(x, 0.04), 0x656377)
+    b.quad(a(x, 0.04), c(x, 0.04), c(t.half + 0.83, 0.04), a(t.half + 0.83, 0.04), steel)
+    const web = x - 2.4
+    b.quad(a(web, -1.8), c(web, -1.8), c(web, -0.84), a(web, -0.84), 0x383852)
+    b.quad(a(web - 0.33, -1.8), c(web - 0.33, -1.8), c(web + 0.33, -1.8), a(web + 0.33, -1.8), steel)
+  }
+  if (i % pierStride !== 0) return
+  const foot = t.index === 3 ? -72 : -15
+  const height = p.y - 2.39 - foot
+  b.box(p.x, p.y - 2.09, p.z, x * 1.75, 1.08, 3.45, 0x616077, p.yaw)
+  b.box(p.x, foot + height / 2, p.z, 3.63, height, 3.84, 0x5b5d74, p.yaw)
+  for (const side of [-1, 1])
+    b.beam(place(p, 1.11 * side, -6.54), place(p, x * 0.66 * side, -2.19), 3.02, 1.49, 0x55576c)
+}

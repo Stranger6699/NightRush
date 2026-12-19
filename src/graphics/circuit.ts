@@ -1,108 +1,33 @@
-import { type Mesh } from 'three'
+import type { Mesh, Vector3, WebGLRenderer } from 'three'
 import { type RoadPoint, type Track } from '../game/track'
-import { angleDiff, randomSource } from '../game/math'
+import { randomSource } from '../game/math'
 import { billboard, City, dark, neon, offset, steel, tower, wall } from './architecture'
 import { Batch, fromHex, type Surface, type V } from './mesh'
 import { buildBay, buildSky, buildPlants, buildWater } from './districts'
+import { waterfront } from './coastline'
+import { inBridgeSpan } from './harbour'
 import { StreetScene } from './streets'
 import { streets } from './storefronts'
+import { sidewalk, streetAtlas } from './streetlife'
+import { elevatedDeck, fence, lightPole, outsideBend, overpassFractions, place } from './trackside'
+import { lampOffset, lampStride } from './roadSurface'
+import { gateLightHeight, lampAt, onGantry, RouteLighting } from './routeLighting'
+import { airLight } from './airLight'
+import { tubeSection, tubeFixtures } from './tunnel'
+import { hiddenExterior } from './visibility'
 
-export const place = (p: RoadPoint, lateral: number, h: number, back = 0): V => [
-  p.x + p.rx * lateral - p.rz * back,
-  p.y + h,
-  p.z + p.rz * lateral + p.rx * back,
-]
-const railColor = 0x222941
-const reflector = 0xffd88b
-const lamps = [0x91d9ff, 0xffcb86, 0xff5f42, 0xe2ceff]
+const lightRange = [625, 1120, 756, 940]
 
-function fence(b: Batch, t: Track, i: number, side: number, primary: number, secondary: number) {
-  const j = (i + 1) % t.count,
-    p = t.nodes[i],
-    q = t.nodes[j]
-  const half = t.half,
-    s = i * t.step
-  const covered = t.inTunnel(s + t.step * 0.5)
-  const accent = side < 0 ? primary : secondary
-  const a = (dx: number, y: number) => place(p, side * (half + dx), y)
-  const c = (dx: number, y: number) => place(q, side * (half + dx), y)
-  const ribbon = (dx: number, y0: number, x1: number, y1: number, surface: Surface, uv = 1) =>
-    b.quad(a(dx, y0), c(dx, y0), c(x1, y1), a(x1, y1), surface, [0, 0, uv, 1])
-  ribbon(0.01, -0.57, 0.01, 0.045, 0x141d33)
-  ribbon(0.01, 0.045, 0.265, 0.55, [0x4a5272, 10])
-  ribbon(0.265, 0.55, 0.265, 0.842, railColor)
-  ribbon(0.265, 0.842, 0.887, 0.842, steel)
-  ribbon(0.26, 0.597, 0.26, 0.717, neon(accent, i % 9 === 8 ? 0.36 : 1.35))
-  ribbon(-0.07, 0.041, 0.015, 0.035, neon(accent, 0.93))
-  ribbon(0.65, 0.99, 0.65, 1.085, wall)
-  if (i % 2 === 0) {
-    b.box(...a(0.635, 0.961), 0.116, 0.39, 0.124, steel, p.yaw)
-    b.box(...a(0.569, 1.026), 0.03, 0.074, 0.28, neon(reflector), p.yaw)
-  }
-  const bend = angleDiff(t.node(s - 18).yaw, t.node(s + 29).yaw)
-  if (Math.abs(bend) > 0.27 && Math.sign(bend) !== side) {
-    // Arrow tips point into the corner no matter which side is visible.
-    const start = -s / 2.7
-    b.quad(
-      a(0.54, 1.081),
-      c(0.54, 1.081),
-      c(0.54, 2.44),
-      a(0.54, 2.44),
-      [0xffe645, 5, 1.25],
-      [start, 0, start - t.step / 2.7, 1]
-    )
-    ribbon(0.53, 2.44, 0.53, 2.504, neon(0xff8539, 1.33))
-  } else if (i % 12 < 6 && !covered && t.index !== 1) {
-    // Physical rails alias less under multisampling than a cutout grid.
-    ribbon(0.686, 1.42, 0.686, 1.459, steel)
-    ribbon(0.686, 1.788, 0.686, 1.837, steel)
-    ribbon(0.656, 1.794, 0.656, 1.809, neon(accent, 0.64))
-    for (const node of [p, q])
-      b.box(...place(node, side * (half + 0.67), 1.464), 0.067, 0.78, 0.062, railColor, node.yaw)
-  }
-  if (i % 13 === 0) b.box(...a(0.581, 1.13), 0.14, 0.31, 0.156, neon(accent, 1.91), p.yaw)
-}
-
-function lightPole(b: Batch, p: RoadPoint, half: number, side: number, style: number, color: number) {
-  const x = side * (half + 0.99)
-  const h = [8.3, 9.34, 7.28, 8.95][style]
-  const pt = (dx: number, y: number, z = 0) => place(p, x - side * dx, y, z)
-  b.box(...pt(0, 1.04), 0.59, 2.36, 0.51, steel, p.yaw)
-  b.box(...pt(0, h * 0.5), 0.19, h, 0.214, wall, p.yaw)
-  b.beam(pt(0, h - 0.71), pt(1.21, h), 0.227, 0.194, steel)
-  b.beam(pt(1.21, h), pt(3.32, h), 0.47, 0.151, wall)
-  b.box(...pt(2.31, h - 0.102), 1.953, 0.095, 0.4, neon(lamps[style], 2.54), p.yaw)
-  b.box(...pt(0, h * 0.5, 0.114), 0.057, h * 0.781, 0.05, neon(color, 0.95), p.yaw)
-  b.box(...pt(0, 2.5), 0.31, 0.092, 0.354, 0x818799, p.yaw)
-}
-
-function tubeSection(b: Batch, t: Track, i: number, accent: number, secondary: number) {
-  const a = t.nodes[i],
-    b1 = t.nodes[(i + 1) % t.count]
-  const half = t.half + 1.53
-  const ribbon = (x0: number, y0: number, x1: number, y1: number, surface: Surface) => {
-    b.quad(place(a, x0, y0), place(b1, x0, y0), place(b1, x1, y1), place(a, x1, y1), surface)
-  }
-  const color = t.index === 0 ? secondary : accent
-  const lit = i % 5 === 0
-  for (const d of [-1, 1]) {
-    ribbon(d * half, -0.3, d * half, 5.58, [0x363344, 6])
-    ribbon(d * half, 5.58, d * (half - 3.27), 8.71, lit ? neon(color, 1.13) : 0x373547)
-    ribbon(d * (half - 0.04), 2.564, d * (half - 0.04), 2.823, neon(color, 1.34))
-    ribbon(d * (half - 0.044), 3.064, d * (half - 0.044), 3.15, neon(secondary, 1.48))
-    ribbon(d * (half - 0.04), 4.94, d * (half - 0.04), 5.31, steel)
-    ribbon(d * (half - 3.26), 8.71, 0, 8.72, lit ? 0x383040 : 0x141520)
-    ribbon(d * (half - 3.4), 8.639, d * (half - 3.68), 8.639, neon(0xace6ff, lit ? 0.35 : 1.66))
-    for (const f of [1.6, 3.5, 5.4]) ribbon(d * f, 8.74 - 0.09, d * (f + 0.49), 8.65, wall)
-    if (lit) {
-      b.box(...place(a, d * (half - 0.19), 2.86), 0.49, 5.82, 0.51, wall, a.yaw)
-      b.box(...place(a, d * (half - 0.449), 3.24), 0.095, 4.52, 0.41, neon(color, 1.59), a.yaw)
-      b.box(...place(a, d * 4.18, 8.41), 8.46, 0.32, 0.41, steel, a.yaw)
-      b.box(...place(a, d * 4.18, 8.24), 4.92, 0.094, 0.23, neon(color, 1.5), a.yaw)
-    }
-    if (i % 19 === 0)
-      billboard(b, ...place(a, d * (half - 0.29), 4.15), 6.61, 1.59, a.yaw + d * Math.PI * 0.5, 14, 1.14)
-  }
+function roadsideSign(b: Batch, p: RoadPoint, t: Track, side: number, i: number) {
+  const designs = [[], [16, 8, 9, 17], [14, 10, 17, 12], [18, 9, 13, 23]][t.index]
+  const r = p.yaw + side * 0.67
+  const root = place(p, side * (t.half + 3.24), 0)
+  const pt = (x: number, y: number, z: number) => offset(...root, r, x, y, z)
+  b.box(...place(p, side * (t.half + 2.11), -0.38), 3.13, 0.52, 1.64, steel, p.yaw)
+  b.box(...pt(0, 1.83, -0.36), 0.43, 4.48, 0.44, steel, r)
+  b.box(...pt(0, 3.69, -0.41), 4.14, 0.19, 0.21, wall, r)
+  for (const d of [-1, 1]) b.beam(pt(0, 2.42, -0.38), pt(1.83 * d, 3.67, -0.38), 0.16, 0.17, steel)
+  billboard(b, ...pt(0, 4.13, 0), 4.96, 2.48, r, designs[i % designs.length], 1.04)
 }
 
 function gate(b: Batch, t: Track, s: number, id: number, accent: number) {
@@ -132,6 +57,16 @@ function gate(b: Batch, t: Track, s: number, id: number, accent: number) {
   box(0, y, 0, w * 2.21, 1.365, 0.677, wall)
   box(0, y + 0.832, 0, w * 2.15, 0.105, 0.878, neon(0xebffff, 1.54))
   box(0, y - 0.732, 0, w * 2.125, 0.076, 0.776, neon(accent, 1.84))
+  // Cable tray and lamp housings on the reverse are visible when looking
+  // back or following the car from ahead in the replay.
+  box(0, y + 0.26, -0.51, w * 2.05, 0.27, 0.29, steel)
+  box(0, y - 0.26, -0.505, w * 2.05, 0.088, 0.212, dark)
+  billboard(b, ...place(p, 0, y, -0.74), 6.61, 1.32, p.yaw + Math.PI, 12, 1.01)
+  for (const side of [-1, 1]) {
+    box(side * (w - lampOffset), y - 0.807, 0, 2.29, 0.128, 0.79, dark)
+    box(side * (w - lampOffset), gateLightHeight, 0, 2.07, 0.054, 0.37, neon(0xcbefff, 1.39))
+    for (let j = 0; j < 4; j++) box(side * (4.11 + j * 1.15), y, -0.69, 0.096, 1.32, 0.11, steel)
+  }
   if (isStart) {
     billboard(b, ...place(p, 0, y, 0.59), 8.31, 1.88, p.yaw, 12, 1.13)
     for (const d of [-1, 1])
@@ -140,9 +75,9 @@ function gate(b: Batch, t: Track, s: number, id: number, accent: number) {
           box(
             d * (4.44 + i * 0.46),
             y - 0.43 + 0.43 * j,
-            0.455,
-            0.465,
-            0.441,
+            0.575,
+            0.46,
+            0.43,
             0.094,
             (i + j) % 2 ? neon(0xc7dfff, 1) : dark
           )
@@ -159,18 +94,50 @@ function overhead(b: Batch, t: Track, s: number, color: number, wide = false) {
   const h = 10 + (wide ? 1.3 : 0)
   const r = p.yaw + (wide ? 0.28 : -0.139)
   const pt = (x: number, y: number, z = 0) => offset(p.x, p.y, p.z, r, x, y, z)
-  b.box(...pt(0, h), w * 5.4, 1.2, wide ? 10 : 4.7, railColor, r)
+  const edge = wide ? 5 : 2.35
+  const span = w * 5.4
+  const floor = t.index === 2 ? -8.9 : -0.37
+  const paint: Surface = [0x51576b, 15]
+  b.box(...pt(0, h), span, 1.2, edge * 2, 0x32374a, r)
   for (const d of [-1, 1]) {
-    const edge = wide ? 5 : 2.35
-    b.box(...pt(0, h + 0.79, d * edge), w * 5.42, 0.45, 0.244, steel, r)
-    b.box(...pt(0, h + 0.51, d * (edge + 0.179)), w * 5.42, 0.156, 0.081, neon(color, 1.68), r)
-    b.box(...pt(0, h - 0.69, d * (edge - 0.23)), w * 5.4, 0.113, 0.185, neon(0xc7f1ff, 1.5), r)
-    b.box(...pt(d * (w + 4.24), h * 0.5), 1.87, h, 3.12, wall, r)
-    for (let i = 0; i < 8; i++) {
-      const x = (i + 0.25) * 2.14 * d
-      b.beam(pt(x, h + 1.13, edge), pt(x + 1.23, h + 2.41, edge), 0.12, 0.133, wall)
+    const z = d * edge
+    const pier = d * (w + 4.24)
+    b.box(...pt(0, h + 0.78, z), span, 0.45, 0.327, paint, r)
+    b.box(...pt(0, h + 0.49, d * (edge + 0.187)), span, 0.112, 0.081, neon(color, 1.46), r)
+    b.box(...pt(0, h - 0.73, d * (edge - 0.25)), span, 0.419, 0.32, steel, r)
+    b.box(...pt(0, h - 0.93, d * (edge - 0.25)), span, 0.078, 0.59, paint, r)
+    b.box(...pt(0, h - 0.73, d * (edge - 0.47)), span, 0.113, 0.185, neon(0xc7f1ff, 1.29), r)
+    b.box(...pt(pier, (h + floor) * 0.5), 1.87, h - floor, 3.12, 0x474961, r)
+    b.box(...pt(pier, 1.28), 1.98, 0.68, 3.26, [0xffb24d, 8], r)
+    b.box(...pt(pier, h - 1.17), 2.27, 0.54, edge * 2 - 0.14, paint, r)
+    for (const side of [-1, 1]) {
+      b.beam(
+        pt(pier, h - 3.94, side * 0.97),
+        pt(pier + side * 3.4, h - 0.74, side * (edge - 0.6)),
+        0.62,
+        0.57,
+        steel
+      )
+      b.box(...pt(pier + 0.66 * side, h * 0.49, 1.614), 0.18, h - 0.86, 0.17, paint, r)
     }
-    b.box(...pt(0, h + 2.36, d * edge), w * 5.37, 0.13, 0.19, steel, r)
+    const width = span / 22
+    for (let i = 0; i < 22; i++) {
+      const x = (i - 11) * width
+      b.beam(pt(x, h + (i % 2 ? 2.32 : 0.96), z), pt(x + width, h + (i % 2 ? 0.96 : 2.32), z), 0.142, 0.148, paint)
+      if (i % 4 === 0) b.box(...pt(x, h + 1.61, z), 0.17, 1.44, 0.206, steel, r)
+    }
+    b.box(...pt(0, h + 2.35, z), span, 0.128, 0.19, paint, r)
+    if (t.index === 2) {
+      const line = (x: number, y: number) => pt(x, y, d * 1.13)
+      b.tube(line(-span / 2, h + 1.64), line(span / 2, h + 1.64), 0.71, 0x8b534b, 10, 0.71, false)
+      b.tube(line((d * span) / 2, h + 1.64), line((d * span) / 2, floor), 0.71, 0x8b534b, 10)
+      for (let x = 0; x < span / 2; x += 5)
+        b.tube(line(x * d - 0.15, h + 1.64), line(x * d + 0.15, h + 1.64), 0.812, steel, 10, 0.812, false)
+    }
+  }
+  for (let i = -4; i <= 4; i++) {
+    b.box(...pt(i * 3.31, h - 0.73), 0.24, 0.255, edge * 2 - 0.81, paint, r)
+    if (i % 2 === 0) b.box(...pt(i * 3.31, h - 0.887), 0.173, 0.077, edge * 1.34, neon(0xd5eaff, 1.19), r)
   }
   return { origin: pt(0, h + 0.6), yaw: r }
 }
@@ -185,6 +152,13 @@ function clearance(t: Track, x: number, z: number, r: number) {
 }
 
 function districts(city: City, t: Track) {
+  if (t.index === 1) return waterfront(city, t)
+  if (t.index === 0) {
+    const ground = new Batch()
+    const p = (x: number, z: number): V => [t.mapX + x * 1620, -0.37, t.mapZ + z * 1620]
+    ground.quad(p(-1, 1), p(1, 1), p(1, -1), p(-1, -1), 0x292941)
+    city.batch(ground)
+  }
   const rand = randomSource(85 + t.index * 101)
   const floor = t.index === 3 ? -94 : -22
   for (let z = -880; z <= 880; z += 240) {
@@ -194,7 +168,6 @@ function districts(city: City, t: Track) {
         const xx = t.mapX + x + rand() * 32,
           zz = t.mapZ + z + j * 80 + rand() * 32
         const w = 20 + rand() * 35
-        if (t.index === 1 && Math.hypot(x, z) < 670) continue
         if (!clearance(t, xx, zz, 50 + w * 0.82)) continue
         const h = (t.index === 3 ? 133 : 28) + rand() ** 1.72 * (t.index === 2 ? 76 : 177)
         tower(
@@ -217,11 +190,19 @@ function districts(city: City, t: Track) {
 
 export class Circuit {
   private water?: Mesh
+  private haze?: ReturnType<typeof airLight>
+  readonly lighting: RouteLighting
+  private readonly sections: { mesh: Mesh; farCount: number }[] = []
+  private exterior: Mesh[] = []
+  private enclosed = false
+  private structures: Mesh[] = []
   readonly street: StreetScene
   constructor(
     readonly city: City,
-    readonly track: Track
+    readonly track: Track,
+    low = false
   ) {
+    this.lighting = new RouteLighting(track, low)
     this.street = new StreetScene(city, track)
   }
   async build(report: (v: number) => Promise<void>) {
@@ -231,6 +212,7 @@ export class Circuit {
     const rand = randomSource(1709 + t.index)
     const primary = fromHex(t.course.accent),
       secondary = fromHex(t.course.secondary)
+    if (theme === 0) city.world.uniforms.uCurb.value = streetAtlas()
     const opening = new Batch()
     gate(opening, t, 0, 0, primary)
     gate(opening, t, t.length / 3, 1, primary)
@@ -257,47 +239,35 @@ export class Circuit {
         const s = t.step * i
         const tunnel = t.inTunnel(s + t.step * 0.5)
         for (const d of [-1, 1]) {
-          fence(b, t, i, d, primary, secondary)
-          if (!tunnel && i % 16 === (d === 1 ? 0 : 8))
-            lightPole(b, t.nodes[i], t.half, d, theme, d === 1 ? secondary : primary)
+          fence(b, t, i, d, tunnel)
+          if (!tunnel && lampAt(i, d, tunnel) && !onGantry(t, s)) lightPole(b, t.nodes[i], t, d)
         }
         if (tunnel) tubeSection(b, t, i, primary, secondary)
-        if (i % 38 === 0 && i > 0 && !tunnel && i < t.count - 8) {
-          const d = i % 76 === 0 ? 1 : -1,
-            p = t.nodes[i]
-          if (theme !== 0 || rand() > 0.35)
-            billboard(
-              b,
-              ...place(p, d * (t.half + 3.17), 4.26),
-              5.63,
-              2.76,
-              p.yaw + d * 0.59,
-              8 + Math.floor(rand() * 16),
-              1.13
-            )
+        if (theme !== 0 && i % 38 === 0 && i > 0 && !tunnel && i < t.count - 8) {
+          const side = i % 76 === 0 ? 1 : -1
+          const lamp = side === 1 ? 0 : lampStride / 2
+          const shadowed = i % lampStride === lamp || (theme === 1 && inBridgeSpan(t, s))
+          if (!shadowed && !outsideBend(t, s, side)) roadsideSign(b, t.nodes[i], t, side, i / 38)
         }
         if (theme === 0 && i % 14 === 0)
-          for (const d of [-1, 1]) streets(b, t, s + (d > 0 ? 8 : 0), d, i + (d > 0 ? 1 : 0), rand, clearance)
-        if (theme !== 0) {
-          const p = t.nodes[i],
-            q = t.nodes[(i + 1) % t.count],
-            x = t.half + 0.53
-          b.quad(place(p, -x, -0.64), place(p, x, -0.64), place(q, x, -0.64), place(q, -x, -0.64), wall)
-          for (const d of [-x, x]) {
-            b.quad(place(p, d, -0.71), place(q, d, -0.71), place(q, d, 0.48), place(p, d, 0.48), wall)
-          }
-        }
-        if (i % 21 === 0 && theme !== 0) {
-          const p = t.nodes[i]
-          b.box(p.x, p.y - 54.17, p.z, 2.84, 107.3, 4.41, steel, p.yaw)
-        }
+          for (const d of [-1, 1]) streets(b, t, s + (d > 0 ? 8 : 0), d, i + (d > 0 ? 1 : 0))
+        if (theme !== 0) elevatedDeck(b, t, i)
       }
-      city.batch(b)
+      // Put small fittings at the tail of the same index buffer. At a
+      // distance we can omit them without a second mesh or a second draw.
+      const farCount = b.indexCount
+      for (let i = j; i < Math.min(t.count, j + 50); i++) {
+        if (t.inTunnel((i + 0.5) * t.step)) tubeFixtures(b, t, i)
+        else if (theme === 0) for (const d of [-1, 1]) sidewalk(b, t, i, d)
+      }
+      const mesh = city.batch(b)
+      if (mesh) this.sections.push({ mesh, farCount })
       if (j % 200 === 0) await report(0.08 + (0.57 * j) / t.count)
     }
+    const firstExterior = city.meshes.length
     const special = new Batch()
     if (theme === 0 || theme === 2) {
-      for (const f of [0.044, 0.209, 0.324, 0.425, 0.534, 0.616, 0.736, 0.892, 0.95]) {
+      for (const f of overpassFractions) {
         const at = t.length * f
         if (t.inTunnel(at)) continue
         const rail = overhead(special, t, at, rand() < 0.5 ? primary : secondary, rand() > 0.5)
@@ -308,16 +278,63 @@ export class Circuit {
     city.batch(special)
     await report(0.7)
     if (theme === 1) buildBay(city, t)
-    if (theme === 2) buildPlants(city, t, clearance)
+    const vents = theme === 2 ? buildPlants(city, t, clearance) : []
+    this.haze = airLight(city.world, this.lighting, vents)
     if (theme === 3) buildSky(city, t, clearance)
     await report(0.82)
+    // StreetScene keeps movable meshes hidden until the first simulation frame.
+    if (theme === 1 || theme === 3) this.structures = city.meshes.filter(m => m.visible)
     districts(city, t)
+    this.exterior = city.meshes.slice(firstExterior).filter(m => m.visible)
     if (theme === 1 || theme === 3) {
       this.water = buildWater(city, t)
+      this.water.renderOrder = 2
     }
     await report(0.96)
   }
+  // Recreate the same static scene after a quality change in mid-race.
+  // The next draw restores traffic, culling and the current race clock.
+  capture(renderer: WebGLRenderer, low: boolean) {
+    const world = this.city.world
+    this.lighting.setQuality(low)
+    this.enclosed = false
+    for (const m of this.exterior) m.visible = true
+    for (const { mesh } of this.sections) {
+      mesh.visible = true
+      mesh.geometry.setDrawRange(0, Infinity)
+    }
+    if (this.water) this.water.visible = true
+    this.street.hide()
+    this.city.clock.value = world.uniforms.uWeatherTime.value = 0
+    world.uniforms.uHeadlights.value.set(0, 0, 0, 0)
+    world.uniforms.uMouth.value.set(0, 0, 0, 0)
+    world.sunlight.bake(renderer, this.track, world.uniforms.uSun.value, this.structures, low)
+    world.captureCity(renderer, this.lighting)
+  }
+  update(eye: Vector3, progress: number, low: boolean) {
+    const enclosed = hiddenExterior(this.track, eye, progress)
+    if (enclosed !== this.enclosed) {
+      this.enclosed = enclosed
+      for (const m of this.exterior) m.visible = !enclosed
+      if (this.water) this.water.visible = !enclosed
+    }
+    const far = enclosed ? 362 : lightRange[this.track.index]
+    for (const section of this.sections) {
+      const geo = section.mesh.geometry
+      const distance = geo.boundingSphere!.distanceToPoint(eye)
+      section.mesh.visible = distance < far
+      geo.setDrawRange(0, distance < (low ? 124 : 235) ? Infinity : section.farCount)
+    }
+  }
   dispose() {
+    if (this.haze) {
+      this.haze.removeFromParent()
+      this.haze.geometry.dispose()
+      this.haze.material.dispose()
+    }
+    const curb = this.city.world.uniforms.uCurb
+    curb.value?.dispose()
+    curb.value = null
     if (this.water) {
       this.water.removeFromParent()
       this.water.geometry.dispose()

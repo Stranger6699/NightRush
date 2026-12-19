@@ -28,6 +28,9 @@ import type { Vehicle } from '../game/vehicle'
 import { smooth } from '../game/math'
 import { carGeometry } from './body'
 import { profiles } from './carProfile'
+import type { RouteLighting } from './routeLighting'
+import { roadLamps } from './roadSurface'
+import { Sunlight } from './sunlight'
 import { asphaltMap, carDecals, lightMap } from './textures'
 import vert from './shaders/mesh.vert?raw'
 import atmosphere from './shaders/atmosphere.glsl?raw'
@@ -41,12 +44,17 @@ export const wheelColors = ['#56576b', '#c9d1db', '#bd8853', '#272737']
 function shared() {
   return {
     uTime: u(0),
+    uWeatherTime: u(0),
     uStudio: u(1),
     uTheme: u(0),
     uReflection: u(0),
     uTunnel: u(0),
+    uMouth: u(new Vector4()),
     uReduced: u(0),
-    uStreet: u(0),
+    uLampColor: u(new Color()),
+    uHeadlights: u(new Vector4()),
+    uGlassCity: u<CubeTexture | null>(null),
+    uCurb: u<Texture | null>(null),
     uPlane: u(new Vector4(0, 1, 0, 0)),
     uSky: u(new Color()),
     uHorizon: u(new Color()),
@@ -64,7 +72,15 @@ export class World {
   road = new Group()
   fleet = new Group()
   fx = new Group()
-  uniforms = shared()
+  readonly sunlight = new Sunlight()
+  uniforms = { ...shared(), ...this.sunlight.uniforms }
+  readonly water = {
+    uSea: u<Texture | null>(null),
+    uSeaVP: u(new Matrix4()),
+    uSeaActive: u(0),
+    uFoam: u<DataTexture | null>(null),
+    uFoamBounds: u(new Vector4()),
+  }
   readonly lens = {
     drops: 0,
     travel: 0,
@@ -98,12 +114,15 @@ export class World {
     minFilter: LinearMipmapLinearFilter,
   })
   private probe = new CubeCamera(0.3, 1600, this.capture)
-  carLights = { uCity: u<CubeTexture>(this.capture.texture), uCapture: u(0), uSoftbox: u<Texture>(this.strips) }
+  readonly probes = [this.capture]
+  lighting?: RouteLighting
+  carLights = { uCity: u<CubeTexture>(this.capture.texture), uSoftbox: u<Texture>(this.strips) }
   theme = 0
   constructor(readonly ads: Texture) {
     this.strips.wrapS = RepeatWrapping
     this.sky.frustumCulled = false
-    this.sky.renderOrder = -10
+    // Only shade open sky after the opaque streets and bridge deck fill depth.
+    this.sky.renderOrder = 4
     this.scene.add(this.sky, this.city, this.road, this.fleet, this.fx)
     this.setWeather(0, true)
   }
@@ -114,23 +133,68 @@ export class World {
     a.uTheme.value = id
     a.uStudio.value = studio ? 1 : 0
     a.uTunnel.value = 0
+    a.uMouth.value.set(0, 0, 0, 0)
+    a.uWeatherTime.value = 0
+    a.uHeadlights.value.set(0, 0, 0, 0)
+    a.uLampColor.value = srgb(roadLamps[id].color)
     a.uPlane.value.set(0, 1, 0, 0)
     a.uSky.value = srgb(t.sky)
     a.uHorizon.value = srgb(t.horizon)
     a.uFog.value = srgb(t.fog)
     a.uPrimary.value = srgb(t.accent)
     a.uSecondary.value = srgb(t.secondary)
-    a.uSun.value.set(id === 1 ? 0.317 : id === 3 ? 0.39 : 0.13, id === 1 ? 0.21 : 0.34, -1).normalize()
+    a.uSun.value
+      .set(id === 1 ? 0.317 : id === 3 ? 0.39 : 0.13, id === 1 ? 0.19 : id === 3 ? 0.28 : 0.34, -1)
+      .normalize()
   }
-  captureCity(renderer: WebGLRenderer, pos: Vector3) {
+  captureCity(renderer: WebGLRenderer, route?: RouteLighting) {
+    for (const target of this.probes.splice(1)) target.dispose()
     if (!renderer.extensions.has('EXT_color_buffer_float')) this.capture.texture.type = UnsignedByteType
-    this.probe.position.copy(pos)
+    const track = route?.track
+    this.lighting = route
+    const sources = route?.layout.sources ?? [0]
+    const { uTunnel, uGlassCity } = this.uniforms
+    const previousCover = uTunnel.value
+    const visible = [this.road.visible, this.fleet.visible, this.fx.visible]
     this.road.visible = this.fleet.visible = this.fx.visible = false
-    this.probe.update(renderer, this.scene)
-    this.road.visible = this.fleet.visible = this.fx.visible = true
-    this.carLights.uCapture.value = 1
+    uGlassCity.value = null
+    try {
+      for (const s of sources) {
+        const p = track?.at(s)
+        uTunnel.value = Number(track?.inTunnel(s) ?? false)
+        let probe = this.probe
+        if (s !== 0) {
+          const target = new WebGLCubeRenderTarget(route?.low ? 64 : 96, {
+            type: this.capture.texture.type,
+            generateMipmaps: true,
+            minFilter: LinearMipmapLinearFilter,
+          })
+          this.probes.push(target)
+          probe = new CubeCamera(0.3, uTunnel.value ? 180 : 650, target)
+        }
+        if (p) probe.position.set(p.x, p.y + 1, p.z)
+        else probe.position.set(0, 1, 0)
+        probe.update(renderer, this.scene)
+      }
+    } finally {
+      uGlassCity.value = this.capture.texture
+      uTunnel.value = previousCover
+      this.road.visible = visible[0]
+      this.fleet.visible = visible[1]
+      this.fx.visible = visible[2]
+    }
+  }
+  clearLighting() {
+    this.water.uSea.value = null
+    this.water.uSeaActive.value = 0
+    this.water.uFoam.value?.dispose()
+    this.water.uFoam.value = null
+    this.sunlight.clear()
+    this.lighting = undefined
+    for (const target of this.probes.splice(1)) target.dispose()
   }
   free() {
+    this.clearLighting()
     this.capture.dispose()
     this.sky.geometry.dispose()
     this.sky.material.dispose()
@@ -157,6 +221,8 @@ export class CarModel {
   private glazing: ShaderMaterial
   private glass: Mesh
   private distant = false
+  private readonly blend = new Vector4()
+  private readonly lamps = Array.from({ length: 4 }, () => new Vector4())
   body: Mesh
   constructor(
     public world: World,
@@ -180,7 +246,12 @@ export class CarModel {
       uDecals: u(0),
       uPaint: u(new Color()),
       uWheels: u(new Color()),
-      ...world.carLights,
+      uSoftbox: world.carLights.uSoftbox,
+      uCity: u(world.carLights.uCity.value),
+      uCityNext: u(world.carLights.uCity.value),
+      uLocalLight: u(this.blend),
+      uFixtures: u(this.lamps),
+      uPlane: u(new Vector4(0, 1, 0, 0)),
     })
     this.material.defines.CAR = 1
     this.setPaint(this.paintJob)
@@ -244,6 +315,18 @@ export class CarModel {
   update(driver: Vehicle, elapsed = 0) {
     this.root.position.set(driver.x, driver.y + 0.003, driver.z)
     this.root.rotation.set(driver.pitch, -driver.yaw, 0, 'YXZ')
+    if (this.root.visible && this.world.lighting) {
+      const mat = this.material.uniforms
+      const mix = this.world.lighting.sample(driver.s, this.lamps, this.blend)
+      mat.uCity.value = this.world.probes[mix.x].texture
+      mat.uCityNext.value = this.world.probes[mix.y].texture
+      // Opponents on a crest have their own ground plane for tyre contact.
+      const grade = Math.sin(driver.pitch)
+      const nx = -Math.sin(driver.yaw) * grade,
+        ny = Math.cos(driver.pitch),
+        nz = Math.cos(driver.yaw) * grade
+      mat.uPlane.value.set(nx, ny, nz, nx * driver.x + ny * driver.y + nz * driver.z)
+    }
     // Limit the visual suspension travel of the lowered bodies. Wheel
     // contact points, handling and the recorded physics remain unchanged.
     this.frame.rotation.z = 0.041 * Math.tanh(driver.lean / 0.053)

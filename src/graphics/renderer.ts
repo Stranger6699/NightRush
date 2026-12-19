@@ -95,16 +95,22 @@ export class GameRenderer {
     this.height = this.canvas.clientHeight || innerHeight
     this.camera.aspect = this.width / this.height
     this.output.resize(this.width, this.height, s.quality)
-    this.lowPower = s.quality === 'low'
+    const low = s.quality === 'low'
+    if (low !== this.lowPower) {
+      this.lowPower = low
+      if (this.world.lighting && this.circuit) this.circuit.capture(this.output.renderer, low)
+    }
   }
 
   private clear() {
+    if (this.world.theme === 1) this.output.releaseSea()
     this.mirrors?.dispose()
     this.mirrors = undefined
     this.cockpit?.dispose()
     this.cockpit = undefined
     this.circuit?.dispose()
     this.circuit = undefined
+    this.world.clearLighting()
     this.city.clear()
     this.road?.dispose()
     for (const car of this.cars) car.dispose()
@@ -124,11 +130,10 @@ export class GameRenderer {
     this.world.setWeather(0, true)
     this.anchor.set(0, 0, 0)
     this.normal.set(0, 1, 0)
-    this.world.uniforms.uStreet.value = 0
     buildShowroom(this.city)
     this.road = new Road(this.world)
     this.showCar(profile)
-    this.world.captureCity(this.output.renderer, new Vector3(0, 1, 0))
+    this.world.captureCity(this.output.renderer)
   }
 
   showCar(profile: Profile) {
@@ -149,9 +154,9 @@ export class GameRenderer {
       this.clear()
       this.world.setWeather(race.track.index)
       this.road = new Road(this.world, race.track)
-      this.circuit = new Circuit(this.city, race.track)
+      this.circuit = new Circuit(this.city, race.track, this.lowPower)
       await this.circuit.build(report)
-      this.world.captureCity(this.output.renderer, new Vector3(0, 1, 0))
+      this.circuit.capture(this.output.renderer, this.lowPower)
     } else {
       this.effects.reset()
       for (const car of this.cars) car.dispose()
@@ -257,7 +262,8 @@ export class GameRenderer {
     const road = t.at(p.s)
     this.anchor.set(p.x, p.y, p.z)
     this.normal.set(-road.rz * Math.sin(road.pitch), Math.cos(road.pitch), road.rx * Math.sin(road.pitch))
-    this.world.uniforms.uStreet.value = p.s
+    this.world.uniforms.uHeadlights.value.set(p.x, p.z, Math.sin(p.yaw), -Math.cos(p.yaw))
+    this.world.lighting?.mouth(p.s, this.world.uniforms.uMouth.value)
     for (let i = 0; i < this.cars.length; i++) {
       const car = this.cars[i],
         d = race.all[i]
@@ -434,6 +440,7 @@ export class GameRenderer {
     this.time += step
     this.world.uniforms.uTime.value = this.time
     this.city.clock.value = settings.minimalMotion ? 0 : (race?.elapsed ?? this.time)
+    this.world.uniforms.uWeatherTime.value = this.city.clock.value
     // A portrait window temporarily falls back to chase without overwriting
     // the saved cockpit preference. Turning back to landscape restores it.
     const cam = drivingCamera(settings.camera, this.camera.aspect > 1)
@@ -451,6 +458,7 @@ export class GameRenderer {
     this.lastView = view.mode
     this.camera.updateProjectionMatrix()
     if (race) {
+      this.circuit?.update(this.camera.position, race.player.s, this.lowPower)
       // Keep full detail for close-ups, including a rival framed in a replay.
       // The same level is used by the main pass and the wet road reflection.
       const range = Math.max(10, (this.output.heightPx * this.camera.projectionMatrix.elements[5]) / 112)
@@ -471,6 +479,12 @@ export class GameRenderer {
     if (inside && race) this.cockpit?.weather(race.elapsed, settings.minimalMotion)
     // Mirror passes need the same tunnel exposure and rain as the main view.
     if (race && inside && !view.lookBack && this.cockpit) {
+      this.world.uniforms.uPlane.value.set(
+        this.normal.x,
+        this.normal.y,
+        this.normal.z,
+        this.anchor.dot(this.normal)
+      )
       this.mirrors ??= new RearMirrors()
       this.cars[0].selectDetail(this.camera.position, 10)
       this.mirrors.draw(
