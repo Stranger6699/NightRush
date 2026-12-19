@@ -16,6 +16,7 @@ uniform float uGhost;
 uniform float uCapture;
 uniform vec2 uDamage;
 uniform float uBodyFade;
+uniform float uDriverView;
 
 vec3 env(vec3 r, float rough) {
   vec2 uv=vec2(.5+atan(r.z,r.x)*.15915494, .5+asin(clamp(r.y,-1.,1.))*.31830989);
@@ -69,8 +70,12 @@ void main(){
   bool doors=type==23.;
   if(deck || doors) type=1.;
   if(type==24. || type==25.) {
-    if(uStudio>.5) discard;
+    if(uStudio>.5 || uDriverView>1.5) discard;
     type=type==25.?2.:0.;
+  }
+  if(type==26.) {
+    if(uDriverView>1.5) discard;
+    type=3.;
   }
   float opacity=1.;
   vec3 c=vData.rgb;
@@ -180,6 +185,9 @@ void main(){
           c=.24*c+vec3(.021,.027,.047);
           opacity=.7+.22*seal;
         }
+        // Through the driver's mirror we look out through one pane. The
+        // exterior tint used to conceal the cabin would hide the chase car.
+        if(uDriverView>.5) opacity=.12+.68*seal;
       }
       if(type==17.) {
         // Pixel coverage prevents sub-pixel heater wires from sparkling.
@@ -263,5 +271,7 @@ void main(){
   if (uGhost>0.) {
     c=mix(c,vec3(.16,.91,1.6),.37+.45*rim);
   }
+  // Half alpha tags solid bodywork under the windscreen in the main pass.
+  if(uDriverView>.5 && opacity==1.) opacity=.5;
   gl_FragColor=vec4(fogged(c,vWorld),uGhost>0. ? .28+rim*.42:opacity);
 }

@@ -1,0 +1,331 @@
+// Compare the real vertex shader with the driver's perspective camera. A
+// narrower view can crop the cabin, but cannot move a mount or shift the eye.
+import assert from 'node:assert/strict'
+import { mkdir } from 'node:fs/promises'
+import { chromium } from 'playwright-core'
+import { createServer } from 'vite'
+
+const shots = process.argv.includes('--shots')
+const output = '.qa/cockpit/driver'
+const sizes = [
+  [1280, 720],
+  [1280, 720, true],
+  [640, 360, true],
+  [1024, 768, true],
+  [650, 640, true],
+  [1680, 720],
+  [2560, 720],
+  [3840, 720],
+]
+
+async function setup() {
+  const { GameRenderer } = await import('/graphics/renderer.ts')
+  const { cabinMounts, mirrorPlane, profiles, wheelMount } = await import('/graphics/carProfile.ts')
+  const { cockpitSeats, shoulderCheck } = await import('/graphics/interior.ts')
+  const { defaultProfile } = await import('/game/profile.ts')
+  const { Race } = await import('/game/race.ts')
+  const { cars } = await import('/game/catalog.ts')
+  const { FloatType, Matrix4, ShaderMaterial, Points, Vector3, WebGLRenderTarget } = window.THREE
+  const profile = defaultProfile()
+  const settings = Object.assign(profile.settings, { camera: 3, quality: 'medium', rain: true, shake: true })
+  await Promise.all(
+    ['italic 900 32px "Exo 2"', '900 48px "Exo 2"', '900 60px "Barlow Condensed"'].map(font =>
+      document.fonts.load(font)
+    )
+  )
+  const game = await GameRenderer.create(document.querySelector('canvas'), profile)
+  const gpu = game.output.renderer
+  if (!gpu.extensions.has('EXT_color_buffer_float')) throw Error('Projection test needs floating-point targets')
+  const target = new WebGLRenderTarget(256, 1, { type: FloatType, depthBuffer: false })
+  const mirrors = { 18: 'left', 19: 'rear', 23: 'right' }
+  const masks = []
+  let rightPasses = 0
+  game.world.scene.onBeforeRender = (renderer, scene, camera, destination) => {
+    if (destination !== game.mirrors?.right) return
+    const car = game.cars[0]
+    const position = car.frame.worldToLocal(camera.position.clone())
+    const glass = new Vector3(...profiles[car.model].wingMirror)
+    glass.z += mirrorPlane.wing
+    if (position.distanceTo(glass) > 1e-4) throw Error('Passenger mirror camera left the glass')
+    rightPasses++
+  }
+  window.start = async model => {
+    const race = new Race(profile.event, model)
+    const { player } = race
+    const { s, offset } = player
+    Object.assign(player, { speed: 53, rpm: 0.74, gear: 5, nitro: 74 })
+    await game.loadRace(race, profile.garage[model], async () => {})
+    const { root, dash, wheel, bonnet, rear, material, frontGlass, backGlass } = game.cockpit
+    if (frontGlass.pane === backGlass.pane) throw Error('Front and rear glass share a surface')
+    const car = game.cars[0]
+    const { camera } = game
+    const eye = new Vector3(...cabinMounts[model].eye)
+    const mount = wheelMount(model)
+    const hub = eye.clone().add(new Vector3(0, mount.y, mount.z))
+    const origin = new Matrix4().makeTranslation(eye)
+    const rearEye = eye.clone().add(new Vector3(shoulderCheck.x, shoulderCheck.y[model], shoulderCheck.z))
+    const shoulder = new Matrix4().makeRotationY(shoulderCheck.yaw).multiply(new Matrix4().makeRotationX(-0.035))
+    const changed = (a, b) => a.elements.some((v, i) => !(Math.abs(v - b.elements[i]) < 1e-5))
+    const bases = new Map()
+    let seenRight = false
+    // Emit one pixel per vertex index, even for points outside the window.
+    // RG holds the projected position and BA the actual texture coordinates.
+    const probe = new ShaderMaterial({
+      uniforms: material.uniforms,
+      vertexShader: `#define main projectCabin
+        ${material.vertexShader}
+        #undef main
+        varying vec4 landmark;
+        void main(){
+          projectCabin();
+          landmark=vec4(gl_Position.xy/gl_Position.w,vUV);
+          if(vData.a==18. || vData.a==19. || vData.a==23.)
+            landmark.zw=vMirror.z>0. ? .5+.5*vMirror.xy/vMirror.z : vec2(-1.);
+          vec2 pixel=vec2(gl_VertexID%256,gl_VertexID/256)+.5;
+          gl_Position=vec4(pixel/vec2(256.,rows)*2.-1.,0.,1.);
+          gl_PointSize=1.;
+        }`,
+      fragmentShader: 'varying vec4 landmark; void main(){gl_FragColor=landmark;}',
+    })
+    const counts = [dash, wheel, rear].map(mesh => mesh.geometry.attributes.position.count)
+    target.setSize(256, Math.ceil(Math.max(...counts) / 256))
+    probe.defines = { ...material.defines, rows: target.height }
+    const read = mesh => {
+      if (!mesh.visible || !mesh.geometry.attributes.position.count) throw Error('Missing cockpit')
+      const points = new Points(mesh.geometry, probe)
+      points.frustumCulled = points.matrixWorldAutoUpdate = false
+      points.matrixWorld.copy(mesh.matrixWorld)
+      const data = new Float32Array(target.width * target.height * 4)
+      gpu.setRenderTarget(target)
+      gpu.render(points, camera)
+      gpu.readRenderTargetPixels(target, 0, 0, target.width, target.height, data)
+      gpu.setRenderTarget(null)
+      return {
+        mesh,
+        data,
+        lens: camera.projectionMatrix.elements.slice(),
+        view: camera.matrixWorldInverse.clone().multiply(mesh.matrixWorld),
+      }
+    }
+    window.measure = ({ seat, turn, touch }) => {
+      settings.seat = seat
+      settings.minimalMotion = !turn
+      // Freeze the blades on the outward stroke, at full sweep and returning.
+      race.elapsed = seat === 2 ? 6.18 : turn > 0 ? 5.82 : 5.58
+      // Moving to a different bend also catches a cabin left in world space.
+      if (turn) player.place(race.track.length * (turn > 0 ? 0.31 : 0.75), turn)
+      else player.place(s, offset)
+      player.lean = turn * 0.07
+      player.steering = turn
+      player.suspension = turn * 0.018
+      // At the lowest seat, combine braking with the bottom of a camera shake.
+      game.time = (1.5 * Math.PI) / 93
+      if (turn && seat === 2) Object.assign(player, { collision: 1, suspension: -0.0325 })
+      game.resize(settings)
+      game.resetCamera()
+      const draw = lookBack => {
+        rightPasses = 0
+        game.draw({ mode: 'play', countdown: 0, frozen: true, lookBack, touch }, settings, 0)
+        if (
+          !root.visible ||
+          rear.visible !== lookBack ||
+          car.root.visible !== lookBack ||
+          car.glazing.depthWrite === lookBack ||
+          car.material.uniforms.uDriverView.value !== (lookBack ? 2 : 1) ||
+          [dash, wheel, bonnet].some(m => m.visible === lookBack)
+        )
+          throw Error('Wrong cockpit parts visible')
+        const wiping = material.uniforms.uWipe.value.x > 0
+        if (
+          game.world.lens.pane !== (lookBack ? backGlass : frontGlass).pane ||
+          wiping === (lookBack || settings.minimalMotion)
+        )
+          throw Error('Wrong glass or wiper state')
+      }
+      draw(false)
+      const local = car.frame.matrixWorld.clone().invert()
+      const pose = local.clone().multiply(camera.matrixWorld)
+      const seatPose = cockpitSeats[seat]
+      const driver = new Vector3().setFromMatrixPosition(pose).sub(eye)
+      // Turn over the right shoulder, then release Q without resetting the camera.
+      const before = read(dash).data
+      const projection = camera.projectionMatrix.clone()
+      const { zoom, fov } = camera
+      draw(true)
+      shoulder.setPosition(rearEye.clone().add(driver))
+      if (
+        changed(local.clone().multiply(camera.matrixWorld), shoulder) ||
+        changed(local.clone().multiply(rear.matrixWorld), origin) ||
+        camera.view?.enabled ||
+        camera.fov !== fov ||
+        camera.zoom !== zoom ||
+        rightPasses
+      )
+        throw Error('Unexpected over-shoulder view')
+      const behind = read(rear)
+      draw(false)
+      if (changed(local.clone().multiply(camera.matrixWorld), pose) || changed(camera.projectionMatrix, projection))
+        throw Error('Camera failed to return after Q')
+      const lens = camera.projectionMatrix.elements
+      if (
+        !camera.isPerspectiveCamera ||
+        lens[11] !== -1 ||
+        lens[15] !== 0 ||
+        Math.abs(lens[0] * innerWidth - lens[5] * innerHeight) > 1e-4
+      )
+        throw Error('Expected a perspective camera with square pixels')
+      if (
+        !turn &&
+        (camera.fov !== seatPose.fov || driver.distanceTo(new Vector3(0, seatPose.y, seatPose.z)) > 1e-4)
+      )
+        throw Error('Camera left the driver seat')
+      if (driver.distanceTo(material.uniforms.uEye.value) > 1e-4) throw Error('Mirrors lost the driver eye')
+      if (
+        changed(bonnet.matrixWorld, car.frame.matrixWorld) ||
+        bonnet.material !== car.material ||
+        !bonnet.geometry.index.count ||
+        bonnet.geometry.attributes.position !== car.body.geometry.attributes.position
+      )
+        throw Error('Cockpit bonnet diverged from the exterior')
+      if (
+        changed(local.clone().multiply(dash.matrixWorld), origin) ||
+        new Vector3().setFromMatrixPosition(wheel.matrixWorld).applyMatrix4(local).distanceTo(hub) > 1e-4
+      )
+        throw Error('Cabin or steering hub moved relative to the car')
+      const key = seat + '/' + turn
+      const base = bases.get(key)
+      if (base && changed(pose, base.pose)) throw Error('Resizing moved the driver')
+      if (base?.aspect === camera.aspect && changed(camera.projectionMatrix, base.projection))
+        throw Error('Input or resolution changed the field of view')
+      // Compare the visible roof, pillars and mirrors, ignoring trim colours.
+      if (seat === 1 && !turn && !base) {
+        const screen = game.output.screen
+        const mask = new Uint16Array(2 * screen.width * screen.height)
+        gpu.readRenderTargetPixels(screen, 0, screen.height / 2, screen.width, screen.height / 2, mask)
+        for (const other of masks) {
+          let diff = 0
+          for (let i = 3; i < mask.length; i += 4) if ((mask[i] === 0) !== (other[i] === 0)) diff++
+          if (diff < (mask.length / 4) * 0.01)
+            throw Error('Indistinguishable cabin silhouettes for ' + cars[model].code)
+        }
+        masks.push(mask)
+      }
+      // Undo the principal point and focal length to compare each camera ray.
+      // Every fixed vertex must also match the actual 3D mesh in view space.
+      const point = new Vector3()
+      const parts = [read(wheel), read(dash), behind]
+      const glass = new Set()
+      let error = 0,
+        uv = 0,
+        visible = false
+      for (const [j, { mesh, data, view, lens }] of parts.entries()) {
+        const { position, surface } = mesh.geometry.attributes
+        const ref = base?.parts[j].data ?? data
+        for (let i = 0; i < position.count; i++) {
+          const k = i * 4
+          const u = data[k + 2],
+            v = data[k + 3]
+          uv = Math.max(uv, Math.abs(u - ref[k + 2]), Math.abs(v - ref[k + 3]))
+          if (mesh === dash) uv = Math.max(uv, Math.abs(u - before[k + 2]), Math.abs(v - before[k + 3]))
+          const group = Math.floor(surface.getW(i) / 32),
+            kind = surface.getW(i) % 32
+          if (kind in mirrors) {
+            if (!(u >= 0 && u <= 1 && v >= 0 && v <= 1))
+              throw Error(`${cars[model].code} ${mirrors[kind]} mirror sampled outside the target at ${u}, ${v}`)
+            glass.add(kind)
+          }
+          point.fromBufferAttribute(position, i).applyMatrix4(view)
+          if (point.z > -camera.near) continue
+          data[k] = (data[k] + lens[8]) / lens[0]
+          data[k + 1] = (data[k + 1] + lens[9]) / lens[5]
+          error = Math.max(error, Math.abs(data[k] - ref[k]), Math.abs(data[k + 1] - ref[k + 1]))
+          if (group === 6 || group === 7 || group === 9 || group === 10 || (kind >= 5 && kind <= 12)) continue
+          error = Math.max(error, Math.abs(data[k] + point.x / point.z), Math.abs(data[k + 1] + point.y / point.z))
+          if (kind === 23) {
+            point.applyMatrix4(camera.projectionMatrix)
+            if (Math.abs(point.x) <= 1 && Math.abs(point.y) <= 1 && Math.abs(point.z) <= 1) visible = true
+          }
+        }
+      }
+      if (glass.size !== 3) throw Error('Missing reflective glass')
+      if (!base) bases.set(key, { parts, pose, aspect: camera.aspect, projection: camera.projectionMatrix.clone() })
+      // Each model reveals the passenger mirror at its own field of view.
+      if (rightPasses !== Number(visible))
+        throw Error('Unexpected passenger mirror pass at ' + innerWidth + '×' + innerHeight)
+      if (visible) {
+        seenRight = true
+        const { right } = game.mirrors
+        const row = new Uint8Array(4 * right.width)
+        gpu.readRenderTargetPixels(right, 0, right.height >> 1, right.width, 1, row)
+        if (material.uniforms.uRight.value !== right.texture || !row.some((v, i) => v !== row[i % 4]))
+          throw Error('Missing passenger mirror image')
+      }
+      return { drift: (error * lens[5] * innerHeight) / 2, uv }
+    }
+    window.finish = () => {
+      probe.dispose()
+      if (!seenRight) throw Error('No visible right mirror for ' + cars[model].code)
+    }
+  }
+  window.cleanup = () => {
+    target.dispose()
+    game.dispose()
+  }
+  return cars.map(car => car.code)
+}
+
+const server = await createServer({
+  server: { host: '127.0.0.1', port: 0, hmr: false, open: false, watch: null },
+  plugins: [
+    {
+      name: 'cockpit',
+      transformIndexHtml: {
+        order: 'pre',
+        handler:
+          () => `<!doctype html><link rel="icon" href="data:,"><canvas style="width:100vw;height:100vh"></canvas>
+          <script type="module">import * as THREE from 'three'; import './style.css'; window.THREE = THREE</script>`,
+      },
+    },
+  ],
+})
+let browser
+try {
+  await server.listen()
+  browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome', args: ['--enable-gpu'] })
+  const page = await browser.newPage()
+  const input = await page.context().newCDPSession(page)
+  const faults = []
+  page.on('pageerror', error => faults.push(error.message))
+  page.on('console', message => {
+    if (message.type() === 'error') faults.push(message.text())
+  })
+  await page.goto(server.resolvedUrls.local[0])
+  const cars = await page.evaluate(setup)
+  if (shots) await mkdir(output, { recursive: true })
+  for (const [model, name] of cars.entries()) {
+    await page.evaluate(model => start(model), model)
+    let peak = 0
+    for (const [width, height, touch = false] of sizes) {
+      await page.setViewportSize({ width, height })
+      await input.send('Emulation.setTouchEmulationEnabled', { enabled: touch })
+      for (const [seat, turn = 0] of [[0], [1], [2], [1, -1], [1, 1], [2, -1]]) {
+        const { drift, uv } = await page.evaluate(args => measure(args), { seat, turn, touch })
+        const pose = `${name}-${width}x${height}-${seat}${touch ? '-touch' : ''}${turn ? '-turn' + turn : ''}`
+        if (!(drift < 0.1)) faults.push(`${pose} drifted ${drift.toFixed(2)} px`)
+        if (!(uv < 1e-5)) faults.push(`${pose} changed UVs by ${uv.toFixed(4)}`)
+        peak = Math.max(peak, drift)
+        if (shots) await page.screenshot({ path: `${output}/${pose}.png` })
+      }
+    }
+    await page.evaluate(() => finish())
+    console.log(name, 'maximum projection error', peak.toFixed(4), 'px')
+  }
+  await page.evaluate(() => cleanup())
+  assert.deepEqual(faults, [])
+  console.log(
+    'PASS driver perspective, shoulder checks, vehicle mounts, distinct cabins, stable UVs and mirror passes'
+  )
+} finally {
+  await browser?.close()
+  await server.close()
+}

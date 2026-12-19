@@ -3,6 +3,7 @@ import { randomSource, TAU } from '../game/math'
 import { Batch, type Surface, type V } from './mesh'
 import { signalUV, signMap } from './signs'
 import { createMaterial, type World } from './world'
+import trackside from './shaders/trackside.glsl?raw'
 import cityFrag from './shaders/city.frag?raw'
 
 export const wall = 0x252b41,
@@ -120,7 +121,7 @@ export class City {
   readonly clock = new Uniform(0)
   private signs = signMap()
   constructor(readonly world: World) {
-    this.material = createMaterial(world, cityFrag, {
+    this.material = createMaterial(world, trackside + cityFrag, {
       uTime: this.clock,
       uAds: new Uniform(world.ads),
       uSigns: new Uniform(this.signs),

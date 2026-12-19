@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Vector3, type BufferGeometry } from 'three'
 import { cars } from '../src/game/catalog'
-import { carGeometry, disposeModels, emitters } from '../src/graphics/body'
+import { bonnetGeometry, carGeometry, disposeModels, emitters } from '../src/graphics/body'
 import { endSection, profiles, sideSteps, topSteps } from '../src/graphics/carProfile'
 import type { V } from '../src/graphics/mesh'
 
@@ -52,6 +52,21 @@ test('every garage model has complete near and distant meshes sharing one set of
     const triangles = (g: typeof near) =>
       (g.body.index!.count + g.glass.index!.count + 4 * g.wheel.index!.count) / 3
     assert.ok(triangles(far) < triangles(near) * 0.5)
+  }
+})
+
+test('the bonnet visible from the seat is cut from the exterior body', () => {
+  for (const m of cars.keys()) {
+    const { body } = carGeometry(m)
+    const bonnet = bonnetGeometry(m)
+    assert.equal(bonnet, bonnetGeometry(m))
+    for (const name in body.attributes) assert.equal(bonnet.attributes[name], body.attributes[name])
+    checkMesh(bonnet)
+    assert.ok(bonnet.index!.count > 0 && bonnet.index!.count < body.index!.count)
+    const { position } = bonnet.attributes
+    const front = endSection(m, -1).z
+    assert.ok(bonnet.index!.array.some(i => Math.abs(position.getZ(i) - front) < 1e-6))
+    assert.ok(bonnet.index!.array.every(i => position.getZ(i) < 0))
   }
 })
 
@@ -112,7 +127,7 @@ test('tyres, fixed calipers and visible light and exhaust anchors stay aligned w
 
 test('releasing the fleet disposes both detail levels and drops the model cache', () => {
   const car = carGeometry(0)
-  const parts = [...Object.values(car), ...Object.values(carGeometry(0, true))]
+  const parts = [...Object.values(car), ...Object.values(carGeometry(0, true)), bonnetGeometry(0)]
   let freed = 0
   for (const part of parts) part.addEventListener('dispose', () => freed++)
   disposeModels()

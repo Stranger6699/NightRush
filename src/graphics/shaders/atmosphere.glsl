@@ -14,6 +14,9 @@ uniform sampler2D uNoise;
 const float PI=3.141592653589793;
 float sat(float x) {return clamp(x,0.,1.);}
 float sq(float x) {return x*x;}
+float sunVisibility(vec3 world) {
+  return 1.;
+}
 float hash21(vec2 q) {
   vec3 p=fract(vec3(q.xyx)*vec3(.1031,.103,.0973));
   p+=dot(p,p.yzx+33.33);

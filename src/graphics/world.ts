@@ -3,10 +3,12 @@ import {
   Color,
   CubeCamera,
   type CubeTexture,
+  type DataTexture,
   DoubleSide,
   Group,
   HalfFloatType,
   LinearMipmapLinearFilter,
+  Matrix4,
   Mesh,
   RepeatWrapping,
   Scene,
@@ -63,7 +65,18 @@ export class World {
   fleet = new Group()
   fx = new Group()
   uniforms = shared()
-  readonly lens = { drops: 0, travel: 0, mist: 0, exposure: 1, cockpit: false, wipers: new Vector4(0, 0, 0, 0) }
+  readonly lens = {
+    drops: 0,
+    travel: 0,
+    mist: 0,
+    exposure: 1,
+    cockpit: false,
+    wipers: new Vector3(),
+    glassToClip: new Matrix4(),
+    pane: null as DataTexture | null,
+    glass: new Vector4(),
+    spindles: [new Vector4(), new Vector4()],
+  }
   private sky = new Mesh(
     new SphereGeometry(1, 32, 16),
     new ShaderMaterial({
@@ -161,6 +174,7 @@ export class CarModel {
       uBrake: u(0),
       uGhost: u(ghost ? 1 : 0),
       uBodyFade: u(1),
+      uDriverView: u(0),
       uWheelPhase: u(new Vector2(1, 0)),
       uDamage: u(new Vector2()),
       uDecals: u(0),
@@ -199,6 +213,12 @@ export class CarModel {
         this.root.add(wheel)
       }
     world.fleet.add(this.root)
+  }
+  setDriverView(active: boolean, rear: boolean) {
+    this.material.uniforms.uDriverView.value = active ? (rear ? 2 : 1) : 0
+    // Transparent rear glass must let rain and spray beyond the hatch
+    // render. Restore the car's usual depth policy on all other cameras.
+    this.glazing.depthWrite = !(active && rear) && this.material.depthWrite
   }
   // Hysteresis avoids flicker when opponents are travelling side by side.
   selectDetail(eye: Vector3, range: number) {

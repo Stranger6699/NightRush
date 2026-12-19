@@ -5,9 +5,11 @@ import { drivingCamera, type Profile, type Settings } from '../game/profile'
 import type { Race } from '../game/race'
 import { City } from './architecture'
 import { disposeModels } from './body'
+import { cabinMounts } from './carProfile'
 import { Circuit } from './circuit'
 import { Cockpit } from './cockpit'
 import { EffectsSystem } from './effects'
+import { cockpitSeats, cockpitZoom, shoulderCheck } from './interior'
 import { RearMirrors } from './mirrors'
 import { Pipeline } from './pipeline'
 import { positionReplayCamera } from './replayCamera'
@@ -15,19 +17,16 @@ import { Road } from './road'
 import { buildShowroom } from './showroom'
 import { clearDecals, loadBillboards } from './textures'
 import { CarModel, World } from './world'
-import { wiperMotion } from './weather'
 
 export interface View {
   mode: 'home' | 'garage' | 'play' | 'photo' | 'result' | 'replay'
   countdown: number
   lookBack: boolean
-  touch?: boolean
   frozen: boolean
   replay?: { camera: number; time: number; rate: number }
 }
 export type Orbit = { azimuth: number; elevation: number; zoom: number }
 export const orbitDefaults = (): Orbit => ({ azimuth: -0.745, elevation: 0.18, zoom: 1 })
-const seatOffset = [0.055, 0, -0.04] as const
 
 const rivalFinishes: PaintJob[] = [
   { paint: 2, glow: 3, decals: 1, wheels: 1 },
@@ -172,7 +171,7 @@ export class GameRenderer {
       const finish = i === 0 ? job : rivalFinishes[d.id - 1]
       this.cars.push(new CarModel(this.world, d.model, finish))
     }
-    this.cockpit ??= new Cockpit(this.world, race.player.model, race.track)
+    this.cockpit ??= new Cockpit(this.world, this.cars[0], race.track)
     this.mirrors?.reset()
     if (race.ghost)
       this.ghost = new CarModel(this.world, race.ghost.model, { paint: 0, glow: 0, decals: 0, wheels: 1 }, true)
@@ -284,7 +283,10 @@ export class GameRenderer {
     const road = t.at(p.s)
     c.clearViewOffset()
     const v = clamp(p.speed / 89)
-    const instant = !this.cameraReady || cam !== this.lastCamera || this.lastView !== 'play'
+    const active = view.lookBack ? -cam - 1 : cam
+    const instant = !this.cameraReady || active !== this.lastCamera || this.lastView !== 'play'
+    this.lastCamera = active
+    this.cameraReady = true
     const response = instant ? 1 : 1 - Math.exp(-dt * 9.8)
     const slope = t.node(p.s + v * 13).pitch
     const heading = p.heading + angleDiff(p.heading, road.yaw) * 0.18
@@ -297,48 +299,70 @@ export class GameRenderer {
     const force = s.shake && !s.minimalMotion ? 1 : 0
     const intro = s.minimalMotion || cam >= 2 || view.lookBack ? 0 : smooth(1.13, 3.29, view.countdown)
     const close = cam >= 2 && !view.lookBack
-    const inside = cam === 3 && !view.lookBack
-    const far = cam === 1
-    const back = view.lookBack ? -6.68 : far ? 9.16 : 7.22 - v * 0.24
-    const height = view.lookBack ? 2.33 : far ? 4.31 : 2.91 - v * 0.28
-    const pan = this.followYaw - 0.69 * intro
-    const turnBias = close
-      ? angleDiff(this.followYaw, p.yaw) * (inside ? 0.43 : 0.63)
-      : angleDiff(this.followYaw, p.heading) * 0.37
-    // Look a fraction of a second into the bend. Suppress anticipation during
-    // a spin, in reverse and with reduced motion. Avoid snapping across ±π.
-    if (inside) {
+    const kick = (p.collision * 0.118 + this.boost * 0.019 + v * v * 0.008) * force
+    if (cam === 3) {
+      // The eye, steering column and windscreen ride the same suspension.
+      // Only the head moves relative to the frame, never the bodywork.
+      const car = this.cars[0]
+      car.root.visible = view.lookBack
+      car.frame.updateWorldMatrix(true, false)
+      const [x, y, z] = cabinMounts[p.model].eye
+      const seat = cockpitSeats[s.seat]
+      const lean = s.minimalMotion ? 0 : clamp(p.lean * 14, -1, 1)
+      const pitch = s.minimalMotion ? 0 : p.suspension
+      c.position.set(
+        x - 0.016 * lean,
+        y + seat.y + kick * 0.065 * Math.sin(this.time * 93),
+        z + seat.z + 0.32 * pitch
+      )
+      if (view.lookBack) {
+        c.position.x += shoulderCheck.x
+        c.position.y += shoulderCheck.y[p.model]
+        c.position.z += shoulderCheck.z
+      }
+      c.position.applyMatrix4(car.frame.matrixWorld)
+      c.quaternion.setFromRotationMatrix(car.frame.matrixWorld)
+      c.fov = seat.fov
+      if (view.lookBack) {
+        c.rotateY(shoulderCheck.yaw)
+        c.rotateX(-0.035)
+        c.updateProjectionMatrix()
+        return
+      }
+      // Glance into the bend without panning the instruments to follow.
       const path = angleDiff(road.yaw, t.node(p.s + v * 24).yaw)
       const glance =
         s.minimalMotion || p.speed < 8 || Math.cos(road.yaw - p.heading) < 0.68
           ? 0
-          : clamp(path * 0.37, -0.116, 0.116)
+          : clamp(path * 0.19 + angleDiff(p.yaw, p.heading) * 0.2, -0.06, 0.06)
       this.apex = instant || s.minimalMotion ? glance : damp(this.apex, glance, 8, dt)
+      c.rotateY(-this.apex)
+      c.rotateX(-0.048)
+      c.setViewOffset(this.width, this.height, 0, this.height * 0.12 * c.zoom, this.width, this.height)
+      return
     }
-    const targetYaw = this.followYaw + turnBias + (inside ? this.apex : 0) + (view.lookBack ? Math.PI : 0)
+    const far = cam === 1
+    const back = view.lookBack ? -6.68 : far ? 9.16 : 7.22 - v * 0.24
+    const height = view.lookBack ? 2.33 : far ? 4.31 : 2.91 - v * 0.28
+    const pan = this.followYaw - 0.69 * intro
+    const turnBias = close ? angleDiff(this.followYaw, p.yaw) * 0.63 : angleDiff(this.followYaw, p.heading) * 0.37
+    const targetYaw = this.followYaw + turnBias + (view.lookBack ? Math.PI : 0)
     const trn = angleDiff(road.yaw, pan)
     // Clamp the orbit to the inside of the guardrail when recovering from a hit.
     const lateral = clamp(p.offset - Math.sin(trn) * back, -t.half + 0.63, t.half - 0.63)
     const along = -Math.cos(trn) * back
-    const kick = (p.collision * 0.118 + this.boost * 0.019 + v * v * 0.008) * force
     c.position.set(
       road.x + road.rx * lateral + road.rz * along + kick * Math.sin(this.time * 132),
       road.y + height + along * Math.sin(road.pitch) - intro * 1.434 + kick * Math.cos(this.time * 106),
       road.z + road.rz * lateral - road.rx * along
     )
     if (close) {
-      // Both close cameras inherit the suspension and body roll. Move the
-      // cockpit lens back to the driver's side of the windshield.
-      const mount = this.cars[0].frame
-      if (inside) {
-        const height = p.model === 1 ? 1.042 : p.model === 2 ? 1.185 : 1.15
-        c.position.set(-0.34, height + seatOffset[s.seat] * 1.22, -0.03)
-      } else c.position.set(0, p.model === 1 ? 1.191 : 1.31, p.model === 1 ? -1.01 : -0.811)
-      mount.localToWorld(c.position)
+      c.position.set(0, p.model === 1 ? 1.191 : 1.31, p.model === 1 ? -1.01 : -0.811)
+      this.cars[0].frame.localToWorld(c.position)
       c.position.y += kick * 0.31 * Math.sin(this.time * 93)
     }
     const aim = close ? 27 : far ? 14 : 12.3
-    const h = inside ? -0.08 : close ? 0.27 : far ? 0.12 : -0.234 + 0.21 * v
+    const h = close ? 0.27 : far ? 0.12 : -0.234 + 0.21 * v
     const goal = this.goal.set(
       p.x + Math.sin(targetYaw) * aim,
       p.y + h + aim * Math.sin(this.followPitch) * (view.lookBack ? -1 : 1),
@@ -348,13 +372,10 @@ export class GameRenderer {
     goal.y += 0.73 * intro * 0.988
     c.lookAt(goal)
     c.rotateZ((-0.64 * this.lean + kick * Math.sin(this.time * 124) * 0.088) * force)
-    const targetFov = inside
-      ? 60.5 + seatOffset[s.seat] * 52 + (s.minimalMotion ? 0 : v * 2.9 + zoom * 2.6)
-      : (close ? 67 : far ? 57 : 59.5) + (s.minimalMotion ? 0 : v * 4.4 + zoom * 5.9) - intro * 12
+    const targetFov = (close ? 67 : far ? 57 : 59.5) + (s.minimalMotion ? 0 : v * 4.4 + zoom * 5.9) - intro * 12
     this.lens = instant ? targetFov : damp(this.lens, targetFov, 10, dt)
     c.fov = this.lens + clamp(1 - c.aspect) * 20
-    if (inside) c.setViewOffset(this.width, this.height, 0, this.height * 0.12, this.width, this.height)
-    else if (c.aspect < 0.96)
+    if (c.aspect < 0.96)
       c.setViewOffset(
         this.width,
         this.height,
@@ -363,9 +384,6 @@ export class GameRenderer {
         this.width,
         this.height
       )
-    this.lastCamera = cam
-    this.cameraReady = true
-    if (inside) this.cars[0].root.visible = false
   }
 
   private photo(race: Race, view: View, s: Settings, dt: number) {
@@ -419,27 +437,16 @@ export class GameRenderer {
     // A portrait window temporarily falls back to chase without overwriting
     // the saved cockpit preference. Turning back to landscape restores it.
     const cam = drivingCamera(settings.camera, this.camera.aspect > 1)
-    const inside = view.mode === 'play' && cam === 3 && !view.lookBack
+    const inside = view.mode === 'play' && cam === 3
+    this.camera.zoom = inside ? cockpitZoom(this.camera.aspect) : 1
     if (race) {
       this.prepareCars(race, view.mode === 'result' ? this.cinematic : 0)
       this.circuit?.street.update(race.player.s, this.city.clock.value, this.lowPower)
-      this.cockpit?.update(
-        inside,
-        race,
-        this.camera.aspect,
-        settings.minimalMotion,
-        seatOffset[settings.seat],
-        view.touch && this.camera.aspect < 2.1
-      )
       if (view.replay && view.replay.camera !== 4)
         positionReplayCamera(this.camera, race, view.replay.camera, view.replay.time)
       else if (view.mode === 'result' || view.mode === 'photo' || view.replay) this.photo(race, view, settings, dt)
       else this.follow(race, view, settings, step, cam)
-      if (inside && this.cockpit) {
-        this.mirrors ??= new RearMirrors()
-        this.cockpit.setMirrors(this.mirrors.left.texture, this.mirrors.rear.texture)
-        this.mirrors.draw(this.output.renderer, this.world, this.road, this.cars[0].frame, settings.quality, step)
-      } else this.mirrors?.reset()
+      this.cockpit?.update(inside, race, this.cars[0], this.camera, settings.minimalMotion, view.lookBack)
     } else this.studio(view, settings, dt)
     this.lastView = view.mode
     this.camera.updateProjectionMatrix()
@@ -461,14 +468,23 @@ export class GameRenderer {
       settings.minimalMotion,
       inside
     )
-    if (inside && race)
-      wiperMotion(
-        this.world.lens.wipers,
-        race.elapsed,
-        this.world.lens.drops,
-        settings.minimalMotion,
-        seatOffset[settings.seat]
+    if (inside && race) this.cockpit?.weather(race.elapsed, settings.minimalMotion)
+    // Mirror passes need the same tunnel exposure and rain as the main view.
+    if (race && inside && !view.lookBack && this.cockpit) {
+      this.mirrors ??= new RearMirrors()
+      this.cars[0].selectDetail(this.camera.position, 10)
+      this.mirrors.draw(
+        this.output.renderer,
+        this.world,
+        this.road,
+        this.cars[0],
+        settings.quality,
+        step,
+        this.cockpit.rightVisible,
+        this.cockpit.mirrors
       )
+      this.cockpit.setMirrors(this.mirrors.left.texture, this.mirrors.rear.texture, this.mirrors.right.texture)
+    } else this.mirrors?.reset()
     this.output.draw(this.world, this.road, this.camera, this.anchor, this.normal, {
       speed: isMoving ? clamp(race.player.speed / 89) : 0,
       boost: isMoving ? this.boost : 0,

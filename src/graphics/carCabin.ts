@@ -1,6 +1,8 @@
 import { clamp, mix, smooth, TAU } from '../game/math'
+import { cabinMounts, helmetRadii, mirrorMount, wheelMount, wheelProfile } from './carProfile'
 import { carbon, curve, darkMetal, gap, mirror, paint, rubber, type Shell } from './carShell'
-import type { Batch, Surface, V } from './mesh'
+import { windscreen, wiperBlades } from './windscreen'
+import { mul, type Batch, type Surface, type V } from './mesh'
 
 const glass: Surface = [0x182436, 16]
 const heated: Surface = [0x182436, 17]
@@ -9,7 +11,7 @@ const pillar: Surface = [0x080c16, 2]
 // The centre rail sweeps from the scuttle to the trunk. Curving each
 // transverse section in both plan and elevation wraps the windscreen
 // around the A-pillars. Its endpoints sit on the actual bonnet surface.
-function canopy(s: Shell) {
+export function canopy(s: Shell) {
   const { p, m, top } = s
   const {
     height: H,
@@ -30,11 +32,11 @@ function canopy(s: Shell) {
     [apex, 0, -0.184],
     [trunk, classic ? -0.149 : -0.192, -0.1]
   )
-  const base = (t: number, u: number, lift = 0) => {
-    const z = t + bow(t) * u * u
-    const foot = (wedge ? 0.757 : 0.781) + 0.043 * Math.sin((Math.PI * (t - wind)) / (trunk - wind))
-    return top(z, u * foot, lift)
-  }
+  const foot = (t: number) => (wedge ? 0.757 : 0.781) + 0.043 * Math.sin((Math.PI * (t - wind)) / (trunk - wind))
+  const base = (t: number, u: number, lift = 0) => top(t + bow(t) * u * u, u * foot(t), lift)
+  // Keep the bottom of the side window and the rolled outer shoulder on
+  // the same transverse section of the painted shell.
+  const shoulder = (t: number, v: number) => top(t + bow(t), mix(foot(t), 1, v))
   const pane = (t: number, u: number, lift = 0, q = base(t, u)): V => {
     const centre = top(t, 0)[1]
     const height = spine(t)
@@ -49,7 +51,12 @@ function canopy(s: Shell) {
     const arc = Math.sin(Math.PI * v) * clamp((hi[1] - lo[1]) * 4.5)
     return [mix(lo[0], hi[0], v) + 0.018 * arc + lift - 0.004 * v ** 6, mix(lo[1], hi[1], v), hi[2]]
   }
-  return { base, pane, side }
+  // The exterior, interior seals and rain all use the same openings.
+  // Both run in increasing Z, from bonnet to roof and from roof to hatch.
+  const gasket = { border: 0.022, columns: 22 }
+  const front = { ...gasket, start: wind + 0.051, end: a - 0.026, edge: 0.905 }
+  const rear = { ...gasket, start: b + 0.029, end: trunk - 0.049, edge: wedge ? 0.641 : 0.844 }
+  return { base, pane, side, shoulder, front, rear }
 }
 
 function roof(b: Batch, windows: Batch, s: Shell, shape: ReturnType<typeof canopy>) {
@@ -84,13 +91,11 @@ function roof(b: Batch, windows: Batch, s: Shell, shape: ReturnType<typeof canop
     )
   }
   const windshield = (lo: number, hi: number, front: boolean) => {
-    const edge = front ? 0.905 : m === 1 ? 0.641 : 0.844
-    const seal = edge + 0.022
-    const u0 = lo + (front ? 0.051 : 0.029),
-      u1 = hi - (front ? 0.026 : 0.049)
-    span(windows, u0, u1, -edge, edge, 16, 22, front || m === 1 ? glass : heated)
-    span(b, lo, u0, -edge, edge, 2, 22, rubber)
-    span(b, u1, hi, -edge, edge, 2, 22, rubber)
+    const { start: u0, end: u1, edge, border, columns } = front ? shape.front : shape.rear
+    const seal = edge + border
+    span(windows, u0, u1, -edge, edge, 16, columns, front || m === 1 ? glass : heated)
+    span(b, lo, u0, -edge, edge, 2, columns, rubber)
+    span(b, u1, hi, -edge, edge, 2, columns, rubber)
     for (const d of [-1, 1]) {
       for (const [z0, z1, n] of [
         [lo, u0, 2],
@@ -112,7 +117,8 @@ function roof(b: Batch, windows: Batch, s: Shell, shape: ReturnType<typeof canop
   }
 }
 
-function sideGlass(b: Batch, windows: Batch, s: Shell, shape: ReturnType<typeof canopy>, d: number) {
+// The same raked rails locate the outside glass and the inner window seals.
+export function sideWindow(s: Shell, shape: ReturnType<typeof canopy>, d: number) {
   const {
     m,
     p: {
@@ -142,10 +148,24 @@ function sideGlass(b: Batch, windows: Batch, s: Shell, shape: ReturnType<typeof 
     sections.set(t, limits)
     return limits
   }
-  const frame = (t: number, v: number): V => {
+  const frame = (t: number, v: number, dx = 0): V => {
     const { lower, upper } = bounds(t)
-    return side(t, mix(lower, upper, v))
+    return side(t, mix(lower, upper, v), dx)
   }
+  const opening = start + 0.018,
+    closing = end - 0.018
+  const post = split + (m === 1 ? 0.035 : 0.061)
+  return { start, end, split, opening, closing, post, low: 0.034, high: 0.952, frame, side, bounds }
+}
+
+function sideGlass(b: Batch, windows: Batch, s: Shell, shape: ReturnType<typeof canopy>, d: number) {
+  const {
+    m,
+    p: {
+      roof: [wind, , , trunk],
+    },
+  } = s
+  const { start, end, split, opening, closing, post, low, high, frame, side, bounds } = sideWindow(s, shape, d)
   // At the tips of the A and C pillars both rails meet at one vertex.
   // End each fan on the very same three edges as the window surround.
   const corner = (tip: number, t: number) => {
@@ -168,13 +188,11 @@ function sideGlass(b: Batch, windows: Batch, s: Shell, shape: ReturnType<typeof 
     const along = (u: number) => mix(from, to, d > 0 ? 1 - u : u)
     const cover = (batch: Batch, lo: number, hi: number, k: number, material: Surface) =>
       batch.grid(n, k, (u, v) => frame(along(u), mix(lo, hi, v)), material)
-    cover(windows, 0.034, 0.952, 5, surf)
-    cover(b, 0, 0.034, 1, m === 2 ? darkMetal : gap)
-    cover(b, 0.952, 1, 1, gap)
+    cover(windows, low, high, 5, surf)
+    cover(b, 0, low, 1, m === 2 ? darkMetal : gap)
+    cover(b, high, 1, 1, gap)
   }
-  const pillarWidth = m === 1 ? 0.035 : 0.061
-  const seal = 0.018
-  const rails = [start, start + seal, split, split + pillarWidth, end - seal, end]
+  const rails = [start, opening, split, post, closing, end]
   const subdivisions = [1, 24, 2, 10, 1]
   for (let j = 0; j < rails.length - 1; j++) {
     const a = rails[j],
@@ -197,13 +215,22 @@ function sideGlass(b: Batch, windows: Batch, s: Shell, shape: ReturnType<typeof 
   }
 }
 
+export function rearMirrorMount(shape: ReturnType<typeof canopy>, model: number) {
+  const [x, , z] = cabinMounts[model].rearMirror
+  const mount = mirrorMount(model, 0)
+  const t = z - 0.004,
+    q = x / 0.645
+  const anchor = shape.pane(t, q, -0.012)
+  const stem = mount.point(0, 0.018, -0.006)
+  return { t, q, anchor, stem, mount }
+}
+
 // Seen through the external glazing only. The first-person view uses its
 // own cockpit, and the same parked car in the showroom has empty seats.
 function driver(b: Batch, s: Shell, wheelY: number, wheelZ: number) {
-  const { m, p } = s
-  const x = -0.345,
-    y = p.height - (m === 1 ? 0.189 : 0.215),
-    z = [0.089, -0.037, 0.112][m]
+  const { m } = s
+  const [x, y, z] = cabinMounts[m].helmet
+  const [rx, ry, rz] = helmetRadii
   const suit: Surface = [0x1c222e, 24]
   const shell: Surface = [0x9aa2ae, 24]
   const visor: Surface = [0x0a1423, 25]
@@ -212,12 +239,12 @@ function driver(b: Batch, s: Shell, wheelY: number, wheelZ: number) {
     const r = Math.cos(t),
       h = Math.sin(t)
     const jaw = smooth(-0.06, -0.64, h) * Math.max(0, Math.cos(a)) ** 3
-    return [x + (0.127 + lift) * r * Math.sin(a), y + 0.143 * h, z - (0.147 + lift) * r * Math.cos(a) - 0.047 * jaw]
+    return [x + (rx + lift) * r * Math.sin(a), y + ry * h, z - (rz + lift) * r * Math.cos(a) - 0.047 * jaw]
   }
   b.grid(20, 12, (u, v) => cap(u * TAU, mix(-1.12, 1.483, v)), shell)
   for (const t of [-1.12, 1.483])
     for (let i = 0; i < 20; i++) {
-      b.tri(cap((i * TAU) / 20, t), cap(((i + 1) * TAU) / 20, t), [x, y + 0.143 * Math.sign(t), z], suit)
+      b.tri(cap((i * TAU) / 20, t), cap(((i + 1) * TAU) / 20, t), [x, y + ry * Math.sign(t), z], suit)
     }
   const shield = (u: number, v: number, lift: number) => {
     const a = u * 2 - 1
@@ -228,12 +255,14 @@ function driver(b: Batch, s: Shell, wheelY: number, wheelZ: number) {
   b.grid(20, 1, (u, v) => cap(TAU * u, -0.519 + 0.118 * v, 0.003), stripe)
   b.grid(10, 5, (u, v) => cap((u - 0.5) * 0.32, mix(0.51, 1.479, v), 0.003), stripe)
   // Collar, shoulders and gauntlets follow the wheel and seat in each car.
-  b.tube([x, y - 0.267, z], [x, y - 0.082, z], 0.126, suit, 10, 0.083)
-  b.tube([x - 0.158, y - 0.238, z], [x + 0.158, y - 0.238, z], 0.101, suit, 10)
+  const shoulderZ = cabinMounts[m].eye[2] + 0.025
+  const { radius, tilt } = wheelMount(m)
+  b.tube([x, y - 0.267, shoulderZ], [x, y - 0.082, z], 0.126, suit, 10, 0.083)
+  b.tube([x - 0.158, y - 0.238, shoulderZ], [x + 0.158, y - 0.238, shoulderZ], 0.101, suit, 10)
   for (const d of [-1, 1]) {
-    const shoulder: V = [x + 0.167 * d, y - 0.217, z]
-    const elbow: V = [x + 0.198 * d, wheelY - 0.078, z - 0.114]
-    const hand: V = [x + 0.143 * d, wheelY + 0.036, wheelZ - 0.007]
+    const shoulder: V = [x + 0.167 * d, y - 0.217, shoulderZ]
+    const hand: V = [x + 0.95 * radius * d, wheelY + 0.04, wheelZ + 0.04 * Math.tan(tilt)]
+    const elbow: V = [x + 0.206 * d, (shoulder[1] + hand[1]) / 2 - 0.145, (shoulderZ + hand[2]) / 2 + 0.02]
     b.tube(shoulder, elbow, 0.077, suit, 8, 0.064)
     b.tube(elbow, hand, 0.064, suit, 8, 0.037)
     b.tube(
@@ -248,11 +277,36 @@ function driver(b: Batch, s: Shell, wheelY: number, wheelZ: number) {
   }
 }
 
+// Shared shell for the exterior seat and the trimmed bucket seen over the
+// driver's shoulder. The thinner head pad reclines behind the helmet.
+export function seatProfile(s: Shell, shape: ReturnType<typeof canopy>, d: number) {
+  const x = d * 0.35
+  const z = [0.237, 0.087, 0.275][s.m]
+  const recline = 0.096
+  const h = Math.min(s.p.height - 0.122, shape.pane(z + 0.148 + recline, 0.737)[1] - 0.037)
+  const crown: V = [x, h + 0.009, z + 0.114 + recline]
+  const point = (u: number, v: number, lift = 0): V => {
+    const a = u * TAU
+    const shoulder = smooth(0.74, 0.505, v)
+    const neck = smooth(0.12, 0.65, v)
+    const taper = 1 - 0.35 * v ** 12
+    return [
+      x + ((0.11 + 0.12 * shoulder) * taper + lift) * Math.cos(a),
+      mix(h - 0.412, h, v),
+      z +
+        0.114 * v +
+        recline * neck +
+        ((0.075 - 0.03 * neck) * taper + lift) * Math.sin(a) -
+        0.083 * shoulder * Math.cos(a) ** 2,
+    ]
+  }
+  return { x, z, h, crown, point }
+}
+
 function interior(b: Batch, s: Shell, shape: ReturnType<typeof canopy>) {
   const {
     m,
     p: {
-      height,
       roof: [wind, , , trunk],
     },
   } = s
@@ -260,24 +314,12 @@ function interior(b: Batch, s: Shell, shape: ReturnType<typeof canopy>) {
   const dark: Surface = [0x272733, 3]
   const edge = [0x5c6877, 0x9b2636, 0x435899][m]
   for (const d of [-1, 1]) {
-    const z = [0.237, 0.087, 0.275][m]
-    const h = Math.min(height - 0.122, shape.pane(z + 0.215, 0.737)[1] - 0.037)
-    // Bucket seat backs, a rolled headrest and a pair of contrasting seams.
-    const seat = (u: number, v: number, dx = 0): V => {
-      const a = u * TAU
-      const shoulder = smooth(0.74, 0.505, v)
-      const taper = 1 - 0.35 * v ** 12
-      return [
-        d * 0.35 + (0.123 + 0.107 * shoulder) * taper * Math.cos(a),
-        mix(h - 0.412, h, v),
-        z + 0.114 * v + (0.075 * taper + dx) * Math.sin(a) - 0.083 * shoulder * Math.cos(a) ** 2,
-      ]
-    }
-    b.grid(16, 9, seat, dark)
-    for (let i = 0; i < 16; i++)
-      b.tri(seat(i / 16, 1), seat((i + 1) / 16, 1), [d * 0.35, h + 0.009, z + 0.114], dark)
+    const { point: seat, crown } = seatProfile(s, shape, d)
+    const cover: Surface = [0x272733, 26]
+    b.grid(16, 9, seat, cover)
+    for (let i = 0; i < 16; i++) b.tri(seat(i / 16, 1), seat((i + 1) / 16, 1), crown, cover)
     for (const k of [0.579, 0.893]) {
-      b.grid(1, 7, (u, v) => seat(k + 0.026 * u, 0.18 + 0.674 * v, 0.007), [edge, 3])
+      b.grid(1, 7, (u, v) => seat(k + 0.026 * u, 0.18 + 0.674 * v, 0.005), [edge, 26])
     }
     // Inner cap on the belt line keeps the opposite door dark through glass.
     b.grid(
@@ -305,61 +347,45 @@ function interior(b: Batch, s: Shell, shape: ReturnType<typeof canopy>) {
     },
     dark
   )
-  const y = dash + 0.021,
-    z = m === 1 ? -0.324 : -0.262
+  const { eye } = cabinMounts[m]
+  const mount = wheelMount(m)
+  const y = eye[1] + mount.y,
+    z = eye[2] + mount.z
+  const { point, scale } = wheelProfile(m)
+  const cos = Math.cos(mount.tilt),
+    sin = Math.sin(mount.tilt)
   b.grid(
     24,
     5,
     (u, v) => {
-      const a = TAU * u,
-        t = TAU * v
-      const r = 0.147 + 0.017 * Math.cos(t)
-      return [-0.345 + r * Math.cos(a), y + r * Math.sin(a), z + 0.017 * Math.sin(t) - 0.029 * Math.sin(a)]
+      const [px, py, pz] = point(TAU * u, TAU * v)
+      return [eye[0] + px * scale, y + (py * cos - pz * sin) * scale, z + (py * sin + pz * cos) * scale]
     },
     rubber
   )
-  b.beam([-0.473, y + 0.031, z], [-0.217, y + 0.031, z], 0.027, 0.029, dark)
-  b.box(-0.345, y + 0.018, z, 0.112, 0.085, 0.044, rubber)
+  b.beam([eye[0] - mount.radius, y, z], [eye[0] + mount.radius, y, z], 0.027, 0.029, dark)
+  b.box(eye[0], y, z, 0.112, 0.085, 0.044, rubber)
   driver(b, s, y, z)
-  const mount = shape.pane(mix(s.p.roof[1], s.p.roof[2], 1 / 7), 0, -0.003)
-  b.grid(
-    10,
-    1,
-    (u, v) => [
-      0.011 * Math.cos(u * TAU),
-      mix(mount[1], height - 0.092, v),
-      mount[2] + 0.011 * Math.sin(u * TAU) - 0.027 * v,
-    ],
-    rubber
+  const { stem, anchor, t, q, mount: mirror } = rearMirrorMount(shape, m)
+  b.tube(stem, anchor, 0.008, rubber, 12, 0.009)
+  b.tube(anchor, shape.pane(t, q, -0.001), 0.012, rubber, 12, 0.018)
+  b.oriented(
+    mirror.point(0, 0, 0),
+    mul(mirror.right, 0.216),
+    mul(mirror.up, 0.056),
+    mul(mirror.normal, 0.026),
+    dark
   )
-  b.box(0, height - 0.094, mount[2] - 0.029, 0.216, 0.056, 0.026, dark)
 }
 
 function exterior(b: Batch, s: Shell, shape: ReturnType<typeof canopy>) {
   const {
     m,
     p: {
-      roof: [wind, , back, trunk],
+      roof: [, , back, trunk],
     },
   } = s
-  // Wiper blades park on the lower windscreen. Follow its compound curve
-  // rather than running a straight bar through the glass.
-  for (const [root, tip] of [
-    [-0.063, -0.804],
-    [0.793, -0.05],
-  ]) {
-    const blade = (u: number, v: number, lift: number) =>
-      shape.pane(wind + 0.074 + 0.027 * u * u + 0.009 * v, mix(root, tip, u), lift)
-    b.grid(15, 1, (u, v) => blade(u, v, 0.007), rubber)
-    b.grid(15, 1, (u, v) => blade(u, 1, 0.002 + v * 0.007), gap)
-    b.grid(
-      10,
-      1,
-      (u, v) =>
-        shape.pane(wind + 0.031 + 0.054 * u + 0.011 * v, mix(root + 0.079, mix(root, tip, 0.525), u), 0.009),
-      darkMetal
-    )
-  }
+  wiperBlades(b, windscreen(m, shape))
   if (m === 0) {
     const z = back - 0.152
     const fin = (u: number, v: number) => {

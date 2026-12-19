@@ -14,7 +14,7 @@ void main() {
   float mask = 1. - smoothstep(.53, .69, r);
   if (vOpacity * mask < .002) discard;
   vec2 uv = gl_FragCoord.xy * uPixel;
-  if (uCockpit > .5 && texture2D(uScreen,uv).a < .85) discard;
+  if (uCockpit > .5 && texture2D(uScreen,uv).a < .4) discard;
   vec2 bend = p * (.022 + .043 * vSize) * vec2(uPixel.x / uPixel.y, 1.);
   vec3 refracted = texture2D(uScreen, uv - bend).rgb;
   float rim = smoothstep(.33, .61, r);

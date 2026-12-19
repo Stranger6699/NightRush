@@ -1,65 +1,97 @@
-import { PerspectiveCamera, Vector3, WebGLRenderTarget, type Object3D, type WebGLRenderer } from 'three'
+import { PerspectiveCamera, Vector3, Vector4, WebGLRenderTarget, type WebGLRenderer } from 'three'
+import { mirrorMount } from './carProfile'
 import type { RenderGrade } from './pipeline'
 import type { Road } from './road'
-import type { World } from './world'
+import type { CarModel, World } from './world'
 
-/** Independent rear views in vehicle space. The glass reverses U in the
- * cockpit shader, so the left mirror sees the actual left-hand blind spot.
- * Alternate the two small targets between frames, without rendering particles,
- * the cabin itself or recursive road reflections. */
+// Aim the glass for the nominal eye. Each reflected ray samples the same
+// world angle, even when a seat change moves the observer off that axis.
+// The two convex side mirrors cover adjacent lanes and the car's own flank.
+export function mirrorViews(model: number) {
+  return [0, -1, 1].map(side => {
+    const mount = mirrorMount(model, side)
+    const position = new Vector3(...mount.position)
+    const center = new Vector4(...mount.offset, mount.curvature)
+    const normal = new Vector3(...mount.normal)
+    const camera = side
+      ? new PerspectiveCamera(27, 2, 0.065, 360)
+      : new PerspectiveCamera(model === 2 ? 25.5 : 21, 2.4, 0.06, 360)
+    camera.lookAt(...mount.axis)
+    camera.updateMatrixWorld()
+    const project = camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse)
+    const rotation = camera.quaternion.clone()
+    return { position, center, normal, project, camera, rotation }
+  })
+}
+
+/** Alternate the visible targets without rendering particles, the high
+ * detail cockpit itself or recursive road reflections. */
 export class RearMirrors {
   readonly left = new WebGLRenderTarget(2, 1)
   readonly rear = new WebGLRenderTarget(3, 1)
-  private readonly sideCam = new PerspectiveCamera(31, 2, 0.13, 360)
-  private readonly rearCam = new PerspectiveCamera(24, 3.35, 0.13, 360)
-  private readonly target = new Vector3()
-  private nextLeft = false
+  readonly right = new WebGLRenderTarget(2, 1)
+  private next = 0
+  private views = 0
   private remaining = 0
   private fresh = true
+  private stopped = true
 
   reset() {
     this.fresh = true
   }
 
-  draw(renderer: WebGLRenderer, world: World, road: Road, mount: Object3D, grade: RenderGrade, dt: number) {
+  draw(
+    renderer: WebGLRenderer,
+    world: World,
+    road: Road,
+    car: CarModel,
+    grade: RenderGrade,
+    dt: number,
+    right: boolean,
+    layout: ReturnType<typeof mirrorViews>
+  ) {
     const low = grade === 'low'
     const height = low ? 60 : grade === 'ultra' ? 192 : grade === 'high' ? 128 : 96
     if (height !== this.left.height) {
       this.left.setSize(2 * height, height)
-      this.rear.setSize(Math.round(3.35 * height), height)
+      this.rear.setSize(Math.round(3.6 * height), Math.round(1.5 * height))
       this.reset()
     }
-    // Each mirror gets 30 updates/s at high settings, 15 on low. Refresh
-    // both immediately after a reset, a camera switch or a change of car.
+    // Share a fixed render budget across the visible mirrors. Refresh all
+    // immediately when entering, revealing the far door or freezing a
+    // frame. Pausing should leave three views of the same instant.
+    const views = right ? 3 : 2
+    if (views > this.views || (dt === 0 && !this.stopped)) this.reset()
+    this.stopped = dt === 0
+    this.views = views
+    if (right && height !== this.right.height) this.right.setSize(2 * height, height)
     const rate = low ? 30 : grade === 'ultra' ? 90 : 60
     this.remaining += rate * dt
-    const count = this.fresh ? 2 : Math.min(2, Math.floor(this.remaining + 1e-7))
+    const count = this.fresh ? views : Math.min(views, Math.floor(this.remaining + 1e-7))
     if (!count) return
     this.remaining = this.fresh ? 0 : Math.max(0, this.remaining - Math.floor(this.remaining + 1e-7))
     this.fresh = false
     const old = renderer.getRenderTarget()
     const reflected = road.reflected.value
     const effects = world.fx.visible
+    const exterior = car.root.visible
     world.fx.visible = false
+    car.root.visible = true
     road.reflected.value = 0
     try {
       for (let i = 0; i < count; i++) {
-        const left = this.nextLeft
-        this.nextLeft = !left
-        const view = left ? this.sideCam : this.rearCam
-        const matrix = mount.matrixWorld
-        view.position.set(left ? -1.06 : 0, left ? 1.02 : 1.23, left ? -0.43 : -0.61).applyMatrix4(matrix)
-        view.up.set(0, 1, 0).transformDirection(matrix)
-        this.target
-          .set(left ? -0.365 : 0, left ? -0.088 : -0.057, 1)
-          .transformDirection(matrix)
-          .add(view.position)
-        view.lookAt(this.target)
-        renderer.setRenderTarget(left ? this.left : this.rear)
-        renderer.render(world.scene, view)
+        const index = this.next % views
+        this.next = (index + 1) % views
+        const { camera, position, rotation } = layout[index]
+        const matrix = car.frame.matrixWorld
+        camera.position.copy(position).applyMatrix4(matrix)
+        camera.quaternion.setFromRotationMatrix(matrix).multiply(rotation)
+        renderer.setRenderTarget(index === 0 ? this.rear : index === 1 ? this.left : this.right)
+        renderer.render(world.scene, camera)
       }
     } finally {
       world.fx.visible = effects
+      car.root.visible = exterior
       road.reflected.value = reflected
       renderer.setRenderTarget(old)
     }
@@ -67,6 +99,7 @@ export class RearMirrors {
 
   dispose() {
     this.left.dispose()
+    this.right.dispose()
     this.rear.dispose()
   }
 }

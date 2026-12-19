@@ -1,20 +1,47 @@
-import { DoubleSide, ShaderMaterial, type Texture, Uniform, Vector2, Vector4 } from 'three'
+import {
+  DoubleSide,
+  Group,
+  Matrix4,
+  Mesh,
+  type PerspectiveCamera,
+  ShaderMaterial,
+  type Texture,
+  Uniform,
+  Vector2,
+  Vector3,
+  Vector4,
+} from 'three'
 import { cars } from '../game/catalog'
-import { clamp, mod } from '../game/math'
+import { mod } from '../game/math'
 import type { Race } from '../game/race'
 import type { Track } from '../game/track'
 import { Batch } from './mesh'
 import { canvasMap } from './textures'
-import type { World } from './world'
-import { dashboard } from './fascia'
+import type { CarModel, World } from './world'
+import { bonnetGeometry, carGeometry } from './body'
+import { canopy } from './carCabin'
+import { cabinMounts, instrumentScale, wheelMount } from './carProfile'
+import { shell } from './carShell'
+import { cockpitShell } from './cockpitShell'
+import { cockpitRear } from './cockpitRear'
+import { bucketSeats } from './cockpitSeats'
+import { cockpitInstruments } from './cockpitInstruments'
+import { leftMirror } from './interior'
+import { mirrorViews } from './mirrors'
 import { steering } from './steering'
-import { wiperMount } from './weather'
+import { paneTexture, rearWindow, windscreen, wiperBlades } from './windscreen'
+import { wiperMotion } from './weather'
+import glazingVert from './shaders/glazing.vert?raw'
+import glazingFrag from './shaders/glazing.frag?raw'
+import screenShader from './shaders/windscreen.glsl?raw'
 import vertexShader from './shaders/cockpit.vert?raw'
 import fragmentShader from './shaders/cockpit.frag?raw'
 
 // The upper half holds the instrument glyphs. The lower half is a fixed map.
 // Only the car markers, progress bar and gauges need to change between frames.
-const mapX = 840,
+// The route permanently occupies the driver's half of the centre display.
+// Leave the passenger half for the caption, clear of the driver's sightline.
+const mapX = 288,
   mapY = 258,
   zoom = 2.25
 function atlas(model: number, track: Track) {
@@ -32,7 +59,7 @@ function atlas(model: number, track: Track) {
 
     const accent = ['#30dfff', '#ff6747', '#ffb247'][model]
     c.translate(0, 512)
-    const glow = c.createRadialGradient(850, 235, 45, 850, 235, 550)
+    const glow = c.createRadialGradient(mapX, mapY, 45, mapX, mapY, 550)
     glow.addColorStop(0, '#182738')
     glow.addColorStop(1, '#060813')
     c.fillStyle = glow
@@ -42,15 +69,15 @@ function atlas(model: number, track: Track) {
     c.textAlign = 'left'
     c.fillStyle = accent
     c.font = '700 44px "Exo 2", sans-serif'
-    c.fillText(spec.make + '   /   ' + spec.code, 64, 91)
+    c.fillText(spec.make + '   /   ' + spec.code, 612, 91)
     c.fillStyle = '#ecf4ff'
     c.font = '900 104px "Barlow Condensed", sans-serif'
-    c.fillText(track.course.en, 60, 209, 485)
+    c.fillText(track.course.en, 608, 209, 485)
     c.fillStyle = '#98b2c2'
     c.font = '700 48px "Exo 2", sans-serif'
-    c.fillText((track.length / 1000).toFixed(2) + ' KM    /    ' + spec.drive, 64, 306)
+    c.fillText((track.length / 1000).toFixed(2) + ' KM    /    ' + spec.drive, 612, 306)
     c.fillStyle = '#3a4357'
-    c.fillRect(65, 399, 456, 15)
+    c.fillRect(612, 399, 456, 15)
     c.translate(mapX - 100 * zoom, mapY - 100 * zoom)
     c.scale(zoom, zoom)
     const route = new Path2D(track.path)
@@ -67,75 +94,159 @@ function atlas(model: number, track: Track) {
   })
 }
 
-/** Camera-space bodywork and a moving steering wheel.
- * Both batches share one material. The renderer owns the two mirror targets. */
+/** A rigid assembly in the player's vehicle frame. Keep it in the effects
+ * group so neither the mirrors nor the road reflection see the driver rig. */
 export class Cockpit {
+  readonly mirrors
+  private readonly frontGlass
+  private readonly backGlass
+  private readonly inverse = new Matrix4()
+  private readonly root = new Group()
+  private readonly bonnet
+  private readonly glazing
   private readonly material
   private readonly dash
+  private readonly rear
   private readonly wheel
   private readonly atlas
+  private readonly rightGlass: number[] = []
+  private readonly point = new Vector3()
 
-  constructor(world: World, model: number, track: Track) {
+  constructor(
+    private world: World,
+    car: CarModel,
+    track: Track
+  ) {
+    const { model } = car
+    const { eye } = cabinMounts[model]
+    this.mirrors = mirrorViews(model)
+    const shape = canopy(shell(model))
+    const screen = windscreen(model, shape)
+    const back = rearWindow(shape)
+    this.frontGlass = { size: screen.glass, pane: paneTexture(screen, eye) }
+    this.backGlass = { size: back.glass, pane: paneTexture(back, eye) }
+    world.lens.spindles = screen.spindles
+    this.bonnet = new Mesh(bonnetGeometry(model), car.material)
     this.atlas = atlas(model, track)
     this.material = new ShaderMaterial({
-      vertexShader,
+      vertexShader: screenShader + vertexShader,
       fragmentShader,
       side: DoubleSide,
       uniforms: {
         ...world.uniforms,
         uLeft: new Uniform<Texture | null>(null),
         uRear: new Uniform<Texture | null>(null),
+        uRight: new Uniform<Texture | null>(null),
+        uEye: new Uniform(new Vector3()),
+        uMirrorCenter: new Uniform(this.mirrors.map(m => m.center)),
+        uMirrorNormal: new Uniform(this.mirrors.map(m => m.normal)),
+        uMirrorProject: new Uniform(this.mirrors.map(m => m.project)),
         uGlyphs: new Uniform(this.atlas),
-        uAspect: new Uniform(1),
-        uOffset: new Uniform(0),
-        uCompactNav: new Uniform(false),
+        uPaint: new Uniform(car.material.uniforms.uPaint.value),
+        uDigitScale: new Uniform(instrumentScale(model)),
         uWipe: new Uniform(world.lens.wipers),
-        uMount: new Uniform(wiperMount),
+        uPane: new Uniform(this.frontGlass.pane),
+        uGlass: new Uniform(screen.glass),
+        uSpindles: new Uniform(screen.spindles),
         uWash: new Uniform(0),
         uDraft: new Uniform(0),
         uPedals: new Uniform(new Vector2()),
-        uHead: new Uniform(new Vector4()),
         uNav: new Uniform(new Vector4()),
         uRivals: new Uniform(new Float32Array(10)),
         uGhost: new Uniform(new Vector2(-1, -1)),
         uDash: new Uniform(new Vector4()),
       },
     })
+    // Reuse the full-size exterior glazing. At grazing angles a small
+    // amount of light from the scuttle reflects into the driver's eye.
+    this.glazing = new Mesh(
+      carGeometry(model).glass,
+      new ShaderMaterial({
+        vertexShader: glazingVert,
+        fragmentShader: glazingFrag,
+        transparent: true,
+        side: DoubleSide,
+        forceSinglePass: true,
+        depthWrite: false,
+        uniforms: {
+          uEye: this.material.uniforms.uEye,
+          uSeat: new Uniform(new Vector3(...eye)),
+          uGlass: this.material.uniforms.uGlass,
+          uPrimary: world.uniforms.uPrimary,
+          uSecondary: world.uniforms.uSecondary,
+          uRain: new Uniform(0),
+          uTravel: new Uniform(0),
+        },
+      })
+    )
     const cabin = new Batch(),
+      backSeat = new Batch(),
       rim = new Batch()
-    dashboard(cabin, model)
+    cockpitShell(cabin, model)
+    wiperBlades(cabin, screen, eye)
+    cockpitInstruments(cabin, model)
+    cockpitRear(backSeat, model)
+    bucketSeats(backSeat, model)
     steering(rim, model)
     this.dash = cabin.mesh(this.material)
+    this.dash.position.set(...eye)
+    this.rear = backSeat.mesh(this.material)
+    this.rear.position.set(...eye)
+    const surfaces = this.dash.geometry.attributes.surface
+    for (let i = 0; i < surfaces.count; i++) if (surfaces.getW(i) === leftMirror + 23) this.rightGlass.push(i)
     this.wheel = rim.mesh(this.material)
-    this.wheel.position.set(0, -0.362, -0.635)
-    this.wheel.rotation.x = -0.154
-    for (const mesh of [this.dash, this.wheel]) {
-      mesh.visible = false
-      mesh.frustumCulled = false
-      mesh.renderOrder = -2
-      world.fx.add(mesh)
-    }
+    const mount = wheelMount(model)
+    this.wheel.position.set(eye[0], eye[1] + mount.y, eye[2] + mount.z)
+    this.wheel.rotation.x = mount.tilt
+    this.root.matrixAutoUpdate = false
+    this.root.visible = false
+    this.root.renderOrder = -2
+    this.root.add(this.dash, this.wheel, this.bonnet, this.glazing, this.rear)
+    world.fx.add(this.root)
   }
 
-  setMirrors(left: Texture, rear: Texture) {
+  // Test the actual inboard edge, including parallax. A sliver of the glass
+  // appearing during a turn must already have a freshly rendered reflection.
+  get rightVisible() {
+    const positions = this.dash.geometry.attributes.position
+    for (const i of this.rightGlass)
+      if (this.point.fromBufferAttribute(positions, i).applyMatrix4(this.world.lens.glassToClip).x <= 1) return true
+    return false
+  }
+
+  setMirrors(left: Texture, rear: Texture, right: Texture) {
     this.material.uniforms.uLeft.value = left
     this.material.uniforms.uRear.value = rear
+    this.material.uniforms.uRight.value = right
   }
 
-  update(visible: boolean, race: Race, aspect: number, reduced: boolean, offset = 0, compactNav = false) {
-    this.dash.visible = this.wheel.visible = visible
+  update(visible: boolean, race: Race, car: CarModel, camera: PerspectiveCamera, reduced: boolean, rear: boolean) {
+    car.setDriverView(visible, rear)
+    this.root.visible = visible
     if (!visible) return
+    const glass = rear ? this.backGlass : this.frontGlass
+    this.world.lens.pane = glass.pane
+    this.world.lens.glass = glass.size
+    this.dash.visible = this.bonnet.visible = this.wheel.visible = this.glazing.visible = !rear
+    this.rear.visible = rear
     const p = race.player,
       track = race.track
     const u = this.material.uniforms
+    this.root.matrix.copy(car.frame.matrixWorld)
+    this.bonnet.material = car.material
+    u.uPaint.value = car.material.uniforms.uPaint.value
     this.wheel.rotation.z = -0.57 * p.steering
-    u.uAspect.value = aspect
-    u.uOffset.value = offset
-    u.uCompactNav.value = compactNav
+    this.root.updateMatrixWorld(true)
+    camera.updateMatrixWorld()
+    u.uEye.value.copy(camera.position).applyMatrix4(this.inverse.copy(this.dash.matrixWorld).invert())
+    this.world.lens.glassToClip
+      .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+      .multiply(this.dash.matrixWorld)
+    u.uWash.value = reduced ? 0 : Math.cos(p.s * 0.127) * 0.4 + Number(p.powered)
+    if (rear) return
     u.uDash.value.set(p.kmh, p.gear, Math.round(p.nitro), p.rpm)
     u.uDraft.value = Number(race.draft > 0)
     u.uPedals.value.set(p.brake, p.throttle)
-    u.uWash.value = reduced ? 0 : Math.cos(p.s * 0.127) * 0.4 + Number(p.powered)
     const scale = track.mapScale * zoom
     u.uNav.value.set(
       (mapX + (p.x - track.mapX) * scale) / 1152,
@@ -157,19 +268,25 @@ export class Cockpit {
         1 - (mapY + (race.ghost.z - track.mapZ) * scale) / 512
       )
     } else u.uGhost.value.set(-1, -1)
-    // Use the filtered suspension and body roll from the fixed-rate vehicle.
-    // The wheel responds even when the driver opts out of head movement.
-    const lateral = reduced ? 0 : clamp(p.lean * 14, -1, 1)
-    const pitch = reduced ? 0 : p.suspension
-    u.uHead.value.set(-0.052 * lateral, 0.18 * pitch, -0.56 * pitch, 0.014 * lateral)
+  }
+
+  weather(elapsed: number, reduced: boolean) {
+    const { wipers, drops, travel } = this.world.lens
+    this.glazing.material.uniforms.uRain.value = drops
+    this.glazing.material.uniforms.uTravel.value = travel
+    wiperMotion(wipers, elapsed, drops, reduced || this.rear.visible)
   }
 
   dispose() {
+    this.frontGlass.pane.dispose()
+    this.backGlass.pane.dispose()
+    this.world.lens.pane = null
     this.atlas.dispose()
     this.material.dispose()
-    for (const mesh of [this.dash, this.wheel]) {
-      mesh.removeFromParent()
-      mesh.geometry.dispose()
-    }
+    this.glazing.material.dispose()
+    this.root.removeFromParent()
+    this.dash.geometry.dispose()
+    this.rear.geometry.dispose()
+    this.wheel.geometry.dispose()
   }
 }

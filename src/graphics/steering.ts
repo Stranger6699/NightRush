@@ -1,32 +1,15 @@
 import { cars } from '../game/catalog'
-import { clamp, TAU } from '../game/math'
-import { Batch, type Surface, type V } from './mesh'
+import { TAU } from '../game/math'
+import { wheelProfile } from './carProfile'
+import type { Batch, Surface, V } from './mesh'
 import { accent, bezel, black, carbon, face, hide, light, steel } from './interior'
 
-const bottom = [-0.153, -0.136, -0.178]
-
-function rim(b: Batch, model: number) {
+function rim(b: Batch, model: number, point: ReturnType<typeof wheelProfile>['point']) {
   const color = accent[model]
-  const point = (a: number, t: number, bias = 0): V => {
-    const c = Math.cos(a),
-      s = Math.sin(a),
-      radial = Math.cos(t)
-    const grip = c ** 8
-    // An inward pad above each spoke locates the thumbs. The VX has flatter
-    // sides and a short flat top, the GT has a thinner, circular rim.
-    const rest = (model === 2 ? 0.006 : 0.012) * Math.exp(-((s - 0.327) ** 2) / 0.013) * Math.max(0, -radial) ** 2
-    const w = (model === 2 ? 0.016 : 0.019) + 0.0045 * grip + bias
-    const inset = model === 1 ? 0.006 * grip : 0
-    return [
-      (0.178 + radial * w - inset - rest) * c,
-      clamp(0.179 * s, bottom[model], model === 1 ? 0.17 : 0.179) + radial * w * s,
-      w * Math.sin(t) * (1 + 0.15 * grip),
-    ]
-  }
   const band = (a: number, arc: number, bias: number, skin: Surface, n = 3) =>
     b.grid(n, 18, (u, v) => point(a + u * arc, v * TAU, bias), skin)
-  band(0, TAU, 0, model === 2 ? 0x36252a : 0x262934, 128)
-  const leather: Surface = [[0x303545, 0x352935, 0x3e2926][model], 24]
+  band(0, TAU, 0, [0x262934, 0x29232d, 0x492d29][model], 128)
+  const leather: Surface = [[0x303545, 0x392833, 0x422927][model], 24]
   for (const center of [0, Math.PI]) {
     const width = model === 1 ? 0.679 : 0.604
     band(center - width, width * 2, 0.0013, leather, 30)
@@ -36,18 +19,43 @@ function rim(b: Batch, model: number) {
       band(edge + side * 0.018, side * 0.012, 0.0012, model === 1 ? light(color, 0.82) : steel)
       if (model === 1) band(edge + side * 0.049, side * 0.012, 0.0012, steel)
     }
-    // The thread sits above the perforated grip but ends at the centre tape.
+    // Flat stitches follow the rim instead of modelling hidden thread backs.
     for (let i = -26; i <= 26; i++) {
       const a = center + (i * Math.PI) / 56
-      if (Math.abs(Math.cos(a)) < 0.137) continue
+      const gap = model === 1 && Math.sin(a) > 0 ? 0.267 : 0.137
+      if (Math.abs(Math.cos(a + 0.0165)) < gap) continue
       const height = (Math.abs(i) * Math.PI) / 56 < width ? 0.00186 : 0.00062
-      b.beam(point(a, 2.107, height), point(a + 0.033, 2.234, height), 0.0013, 0.0013, [color, 15])
-      b.beam(point(a, 2.244, height), point(a + 0.033, 2.107, height), 0.0013, 0.0013, [color, 15])
+      const stitch = (t: number, u: number, bias: number) =>
+        b.quad(
+          point(a, t, bias),
+          point(a + 0.033, u, bias),
+          point(a + 0.033, u + 0.077, bias),
+          point(a, t + 0.077, bias),
+          [color, 15]
+        )
+      stitch(2.05, 2.23, height)
+      if (model !== 2) stitch(2.23, 2.05, height + 0.00025)
     }
   }
   const top = Math.PI * 0.5
-  band(top - 0.055, 0.11, 0.00084, light(model === 0 ? 0xe3f92a : color, 0.93), 6)
-  for (const side of [-1, 1]) band(top + side * 0.08, side * 0.015, 0.00073, steel)
+  if (model === 1) {
+    // Twin alignment marks bracket a small bank of live shift lights.
+    for (const side of [-1, 1]) band(top + side * 0.197, side * 0.047, 0.0011, light(color), 4)
+    for (let i = -3; i <= 3; i++) {
+      const t = (i + 3.5) / 7
+      b.grid(
+        2,
+        3,
+        (u, v) => point(top - i * 0.047 + (u - 0.5) * 0.034, 1.51 + v * 0.33, 0.0013),
+        [i > 1 ? 0xff1a2a : 0xff9232, 13, 1.23],
+        [t, 0, t, 1]
+      )
+    }
+  } else {
+    const width = model === 2 ? 0.025 : 0.055
+    band(top - width, width * 2, 0.00084, light(model === 0 ? 0xe3f92a : color, 0.93), 6)
+    for (const side of [-1, 1]) band(top + side * (width + 0.02), side * 0.015, 0.00073, steel)
+  }
 }
 
 function spokeKeys(b: Batch, d: number, color: number) {
@@ -78,16 +86,21 @@ function spokeKeys(b: Batch, d: number, color: number) {
   }
 }
 
-function bridge(b: Batch, model: number) {
-  const y = bottom[model]
+function bridge(b: Batch, model: number, bottom: number) {
   for (const d of [-1, 1]) {
-    const root = d * (model === 2 ? 0.014 : 0.034)
-    b.beam([d * 0.036, -0.028, -0.002], [root, y, -0.006], 0.021, 0.034, model === 2 ? steel : carbon)
-    b.beam([d * 0.049, -0.044, 0.011], [root + d * 0.011, y, 0.006], 0.006, 0.005, steel)
+    const root = d * [0.034, 0.067, 0.014][model]
+    b.beam([d * 0.036, -0.028, -0.002], [root, bottom, -0.006], 0.021, 0.034, model === 2 ? steel : carbon)
+    b.beam(
+      [d * 0.049, -0.044, 0.011],
+      [root + d * 0.011, bottom, 0.006],
+      0.005,
+      0.004,
+      model === 1 ? light(accent[model], 0.8) : steel
+    )
   }
   // Engraved racing number between the lower spokes.
   const h = -0.081
-  bezel(b, 0, h, 0.013, 0.089, 0.027, 0.01, model === 2 ? steel : carbon, 0.41)
+  bezel(b, 0, h, 0.013, model === 1 ? 0.115 : 0.089, 0.027, 0.01, model === 2 ? steel : carbon, 0.41)
   bezel(b, 0, h, 0.016, 0.048, 0.023, 0.004, light(0x05070c))
   const num = cars[model].number
   for (let i = 0; i < 2; i++) {
@@ -96,13 +109,14 @@ function bridge(b: Batch, model: number) {
   }
 }
 
-function hub(b: Batch, model: number) {
+function hub(b: Batch, model: number, radius: number) {
   const color = accent[model]
   for (const d of [-1, 1]) {
     const skin = model === 2 ? steel : carbon
     // Keys sit on the sloped spokes, within reach of the driver's thumbs.
-    b.beam([d * 0.041, 0.002, 0.004], [d * 0.173, -0.028, 0], 0.026, 0.065, skin)
-    b.beam([d * 0.049, 0.029, 0.017], [d * 0.16, 0.005, 0.014], 0.006, 0.006, steel)
+    const tip = radius - 0.004
+    b.beam([d * 0.041, -0.003, 0.004], [d * tip, -0.032, 0], 0.026, 0.058, skin)
+    b.beam([d * 0.049, 0.024, 0.017], [d * 0.16, -0.001, 0.014], 0.006, 0.006, steel)
     b.beam(
       [d * 0.054, -0.031, 0.018],
       [d * 0.158, -0.05, 0.014],
@@ -119,12 +133,23 @@ function hub(b: Batch, model: number) {
       }
     } else spokeKeys(b, d, color)
   }
-  bridge(b, model)
   // Rolled leather horn boss with a machined metal inset and model badge.
-  const curve = model === 1 ? 0.57 : model === 0 ? 0.84 : 1
-  bezel(b, 0, 0, 0.026, 0.134, 0.115, 0.036, black, curve)
-  bezel(b, 0, 0, 0.035, 0.126, 0.11, 0.014, steel, curve)
-  bezel(b, 0, 0, 0.047, 0.121, 0.106, 0.018, model === 2 ? 0x291e20 : hide, curve)
+  const curve = model === 1 ? 0.47 : model === 0 ? 0.84 : 1
+  const width = [0.133, 0.128, 0.114][model]
+  const height = model === 1 ? 0.104 : 0.114
+  bezel(b, 0, -0.004, 0.026, width, height, 0.036, black, curve)
+  bezel(b, 0, -0.004, 0.035, width - 0.008, height - 0.006, 0.014, steel, curve)
+  bezel(
+    b,
+    0,
+    -0.004,
+    0.047,
+    width - 0.013,
+    height - 0.01,
+    0.018,
+    model === 2 ? 0x432923 : model === 1 ? carbon : hide,
+    curve
+  )
   b.tube([0, 0, 0.044], [0, 0, 0.051], 0.037, light(0x05070c), 42)
   b.ring([0, 0, 0.052], 0.037, 0.034, steel, 48)
   b.ring([0, 0, 0.052], 0.033, 0.0318, light(color, 0.85), 48)
@@ -137,14 +162,18 @@ function hub(b: Batch, model: number) {
   face(b, 0, 0, 0.053, 0.052, 0.028, [color, 4], [0.354, 0.023, 0.646, 0.227])
   for (let i = 0; i < 6; i++) {
     const a = ((i + 0.5) * TAU) / 6
-    const x = Math.cos(a) * 0.047,
-      y = Math.sin(a) * 0.047
+    const x = Math.cos(a) * 0.044,
+      y = Math.sin(a) * 0.044
     b.tube([x, y, 0.044], [x, y, 0.048], 0.0036, steel, 6)
     b.tube([x, y, 0.048], [x, y, 0.049], 0.0018, black, 6)
   }
 }
 
 export function steering(b: Batch, model: number) {
-  rim(b, model)
-  hub(b, model)
+  const start = b.count
+  const { scale, radius, bottom, point } = wheelProfile(model)
+  rim(b, model, point)
+  bridge(b, model, bottom)
+  hub(b, model, radius)
+  b.scaleFrom(start, scale)
 }

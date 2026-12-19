@@ -4,13 +4,39 @@ import { decks } from './carDeck'
 import { front, headlight } from './carFront'
 import { profiles } from './carProfile'
 import { exhausts, rear, taillight } from './carRear'
-import { bodyShell, shell } from './carShell'
+import { bodyShell, deckPaint, shell } from './carShell'
 import { sideTrim } from './carTrim'
 import { wheel, brakes } from './carWheels'
 import { Batch } from './mesh'
 
 type Geometry = { body: BufferGeometry; glass: BufferGeometry; wheel: BufferGeometry }
-const models = new Map<number, { near: Geometry; far: Geometry }>()
+const models = new Map<number, { near: Geometry; far: Geometry; bonnet: BufferGeometry }>()
+
+function indexed(source: BufferGeometry, index: number[]) {
+  const result = new BufferGeometry().setIndex(index)
+  for (const [name, attr] of Object.entries(source.attributes)) result.setAttribute(name, attr)
+  result.boundingSphere = source.boundingSphere
+  return result
+}
+
+// The driver's view uses the very same bonnet, wheel shoulders, seams and
+// vents. Only its index differs, so the exterior's roof and occupant never
+// get between the driver and the road.
+function frontDeck(body: BufferGeometry, model: number, details: number, end: number) {
+  const { surface, position } = body.attributes
+  const source = body.getIndex()!.array
+  const index: number[] = []
+  const wind = profiles[model].roof[0]
+  for (let i = 0; i < source.length; i += 3) {
+    const a = source[i]
+    if (surface.getW(a) !== deckPaint[1] && (a < details || a >= end)) continue
+    const x = position.getX(a)
+    // Include the lip underneath the arched lower windscreen seal.
+    if (position.getZ(a) < wind + 0.055 + x * x * (model === 1 ? 0.36 : 0.24))
+      index.push(a, source[i + 1], source[i + 2])
+  }
+  return indexed(body, index)
+}
 
 // The point sprites and road illumination use the same lamp positions.
 // Each bank of exhaust pipes casts a single diffuse pool on the tarmac.
@@ -61,10 +87,7 @@ class CarBatch extends Batch {
         }
     }
     while (cursor < index.length) reduced.push(index[cursor++])
-    const result = new BufferGeometry().setIndex(reduced)
-    for (const [name, attr] of Object.entries(source.attributes)) result.setAttribute(name, attr)
-    result.boundingSphere = source.boundingSphere
-    return result
+    return indexed(source, reduced)
   }
 }
 
@@ -81,7 +104,9 @@ export function carGeometry(model: number, distant = false) {
   front(b, windows, skin)
   rear(b, windows, skin)
   cabin(b, windows, skin)
+  const details = b.count
   decks(b, windows, skin)
+  const end = b.count
   sideTrim(b, skin)
 
   const w = new CarBatch()
@@ -94,17 +119,24 @@ export function carGeometry(model: number, distant = false) {
   for (let i = caliperStart; i < surface.count; i++) surface.setW(i, surface.getW(i) + 32)
   const near = { body: b.geometry(), glass: windows.geometry(), wheel: assembly }
   const far = { body: b.distant(near.body), glass: windows.distant(near.glass), wheel: w.distant(assembly) }
-  const geometry = { near, far }
+  const geometry = { near, far, bonnet: frontDeck(near.body, model, details, end) }
   models.set(model, geometry)
   return geometry[level]
 }
 
+export function bonnetGeometry(model: number) {
+  carGeometry(model)
+  return models.get(model)!.bonnet
+}
+
 export function disposeModels() {
-  for (const { near, far } of models.values())
+  for (const { near, far, bonnet } of models.values()) {
+    bonnet.dispose()
     for (const level of [near, far]) {
       level.body.dispose()
       level.glass.dispose()
       level.wheel.dispose()
     }
+  }
   models.clear()
 }

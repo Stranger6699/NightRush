@@ -46,7 +46,7 @@ function checkNavigation() {
   const previousSeat = settings.seat,
     previousLean = car.lean
   // The map covers 176 route units at 2.25 pixels each, plus marker padding.
-  const region = [617, 548, 446, 444]
+  const region = [65, 548, 446, 444]
   const original = atlas.getImageData(...region)
   atlas.save()
   atlas.resetTransform()

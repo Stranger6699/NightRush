@@ -3,7 +3,7 @@ import { endSection, profiles, roll, sideSteps, sideTuck, sillHeight, span, topS
 import type { Batch, Surface, V } from './mesh'
 
 export const paint: Surface = [0xffffff, 1]
-export const deckPaint: Surface = [0xffffff, 22]
+export const deckPaint = [0xffffff, 22] satisfies Surface
 const flank: Surface = [0xffffff, 23]
 export const carbon: Surface = [0x191c23, 4]
 export const rubber: Surface = [0x14161d, 3]

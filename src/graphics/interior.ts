@@ -1,5 +1,6 @@
-import { TAU } from '../game/math'
-import type { Batch, Surface, V } from './mesh'
+import { smooth, TAU } from '../game/math'
+import { profiles } from './carProfile'
+import type { Batch, Surface } from './mesh'
 
 export const accent = [0x2adfff, 0xff4928, 0xffb342]
 export const black = 0x0d0e17,
@@ -8,17 +9,42 @@ export const steel: Surface = [0x8994ac, 1],
   carbon: Surface = [0x282d3b, 2]
 export const light = (color: number, power = 1): Surface => [color, 3, power]
 
-// Each group of 32 surface kinds shares a projection (see cockpit.vert).
-// Zero is the physical steering column, in metres about the driver's eye.
+// The low five bits select the surface finish. Group IDs identify assemblies,
+// including the two independently hinged wipers. All share the same lens.
 export const windowFrame = 32,
   consoleFrame = 64,
   leftMirror = 96,
   rearMirror = 128,
   pillars = 160,
   wipers = 192,
-  navigationFrame = 256
-export function projected(x: number, y: number, d: number): V {
-  return [(x - 0.5) * 1.23 * (16 / 9) * d, (0.34 - y) * 1.23 * d, -d]
+  navigationFrame = 256,
+  pedals = 288
+
+// Metres from the driver's nominal eye, plus the lens's vertical angle.
+// The seat moves the observer only. All fittings stay bolted to the car.
+export const cockpitSeats = [
+  { y: 0.012, z: 0.017, fov: 65.5 },
+  { y: 0, z: 0, fov: 63.2 },
+  { y: -0.017, z: -0.026, fov: 60.5 },
+] as const
+
+// Lean into the space between the front buckets and turn over the right
+// shoulder. Sit up to see over the VX engine cover, duck beneath
+// the GT header. The fore/aft travel accounts for turning the head.
+export const shoulderCheck = { x: 0.18, y: [-0.022, 0.022, -0.028], z: 0.11, yaw: -Math.PI + 0.13 }
+
+// The VX has a thin lining above the two helmet wells, behind the folded
+// visors. Blend back into the padded rails along the outside of the roof.
+export function headlinerDepth(model: number, t: number, q: number) {
+  if (model !== 1) return 0.027
+  const header = profiles[model].roof[1]
+  return 0.027 - 0.016 * smooth(header + 0.21, header + 0.35, t) * smooth(0.9, 0.69, Math.abs(q))
+}
+
+// Preserve a minimum horizontal field. Wider windows see more of the
+// doors, narrower ones see more roof and footwell.
+export function cockpitZoom(aspect: number) {
+  return Math.min(1, aspect / (5 / 3))
 }
 
 // A panel facing the driver. Text and control markings come from the same atlas.

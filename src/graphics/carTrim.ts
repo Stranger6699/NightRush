@@ -1,5 +1,5 @@
 import { mix, smooth, TAU } from '../game/math'
-import { sillHeight } from './carProfile'
+import { mirrorMount, sillHeight } from './carProfile'
 import { alloy, carbon, darkMetal, gap, mirror, paint, rubber, ventRim, type Shell } from './carShell'
 import type { Batch, Surface, V } from './mesh'
 
@@ -210,71 +210,80 @@ function filler(b: Batch, s: Shell) {
   }
 }
 
-function wingMirror(b: Batch, s: Shell) {
+// Mirror the mounting pads across the centre line. Aim each glass and
+// its surround independently at the driver on the left.
+export function wingMount(s: Shell, side: -1 | 1) {
   const { m } = s
-  const z = [-0.663, -0.94, -0.502][m]
-  const y = [0.966, 0.888, 0.983][m]
-  const x = m === 1 ? 1.037 : 1.012
+  const mount = mirrorMount(m, side)
   const w = m === 2 ? 0.106 : 0.119,
     h = m === 1 ? 0.047 : 0.058
-  const stem = s.top(z - 0.054, 0.804)
-  b.grid(
-    12,
-    5,
-    (u, v) => {
-      const a = TAU * u
-      const width = 0.036 - 0.016 * Math.sin(v * Math.PI)
-      const lift = y - stem[1] - 0.024
-      return [
-        mix(stem[0], x - 0.062, v) + 0.01 * Math.sin(a),
-        stem[1] - 0.006 + lift * (v + 0.131 * Math.sin(Math.PI * v)) - 0.016 * Math.sin(a),
-        mix(stem[2], z - 0.041, v) + width * Math.cos(a),
-      ]
-    },
-    carbon
-  )
-  b.grid(
-    16,
-    3,
-    (u, v) => {
-      const a = TAU * u
-      return s.top(
+  const stem = s.top(s.p.wingMirror[2] - 0.054, 0.804)
+  const arm = (u: number, v: number): V => {
+    const a = TAU * u
+    const sn = Math.sin(a),
+      cs = Math.cos(a)
+    // Terminate inside the canted bowl. In particular, the far mirror
+    // turns in sharply and a stem parallel to the door can pierce the face.
+    const tip = mount.point(side * (-0.052 + 0.009 * sn), -0.021 - 0.013 * sn, -0.039 + 0.021 * cs)
+    const bend = Math.sin(v * Math.PI)
+    return [
+      mix(side * (stem[0] + 0.01 * sn), tip[0], v),
+      mix(stem[1] - 0.006 - 0.016 * sn, tip[1], v + 0.09 * bend),
+      mix(stem[2] + 0.036 * cs, tip[2], v) - bend * (0.019 + 0.011 * cs),
+    ]
+  }
+  const pad = (u: number, v: number) => {
+    const a = TAU * u
+    return mirror(
+      side,
+      s.top(
         stem[2] + 0.08 * Math.cos(a) * (1 - v * 0.962),
         0.804 + 0.046 * Math.sin(a) * (1 - v * 0.962),
         v * 0.021 - 0.002
       )
-    },
-    rubber
-  )
-  const section = (u: number, r: number, t: number): V => {
+    )
+  }
+  const outline = (u: number) => {
     const a = u * TAU,
       dx = Math.cos(a),
       dy = Math.sin(a)
-    return [
-      x + w * r * dx * (1 + 0.24 * dy * dy),
-      y + h * r * dy * (1 + 0.25 * dx * dx) + 0.012 * r * dx,
-      z + t + 0.027 * r * dx,
-    ]
+    return [dx * (1 + 0.24 * dy * dy), dy * (1 + 0.25 * dx * dx)]
   }
+  const section = (u: number, r: number, t?: number): V => {
+    const [dx, dy] = outline(u)
+    const px = side * w * r * dx,
+      py = h * r * dy + 0.012 * r * Math.cos(u * TAU)
+    return mount.point(px, py, t ?? mount.surface(px, py))
+  }
+  const bowl = (u: number, v: number) => {
+    const t = 0.012 + v * 1.718
+    return section(u, Math.sin(t), -0.089 * Math.cos(t))
+  }
+  const glass = (u: number, r: number) => section(u, 0.873 * r)
+  const rim = (u: number, v: number): V => {
+    const a = bowl(u, 1),
+      b = glass(u, 1)
+    return [mix(a[0], b[0], v), mix(a[1], b[1], v), mix(a[2], b[2], v)]
+  }
+  return { arm, pad, section, outline, bowl, rim, glass }
+}
+
+function wingMirror(b: Batch, s: Shell, side: -1 | 1) {
+  const { m } = s
+  const { arm, pad, section, bowl, rim, glass } = wingMount(s, side)
+  b.grid(12, 5, arm, carbon)
+  b.grid(16, 3, pad, rubber)
   // Closed, swept housing, dark gasket and slightly convex mirror glass.
   for (const k of [0, 0.5]) {
-    b.grid(
-      10,
-      7,
-      (u, v) => {
-        const t = 0.012 + v * 1.718
-        return section(k + u * 0.5, Math.sin(t), -0.089 * Math.cos(t))
-      },
-      k === 0 && m !== 1 ? paint : carbon
-    )
+    b.grid(10, 7, (u, v) => bowl(k + u * 0.5, v), k === 0 && m !== 1 ? paint : carbon)
   }
-  const disc = (z: number, r: number, surf: Surface) => {
-    for (let j = 0; j < 20; j++)
-      b.tri(section(j / 20, r, z), section((j + 1) / 20, r, z), section(0, 0, z + 0.002), surf)
+  for (let j = 0; j < 20; j++) {
+    const a = j / 20,
+      end = (j + 1) / 20
+    b.tri(bowl(a, 0), bowl(end, 0), section(0, 0, -0.089), carbon)
+    b.tri(glass(a, 1), glass(end, 1), glass(0, 0), lens)
   }
-  disc(-0.08899, Math.sin(0.012), carbon)
-  b.grid(20, 2, (u, v) => section(u, mix(Math.sin(1.73), 0.873, v), mix(-0.089 * Math.cos(1.73), 0.021, v)), rubber)
-  disc(0.021, 0.873, lens)
+  b.grid(20, 2, rim, rubber)
   if (m !== 2)
     b.grid(
       12,
@@ -292,7 +301,8 @@ export function sideTrim(b: Batch, s: Shell) {
   rockers(b, s)
   door(b, s)
   fenderVents(b, s)
-  wingMirror(b, s)
   b.mirrorX(start)
+  wingMirror(b, s, -1)
+  wingMirror(b, s, 1)
   filler(b, s)
 }

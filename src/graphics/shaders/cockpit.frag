@@ -1,9 +1,9 @@
 uniform float uTheme;
-uniform float uAspect;
 uniform float uTunnel;
 uniform float uWash;
 uniform vec3 uPrimary;
 uniform vec3 uSecondary;
+uniform vec3 uPaint;
 uniform vec4 uNav;
 uniform vec2 uRivals[5];
 uniform vec2 uGhost;
@@ -11,17 +11,19 @@ uniform sampler2D uNoise;
 uniform sampler2D uGlyphs;
 uniform sampler2D uLeft;
 uniform sampler2D uRear;
+uniform sampler2D uRight;
 varying vec3 vEye;
 varying vec3 vLocal;
 varying vec3 vNormal;
 varying vec4 vData;
 varying vec2 vUV;
+varying vec3 vMirror;
 
 vec3 navigation() {
   vec3 color=texture2D(uGlyphs,vec2(vUV.x,vUV.y*.5)).rgb;
-  if(vUV.y>.188 && vUV.y<.221 && vUV.x>.0564 && vUV.x<.0564+.396*uNav.z)
+  if(vUV.y>.188 && vUV.y<.221 && vUV.x>.53125 && vUV.x<.53125+.396*uNav.z)
     color=vData.rgb;
-  if(vUV.x>.49) {
+  if(vUV.x<.5) {
     float nearest=1.;
     for(int i=0;i<5;i++)
       nearest=min(nearest,length((vUV-uRivals[i])*vec2(2.25,1.)));
@@ -54,7 +56,11 @@ vec3 trim(float kind,vec3 paint) {
   vec3 noise=texture2D(uNoise,coord*2.).rgb;
   float grain=(noise.g-.5)*.17+(noise.b-.5)*.25;
   float gloss=.18, sharp=16.;
-  if(kind==1.){
+  if(kind==25.){
+    paint=uPaint;
+    gloss=.52;
+    sharp=57.;
+  } else if(kind==1.){
     gloss=.43;
     sharp=44.;
     paint*=.57+.20*noise.r;
@@ -84,12 +90,13 @@ vec3 trim(float kind,vec3 paint) {
 void main(){
   float kind=floor(vData.a+.5);
   vec3 color=vData.rgb;
-  if(kind==18. || kind==19.){
-    vec2 uv=vec2(.5+(.5-vUV.x)*min(uAspect/(kind==18.?1.66:1.50),1.),vUV.y);
-    color=kind==18.?texture2D(uLeft,uv).rgb:texture2D(uRear,uv).rgb;
-    vec2 edge=uv-.5;
+  if(kind==18. || kind==19. || kind==23.){
+    vec2 uv=.5+.5*vMirror.xy/vMirror.z;
+    color=kind==18.?texture2D(uLeft,uv).rgb:
+          kind==19.?texture2D(uRear,uv).rgb:texture2D(uRight,uv).rgb;
+    vec2 edge=vUV-.5;
     color=color*vec3(.83,.90,.97)*(1.-.55*dot(edge,edge))+.017;
-    color+=vec3(.06,.074,.10)*smoothstep(.78,1.,uv.y);
+    color+=vec3(.06,.074,.10)*smoothstep(.78,1.,vUV.y);
   } else if(kind==20.){
     color=navigation();
   } else if(kind>=4. && kind<=12.){

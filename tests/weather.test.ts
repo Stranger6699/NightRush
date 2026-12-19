@@ -1,16 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Vector4 } from 'three'
+import { Vector3 } from 'three'
 import { trackFor } from '../src/game/track'
 import { portalLight, tireWater, wiperMotion } from '../src/graphics/weather'
 import { asphaltMap } from '../src/graphics/textures'
 
 test('wipers park between sweeps, clear only the traversed arc and stay parked on dry or reduced views', () => {
-  const state = new Vector4()
+  const state = new Vector3()
   const at = (seconds: number, rain = 1, reduced = false) => {
-    wiperMotion(state, seconds, rain, reduced, 0.055)
-    assert.equal(state.w, 0.055)
-    return state.toArray().slice(0, 3)
+    wiperMotion(state, seconds, rain, reduced)
+    return state.toArray()
   }
   assert.deepEqual(at(0), [0, 0, 0])
   assert.deepEqual(at(2), [0, 0, 0])

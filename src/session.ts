@@ -760,7 +760,7 @@ export class Session {
     const replay = screen === 'replay' ? this.playback : undefined
     const frozen = replay ? !replay.playing : !!r && screen !== 'playing' && screen !== 'result'
     this.renderer?.draw(
-      { mode, countdown, lookBack: this.controls.rear, touch: this.state.device === 'touch', frozen, replay },
+      { mode, countdown, lookBack: this.controls.rear, frozen, replay },
       this.profile.settings,
       dt
     )

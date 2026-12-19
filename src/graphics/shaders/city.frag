@@ -55,7 +55,10 @@ void main() {
   vec3 c=vData.rgb;
   float sun=sat(dot(uSun,n));
   float brightDay=float(uTheme==1. || uTheme==3.);
-  if(type==1.) {
+  if(type==14. || type>=16.) {
+    c=trackSurface(type,c,vWorld,n,vUV,dist);
+  }else if(type==1.) {
+    if(brightDay>.5) sun*=sunVisibility(vWorld);
     c=tower(c,sun,dist);
   }else if(type==2. || type==9.) {
     if(type==9.) c*=.61+.39*smoothstep(.16,.73,sin(uTime*3.2+.015*vWorld.x));
@@ -82,7 +85,7 @@ void main() {
     c*=mix(vec3(.54,.58,.77),vec3(.82,.78,.92),brightDay)*(key*.68+.45);
     c*=.75+.38*noise.r+.12*noise.b;
     c+=vec3(.009,.014,.025)*noise.g;
-    c+=vec3(.08,.04,.031)*brightDay*sun;
+    if(brightDay>.5) c+=vec3(.08,.04,.031)*sun*sunVisibility(vWorld);
     if(type==6.) {
       float shutter=.72+.28*smoothstep(.07,.14,fract(p.y*4.8));
       c*=shutter;

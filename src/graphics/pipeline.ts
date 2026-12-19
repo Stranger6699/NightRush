@@ -2,6 +2,7 @@ import {
   BufferGeometry,
   Float32BufferAttribute,
   HalfFloatType,
+  type Matrix4,
   Mesh,
   OrthographicCamera,
   PerspectiveCamera,
@@ -11,6 +12,7 @@ import {
   UnsignedByteType,
   Vector2,
   Vector3,
+  Vector4,
   WebGLRenderer,
   WebGLRenderTarget,
   type Texture,
@@ -19,7 +21,7 @@ import {
 import { randomSource } from '../game/math'
 import type { World } from './world'
 import type { Road } from './road'
-import { wiperMount } from './weather'
+import windscreen from './shaders/windscreen.glsl?raw'
 import final from './shaders/final.frag?raw'
 import dropsVertex from './shaders/drops.vert?raw'
 import dropsFragment from './shaders/drops.frag?raw'
@@ -89,7 +91,7 @@ export class Pipeline {
   private readonly drops = new Points(
     new BufferGeometry(),
     new ShaderMaterial({
-      vertexShader: dropsVertex,
+      vertexShader: windscreen + dropsVertex,
       fragmentShader: dropsFragment,
       transparent: true,
       depthTest: false,
@@ -100,8 +102,11 @@ export class Pipeline {
         uCockpit: this.finish.uniforms.uCockpit,
         uSpeed: this.finish.uniforms.uSpeed,
         uTravel: new Uniform(0),
-        uWipe: new Uniform([0, 0, 0, 0]),
-        uMount: new Uniform(wiperMount),
+        uWipe: new Uniform([0, 0, 0]),
+        uGlassToClip: new Uniform<Matrix4 | null>(null),
+        uPane: new Uniform<Texture | null>(null),
+        uGlass: new Uniform(new Vector4()),
+        uSpindles: new Uniform([new Vector4(), new Vector4()]),
         uStrength: new Uniform(0),
       },
     })
@@ -291,6 +296,10 @@ export class Pipeline {
       this.drops.geometry.setDrawRange(0, this.grade === 'low' || world.uniforms.uReduced.value ? 170 : 420)
       this.drops.material.uniforms.uTravel.value = world.lens.travel
       this.drops.material.uniforms.uWipe.value = world.lens.wipers
+      this.drops.material.uniforms.uGlassToClip.value = world.lens.glassToClip
+      this.drops.material.uniforms.uPane.value = world.lens.pane
+      this.drops.material.uniforms.uGlass.value = world.lens.glass
+      this.drops.material.uniforms.uSpindles.value = world.lens.spindles
       this.drops.material.uniforms.uStrength.value = world.lens.drops
     }
     r.setRenderTarget(null)

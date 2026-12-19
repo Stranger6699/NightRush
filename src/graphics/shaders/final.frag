@@ -42,9 +42,9 @@ void main(){
   vec4 scene=texture2D(uScreen,uv);
   vec3 color=scene.rgb;
   if(uAA>.5) color=smoothEdges(uv,color);
-  // The opaque interior writes zero alpha into this offscreen render target.
-  // Follow the actual silhouettes of the wheel, headliner and mirror glass.
-  float glass=uCockpit>.5 ? smoothstep(.1,.92,scene.a) : 1.;
+  // Interior (0) and bonnet (.5) move with the camera. Keep the road's
+  // speed blur, boost aberration and impact distortion off both.
+  float glass=uCockpit>.5 ? smoothstep(.52,.92,scene.a) : 1.;
   float rush=uSpeed*.29+uBoost;
   if(uBlur>.01 && rush>.035 && glass>.01) {
     vec2 d=dir*(.027+.061*uBoost)*smoothstep(.15,.63,radius);

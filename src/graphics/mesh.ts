@@ -35,6 +35,19 @@ export class Batch {
     return this.pos.length / 3
   }
 
+  // Uniform scaling about the local origin preserves all surface normals.
+  scaleFrom(start: number, scale: number) {
+    for (let i = 3 * start; i < this.pos.length; i++) this.pos[i] *= scale
+  }
+
+  // Untextured moving parts can store a constant hinge point in the UVs.
+  setUVFrom(start: number, u: number, v: number) {
+    for (let i = 2 * start; i < this.uv.length; i += 2) {
+      this.uv[i] = u
+      this.uv[i + 1] = v
+    }
+  }
+
   // Duplicate a complete run of faces across the centre plane. With the
   // same winding after reflection, cross products change sign in Y and Z.
   mirrorX(start: number) {

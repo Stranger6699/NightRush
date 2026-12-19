@@ -1,25 +1,21 @@
 import { mod, smooth } from '../game/math'
 import type { Track } from '../game/track'
-import type { DataTexture, Vector4 } from 'three'
-
-// Left/right pivots, sill height, foreshortening of the sloped windscreen.
-// Both vertex shaders and the parked blade geometry use this coordinate frame.
-export const wiperMount = [0.315, 0.589, 0.553, 0.84] as const
+import type { DataTexture, Vector3 } from 'three'
 
 // Use race time so a pause or a change in frame rate cannot jump a blade.
 // The second angle remembers which droplets were reached on the outward
 // stroke. Glass stays clear on the return, then gradually collects rain.
-export function wiperMotion(state: Vector4, seconds: number, rain: number, reduced: boolean, seat: number) {
+export function wiperMotion(state: Vector3, seconds: number, rain: number, reduced: boolean) {
   const period = 5.3,
     stroke = 1.04,
     phase = seconds % period
   if (reduced || rain <= 0.001 || seconds < period || phase >= 2.36) {
-    state.set(0, 0, 0, seat)
+    state.set(0, 0, 0)
     return
   }
   const range = 1.52 * rain
   const angle = phase < stroke ? range * Math.sin((Math.PI * phase) / stroke) ** 2 : 0
-  state.set(angle, phase < stroke / 2 ? angle : range, 1 - smooth(stroke, 2.36, phase), seat)
+  state.set(angle, phase < stroke / 2 ? angle : range, 1 - smooth(stroke, 2.36, phase))
 }
 
 // Measure adaptation in metres. A seek, pause, or a second lap gives the same

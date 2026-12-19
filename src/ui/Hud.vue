@@ -99,7 +99,13 @@ function secondaryTap(e: PointerEvent) {
     data-page
     class="page hud"
     @pointerup="secondaryTap"
-    :class="{ touch, 'hud-ready': count > 0, cockpit: game.drivingCamera === 3, knockout: race.elimination }"
+    :class="{
+      touch,
+      'hud-ready': count > 0,
+      cockpit: game.drivingCamera === 3,
+      'look-back': game.held.rear,
+      knockout: race.elimination,
+    }"
     @contextmenu.prevent
   >
     <section class="hud-rank">
@@ -924,10 +930,6 @@ function secondaryTap(e: PointerEvent) {
 .cockpit .instrument:not(.show-nitro),
 .cockpit .timing > span {
   display: none;
-}
-.cockpit .race-clock {
-  line-height: 1;
-  transform: translateY(-0.4em);
 }
 .cockpit .tacho {
   height: calc(60 * var(--u));

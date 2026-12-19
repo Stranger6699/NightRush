@@ -36,7 +36,14 @@ const rainVertex = `attribute float atEnd;
     vAlpha=(.092+strength*.177)*k*mix(.91,.23,atEnd)*uRain;
     gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+p,1.);
   }`
-const rainFrag = `varying float vAlpha;void main(){gl_FragColor=vec4(.59,.75,1.,vAlpha);}`
+// A long streak can start outside the car and end behind the glass. Fade
+// each fragment by its view depth in metres, including over-shoulder views.
+const rainFrag = `varying float vAlpha;
+  uniform float uCockpit;
+  void main(){
+    float inside=uCockpit*smoothstep(1./2.1,1./1.7,gl_FragCoord.w);
+    gl_FragColor=vec4(.59,.75,1.,vAlpha*(1.-inside));
+  }`
 
 const particleVertex = `
   uniform float uHeight;
@@ -194,7 +201,12 @@ export class EffectsSystem {
         blending: AdditiveBlending,
         vertexShader: rainVertex,
         fragmentShader: rainFrag,
-        uniforms: { uVelocity: this.motion, uTime: world.uniforms.uTime, uRain: new Uniform(1) },
+        uniforms: {
+          uVelocity: this.motion,
+          uTime: world.uniforms.uTime,
+          uRain: new Uniform(1),
+          uCockpit: new Uniform(0),
+        },
       })
     )
     const skid = new BufferGeometry()
@@ -419,6 +431,7 @@ export class EffectsSystem {
     this.motion.value.set(Math.sin(yaw) * v, 0, -Math.cos(yaw) * v)
     if (this.rain.visible) {
       this.rain.geometry.setDrawRange(0, Math.floor(2350 * level) * 2)
+      this.rain.material.uniforms.uCockpit.value = Number(cockpit)
       this.rain.material.uniforms.uRain.value =
         (1 - this.world.uniforms.uTunnel.value) * (player?.speed ? 0.82 : 0.72)
     }
