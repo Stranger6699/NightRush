@@ -52,6 +52,14 @@ void main(){
     vData.rgb=mix(vData.rgb,vec3(1.05,1.5,.12),uDraft);
   if(kind==13. && uv.x>uDash.w) vData.rgb*=.16;
   if(kind==14. && uv.x>uDash.z*.01) vData.rgb*=.13;
+  // The SP's mechanical needle has a fixed pivot in the tachometer face.
+  if(kind==27.) {
+    vec2 pivot=uv*uDigitScale;
+    float a=(.5-clamp(uDash.w,0.,1.))*2.832;
+    float c=cos(a),s=sin(a);
+    p.xy=pivot+mat2(c,s,-s,c)*(p.xy-pivot);
+    vData.a=3.;
+  }
   if(kind==21. || kind==22.) {
     if(uv.x>(kind==21.?uPedals.x:uPedals.y)) vData.rgb=vec3(.26,.30,.39);
     vData.a=3.;

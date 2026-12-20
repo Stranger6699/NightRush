@@ -11,6 +11,8 @@ const designs = [
   { rim: 0.233, rotor: 0.174, inset: 0.013, discX: 0.021, hub: 0.085, caliper: 0xace719 },
   { rim: 0.264, rotor: 0.202, inset: 0.03, discX: 0.024, hub: 0.096, caliper: 0xff5218 },
   { rim: 0.273, rotor: 0.212, inset: 0.011, discX: 0.036, hub: 0.097, caliper: 0x28edff },
+  { rim: 0.237, rotor: 0.17, inset: 0.028, discX: 0.012, hub: 0.077, caliper: 0x35b9d8 },
+  { rim: 0.277, rotor: 0.218, inset: 0.014, discX: 0.039, hub: 0.103, caliper: 0xf41732 },
 ]
 
 const enamel: Surface = [0xffffff, 11]
@@ -104,9 +106,10 @@ function rim(b: Batch, m: number) {
   const { rim: lip, inset, hub, discX } = designs[m]
   const face = w - inset
   const barrel = lip - 0.023
+  const polished = m === 2 || m === 6
   band(b, w - 0.002, lip, w - 0.006, lip - 0.004, alloy)
-  band(b, w - 0.006, lip - 0.004, w - 0.006, lip - 0.009, m === 2 ? alloy : enamel)
-  band(b, w - 0.006, lip - 0.009, face, lip - 0.014, m === 2 ? alloy : graphite)
+  band(b, w - 0.006, lip - 0.004, w - 0.006, lip - 0.009, polished ? alloy : enamel)
+  band(b, w - 0.006, lip - 0.009, face, lip - 0.014, polished ? alloy : graphite)
   band(b, face, lip - 0.014, face - 0.006, barrel, enamel)
   band(b, face - 0.006, barrel, -w + 0.019, barrel, 0x1b1e28)
   // At full lock the inboard flange, dust shield and hub can be seen
@@ -116,7 +119,7 @@ function rim(b: Batch, m: number) {
   band(b, discX - 0.041, 0.096, -w + 0.01, 0.07, 0x252831, 24)
   disc(b, [-w + 0.01, 0, 0], 0.07, shadow, 24)
 
-  const count = [7, 5, 5, 12, 5, 6][m]
+  const count = [7, 5, 5, 12, 5, 6, 8, 5][m]
   const valve = (TAU * 0.375) / count
   const stem = polar(face - 0.006, barrel - 0.009, valve)
   b.tube(polar(face - 0.014, barrel + 0.001, valve), stem, 0.006, graphite, 6, 0.0045, false)
@@ -144,6 +147,26 @@ function rim(b: Batch, m: number) {
       // A swept turbine vane and a slim trailing brace feed the brake disc.
       blade(b, a, [0.062, 0, 0.047, hub - 0.003], [end, 0.091, 0.066, x], 0.014, 5)
       blade(b, a, [0.092, -0.004, 0.018, hub + 0.011], [end, -0.046, 0.02, x - 0.003], 0.009, 4)
+    } else if (m === 6) {
+      // The SP's eight short, convex spokes flare into a turned alloy lip.
+      blade(b, a, [0.062, 0, 0.042, hub - 0.006], [end, 0, 0.059, x], 0.019, 6)
+      const bolt = a + Math.PI / count
+      b.tube(polar(face, end, bolt), polar(face + 0.007, end, bolt), 0.005, alloy, 8, 0.004)
+    } else if (m === 7) {
+      // A thin, deep V with a floating cross brace over the drilled disc.
+      for (const d of [-1, 1])
+        blade(b, a, [0.063, 0.013 * d, 0.027, hub - 0.005], [end, 0.119 * d, 0.032, x], 0.009, 6)
+      const tip = (t: number) => polar(x - 0.004, 0.201 + 0.026 * t * t, a + 0.385 * t)
+      b.grid(
+        8,
+        2,
+        (u, v) => {
+          const q = 2 * u - 1
+          const [px, py, pz] = tip(q)
+          return [px + v * 0.005, py * (1 + v * 0.052), pz * (1 + v * 0.052)]
+        },
+        enamel
+      )
     } else {
       blade(b, a, [0.064, 0, 0.056, hub - 0.003], [end, 0, 0.083, x], 0.017, 5)
       // Exposed hardware inside the polished lip of the split rim.
@@ -160,10 +183,10 @@ function center(b: Batch, m: number) {
   band(b, discX + 0.013, 0.08, x - 0.008, 0.074, graphite, 36)
   band(b, x - 0.008, 0.074, x, 0.068, enamel, 36)
   band(b, x, 0.068, x, 0.03, enamel, 36)
-  const lock = m === 1 || m === 5
+  const lock = m === 1 || m === 5 || m === 7
   if (lock) {
     b.tube([x, 0, 0], [x + 0.01, 0, 0], 0.052, graphite, 6, 0.047)
-    b.ring([x + 0.011, 0, 0], 0.034, 0.03, [m === 5 ? 0x28edff : 0xdb8b21, 5], 24, 'x')
+    b.ring([x + 0.011, 0, 0], 0.034, 0.03, [m === 5 ? 0x28edff : m === 7 ? 0xf41732 : 0xdb8b21, 5], 24, 'x')
   } else {
     for (let i = 0; i < 5; i++) {
       const a = (TAU * (i + 0.5)) / 5

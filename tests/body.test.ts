@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3, type BufferGeometry } from 'three'
-import { cars } from '../src/game/catalog'
+import { DoubleSide, Group, Mesh, MeshBasicMaterial, Raycaster, Vector3, type BufferGeometry } from 'three'
+import { cars, isHoverBike, isRoadster } from '../src/game/catalog'
+import { poseBike } from '../src/graphics/bikePose'
 import { bonnetGeometry, carGeometry, disposeModels, emitters } from '../src/graphics/body'
-import { endSection, profiles, sideSteps, topSteps } from '../src/graphics/carProfile'
+import { cabinMounts, endSection, profiles, sideSteps, topSteps } from '../src/graphics/carProfile'
 import type { V } from '../src/graphics/mesh'
 
 function checkMesh(g: BufferGeometry) {
@@ -43,14 +44,19 @@ test('every garage model has complete near and distant meshes sharing one set of
       far = carGeometry(m, true)
     assert.equal(near, carGeometry(m))
     assert.equal(far, carGeometry(m, true))
+    assert.equal(!near.wheel, isHoverBike(m))
+    assert.equal(!far.wheel, isHoverBike(m))
     for (const key of ['body', 'glass', 'wheel'] as const) {
-      checkMesh(near[key])
-      checkMesh(far[key])
-      for (const name in near[key].attributes) assert.equal(near[key].attributes[name], far[key].attributes[name])
-      assert.ok(far[key].index!.count < near[key].index!.count)
+      const full = near[key],
+        reduced = far[key]
+      if (!full || !reduced) continue
+      checkMesh(full)
+      checkMesh(reduced)
+      for (const name in full.attributes) assert.equal(full.attributes[name], reduced.attributes[name])
+      assert.ok(reduced.index!.count < full.index!.count)
     }
     const triangles = (g: typeof near) =>
-      (g.body.index!.count + g.glass.index!.count + 4 * g.wheel.index!.count) / 3
+      (g.body.index!.count + g.glass.index!.count + 4 * (g.wheel?.index!.count ?? 0)) / 3
     assert.ok(triangles(far) < triangles(near) * 0.5)
   }
 })
@@ -64,8 +70,11 @@ test('the bonnet visible from the seat is cut from the exterior body', () => {
     checkMesh(bonnet)
     assert.ok(bonnet.index!.count > 0 && bonnet.index!.count < body.index!.count)
     const { position } = bonnet.attributes
-    const front = endSection(m, -1).z
-    assert.ok(bonnet.index!.array.some(i => Math.abs(position.getZ(i) - front) < 1e-6))
+    if (isHoverBike(m)) assert.ok(bonnet.index!.array.some(i => position.getZ(i) < -1.25))
+    else {
+      const front = endSection(m, -1).z
+      assert.ok(bonnet.index!.array.some(i => Math.abs(position.getZ(i) - front) < 1e-6))
+    }
     assert.ok(bonnet.index!.array.every(i => position.getZ(i) < 0))
   }
 })
@@ -73,6 +82,7 @@ test('the bonnet visible from the seat is cut from the exterior body', () => {
 test('both bumpers meet the actual shell on both sides at each level of detail', () => {
   for (const m of cars.keys())
     for (const far of [false, true]) {
+      if (isHoverBike(m)) continue
       const { body } = carGeometry(m, far)
       const p = body.attributes.position
       const vertices = [...new Set(body.index!.array)]
@@ -102,12 +112,14 @@ test('tyres, fixed calipers and visible light and exhaust anchors stay aligned w
   for (const m of cars.keys()) {
     const { body, wheel } = carGeometry(m)
     const { tireRadius, tireHalfWidth } = profiles[m]
-    wheel.computeBoundingBox()
-    const { min, max } = wheel.boundingBox!
-    assert.ok(Math.abs(max.x - tireHalfWidth) < 1e-6)
-    assert.ok(Math.abs(min.y + tireRadius) < 1e-6 && Math.abs(max.y - tireRadius) < 1e-6)
-    const surface = wheel.attributes.surface
-    assert.ok(surface.array.some((v, i) => i % 4 === 3 && v >= 32))
+    if (wheel) {
+      wheel.computeBoundingBox()
+      const { min, max } = wheel.boundingBox!
+      assert.ok(Math.abs(max.x - tireHalfWidth) < 1e-6)
+      assert.ok(Math.abs(min.y + tireRadius) < 1e-6 && Math.abs(max.y - tireRadius) < 1e-6)
+      const surface = wheel.attributes.surface
+      assert.ok(surface.array.some((v, i) => i % 4 === 3 && v >= 32))
+    } else assert.equal(tireRadius + tireHalfWidth, 0)
     const { position: p, surface: s } = body.attributes
     const close = (v: V, type: number) => {
       for (const sign of [-1, 1]) {
@@ -128,7 +140,7 @@ test('tyres, fixed calipers and visible light and exhaust anchors stay aligned w
 test('both reversing lenses are visible from behind at either detail level', () => {
   const material = new MeshBasicMaterial({ side: DoubleSide })
   const ray = new Raycaster()
-  for (const m of [3, 4, 5]) {
+  for (const m of [3, 4, 5, 6, 7, 8]) {
     for (const far of [false, true]) {
       const { body } = carGeometry(m, far)
       const mesh = new Mesh(body, material)
@@ -152,9 +164,63 @@ test('both reversing lenses are visible from behind at either detail level', () 
   material.dispose()
 })
 
+test('both roadsters have real openings above the seats and only front glazing', () => {
+  const material = new MeshBasicMaterial({ side: DoubleSide })
+  const ray = new Raycaster()
+  for (const m of cars.keys()) {
+    if (!isRoadster(m)) continue
+    const [x, y, z] = cabinMounts[m].helmet
+    for (const far of [false, true]) {
+      const { body, glass } = carGeometry(m, far)
+      const mesh = new Mesh(body, material)
+      ray.set(new Vector3(x, 2, z), new Vector3(0, -1, 0))
+      const hit = ray.intersectObject(mesh)[0]
+      assert.equal(body.attributes.surface.getW(hit.face!.a), 24, cars[m].code + ' helmet is covered')
+      assert.ok(hit.point.y > y)
+      ray.set(new Vector3(-x, 2, z - 0.17), new Vector3(0, -1, 0))
+      assert.ok(ray.intersectObject(mesh)[0].point.y < y, cars[m].code + ' passenger space is closed')
+      const { position, surface } = glass.attributes
+      assert.ok(glass.index!.array.some(i => surface.getW(i) === 16))
+      assert.ok(
+        glass.index!.array.every(i => surface.getW(i) !== 17 && (surface.getW(i) !== 16 || position.getZ(i) < z))
+      )
+    }
+  }
+  material.dispose()
+})
+
+test('the rider leans into turns and clears the road even at maximum bank and pitch', () => {
+  const model = cars.findIndex(c => c.code === 'H1')
+  const { body } = carGeometry(model)
+  const { surface, position } = body.attributes
+  const frame = new Group(),
+    p = new Vector3()
+  assert.equal(cabinMounts[model].eye[0], 0)
+  const finishes = new Set(Array.from(body.index!.array, i => surface.getW(i)))
+  for (const id of [11, 24, 25, 28]) assert.ok(finishes.has(id), 'missing bike finish ' + id)
+  for (const lean of [-0.15, 0, 0.15])
+    for (const suspension of [-0.0325, 0.026]) {
+      const rider = { lean, suspension, speed: 40 }
+      poseBike(frame, 1.683, false, rider)
+      frame.updateMatrix()
+      assert.ok(lean === 0 || frame.rotation.z * lean < 0)
+      let clearance = Infinity
+      for (let i = 0; i < position.count; i++)
+        clearance = Math.min(clearance, p.fromBufferAttribute(position, i).applyMatrix4(frame.matrix).y)
+      assert.ok(clearance > 0.04, 'pod clearance ' + clearance)
+      poseBike(frame, 0, true, rider)
+      const height = frame.position.y
+      poseBike(frame, 1, true, rider)
+      assert.equal(frame.position.y, height)
+      assert.ok(Math.abs(frame.rotation.z) <= 0.14)
+    }
+})
+
 test('releasing the fleet disposes both detail levels and drops the model cache', () => {
   const car = carGeometry(0)
-  const parts = [...Object.values(car), ...Object.values(carGeometry(0, true)), bonnetGeometry(0)]
+  const parts = [...Object.values(car), ...Object.values(carGeometry(0, true)), bonnetGeometry(0)].filter(
+    p => p !== null
+  )
   let freed = 0
   for (const part of parts) part.addEventListener('dispose', () => freed++)
   disposeModels()

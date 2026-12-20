@@ -1,4 +1,6 @@
 import { BufferGeometry } from 'three'
+import { isHoverBike } from '../game/catalog'
+import { hoverBike, hoverEmitters } from './hoverBike'
 import { cabin } from './carCabin'
 import { decks } from './carDeck'
 import { front, headlight } from './carFront'
@@ -9,7 +11,7 @@ import { sideTrim } from './carTrim'
 import { wheel, brakes } from './carWheels'
 import { Batch } from './mesh'
 
-type Geometry = { body: BufferGeometry; glass: BufferGeometry; wheel: BufferGeometry }
+type Geometry = { body: BufferGeometry; glass: BufferGeometry; wheel: BufferGeometry | null }
 const models = new Map<number, { near: Geometry; far: Geometry; bonnet: BufferGeometry }>()
 
 function indexed(source: BufferGeometry, index: number[]) {
@@ -29,13 +31,14 @@ function frontDeck(body: BufferGeometry, model: number, details: number, end: nu
   const wind = profiles[model].roof[0]
   // Match the curve at the foot of the windscreen. The S9 has a flatter
   // cowl, so the outer corners of its bonnet also end farther forward.
-  const bow = model === 1 || model === 5 ? 0.36 : model === 4 ? 0.08 : 0.24
+  const bow = model === 1 || model === 5 || model === 7 ? 0.36 : model === 4 ? 0.08 : 0.24
+  const bike = isHoverBike(model)
   for (let i = 0; i < source.length; i += 3) {
     const a = source[i]
     if (surface.getW(a) !== deckPaint[1] && (a < details || a >= end)) continue
     const x = position.getX(a)
     // Include the lip underneath the arched lower windscreen seal.
-    if (position.getZ(a) < wind + 0.055 + x * x * bow) index.push(a, source[i + 1], source[i + 2])
+    if (bike || position.getZ(a) < wind + 0.055 + x * x * bow) index.push(a, source[i + 1], source[i + 2])
   }
   return indexed(body, index)
 }
@@ -43,9 +46,10 @@ function frontDeck(body: BufferGeometry, model: number, details: number, end: nu
 // The point sprites and road illumination use the same lamp positions.
 // Each bank of exhaust pipes casts a single diffuse pool on the tarmac.
 export const emitters = profiles.map((_, m) => {
-  const outlets = exhausts(m)
+  const lamps = isHoverBike(m) ? hoverEmitters : { front: headlight(m), rear: taillight(m), outlets: exhausts(m) }
+  const { outlets } = lamps
   const center = (axis: number) => outlets.reduce((sum, p) => sum + p[axis], 0) / outlets.length
-  return { front: headlight(m), rear: taillight(m), outlets, exhaustX: center(0), exhaustZ: center(2) }
+  return { ...lamps, exhaustX: center(0), exhaustZ: center(2) }
 })
 
 // The distant mesh uses a sparser index into the same vertex buffers. The
@@ -101,26 +105,37 @@ export function carGeometry(model: number, distant = false) {
   if (cached) return cached[level]
   const b = new CarBatch(),
     windows = new CarBatch()
-  const skin = shell(model)
-  bodyShell(b, skin)
-  front(b, windows, skin)
-  rear(b, windows, skin)
-  cabin(b, windows, skin)
-  const details = b.count
-  decks(b, windows, skin)
-  const end = b.count
-  sideTrim(b, skin)
-
-  const w = new CarBatch()
-  wheel(w, model)
-  const caliperStart = w.count
-  brakes(w, model)
-  const assembly = w.geometry()
-  // Mark the fixed parts for the axle transform in mesh.vert.
-  const surface = assembly.getAttribute('surface')
-  for (let i = caliperStart; i < surface.count; i++) surface.setW(i, surface.getW(i) + 32)
+  let details = 0,
+    end = 0
+  let assembly: BufferGeometry | null = null,
+    distantWheel: BufferGeometry | null = null
+  if (isHoverBike(model)) hoverBike(b, windows)
+  else {
+    const skin = shell(model)
+    bodyShell(b, skin)
+    front(b, windows, skin)
+    rear(b, windows, skin)
+    cabin(b, windows, skin)
+    details = b.count
+    decks(b, windows, skin)
+    end = b.count
+    sideTrim(b, skin)
+    const wheels = new CarBatch()
+    wheel(wheels, model)
+    const caliperStart = wheels.count
+    brakes(wheels, model)
+    // Mark the fixed parts for the axle transform in mesh.vert.
+    assembly = wheels.geometry()
+    const surface = assembly.getAttribute('surface')
+    for (let i = caliperStart; i < surface.count; i++) surface.setW(i, surface.getW(i) + 32)
+    distantWheel = wheels.distant(assembly)
+  }
   const near = { body: b.geometry(), glass: windows.geometry(), wheel: assembly }
-  const far = { body: b.distant(near.body), glass: windows.distant(near.glass), wheel: w.distant(assembly) }
+  const far = {
+    body: b.distant(near.body),
+    glass: windows.distant(near.glass),
+    wheel: distantWheel,
+  }
   const geometry = { near, far, bonnet: frontDeck(near.body, model, details, end) }
   models.set(model, geometry)
   return geometry[level]
@@ -137,7 +152,7 @@ export function disposeModels() {
     for (const level of [near, far]) {
       level.body.dispose()
       level.glass.dispose()
-      level.wheel.dispose()
+      level.wheel?.dispose()
     }
   }
   models.clear()

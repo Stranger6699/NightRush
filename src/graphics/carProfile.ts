@@ -1,4 +1,5 @@
 import { clamp, mix } from '../game/math'
+import { isHoverBike } from '../game/catalog'
 import { cross, sub, unit, type V } from './mesh'
 
 // All dimensions in metres. The axles and overhangs also locate the spray,
@@ -115,12 +116,68 @@ export const profiles = [
     deck: 0.853,
     shutLine: 0.405,
   },
+  // The roadsters keep the windscreen stations but leave the seats exposed.
+  {
+    frontAxle: -1.243,
+    rearAxle: 1.235,
+    length: 2.042,
+    trackHalf: 0.772,
+    tireHalfWidth: 0.124,
+    tireRadius: 0.352,
+    height: 1.298,
+    roof: [-0.895, -0.097, 0.465, 1.218],
+    driverZ: 0.202,
+    rearMirror: [-0.105, 1.166, -0.231],
+    wingMirror: [0.974, 0.93, -0.588],
+    frontWidth: 0.855,
+    rearWidth: 0.882,
+    hood: 0.68,
+    deck: 0.825,
+    shutLine: 0.537,
+  },
+  {
+    frontAxle: -1.374,
+    rearAxle: 1.353,
+    length: 2.288,
+    trackHalf: 0.863,
+    tireHalfWidth: 0.157,
+    tireRadius: 0.352,
+    height: 1.195,
+    roof: [-1.296, -0.415, 0.165, 1.322],
+    driverZ: 0.067,
+    rearMirror: [-0.054, 1.095, -0.486],
+    wingMirror: [1.063, 0.9, -0.849],
+    frontWidth: 0.968,
+    rearWidth: 0.997,
+    hood: 0.551,
+    deck: 0.842,
+    shutLine: 0.421,
+  },
+  // H1: the two axle stations locate the lift pods and their wake.
+  {
+    frontAxle: -1.055,
+    rearAxle: 1.005,
+    length: 1.58,
+    trackHalf: 0.405,
+    tireHalfWidth: 0,
+    tireRadius: 0,
+    height: 1.63,
+    roof: [-1.19, -0.9, 0.55, 1.34],
+    driverZ: -0.06,
+    rearMirror: [0, 1.171, -0.885],
+    wingMirror: [0.458, 1.231, -0.796],
+    frontWidth: 0.482,
+    rearWidth: 0.575,
+    hood: 0.89,
+    deck: 1.03,
+    shutLine: 0.24,
+  },
 ] as const
 
 // Shared by the exterior model and the driver's cameras, in vehicle space.
 export const helmetRadii: V = [0.127, 0.143, 0.147]
-export const cabinMounts = profiles.map(p => {
-  const helmet: V = [-0.345, p.height - 0.215, p.driverZ]
+export const cabinMounts = profiles.map((p, model) => {
+  const helmet: V = [isHoverBike(model) ? 0 : -0.345, p.height - 0.215, p.driverZ]
   const eye: V = [helmet[0], helmet[1] + 0.017, helmet[2] - 0.106]
   const rearMirror: V = [...p.rearMirror]
   return { helmet, eye, rearMirror }
@@ -134,6 +191,9 @@ export const bonnetMounts = [
   [1.39, -0.925],
   [1.285, -0.8],
   [1.176, -0.995],
+  [1.267, -0.775],
+  [1.171, -0.968],
+  [1.065, -1.16],
 ] as const
 
 export const sillHeight = 0.145
@@ -202,6 +262,9 @@ const drivingPositions = [
   { scale: 0.94, wheel: { y: -0.337, z: -0.596, tilt: -0.165, radius: 0.169 } },
   { scale: 0.86, wheel: { y: -0.33, z: -0.572, tilt: -0.179, radius: 0.164 } },
   { scale: 0.92, wheel: { y: -0.324, z: -0.603, tilt: -0.107, radius: 0.164 } },
+  { scale: 0.85, wheel: { y: -0.32, z: -0.558, tilt: -0.194, radius: 0.161 } },
+  { scale: 0.92, wheel: { y: -0.324, z: -0.603, tilt: -0.107, radius: 0.164 } },
+  { scale: 0.84, wheel: { y: -0.407, z: -0.519, tilt: 0, radius: 0.287 } },
 ] as const
 export const instrumentScale = (model: number) => drivingPositions[model].scale
 export const wheelMount = (model: number) => drivingPositions[model].wheel
@@ -213,9 +276,9 @@ export const floorHeight = sillHeight + 0.025
 export function wheelProfile(model: number) {
   const scale = instrumentScale(model)
   const radius = wheelMount(model).radius / scale
-  const flat = model === 1 || model === 5
-  const round = model === 2 || model === 4
-  const bottom = [-0.153, -0.131, -radius, -0.17, -radius, -0.125][model]
+  const flat = model === 1 || model === 5 || model === 7
+  const round = model === 2 || model === 4 || model === 6
+  const bottom = [-0.153, -0.131, -radius, -0.17, -radius, -0.125, -radius, -0.125][model]
   const point = (a: number, t: number, bias = 0): V => {
     const c = Math.cos(a),
       s = Math.sin(a),
@@ -230,7 +293,7 @@ export function wheelProfile(model: number) {
     // the local normal. A radial offset alone pinches the VX's lower corners.
     const height = flat ? 0.204 : radius
     const y = height * s
-    const limit = s < 0 ? -bottom : model === 5 ? 0.152 : flat ? 0.175 : radius
+    const limit = s < 0 ? -bottom : model === 5 || model === 7 ? 0.152 : flat ? 0.175 : radius
     const ease = flat ? 0.037 : 0.018
     const blend = limit === radius ? 0 : clamp((Math.abs(y) - limit + ease) / (2 * ease))
     const arc = blend === 1 ? limit : Math.abs(y) - ease * blend * blend

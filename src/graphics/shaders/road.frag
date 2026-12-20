@@ -97,12 +97,13 @@ float sweptBox(vec2 p,vec2 halfSize,vec2 ray,vec2 across,float height,float span
   float bevel=abs(dot(across,d))-dot(abs(across),halfSize);
   return max(max(edges.x,edges.y),bevel);
 }
-float carShadow(vec2 p,vec4 shape,float dist){
+float carShadow(vec2 p,vec4 shape,float dist,bool hovering){
   float invLen=1./max(.01,dot(shape.xy,shape.xy));
   vec2 axis=vec2(-shape.y,shape.x)*sqrt(invLen);
   float taper=smoothstep(.64,shape.w,dot(p,shape.xy)*invLen);
-  vec2 roofSize=mix(vec2(.94,shape.z-.14),vec2(.71,1.07),taper);
-  float body=sweptBox(p,vec2(.94,shape.z-.14),shape.xy,axis,.44,.32);
+  vec2 base=vec2(hovering?.51:.94,shape.z-.14);
+  vec2 roofSize=mix(base,hovering?vec2(.255,.47):vec2(.71,1.07),taper);
+  float body=sweptBox(p,base,shape.xy,axis,hovering?.625:.44,hovering?.28:.32);
   float roof=sweptBox(p-vec2(0.,.16*taper),roofSize,shape.xy,axis,(shape.w+.72)*.5,(shape.w-.72)*.5);
   float penumbra=.124+.071*taper+min(.36,dist*.004);
   return 1.-smoothstep(-penumbra,penumbra,min(body,roof));
@@ -358,20 +359,31 @@ void main(){
     float visible=uMotion[i].y;
     if(dot(delta,delta)>970. || visible<=.0)continue;
     vec2 t=vec2(dot(delta,car.zw),dot(delta,vec2(-car.w,car.z)));
-    if(daylight>0.) direct*=1.-visible*carShadow(t,uShadows[i],dist);
-    vec2 local=vec2(abs(t.x),t.y);
-    vec2 shadow=max(abs(t)-vec2(.83,1.908),vec2(0.));
-    float shade=hotspot(shadow,vec2(.62,.86));
-    occlusion*=1.-shade*.95*visible;
-    float under=hotspot(max(abs(t)-vec2(.74,1.86),vec2(.0)),vec2(.76,.79));
-    radiation+=uGlow[i].rgb*under*(.27+.46*sat(abs(t.x)))*visible*(1.-.34*daylight);
     vec4 axle=uAxles[i];
+    bool hovering=axle.y==0.;
+    if(daylight>0.) direct*=1.-visible*carShadow(t,uShadows[i],dist,hovering);
+    vec2 local=vec2(abs(t.x),t.y);
     float dz=min(abs(local.y-axle.z),abs(local.y-axle.w));
     float dx=abs(local.x-axle.x);
-    float well=hotspot(vec2(dx,dz),vec2(.24,.42));
-    float contact=hotspot(vec2(max(0.,dx-axle.y*.7),dz),vec2(.088,.159));
-    occlusion*=1.-.98*well*visible;
-    tyreShade*=1.-(.33*well+.62*contact)*visible;
+    if(hovering) {
+      // Broad penumbra in the air gap. The bright pools under the thrusters
+      // replace the four black tyre contacts, even on an inverted road.
+      float shade=hotspot(max(abs(t)-vec2(.19,1.06),vec2(0.)),vec2(.58,.8));
+      occlusion*=1.-.68*shade*visible;
+      float lift=hotspot(vec2(dx,dz),vec2(.44,.58));
+      float wash=hotspot(vec2(dx,dz),vec2(.85,1.13));
+      radiation+=uGlow[i].rgb*(.64*lift+.26*wash)*visible*(1.-.34*daylight);
+    }else{
+      vec2 shadow=max(abs(t)-vec2(.83,1.908),vec2(0.));
+      float shade=hotspot(shadow,vec2(.62,.86));
+      occlusion*=1.-shade*.95*visible;
+      float under=hotspot(max(abs(t)-vec2(.74,1.86),vec2(.0)),vec2(.76,.79));
+      radiation+=uGlow[i].rgb*under*(.27+.46*sat(abs(t.x)))*visible*(1.-.34*daylight);
+      float well=hotspot(vec2(dx,dz),vec2(.24,.42));
+      float contact=hotspot(vec2(max(0.,dx-axle.y*.7),dz),vec2(.088,.159));
+      occlusion*=1.-.98*well*visible;
+      tyreShade*=1.-(.33*well+.62*contact)*visible;
+    }
     vec4 lamps=uLamps[i];
     vec2 rear=local-lamps.zw;
     float tail=hotspot(rear-vec2(0.,.18),vec2(.57,1.04));

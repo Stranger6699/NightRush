@@ -8,7 +8,9 @@ import {
   pixelLamps,
   racetrackLamps,
   red,
+  roadsterLamps,
   ruby,
+  spyderLamps,
   type Patch,
 } from './carRearLamps'
 import { crown, deckPaint, gap, outer, paint, type Shell } from './carShell'
@@ -33,6 +35,8 @@ const bumpers = [
   { drop: 0.042, plate: 0.079, inset: 0.063, radius: 0.033, lift: 0.061, wheelY: 0.541, seamY: 0.564 },
   { drop: 0.034, plate: 0.092, inset: 0.083, radius: 0.039, lift: 0.132, wheelY: 0.496, seamY: 0.529 },
   { drop: 0.062, plate: 0.013, inset: 0.078, radius: 0.041, lift: 0.078, wheelY: 0.511, seamY: 0.569 },
+  { drop: 0.053, plate: 0.048, inset: 0.064, radius: 0.068, lift: 0.066, wheelY: 0.467, seamY: 0.501 },
+  { drop: 0.058, plate: 0.019, inset: 0.078, radius: 0.057, lift: 0.097, wheelY: 0.512, seamY: 0.55 },
 ]
 
 const diffusers = [
@@ -42,6 +46,8 @@ const diffusers = [
   { lip: 0.077, reach: 0.14, height: 0.201, fins: [0.222, 0.608] },
   { lip: 0.113, reach: 0.169, height: 0.219, fins: [0.127, 0.314, 0.785] },
   { lip: 0.177, reach: 0.235, height: 0.275, fins: [0.084, 0.268, 0.429, 0.63, 0.81] },
+  { lip: 0.073, reach: 0.115, height: 0.182, fins: [0.146, 0.32] },
+  { lip: 0.163, reach: 0.224, height: 0.275, fins: [0.066, 0.219, 0.465, 0.492, 0.738, 0.846] },
 ]
 
 // Positions on the right half of the car. Mirror for the left-hand flares.
@@ -61,6 +67,8 @@ export function exhausts(m: number): V[] {
       [0.675, 0.241, z + 0.141],
     ]
   if (m === 5) return [[0.442, 0.474, z + 0.084]]
+  if (m === 6) return [[0.525, 0.229, z + 0.127]]
+  if (m === 7) return [[0.408, 0.441, z + 0.093]]
   return [
     [0.572, 0.242, z + 0.135],
     [0.708, 0.242, z + 0.119],
@@ -95,6 +103,10 @@ function rearPanel(m: number) {
     if (m === 5)
       depth =
         0.035 + 0.065 * smooth(0.15, 0.264, y) - 0.112 * smooth(0.279, 0.396, y) + 0.048 * smooth(0.59, 0.76, y)
+    if (m === 6) depth = 0.039 + 0.069 * bumper + 0.026 * ledge
+    if (m === 7)
+      depth =
+        0.018 + 0.072 * smooth(0.14, 0.295, y) - 0.104 * smooth(0.29, 0.394, y) + 0.061 * smooth(0.487, 0.729, y)
     // Finish the S9 plate recess below its low, continuous light guide.
     const well = smooth(0.322, 0.232, x) * smooth(m === 4 ? 0.107 : 0.122, 0.087, Math.abs(y - plateY))
     return [x, y, mix(z + depth - corner, plateZ, well) + lift]
@@ -224,6 +236,16 @@ function bumperSeam(b: Batch, body: Shell, s: Skin) {
     return [mix(lo[0], hi[0], h - i), mix(lo[1], hi[1], h - i), mix(lo[2], hi[2], h - i)]
   }
   b.grid(8, 1, turn, gap)
+  if (m === 6)
+    b.grid(
+      8,
+      1,
+      (u, v) => {
+        const edge = turn(1, v)
+        return u === 0 ? edge : s.face(mix(edge[0], 0.675, u), edge[1] + 0.025 * u, 0.003)
+      },
+      gap
+    )
   b.grid(
     12,
     1,
@@ -268,22 +290,23 @@ function registration(b: Batch, s: Skin) {
 }
 
 function badging(b: Batch, s: Skin, m: number) {
-  const y = [0.707, 0.641, 0.728, 0.749, 0.691, 0.664][m]
+  const y = [0.707, 0.641, 0.728, 0.749, 0.691, 0.664, 0.632, 0.629][m]
   const z = s.face(0, y, 0.015)[2]
   b.quad(
     [-0.191, y - 0.043, z],
     [0.191, y - 0.043, z],
     [0.191, y + 0.043, z],
     [-0.191, y + 0.043, z],
-    [0xffffff, 10]
+    [0xffffff, 10],
+    m === 6 || m === 7 ? [0.012, 0.012, 0.988, 0.988] : undefined
   )
   // Small right-hand model script. Dimensions of the strokes are in mm.
-  const start = [0.355, 0.586, 0.354, 0.389, 0.353, 0.59][m]
-  const base = [0.453, 0.471, 0.405, 0.505, 0.43, 0.45][m]
+  const start = [0.355, 0.586, 0.354, 0.389, 0.353, 0.59, 0.352, 0.56][m]
+  const base = [0.453, 0.471, 0.405, 0.505, 0.43, 0.45, 0.459, 0.449][m]
   const enamel: Surface = [0xde182a, 6, 0.86]
   const stroke = (color: Surface, ...points: [number, number][]) => {
     const p = points.map(([x, h]) =>
-      s.face(start + (x + 0.2 * h) / 1000, base + h / 1000, m === 1 || m === 5 ? 0.024 : 0.004)
+      s.face(start + (x + 0.2 * h) / 1000, base + h / 1000, m === 1 || m === 5 || m === 7 ? 0.024 : 0.004)
     )
     for (let i = 1; i < p.length; i++) b.beam(p[i - 1], p[i], 0.007, 0.007, color)
   }
@@ -317,6 +340,14 @@ function badging(b: Batch, s: Skin, m: number) {
   } else if (m === 4) {
     letterS(0)
     stroke(enamel, [77, 17], [48, 17], [44, 21], [44, 33], [48, 37], [73, 37], [77, 33], [77, 5], [72, 0], [44, 0])
+  } else if (m === 6) {
+    letterS(0)
+    stroke(steel, [44, 0], [44, 37], [74, 37], [79, 32], [79, 23], [74, 18], [44, 18])
+  } else if (m === 7) {
+    stroke(steel, [0, 37], [35, 0])
+    stroke(steel, [0, 0], [35, 37])
+    stroke(enamel, [44, 0], [44, 37], [75, 37], [79, 32], [79, 23], [75, 18], [44, 18])
+    stroke(enamel, [59, 18], [77, 0])
   } else {
     stroke(steel, [0, 37], [0, 0], [32, 0])
     stroke(enamel, [42, 0], [42, 37], [63, 14], [84, 37], [84, 0])
@@ -448,11 +479,14 @@ function lampBottom(m: number, u: number) {
   if (m === 3) return 0.655 - 0.081 * smooth(0.546, 0.643, u) + 0.009 * u ** 5
   if (m === 4) return 0.557 + 0.009 * u ** 5
   if (m === 5) return 0.578 + 0.006 * u ** 5
+  if (m === 6) return 0.512 + 0.018 * u ** 5
+  if (m === 7) return 0.549 + 0.012 * u ** 5
   return [0.55, 0.58, 0.571][m] + (m === 1 ? 0.105 : 0.013) * u ** 5
 }
 
 function lighting(b: Batch, s: Skin, m: number, lenses: Batch) {
   const { face, quarter, width, cap } = s
+  if (m === 6) return roadsterLamps(b, face, lenses)
   const panel: Patch = (u, v, lift = 0) => {
     const y = mix(lampBottom(m, u), cap - 0.026 - 0.017 * (1 - u), v)
     return face(u * width(y), y, 0.01 + lift)
@@ -482,7 +516,7 @@ function lighting(b: Batch, s: Skin, m: number, lenses: Batch) {
     1,
     (u, v) => {
       const t = 0.07 + 0.93 * u
-      const center = [0.708, 0.681, 0.708, 0.805, 0.804, 0.768][m]
+      const center = [0.708, 0.681, 0.708, 0.805, 0.804, 0.768, 0, 0.777][m]
       return wrap(
         t,
         center + (v - 0.5) * mix(0.53, m === 1 ? 0.29 : 0.087, t),
@@ -494,6 +528,7 @@ function lighting(b: Batch, s: Skin, m: number, lenses: Batch) {
   if (m === 3) return pixelLamps(b, face, lenses)
   if (m === 4) return racetrackLamps(b, face, lenses)
   if (m === 5) return finLamps(b, face, lenses)
+  if (m === 7) return spyderLamps(b, face, lenses)
   if (m === 0) roundLamps(b, face, lenses)
   else if (m === 1) blades(b, s, lenses)
   else verticalLamps(b, face, lenses)
@@ -509,9 +544,9 @@ function lighting(b: Batch, s: Skin, m: number, lenses: Batch) {
 }
 
 function exhaust(b: Batch, m: number) {
-  const segments = [22, 6, 28, 24, 24, 8][m]
-  const rx = [0.057, 0.1, 0.099, 0.069, 0.071, 0.122][m]
-  const ry = [0.057, 0.075, 0.067, 0.069, 0.063, 0.074][m]
+  const segments = [22, 6, 28, 24, 24, 8, 24, 6][m]
+  const rx = [0.057, 0.1, 0.099, 0.069, 0.071, 0.122, 0.068, 0.119][m]
+  const ry = [0.057, 0.075, 0.067, 0.069, 0.063, 0.074, 0.068, 0.089][m]
   const phase = m === 5 ? TAU / 16 : 0
   for (const [x, y, z] of exhausts(m)) {
     const p = (a: number, r: number, offset: number): V => {
@@ -520,7 +555,7 @@ function exhaust(b: Batch, m: number) {
       return [x + dx, y + dy, z + offset - 0.146 * dx + 0.216 * dy]
     }
     const wall = (r0: number, r1: number, z0: number, z1: number, material: Surface) => {
-      if (m !== 1 && m !== 5) {
+      if (m !== 1 && m !== 5 && m !== 7) {
         b.grid(segments, 1, (u, v) => p(u * TAU, mix(r0, r1, v), mix(z0, z1, v)), material)
         return
       }
@@ -621,6 +656,28 @@ function reflectors(b: Batch, s: Skin, m: number) {
       )
     }
     b.grid(14, 2, (u, v) => screen(0.563 + 0.405 * u, 0.048 + 0.075 * v, 0.015), red)
+  } else if (m === 6) {
+    // Chrome bumperette with a slim reflector slotted underneath.
+    const bar: Patch = (u, v, lift = 0) =>
+      face(0.32 + 0.439 * u, 0.383 + 0.048 * v + 0.012 * u ** 2, 0.025 * Math.sin(v * Math.PI) - 0.004 + lift)
+    b.grid(14, 8, bar, steel)
+    for (const e of [0, 1]) b.grid(1, 8, (u, v) => bar(e, v, -0.023 * u), trim)
+    b.grid(12, 2, (u, v) => face(0.547 + 0.168 * u, 0.343 + 0.03 * v + 0.009 * u, 0.012), ruby)
+    b.grid(12, 1, (u, v) => face(0.562 + 0.138 * u, 0.357 + 0.01 * v + 0.009 * u, 0.014), red)
+  } else if (m === 7) {
+    const outlet: Patch = (u, v, d = 0) =>
+      face(mix(0.322 - 0.069 * v, 0.763 + 0.111 * v, u), mix(0.342 + 0.038 * u, 0.541 + 0.008 * u, v), 0.014 + d)
+    b.grid(18, 12, outlet, mesh)
+    for (const e of [0, 1]) {
+      b.grid(18, 1, (u, v) => outlet(u, e, 0.021 - 0.042 * v), graphite)
+      b.grid(1, 12, (u, v) => outlet(e, v, 0.021 - 0.042 * u), graphite)
+    }
+    for (let i = 0; i < 3; i++) {
+      const x = 0.733 + i * 0.096
+      b.grid(2, 10, (u, v) => outlet(x + 0.046 * u - 0.069 * v, v, 0.021 * Math.sin(Math.PI * u)), trim)
+    }
+    b.grid(12, 2, (u, v) => outlet(0.405 + u * 0.524, 0.052 + 0.107 * v, 0.016), ruby)
+    b.grid(14, 1, (u, v) => face(0.159 * u, 0.209 + 0.022 * v, 0.026), red)
   } else if (m === 0) {
     // Slotted corner inlets, with the passive reflector in the lower blade.
     const duct: Patch = (u, v, d = 0) =>
@@ -670,6 +727,7 @@ function valance(b: Batch, s: Skin, m: number) {
     if (m === 3) rise = 0.036 * smooth(0.335, 0.196, u)
     if (m === 4) rise = 0.051 * smooth(0.428, 0.544, u) * smooth(0.962, 0.855, u)
     if (m === 5) rise = 0.107 * smooth(0.234, 0.476, u) * smooth(1, 0.859, u)
+    if (m === 7) rise = 0.059 * smooth(0.182, 0.372, u) * smooth(1, 0.903, u)
     const y = mix(0.233, yAt(apron) + rise, v)
     return face(width(y) * u, y, 0.009 + lift)
   }

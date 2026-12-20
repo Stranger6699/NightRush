@@ -7,6 +7,7 @@ import type { Race } from '../game/race'
 import { seatPaint } from '../game/vehicle'
 import { City } from './architecture'
 import { disposeModels } from './body'
+import { poseBike } from './bikePose'
 import { bonnetMounts, cabinMounts } from './carProfile'
 import { Circuit } from './circuit'
 import { fallProgress, rollDrivingCamera } from './dreamFrame'
@@ -246,6 +247,8 @@ export class GameRenderer {
     const c = this.camera,
       aspect = c.aspect
     const garage = view.mode === 'garage'
+    const car = this.cars[0]
+    if (car.hovering) poseBike(car.frame, this.time, s.minimalMotion)
     const vertical = aspect <= 1.08
     this.studioIdle += dt
     const motion = s.minimalMotion ? 0 : 1
@@ -256,7 +259,9 @@ export class GameRenderer {
     const distance = clamp(14.05 / aspect, 7.2, 14.4)
     const t = vertical ? 1 : 0
     const garageDistance = vertical ? Math.min(30, 11.4 / aspect) : clamp(14.9 / aspect, 7.56, 14.4)
-    const rad = mix(vertical ? Math.min(30, 11.24 / aspect) : distance, garageDistance * this.rotation.zoom, g)
+    const size = car.hovering ? 0.739 : 1
+    const rad =
+      size * mix(vertical ? Math.min(30, 11.24 / aspect) : distance, garageDistance * this.rotation.zoom, g)
     const y = mix(
       1.47 + 0.11 * Math.sin(this.time * 0.22) * motion,
       0.71 + Math.sin(this.rotation.elevation) * rad,
@@ -301,7 +306,7 @@ export class GameRenderer {
     if (this.ghost && race.ghost) {
       const delta = (p.x - race.ghost.x) ** 2 + (p.z - race.ghost.z) ** 2
       this.ghost.root.visible = race.ghostActive && delta > 3.4 && delta < 240 * 240
-      if (this.ghost.root.visible) this.ghost.update(race.ghost)
+      if (this.ghost.root.visible) this.ghost.update(race.ghost, race.elapsed)
     }
   }
 
@@ -345,15 +350,17 @@ export class GameRenderer {
         z + seat.z + 0.32 * pitch
       )
       if (view.lookBack) {
-        c.position.x += shoulderCheck.x
+        if (!car.hovering) c.position.x += shoulderCheck.x
         c.position.y += shoulderCheck.y[p.model]
         c.position.z += shoulderCheck.z
       }
       c.position.applyMatrix4(car.frame.matrixWorld)
       c.quaternion.setFromRotationMatrix(car.frame.matrixWorld)
+      // A rider keeps their head closer to the horizon than the fairing.
+      if (car.hovering) c.rotateZ(-car.frame.rotation.z * (s.minimalMotion ? 1 : 0.69))
       c.fov = seat.fov
       if (view.lookBack) {
-        c.rotateY(shoulderCheck.yaw)
+        c.rotateY(car.hovering ? -Math.PI : shoulderCheck.yaw)
         c.rotateX(-0.035)
         c.updateProjectionMatrix()
         return
@@ -371,8 +378,9 @@ export class GameRenderer {
       return
     }
     const far = cam === 1
-    const back = view.lookBack ? -6.68 : far ? 9.16 : 7.22 - v * 0.24
-    const height = view.lookBack ? 2.33 : far ? 4.31 : 2.91 - v * 0.28
+    const bike = this.cars[0].hovering
+    const back = view.lookBack ? (bike ? -5.5 : -6.68) : far ? 9.16 : (bike ? 6.12 : 7.22) - v * 0.24
+    const height = view.lookBack ? 2.33 : far ? 4.31 : (bike ? 2.71 : 2.91) - v * 0.28
     const pan = this.followYaw - 0.69 * intro
     const turnBias = close ? angleDiff(this.followYaw, p.yaw) * 0.63 : angleDiff(this.followYaw, p.heading) * 0.37
     const targetYaw = this.followYaw + turnBias + (view.lookBack ? Math.PI : 0)
@@ -426,7 +434,8 @@ export class GameRenderer {
       ? -0.68 + Math.sin(this.cinematic * 0.28) * (s.minimalMotion ? 0 : 0.38)
       : this.rotation.azimuth
     const rise = ending ? 0.23 : this.rotation.elevation
-    const dist = (ending ? 7.61 : 7.14 * this.rotation.zoom) * clamp(1.27 / cam.aspect, 1, 3.6)
+    const bike = this.cars[0].hovering
+    const dist = (ending ? 7.61 : 7.14 * this.rotation.zoom) * (bike ? 0.8 : 1) * clamp(1.27 / cam.aspect, 1, 3.6)
     const ang = rot - p.yaw
     const radial = Math.cos(rise) * dist
     const dx = Math.sin(ang) * radial,
@@ -444,7 +453,7 @@ export class GameRenderer {
     const height = 0.52 + Math.max(lift, Math.sin(rise) * dist)
     const safe = race.dream ? aboveTraffic(race, road, height) : height
     cam.position.set(road.x, road.y + clamp(safe, 0.49, ceiling), road.z)
-    cam.lookAt(p.x, p.y + 0.68, p.z)
+    cam.lookAt(p.x, p.y + (bike ? 0.91 : 0.68), p.z)
     cam.fov = ending ? 42 : 38
     if (ending) {
       const portrait = 1 - smooth(0.9, 1.32, cam.aspect)
@@ -472,6 +481,7 @@ export class GameRenderer {
     const fall = fallProgress(remaining)
     const drop = settings.minimalMotion ? 0 : fall * fall
     this.world.uniforms.uBlackout.value = Number(remaining > 0)
+    this.world.uniforms.uReduced.value = Number(settings.minimalMotion)
     this.world.uniforms.uTime.value = race && dream ? race.elapsed : this.time
     this.city.clock.value = settings.minimalMotion ? 0 : (race?.elapsed ?? this.time)
     this.world.uniforms.uWeatherTime.value = this.city.clock.value

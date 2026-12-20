@@ -2,9 +2,23 @@
 
 [简体中文](ART.md) · English · [Back to NightRush](../README.en.md)
 
+## V1.2.4 · Six new vehicles
+
+The Kaze RS, Astra S9 and Lumen LM each have distinct bodywork and instruments. The image below shows their front, rear and cockpit views.
+
+![Kaze RS, Astra S9 and Lumen LM](screens/new-cars.webp)
+
+### Open cockpits
+
+The Mira SP and Cinder XR have different open cockpits. The Pulse H1 hoverbike has handlebars, twin mirrors and a digital dash. In landscape, press C or tap **View** to cycle to Cockpit.
+
+![Mira SP, Cinder XR and Pulse H1](screens/open-air.webp)
+
+Run `node scripts/open-air.mjs` to compare garage, track and cockpit views in `.qa/open-air/`. It renders the game models and shaders at fixed camera angles and speeds, then checks skid marks, bank angle and thruster intensity. Add `--docs` to refresh this image.
+
 ## Track covers and Dream Race
 
-Each track has one cover across all modes. Changing cars leaves the cover in place. The race uses your garage paint. The [four-track guide](DREAM-RACE.en.md) shows wall rides, inverted sections and final-lap gaps.
+Each track has one cover across all modes. Changing cars leaves the cover in place. Solo races use your garage paint. Multiplayer assigns a livery to each seat in the room. The [four-track guide](DREAM-RACE.en.md) shows wall rides, inverted sections and final-lap gaps.
 
 | Command | Previews in `.qa/covers/` | Destination |
 | --- | --- | --- |

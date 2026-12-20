@@ -1,5 +1,7 @@
 import { PerspectiveCamera, Vector3, Vector4, WebGLRenderTarget, type WebGLRenderer } from 'three'
+import { isHoverBike } from '../game/catalog'
 import { mirrorMount } from './carProfile'
+import { hoverRearCamera } from './hoverBike'
 import type { RenderGrade } from './pipeline'
 import type { Road } from './road'
 import type { CarModel, World } from './world'
@@ -10,12 +12,15 @@ import type { CarModel, World } from './world'
 export function mirrorViews(model: number) {
   return [0, -1, 1].map(side => {
     const mount = mirrorMount(model, side)
-    const position = new Vector3(...mount.position)
+    // The motorcycle's centre display is fed by a fixed tail camera.
+    // Looking through a normal mirror here would only show the rider.
+    const tail = !side && isHoverBike(model)
+    const position = new Vector3(...(tail ? hoverRearCamera : mount.position))
     const center = new Vector4(...mount.offset, mount.curvature)
     const normal = new Vector3(...mount.normal)
     const camera = side
       ? new PerspectiveCamera(27, 2, 0.065, 360)
-      : new PerspectiveCamera(model === 2 || model === 4 ? 25.5 : 21, 2.4, 0.06, 360)
+      : new PerspectiveCamera(model === 2 || model === 4 || model === 6 ? 25.5 : 21, tail ? 3 : 2.4, 0.06, 360)
     camera.lookAt(...mount.axis)
     camera.updateMatrixWorld()
     const project = camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse)
@@ -52,9 +57,10 @@ export class RearMirrors {
   ) {
     const low = grade === 'low'
     const height = low ? 60 : grade === 'ultra' ? 192 : grade === 'high' ? 128 : 96
-    if (height !== this.left.height) {
+    const rearWidth = Math.round(layout[0].camera.aspect * 1.5 * height)
+    if (height !== this.left.height || rearWidth !== this.rear.width) {
       this.left.setSize(2 * height, height)
-      this.rear.setSize(Math.round(3.6 * height), Math.round(1.5 * height))
+      this.rear.setSize(rearWidth, Math.round(1.5 * height))
       this.reset()
     }
     // Share a fixed render budget across the visible mirrors. Refresh all

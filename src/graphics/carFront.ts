@@ -46,6 +46,10 @@ const enduranceLamp: Headlamp = {
   column: 8,
   outline: (u, v) => [mix(0.569 - 0.109 * v, 0.924 + 0.05 * v, u), mix(0.548 + 0.101 * u, 0.863 + 0.082 * u, v)],
 }
+const spyderLamp: Headlamp = {
+  column: 8,
+  outline: (u, v) => [mix(0.477 + 0.097 * v, 0.849 + 0.131 * v, u), mix(0.549 + 0.071 * u, 0.882 + 0.083 * u, v)],
+}
 
 // Each bumper joint has a drop, sag and rise, then an angle and sweep at
 // the wheel arch. Marker and badge heights are measured on the panels.
@@ -104,12 +108,44 @@ const designs = [
     badge: null,
     lamp: enduranceLamp.outline(0.462, 0.523),
   },
+  {
+    rake: 0.309,
+    joint: [0.048, 0.121, -0.021],
+    arch: [1.389, 0.028],
+    marker: [0.522, 0.093],
+    reach: 0.026,
+    badge: [0.764, -0.006],
+    lamp: [0.749, 0.705],
+  },
+  {
+    rake: 0.742,
+    joint: [-0.071, 0.215, 0.017],
+    arch: [1.486, 0.07],
+    marker: [0.758, 0.114],
+    reach: 0.094,
+    badge: null,
+    lamp: spyderLamp.outline(0.486, 0.575),
+  },
 ] as const
 
 // One half of the nose, from the centre line to the return at the fender.
 // Each face has its own rake, corner radii and bonnet height.
 function fascia(model: number): Panel {
   const end = endSection(model, -1)
+  if (model === 6) {
+    return (u, v) => [
+      (end.width - 0.061 - 0.039 * (1 - v) ** 3) * u * (1 + 0.076 * (1 - u ** 8)),
+      mix(0.151 + 0.018 * u ** 5, end.height - 0.102 + 0.082 * u ** 2 - 0.053 * u ** 8, v),
+      end.z - 0.301 + 0.104 * (v - 0.416) ** 2 + 0.079 * u ** 2 + 0.122 * u ** 7,
+    ]
+  }
+  if (model === 7) {
+    return (u, v) => [
+      (end.width - 0.059 - 0.019 * (1 - v) ** 2) * u * (1 + 0.086 * (1 - u ** 8)),
+      mix(0.133 + 0.013 * u ** 8, end.height - 0.166 + 0.139 * u ** 2 - 0.041 * u ** 8, v),
+      end.z - 0.355 + 0.119 * v ** 2 + 0.077 * u ** 2 + 0.094 * u ** 8 + 0.049 * smooth(0.09, 0.462, u),
+    ]
+  }
   if (model === 3) {
     // The RS has very little overhang. The bumper returns almost square
     // to the upright wheel arches, above the undertray.
@@ -182,7 +218,7 @@ function nose(s: Shell) {
   function finish(a: V, e: V, after: V, corner: number, t: number): V {
     const length = e[2] - a[2]
     const run = length * (1.36 - 0.36 * corner)
-    const lead = (e[1] - a[1]) * (s.m === 1 || s.m === 5 ? 1.52 : 1.93)
+    const lead = (e[1] - a[1]) * (s.m === 1 || s.m === 5 || s.m === 7 ? 1.52 : 1.93)
     const sweep = mix(lead * rake, length, corner)
     const h = t * (1 - t),
       k = t * t * (3 - 2 * t)
@@ -708,6 +744,146 @@ function endurance(b: Batch, windows: Batch, face: Panel) {
   }
 }
 
+// The SP's round lamp sits in a flared eyebrow. Map each side of an 8x8
+// rectangular patch to one quadrant of the socket, so the seams meet the
+// neighbouring panels at their normal subdivisions at both detail levels.
+function roadster(b: Batch, windows: Batch, face: Panel) {
+  const grille = recess(
+    b,
+    face,
+    [0, 10, 0, sideSteps],
+    (u, v) => [u * (0.517 - 0.068 * (2 * v - 1) ** 4), mix(0.091 + 0.066 * u ** 5, 0.646 - 0.041 * u ** 5, v)],
+    0.095,
+    mesh,
+    steel
+  )
+  for (let i = 0; i < 5; i++) {
+    const y = 0.093 + i * 0.186
+    louvre(b, grille, y)
+    b.grid(10, 1, (u, v) => grille(u, y + 0.017 + 0.024 * v, 0.014), steel)
+  }
+  strut(b, grille, 0.439, 0, 0.021, 0.032)
+  const fog = recess(
+    b,
+    face,
+    [10, topSteps, 0, 4],
+    (u, v) => [mix(0.614 + 0.026 * v, 0.883 + 0.023 * v, u), 0.076 + 0.046 * u + 0.152 * v],
+    0.082,
+    mesh
+  )
+  b.grid(8, 2, (u, v) => fog(u, 0.387 + 0.227 * v, 0.024), graphite)
+  for (let i = 0; i < 7; i++)
+    b.grid(2, 1, (u, v) => fog(0.057 + i * 0.131 + u * 0.107, 0.403 + 0.195 * v, 0.021), amber)
+  const [cx, cy] = designs[6].lamp
+  const arc = (u: number, r: number, lift: number) => {
+    const a = u * TAU
+    const p = face(cx + 0.155 * r * Math.cos(a), cy + 0.251 * r * Math.sin(a))
+    p[2] -= lift
+    return p
+  }
+  const perimeter = [
+    [topSteps, 4],
+    [topSteps, sideSteps],
+    [10, sideSteps],
+    [10, 4],
+  ]
+  for (let i = 0; i < 4; i++) {
+    const [c0, h0] = perimeter[i],
+      [c1, h1] = perimeter[(i + 1) % 4]
+    const patch = (u: number, v: number): V => {
+      const a = face(mix(c0, c1, u) / topSteps, mix(h0, h1, u) / sideSteps)
+      const e = arc((i + u - 0.5) / 4, 1, 0.016)
+      return [mix(a[0], e[0], v), mix(a[1], e[1], v), mix(a[2], e[2], v) - 0.009 * Math.sin(Math.PI * v)]
+    }
+    b.grid(8, 4, patch, paint)
+    if (i === 0)
+      b.grid(
+        4,
+        1,
+        (u, v) => {
+          const p = patch((3 + (v - 0.5) * parting * sideSteps) / 8, u)
+          p[0] += seamLift
+          p[2] -= 0.002 * u
+          return p
+        },
+        dark
+      )
+  }
+  const ring = (r0: number, r1: number, d0: number, d1: number, finish: Surface) =>
+    b.grid(32, 1, (u, v) => arc(u, mix(r0, r1, v), mix(d0, d1, v)), finish)
+  ring(1, 0.962, 0.016, 0.021, graphite)
+  ring(0.962, 0.895, 0.021, 0.027, steel)
+  ring(0.895, 0.803, 0.027, 0.001, glass)
+  ring(0.803, 0.662, 0.001, 0.004, [0xffefd8, 8, 1.34])
+  ring(0.662, 0.628, 0.004, 0.001, steel)
+  ring(0.628, 0.476, 0.001, -0.032, graphite)
+  ring(0.476, 0.001, -0.032, -0.058, dark)
+  projector(b, arc(0, 0, -0.011), 0.054)
+  windows.grid(32, 6, (u, v) => arc(u, 0.907 - v * 0.906, 0.027 + 0.017 * v * (2 - v)), lens)
+}
+
+function spyder(b: Batch, windows: Batch, face: Panel) {
+  const central = recess(
+    b,
+    face,
+    [0, 6, 0, 6],
+    (u, v) => [u * (0.317 - 0.116 * v), mix(0.042 + 0.07 * u, 0.451 - 0.056 * u, v)],
+    0.097,
+    mesh,
+    carbon
+  )
+  for (const x of [0.303, 0.696]) strut(b, central, x, -0.114, 0.084, 0.018)
+  const duct = recess(
+    b,
+    face,
+    [6, topSteps, 0, 6],
+    (u, v) => [mix(0.398 + 0.116 * v, 0.951 - 0.038 * v, u), mix(0.032 + 0.041 * u, 0.472 - 0.047 * u, v)],
+    0.122,
+    mesh,
+    carbon
+  )
+  // The splitters converge to a point on the outboard wall. Their
+  // elliptical cross-sections leave the hexagonal duct visible in between.
+  for (const d of [-1, 1])
+    b.grid(
+      20,
+      8,
+      (u, v) =>
+        duct(
+          -0.006 + u * 1.012,
+          0.49 + d * (0.274 - 0.207 * u) + 0.071 * Math.sin(v * TAU),
+          0.043 - 0.033 * Math.cos(v * TAU)
+        ),
+      d < 0 ? graphite : paint
+    )
+  strut(b, duct, 0.45, -0.298, 0.044, 0.081)
+  strut(b, duct, 0.595, -0.071, 0.036, 0.081)
+  b.grid(8, 6, (u, v) => face((u * spyderLamp.column) / topSteps, 0.5 + 0.5 * v), paint)
+  // Small two-colour crest at the point of the nose.
+  for (let j = 0; j < 2; j++)
+    b.grid(
+      6,
+      2,
+      (u, v) => {
+        const p = face(u * (0.026 + 0.037 * v), 0.631 + 0.102 * j + 0.091 * u + 0.076 * v)
+        p[2] -= 0.004
+        return p
+      },
+      j ? steel : [0xe22116, 5]
+    )
+  const lamp = coveredLamp(b, windows, face, spyderLamp)
+  guide(b, lamp, [0.956, 0.876, 0.901, 0.713], [0.32, 0.876, 0.366, 0.713], [0.053, 0.144, 0.135, 0.252])
+  guide(b, lamp, [0.053, 0.144, 0.135, 0.252], [0.77, 0.144, 0.706, 0.252])
+  for (let i = 0; i < 4; i++) {
+    const guide = (u: number, v: number, d: number) =>
+      lamp(0.291 + 0.129 * i + 0.105 * u + 0.107 * v, 0.353 + 0.284 * v, d)
+    b.grid(2, 4, (u, v) => guide(u, v, 0.026 - 0.009 * v), steel)
+    b.grid(2, 2, (u, v) => guide(0.109 + 0.692 * u, 0.116 + 0.769 * v, 0.014), [0xade7ff, 8, 1.29])
+  }
+  for (let i = 0; i < 3; i++)
+    b.grid(2, 2, (u, v) => lamp(0.853 + 0.065 * u + 0.015 * i, 0.166 + 0.169 * i + 0.113 * v, 0.019), amber)
+}
+
 // Continue the bumper joint from the lamps to the rolled lip of the arch.
 function fenderJoint(b: Batch, s: Shell, face: Panel, cheek: Panel) {
   const base = s.m === 2 ? 5 / sideSteps - parting * 0.5 : (s.m === 0 ? 8 : 7) / sideSteps
@@ -851,6 +1027,8 @@ export function front(b: Batch, windows: Batch, s: Shell) {
   if (m === 3) rally(b, windows, face)
   else if (m === 4) touring(b, windows, face)
   else if (m === 5) endurance(b, windows, face)
+  else if (m === 6) roadster(b, windows, face)
+  else if (m === 7) spyder(b, windows, face)
   else {
     intakes(b, m, face)
     lighting(b, m, face, windows)
@@ -884,6 +1062,6 @@ export function front(b: Batch, windows: Batch, s: Shell) {
 export function headlight(m: number): V {
   const [u, v] = designs[m].lamp
   const p = fascia(m)(u, v)
-  p[2] += m === 2 ? 0.011 : -0.016
+  p[2] += m === 2 ? 0.011 : m === 6 ? -0.05 : -0.016
   return p
 }

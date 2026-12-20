@@ -12,6 +12,8 @@ uniform vec4 uFixtures[4];
 uniform vec3 uLampColor;
 uniform vec3 uPaint;
 uniform vec3 uWheels;
+uniform vec3 uGlow;
+uniform float uThrust;
 uniform float uModel;
 uniform float uDecals;
 uniform float uBrake;
@@ -63,12 +65,28 @@ vec3 livery(vec3 c,vec3 p,vec3 n) {
   float dark=step(.53,dot(c,vec3(.3,.56,.14)));
   vec3 vinyl=mix(vec3(.92,.96,1.),vec3(.038,.042,.065),dark);
   float x=abs(p.x);
+  if(uModel==8.) {
+    // A number panel on each intake. Keep the graphic clear of the
+    // saddle and the gaps between the two pairs of lift pods.
+    if(x>.388 && p.z<-.51 && p.z>-1.33) {
+      vec2 uv=vec2(.5-(p.z+.929)*sign(p.x)/.68,(p.y-.547-.025*(p.z+.929))/.194);
+      if(uv.x>0. && uv.x<1. && uv.y>0. && uv.y<1.) {
+        vec4 mark=texture2D(uDesign,uv*vec2(1.,.62));
+        c=mix(c,mark.rgb*1.22,mark.a);
+      }
+    }
+    if(p.z>.61 && p.z<1.45 && x>.28) {
+      float sweep=p.z+.52*p.y;
+      c=mix(c,vinyl,max(stripe(sweep,1.405,.05),stripe(sweep,1.515,.017)));
+    }
+  }
   // Project the numbers into the door opening of each model. In particular
   // the VX door dives inwards well ahead of the side intake.
-  if(x>.745 && p.y<.83 && p.y>.13) {
+  else if(x>.745 && p.y<.83 && p.y>.13) {
     vec3 door=uModel==1.?vec3(-.375,.798,.352):uModel==2.?vec3(.045,1.094,.339):
               uModel==3.?vec3(-.146,1.147,.366):uModel==4.?vec3(.047,1.159,.364):
-              uModel==5.?vec3(-.373,.77,.35):vec3(-.139,1.23,.335);
+              uModel==5.?vec3(-.373,.77,.35):uModel==6.?vec3(-.05,1.047,.345):
+              uModel==7.?vec3(-.36,.67,.35):vec3(-.139,1.23,.335);
     vec2 uv=vec2(-(p.z-door.x)*sign(p.x)/door.y+.5,(p.y-door.z)/(.285*door.y));
     if(uv.x>0. && uv.x<1. && uv.y>0. && uv.y<1.) {
       vec4 logo=texture2D(uDesign,uv*vec2(1.,.62));
@@ -82,13 +100,19 @@ vec3 livery(vec3 c,vec3 p,vec3 n) {
     // On the wide noses terminate the tape on the sill, before it could
     // wrap onto part of an intake or the vertical return of a bumper.
     if(uModel>2.5) tape*=1.-smoothstep(.95,1.06,abs(p.z));
-    float slash=p.z+(uModel==1.||uModel==5.?.37*p.y+.085:.68*p.y);
+    float slash=p.z+(uModel==1.||uModel==5.||uModel==7.?.37*p.y+.085:.68*p.y);
     float accents=max(stripe(slash,1.368,.051),stripe(slash,1.477,.017));
     c=mix(c,vinyl,max(tape,accents));
   }
   // Test against the car's contact plane even on a wall or an inverted road.
-  if(uDecals>1.5 && dot(n,uPlane.xyz)>.46 && p.y>.39 && (uModel<2.5 || p.z<1.7 || p.y>.74)) {
-    c=mix(c,vinyl,max(stripe(x,.096,.072),stripe(x,.193,.009)));
+  if(uDecals>1.5 && dot(n,uPlane.xyz)>.46) {
+    if(uModel==8.) {
+      if(p.y>.64) c=mix(c,vinyl,max(stripe(x,.055,.037),stripe(x,.111,.006)));
+    } else if(p.y>.39 && (uModel<2.5 || p.z<1.7 || p.y>.74)
+              && (uModel!=7. || p.z<0. || p.z>1.59)) {
+      // The XR's twin fairings flank an unpainted engine vent.
+      c=mix(c,vinyl,max(stripe(x,.096,.072),stripe(x,.193,.009)));
+    }
   }
   return c;
 }
@@ -120,7 +144,11 @@ void main(){
     type=uReverse>.5?6.:5.;
     if(uReverse>.5) c=vec3(1.54,1.79,2.03);
   }
-  if (type>=5.9 && type<8.5) {
+  if (type==28.) {
+    // The low-power core stays visible with the optional ground lights off.
+    float flux=1.+.09*sin(5.*uWeatherTime-6.*vLocal.z)+.7*uThrust;
+    c*=mix(uGlow,vec3(.77,.95,1.),.23*uThrust)*flux*(1.-.975*uBlackout);
+  } else if (type>=5.9 && type<8.5) {
     if (type==7.) c *= .84+.7*uBrake;
     if (type==8.) c*=1.3;
     c*=1.-.975*uBlackout;
@@ -170,7 +198,7 @@ void main(){
       c*=1.-over*over/((.382+over)*max(peak,.001));
       float wing=uModel==0. ? .22 : uModel==1. ? .14 : uModel==5. ? .25 : 0.;
       c*=1.-wing*smoothstep(1.66,2.08,p.z)*smoothstep(.77,.89,p.y)*(1.-smoothstep(.94,1.07,p.y));
-      if(deck || doors) {
+      if((deck || doors) && uModel!=8.) {
         float edge=vUV.y-vUV.x;
         if(doors) {
           // Signed distances to the nearest upright and to the sill. A
@@ -180,7 +208,7 @@ void main(){
         } else if(vUV.y<0.) {
           // The nose uses a rounded intersection of the tapered side and
           // curved front edge. At t=1 it meets the bonnet's UV seam exactly.
-          bool wedge=uModel==1. || uModel==5.;
+          bool wedge=uModel==1. || uModel==5. || uModel==7.;
           vec3 shape=uModel==0. ? vec3(.124,.626,.376) :
                      wedge ? vec3(.142,.472,.283) : vec3(.013,-.69,.612);
           float v=-vUV.y-1., t=(v-.208)/.792;
@@ -195,11 +223,12 @@ void main(){
         c*=1.-.9*seam;
       }
       float damage=p.x<0.?uDamage.x:uDamage.y;
-      if(damage>0. && abs(p.x)>.77 && p.y<.75) {
+      float outerEdge=uModel==8.?.397:.77;
+      if(damage>0. && abs(p.x)>outerEdge && p.y<.75) {
         // Long scrapes on the door continue around the rear corner. Break the
         // paint back to a dark primer with thin exposed metal at the cut.
         float along=p.z+smoothstep(2.1,2.34,p.z)*(1.-abs(p.x));
-        float y=p.y+.026*along+.006*sin(along*7.+sign(p.x))-.493;
+        float y=p.y+.026*along+.006*sin(along*7.+sign(p.x))-(uModel==8.?.6:.493);
         vec4 chips=texture2D(uNoise,vec2(along*.042,y*.465));
         vec4 fleck=texture2D(uNoise,vec2(along*.014,y*.293));
         float depth=sat((chips.a*.46+fleck.b*.54)*1.53-.32);
@@ -211,7 +240,7 @@ void main(){
         float width=.003+damage*.006+chips.g*.006;
         float cut=1.-smoothstep(width-aa,width+aa,gouge);
         float steel=(1.-smoothstep(-aa,.004+aa,gouge))*sat(chips.b+.31);
-        float edge=smoothstep(.77,.91,abs(p.x))*(1.-smoothstep(.09,.14,abs(y)));
+        float edge=smoothstep(outerEdge,outerEdge+.14,abs(p.x))*(1.-smoothstep(.09,.14,abs(y)));
         float scuff=smoothstep(.19,.68,depth-gouge*6.);
         float wear=sat(scuff*(.54+.46*damage)+cut*depth);
         vec3 scratch=mix(vec3(.071,.063,.086),vec3(.94,1.,1.09)+envLight*.36,sat(steel+.48*step(.84,depth)));

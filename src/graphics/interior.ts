@@ -3,7 +3,7 @@ import { profiles } from './carProfile'
 import type { Batch, Surface } from './mesh'
 
 // Shared across the front and rear halves of the same cabin.
-export const accent = [0x2adfff, 0xff4928, 0xffb342, 0x40f9bf, 0xff8341, 0xc396ff]
+export const accent = [0x2adfff, 0xff4928, 0xffb342, 0x40f9bf, 0xff8341, 0xc396ff, 0x5be9e3, 0xe0ff08, 0xec68ef]
 export const headliner = [0x282a37, 0x211e26, 0x402d32, 0x1e302e, 0x352b2a, 0x231f35]
 export const black = 0x0d0e17,
   hide = 0x242634
@@ -35,7 +35,7 @@ export const cockpitSeats = [
 // shorter headers. Fore/aft travel accounts for turning the head.
 export const shoulderCheck = {
   x: 0.18,
-  y: [-0.022, 0.022, -0.028, -0.019, -0.026, 0.018],
+  y: [-0.022, 0.022, -0.028, -0.019, -0.026, 0.018, 0.029, 0.038, 0.02],
   z: 0.11,
   yaw: -Math.PI + 0.13,
 }

@@ -1,6 +1,6 @@
 # 极夜狂飙 · NightRush 开发指南
 
-NightRush 是支持离线游玩的单人 3D 赛车游戏。浏览器和 Windows 桌面版共用 Vue 3、TypeScript 和 Three.js 前端，桌面端使用 Tauri 2 和 Rust。以下路径和命令均以本文件所在的仓库根目录为准。
+NightRush 是支持离线单机和 [2～5 人好友联机](docs/MULTIPLAYER.md)的 3D 赛车游戏。浏览器、Windows 和 Android 共用 Vue 3、TypeScript 和 Three.js 前端，桌面端使用 Tauri 2 和 Rust。以下路径和命令均以本文件所在的仓库根目录为准。
 
 ## 开始工作
 

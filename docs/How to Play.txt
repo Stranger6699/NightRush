@@ -1,17 +1,21 @@
 NIGHTRUSH
-V1.2.3  ·  Before You Wake  ·  Windows x64 multiplayer preview
+V1.2.4  ·  Multiplayer and Six New Vehicles  ·  Windows x64 stable release
 中文版见「游玩说明.txt」。
 
 Friends multiplayer (2–5 drivers)
+  Update all players and any standalone server to V1.2.4.
   On Windows or Android, join the same trusted network and open Multiplayer
   → LAN. One player selects Create room. Friends enter the six-digit code
   and select Join room. The host's device runs the room until the host leaves.
   If discovery fails, check the code, firewall and Wi-Fi client isolation.
   You can also copy an invite and choose Connect manually.
   Remote players choose Online and share a reachable WSS server. Solo play
-  works offline. Choose cars and ready up.
-  The host starts the race. Menus leave the clock running. Multiplayer
-  results do not affect your solo profile.
+  works offline. Choose Circuit (1–3 laps) or Dream Race (3 laps) on any
+  of the four tracks. Each driver chooses a vehicle. Once everyone is
+  ready, the host starts the race. Multiplayer has no AI drivers, contact
+  between vehicles or slipstream charging. The clock keeps running in
+  menus and in the background. Results stay out of your solo profile.
+  https://github.com/Stranger6699/NightRush/blob/v1.2.4/docs/MULTIPLAYER.en.md
 
 Getting started
   Extract the entire ZIP. Open NightRush-win32-x64 and run NightRush.exe.
@@ -30,14 +34,18 @@ Getting started
   Settings > Driving while learning the turns.
 
 Choosing a car
-  All six cars are available immediately. The garage saves paint, underglow,
-  rims and decals separately for each car.
+  All nine vehicles are available immediately. The garage saves paint,
+  underglow, rim or thruster colors and decals for each vehicle.
   The Hayate R7 is balanced, the Velora VX leads on straights and the
   Raiden GT slides easily. The Kaze RS hugs tight bends, the Astra S9
   launches fastest and the Lumen LM gains grip as speed builds.
+  Try the light Mira SP for quick exits or the Cinder XR for fast sweepers.
+  Both have open cockpits. The Pulse H1 hoverbike leans into turns and
+  coasts further when you lift. D means forward and R means reverse.
+  Steer around gaps in Dream Race, even on the H1.
   Each track uses the same cover in every mode. Your car appears at the start.
 
-Events
+Solo events
   Circuit      Race five rivals over one to three laps. Choose a difficulty.
   Time Attack  Set a one-lap time, then chase your personal best ghost.
   Drift        Chain drifts through turns and straighten up to bank points.
@@ -81,7 +89,8 @@ Driving (default keys)
   A D / Arrows  Steer                 Space          Handbrake drift
   Shift         Nitro                 Hold Q         Look back
   C             Change view           R              Reset car
-  Esc / P       Pause or resume       F / F11 / Alt + Enter    Fullscreen
+  Esc / P       Pause or resume solo play, toggle the multiplayer menu
+  F / F11 / Alt + Enter    Fullscreen
 
   From Chase, press C three times in landscape for Cockpit. Select Wide,
   Balanced or Close under Settings > Driving. Portrait mode temporarily
@@ -103,7 +112,7 @@ Driving (default keys)
   D-pad Up skips practice, View resets the car and Menu pauses.
   Touch controls support multiple fingers. M mutes audio and N skips tracks.
 
-Replays and photos
+Solo replays and photos
   Choose Replay after a finish. Space plays or pauses, Left and Right skip
   five seconds, R rewinds to the start, C cycles cameras and X saves a frame.
   The replay lasts up to about eight minutes and is only available while
@@ -118,8 +127,8 @@ Replays and photos
 Local data
   Look for photos in Pictures\NightRush.
   Close the old version, extract the ZIP into a fresh folder and run the
-  game under the same Windows account. V1.2.2 uses the same saves as V1.2.0
-  and V1.2.1 in %LOCALAPPDATA%\com.nightrush.game. Upgrading from V1.1
+  game under the same Windows account. V1.2.4 uses the same saves as earlier
+  stable V1.2 releases in %LOCALAPPDATA%\com.nightrush.game. Upgrading from V1.1
   keeps your garage, season and settings. Find V1.1 results under Driver
   Profile > Archive. V1.1 records and ghosts stay separate from new ones.
   If you have no desktop profile, NightRush tries to import your old

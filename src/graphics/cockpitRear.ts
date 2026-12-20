@@ -1,7 +1,8 @@
+import { isRoadster } from '../game/catalog'
 import { mix, smooth, TAU } from '../game/math'
 import { canopy, sideWindow } from './carCabin'
 import { cabinMounts } from './carProfile'
-import { shell } from './carShell'
+import { roadsterTub, shell } from './carShell'
 import { accent, black, carbon, headliner, headlinerDepth, pillars, steel, windowFrame } from './interior'
 import { sub, type Batch, type Surface, type V } from './mesh'
 
@@ -344,7 +345,42 @@ function strutBrace(c: Rear) {
   }
 }
 
+// A shoulder check already renders the exterior hoops or fairings and the
+// painted deck. Finish the near side of that exact cut behind the seats.
+function openBulkhead(b: Batch, model: number) {
+  const body = shell(model)
+  const { back, edge } = roadsterTub(body)
+  const { eye } = cabinMounts[model]
+  const leather = model === 6
+  const panel: Surface = leather ? [0x773522, 15] : carbon
+  const welt: Surface = leather ? [0xf0c189, 15] : [0xe0ff08, 15]
+  const point = (u: number, drop: number, depth: number) => {
+    const p = body.top(back, edge(back) * (2 * u - 1))
+    return sub([p[0], p[1] - drop, p[2] - depth], eye)
+  }
+  b.grid(32, 6, (u, v) => point(u, v * 0.36, 0.016 + 0.013 * Math.sin(Math.PI * v)), panel)
+  b.grid(32, 8, (u, v) => point(u, 0.009 - 0.014 * Math.sin(Math.PI * v), 0.022 * v - 0.002), panel)
+  b.grid(32, 1, (u, v) => point(u, 0.021 + 0.004 * v, 0.021), welt)
+  b.grid(32, 1, (u, v) => point(u, 0.032 + 0.007 * v, 0.023), steel)
+  const [x, y, z] = point(0.5, 0.107, 0.032)
+  if (leather) {
+    b.tube([x, y, z + 0.011], [x, y, z], 0.057, black, 28)
+    b.ring([x, y, z - 0.002], 0.058, 0.054, steel, 32)
+    for (let j = -5; j <= 5; j++) {
+      const h = 0.008 * j
+      b.box(x, y + h, z - 0.002, 2 * Math.sqrt(0.05 ** 2 - h ** 2), 0.003, 0.003, steel)
+    }
+  } else {
+    b.box(x, y, z, 0.179, 0.091, 0.013, black)
+    for (let j = -5; j <= 5; j++) {
+      const u = x + j * 0.014
+      b.beam([u - 0.01, y - 0.037, z - 0.009], [u + 0.01, y + 0.037, z - 0.009], 0.008, 0.005, [0x4f5262, 1])
+    }
+  }
+}
+
 export function cockpitRear(b: Batch, model: number) {
+  if (isRoadster(model)) return openBulkhead(b, model)
   const c = rear(b, model)
   surround(c)
   shelf(c)

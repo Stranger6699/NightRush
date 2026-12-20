@@ -1,4 +1,4 @@
-import { cars } from '../game/catalog'
+import { cars, isRoadster } from '../game/catalog'
 import { TAU } from '../game/math'
 import { wheelProfile } from './carProfile'
 import type { Batch, Surface, V } from './mesh'
@@ -8,10 +8,13 @@ function rim(b: Batch, model: number, point: ReturnType<typeof wheelProfile>['po
   const color = accent[model]
   const band = (a: number, arc: number, bias: number, skin: Surface, n = 3) =>
     b.grid(n, 18, (u, v) => point(a + u * arc, v * TAU, bias), skin)
-  band(0, TAU, 0, [0x262934, 0x29232d, 0x492d29, 0x1b2229, 0x47261c, 0x242334][model], 128)
-  const leather: Surface = [[0x303545, 0x392833, 0x422927, 0x28413f, 0x583429, 0x382e52][model], 24]
+  band(0, TAU, 0, [0x262934, 0x29232d, 0x492d29, 0x1b2229, 0x47261c, 0x242334, 0x8b3924, 0x1b1d26][model], 128)
+  const leather: Surface = [
+    [0x303545, 0x392833, 0x422927, 0x28413f, 0x583429, 0x382e52, 0x4a211b, 0x343741][model],
+    24,
+  ]
   for (const center of [0, Math.PI]) {
-    const width = [0.604, 0.679, 0.604, 0.74, 0.52, 0.81][model]
+    const width = [0.604, 0.679, 0.604, 0.74, 0.52, 0.81, 0.478, 0.711][model]
     band(center - width, width * 2, 0.0013, leather, 30)
     for (const side of [-1, 1]) {
       const edge = center + side * width
@@ -22,7 +25,7 @@ function rim(b: Batch, model: number, point: ReturnType<typeof wheelProfile>['po
     // Flat stitches follow the rim instead of modelling hidden thread backs.
     for (let i = -26; i <= 26; i++) {
       const a = center + (i * Math.PI) / 56
-      const gap = (model === 1 || model === 5) && Math.sin(a) > 0 ? 0.267 : 0.137
+      const gap = (model === 1 || model === 5 || model === 7) && Math.sin(a) > 0 ? 0.267 : 0.137
       if (Math.abs(Math.cos(a + 0.0165)) < gap) continue
       const height = (Math.abs(i) * Math.PI) / 56 < width ? 0.00186 : 0.00062
       const stitch = (t: number, u: number, bias: number) =>
@@ -31,14 +34,37 @@ function rim(b: Batch, model: number, point: ReturnType<typeof wheelProfile>['po
           point(a + 0.033, u, bias),
           point(a + 0.033, u + 0.077, bias),
           point(a, t + 0.077, bias),
-          [color, 15]
+          [model === 6 ? 0xf0c189 : color, 15]
         )
       stitch(2.05, 2.23, height)
-      if (model !== 2 && model !== 4) stitch(2.23, 2.05, height + 0.00025)
+      if (model !== 2 && model !== 4 && model !== 6) stitch(2.23, 2.05, height + 0.00025)
     }
   }
   const top = Math.PI * 0.5
-  if (model === 5) {
+  if (model === 6) {
+    band(top - 0.026, 0.052, 0.0009, [0xf0c189, 15], 5)
+    for (const d of [-1, 1]) {
+      band(top + d * 0.047, d * 0.018, 0.0008, steel)
+      band(top + d * 0.077, d * 0.012, 0.0008, [0xf0c189, 15])
+    }
+  } else if (model === 7) {
+    // Bright centre band with a five-stage redline warning on each side.
+    band(top - 0.388, 0.776, 0.001, carbon, 24)
+    band(top - 0.049, 0.098, 0.0018, light(color), 6)
+    for (const d of [-1, 1]) {
+      band(top + d * 0.397, d * 0.029, 0.001, [0xe23527, 15])
+      for (let j = 0; j < 5; j++) {
+        const t = 0.63 + 0.074 * j
+        b.grid(
+          2,
+          3,
+          (u, v) => point(top + d * (0.314 - 0.06 * j + 0.042 * u), 1.33 + 0.48 * v, 0.0017),
+          [j < 2 ? 0xffb12d : 0xff3020, 13, 1.4],
+          [t, 0, t, 1]
+        )
+      }
+    }
+  } else if (model === 5) {
     // Twelve shift lamps on the flat upper edge. The centre pair changes
     // last, so a driver can see the two banks converge with increasing RPM.
     band(top - 0.316, 0.632, 0.001, carbon, 20)
@@ -265,11 +291,101 @@ function hub(b: Batch, model: number, radius: number) {
   }
 }
 
+// The SP's three pressed spokes share a rolled cutout and a riveted horn
+// button. Keep the chrome lip around each slot proud of the recessed inset.
+function touringHub(b: Batch, radius: number) {
+  for (const angle of [-0.184, Math.PI + 0.184, -Math.PI * 0.5]) {
+    const c = Math.cos(angle),
+      s = Math.sin(angle)
+    const point = (r: number, w: number, z: number): V => [c * r - s * w, s * r + c * w, z - 0.082 * r]
+    const edge = (u: number, v: number): V =>
+      point(0.032 + u * (radius - 0.036), (2 * v - 1) * (0.027 - 0.008 * u), 0.021)
+    b.grid(12, 2, edge, [0xc4b9ac, 1])
+    for (const side of [0, 1]) {
+      b.grid(
+        12,
+        2,
+        (u, v) => {
+          const p = edge(u, side)
+          p[2] -= v * 0.017
+          return p
+        },
+        [0x595664, 1]
+      )
+    }
+    const slot = (u: number, scale: number, z: number) => {
+      const a = TAU * u
+      const r = 0.051 * Math.cos(a)
+      return point(0.113 + scale * r, 0.012 * scale * Math.sin(a) * (1 - 3 * r), z)
+    }
+    b.grid(28, 1, (u, v) => slot(u, 1 - v * 0.185, 0.023 - v * 0.001), steel)
+    b.grid(28, 2, (u, v) => slot(u, 0.815 - v * 0.814, 0.022), black)
+    b.beam(point(0.079, 0, 0.023), point(0.143, 0, 0.023), 0.002, 0.002, [0x74513d, 1])
+  }
+  b.tube([0, 0, -0.015], [0, 0, 0.034], 0.053, [0xb1a494, 1], 42, 0.049)
+  b.ring([0, 0, 0.035], 0.048, 0.038, [0x372321, 15], 48)
+  for (let i = 0; i < 6; i++) {
+    const a = (TAU * i) / 6
+    const x = 0.043 * Math.cos(a),
+      y = 0.043 * Math.sin(a)
+    b.tube([x, y, 0.035], [x, y, 0.037], 0.0031, steel, 8)
+    face(b, x, y, 0.0375, 0.0038, 0.0009, black)
+  }
+  b.tube([0, 0, 0.034], [0, 0, 0.047], 0.038, black, 36, 0.035)
+  b.ring([0, 0, 0.048], 0.035, 0.032, [0xdbc5a4, 1], 42)
+  b.ring([0, 0, 0.048], 0.031, 0.029, light(accent[6], 0.78), 42)
+  face(b, 0, 0, 0.049, 0.047, 0.026, [0xffe8bc, 4], [0.354, 0.023, 0.646, 0.227])
+}
+
+// The XR's carbon yoke drops the spokes below the digits at full lock.
+// Pressure strips read the pedals on the corresponding side of the hub.
+function racingHub(b: Batch, radius: number, bottom: number) {
+  const lime = accent[7]
+  for (const d of [-1, 1]) {
+    b.beam([d * 0.035, -0.014, 0], [d * (radius - 0.003), -0.044, 0], 0.023, 0.052, carbon)
+    b.beam([d * 0.032, -0.034, 0], [d * 0.09, bottom, -0.003], 0.016, 0.028, carbon)
+    b.beam([d * 0.042, -0.047, 0.011], [d * 0.084, bottom, 0.007], 0.003, 0.006, light(lime, 0.78))
+    bezel(b, d * 0.108, -0.031, 0.018, 0.092, 0.047, 0.015, black, 0.25)
+    const x = d * 0.132
+    b.tube([x, -0.031, 0.015], [x, -0.031, 0.027], 0.016, steel, 12, 0.013)
+    b.tube([x, -0.031, 0.027], [x, -0.031, 0.031], 0.011, d < 0 ? 0xbe2627 : 0xa5b81a, 16)
+    face(b, x, -0.031, 0.032, 0.012, 0.002, light(0xfff4e1))
+    if (d > 0) face(b, x, -0.031, 0.032, 0.002, 0.012, light(0xfff4e1))
+    for (let i = 0; i < 5; i++) {
+      const t = (i + 0.5) / 5
+      face(
+        b,
+        d * (0.077 + 0.007 * i),
+        -0.031,
+        0.02,
+        0.0048,
+        0.008 + t * 0.012,
+        [d < 0 ? 0xff3727 : lime, d < 0 ? 21 : 22, 1.1],
+        [t, 0, t, 1]
+      )
+    }
+  }
+  bezel(b, 0, -0.009, 0.03, 0.141, 0.089, 0.039, carbon, 0.34)
+  bezel(b, 0, -0.009, 0.04, 0.124, 0.072, 0.024, [0x464650, 1], 0.3)
+  bezel(b, 0, -0.009, 0.045, 0.118, 0.065, 0.017, black, 0.28)
+  face(b, 0, -0.009, 0.046, 0.068, 0.033, [lime, 4], [0.354, 0.023, 0.646, 0.227])
+  for (const d of [-1, 1])
+    for (let i = 0; i < 2; i++) {
+      const x = d * (0.041 + 0.009 * i)
+      b.beam([x, -0.02, 0.047], [x + d * 0.006, 0.002, 0.047], 0.001, 0.004, light(i ? 0xff3823 : lime))
+    }
+}
+
 export function steering(b: Batch, model: number) {
   const start = b.count
   const { scale, radius, bottom, point } = wheelProfile(model)
   rim(b, model, point)
-  bridge(b, model, bottom)
-  hub(b, model, radius)
+  if (isRoadster(model)) {
+    if (model === 6) touringHub(b, radius)
+    else racingHub(b, radius, bottom)
+  } else {
+    bridge(b, model, bottom)
+    hub(b, model, radius)
+  }
   b.scaleFrom(start, scale)
 }

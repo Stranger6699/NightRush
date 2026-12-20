@@ -1,5 +1,17 @@
 import { mix, smooth, TAU } from '../game/math'
-import { alloy, carbon, darkMetal, gap, mirror, paint, rubber, ventRim, type Vent, type Shell } from './carShell'
+import {
+  alloy,
+  carbon,
+  darkMetal,
+  gap,
+  mirror,
+  paint,
+  roadsterTub,
+  rubber,
+  ventRim,
+  type Vent,
+  type Shell,
+} from './carShell'
 import type { Batch, Surface, V } from './mesh'
 
 const perforated: Surface = [0x333845, 21]
@@ -217,6 +229,167 @@ function enduranceDeck(b: Batch, s: Shell) {
   b.mirrorX(start)
 }
 
+// The closeout behind each pair of seats continues down into the tub.
+// Its top surface is also the mounting plate for the two rollover hoops
+// or, on the XR, the base of the two full-length aero fairings.
+function tonneau(b: Batch, s: Shell) {
+  const classic = s.m === 6
+  const { back, edge } = roadsterTub(s)
+  const trim = classic ? rubber : carbon
+  const lip = (u: number, v: number, lift = 0) => {
+    const z = mix((classic ? 0.558 : 0.433) + 0.046 * u ** 4, back + 0.022, v)
+    return s.top(z, u * edge(z), 0.034 - 0.041 * v ** 6 + lift)
+  }
+  b.grid(12, 8, lip, trim)
+  b.grid(12, 1, (u, v) => lip(u, 0, -0.381 * v), trim)
+  b.grid(1, 8, (u, v) => lip(1, v, -0.095 * u), rubber)
+  b.grid(12, 1, (u, v) => lip(u, 0.072 + 0.016 * v, 0.002), classic ? alloy : darkMetal)
+}
+
+function roadsterDeck(b: Batch, s: Shell) {
+  const start = b.count
+  tonneau(b, s)
+  // A continuous polished arch, with separate shoes and compression
+  // collars. The two tangents meet the legs on the same circular section.
+  const cx = 0.35,
+    cz = 0.686,
+    radius = 0.18,
+    tube = 0.0275
+  const y = 1.069
+  const hoop = (a: number, t: number, r = tube): V => [
+    cx + (radius + r * Math.cos(t)) * Math.cos(a),
+    y + (radius + r * Math.cos(t)) * Math.sin(a),
+    cz + r * Math.sin(t),
+  ]
+  b.grid(24, 12, (u, v) => hoop(Math.PI * u, v * TAU), alloy)
+  for (const e of [0, 1]) {
+    const x = cx + (1 - 2 * e) * radius
+    b.grid(
+      1,
+      12,
+      (u, v) => {
+        const [px, , pz] = hoop(e * Math.PI, v * TAU)
+        return [px, mix(0.828, y, u), pz]
+      },
+      alloy
+    )
+    b.tube([x, 0.82, cz], [x, 0.862, cz], 0.058, rubber, 12, 0.046)
+    b.tube([x, 0.862, cz], [x, 0.87, cz], 0.042, alloy, 12, 0.039)
+    b.tube([x, 0.87, cz], [x, 0.893, cz], 0.034, darkMetal, 12, 0.03)
+  }
+  // Turn the tonneau piping up at its outer edge and run a row of snaps
+  // along the folded soft-top cover, clear of the boot shut line.
+  const boot = (u: number, v: number, lift = 0) => {
+    const end = 1.082 - 0.151 * u ** 4
+    const rise = 0.037 * (1 - u ** 12) * smooth(1, 0.72, v)
+    return s.top(mix(0.714, end, v), 0.676 * u, rise + lift - 0.003)
+  }
+  b.grid(16, 12, boot, rubber)
+  b.grid(16, 2, (u, v) => boot(u, 0.829 + v * 0.054, 0.004 * Math.sin(v * Math.PI)), darkMetal)
+  for (const x of [0.215, 0.499, 0.777])
+    b.tube(boot(x, 0.793, -0.006), boot(x, 0.793, 0.004), 0.009, alloy, 8, 0.007)
+  const stop = (u: number, v: number) => s.top(1.697 + 0.107 * v, u * 0.217, 0.031 * v * (1 - 0.765 * u ** 6))
+  b.grid(10, 6, stop, paint)
+  b.grid(
+    10,
+    2,
+    (u, v) => {
+      const p = stop(u, 1)
+      p[1] -= 0.034 * v
+      return p
+    },
+    darkMetal
+  )
+  b.grid(
+    10,
+    1,
+    (u, v) => {
+      const p = stop(u * 0.84, 1)
+      p[1] -= 0.005 + 0.015 * v
+      p[2] += 0.002
+      return p
+    },
+    [0xf72426, 7, 1.73]
+  )
+  // Three short engine breathing slots sit outside the central power dome.
+  for (let j = 0; j < 3; j++) {
+    const slot = (u: number, v: number, h = 0) =>
+      s.top(-1.476 + 0.098 * j + 0.042 * v + 0.057 * u, 0.271 + 0.17 * u + 0.016 * j, 0.004 + h)
+    b.grid(10, 2, slot, perforated)
+    b.grid(10, 4, (u, v) => slot(u, 0.047 + 0.543 * v, 0.002 + 0.012 * v * Math.sin(u * Math.PI)), paint)
+    b.grid(
+      10,
+      1,
+      (u, v) => slot(u, 0.59, 0.002 + (0.012 - 0.007 * v) * Math.sin(u * Math.PI) + 0.0002 * (1 - v)),
+      alloy
+    )
+  }
+  b.mirrorX(start)
+}
+
+function spyderDeck(b: Batch, s: Shell) {
+  const start = b.count
+  tonneau(b, s)
+  // Each head fairing has a steep leading edge, a rounded crown above
+  // the helmet and a long tail narrowing into the engine cover.
+  const hump = (u: number, v: number, lift = 0) => {
+    const t = 2 * u - 1
+    const z = mix(0.565 + 0.049 * t * t, 1.781 - 0.198 * t * t, v)
+    const x = 0.376 + (0.249 - 0.112 * v ** 2) * t + 0.079 * v * v
+    const h = (0.314 + 0.071 * smooth(0, 0.117, v)) * (1 - v * v) ** 2 * (1 - t ** 4)
+    return s.top(z, x / (1.125 * s.width(z)), h - 0.006 + lift)
+  }
+  b.grid(20, 24, hump, paint)
+  const bulkhead = (u: number, v: number): V => {
+    const [x, y, z] = hump(u, 0)
+    return [x, mix(0.742, y, v), z - 0.052 * (1 - v)]
+  }
+  b.grid(20, 1, bulkhead, carbon)
+  b.grid(
+    20,
+    1,
+    (u, v) => {
+      const p = bulkhead(u, 0.936 + 0.064 * v)
+      p[2] -= 0.004
+      return p
+    },
+    darkMetal
+  )
+  for (const e of [0, 1])
+    b.grid(
+      1,
+      1,
+      (u, v) => {
+        const [x, y, z] = bulkhead(e, v)
+        return [x, y, z + 0.087 * u]
+      },
+      carbon
+    )
+  const slot: Vent = (u, v, lift) => hump(0.311 + 0.378 * u, 0.124 + 0.281 * v, 0.008 + lift)
+  b.grid(12, 6, (u, v) => slot(u, v, 0), perforated)
+  ventRim(b, slot, 0.84)
+  for (let j = 0; j < 4; j++) {
+    const t = 0.054 + 0.236 * j
+    b.grid(10, 2, (u, v) => slot(u, t + 0.138 * v, 0.004 + 0.024 * v), carbon)
+    b.grid(10, 1, (u, v) => slot(u, t + 0.138, 0.028 - 0.008 * v), darkMetal)
+  }
+  const centre: Vent = (u, v, lift) => s.top(0.964 + 0.986 * v, 0.019 + (0.087 + 0.26 * v ** 2) * u, 0.01 + lift)
+  shutters(b, centre, 7, 0.035)
+  // Slit vents flank the low nose. A bright vane separates the channels
+  // without interrupting the two centre stripes of the full livery.
+  const front: Vent = (u, v, lift) =>
+    s.top(-1.936 + 0.46 * v + 0.138 * u, 0.224 + 0.135 * u + 0.154 * v, 0.005 + lift)
+  b.grid(8, 12, (u, v) => front(u, v, 0), perforated)
+  ventRim(b, front, 0.672)
+  b.grid(
+    4,
+    12,
+    (u, v) => front(0.278 + 0.368 * u, v, 0.002 + 0.026 * Math.sin(v * Math.PI) * Math.sin(Math.PI * u)),
+    paint
+  )
+  b.mirrorX(start)
+}
+
 export function decks(b: Batch, windows: Batch, s: Shell) {
   if (s.m === 0 || s.m === 1) {
     const start = b.count
@@ -228,4 +401,6 @@ export function decks(b: Batch, windows: Batch, s: Shell) {
   if (s.m === 3) rallyDeck(b, s)
   if (s.m === 4) touringDeck(b, s)
   if (s.m === 5) enduranceDeck(b, s)
+  if (s.m === 6) roadsterDeck(b, s)
+  if (s.m === 7) spyderDeck(b, s)
 }

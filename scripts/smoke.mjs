@@ -79,9 +79,10 @@ async function languages() {
   for (const menu of ['Garage', 'Driver Profile', 'Grand Prix', 'How to Play']) {
     await click(menu)
     if (menu === 'Garage') {
-      for (const name of ['KAZE RS', 'ASTRA S9', 'LUMEN LM', 'VELORA VX']) {
+      for (const name of ['KAZE RS', 'ASTRA S9', 'LUMEN LM', 'MIRA SP', 'CINDER XR', 'PULSE H1', 'VELORA VX']) {
         await click(name)
         assert.equal(await text('.garage-panel h2'), name)
+        assert.equal(await page.getByText('Thrusters', { exact: true }).count(), Number(name === 'PULSE H1'))
         await checkEnglish()
       }
     }
@@ -344,10 +345,13 @@ async function touch() {
   const { page, running, visible, text, profile } = await setup([390, 844], true)
   const tap = name => page.getByRole('button', { name, exact: true }).tap()
   await tap('我的车库')
-  assert.equal(await page.locator('.car-tab').count(), 6)
+  assert.equal(await page.locator('.car-tab').count(), 9)
+  await tap('PULSE H1')
   for (const [width, height] of [
     [568, 320],
     [1024, 768],
+    [320, 568],
+    [320, 640],
     [390, 844],
   ]) {
     await page.setViewportSize({ width, height })
@@ -356,15 +360,37 @@ async function touch() {
       await page.locator('.car-tab, .garage-bottom .action').evaluateAll(buttons =>
         buttons.every(button => {
           const r = button.getBoundingClientRect()
-          return r.left >= 0 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5 && r.width > 0
+          return (
+            r.left >= 0 &&
+            r.right <= innerWidth + 0.5 &&
+            r.bottom <= innerHeight + 0.5 &&
+            r.width >= 24 &&
+            button.scrollWidth <= button.clientWidth + 1
+          )
         })
       ),
       'Garage controls outside ' + width + ' × ' + height
+    )
+    const segment = page.getByRole('group', { name: '赛车贴花' })
+    assert.ok(
+      await segment.evaluate(el => {
+        const box = el.getBoundingClientRect()
+        return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+      }),
+      'Decal controls clipped at ' + width + ' × ' + height
     )
   }
   await tap('LUMEN LM')
   await tap('轮圈 银白')
   await tap('恢复原厂')
+  await tap('MIRA SP')
+  await tap('轮圈 曜黑')
+  await tap('CINDER XR')
+  await tap('底盘灯 青柠黄')
+  await tap('PULSE H1')
+  assert.equal(await page.getByText('轮圈', { exact: true }).count(), 0)
+  await tap('推进器 银白')
+  await tap('双条纹')
   await tap('KAZE RS')
   await tap('双条纹')
   await tap('完成改装')
@@ -372,6 +398,9 @@ async function touch() {
   assert.equal(save.car, 3)
   assert.deepEqual(save.garage[3], { paint: 6, glow: 4, wheels: 1, decals: 2 })
   assert.deepEqual(save.garage[5], { paint: 8, glow: 5, wheels: 2, decals: 1 })
+  assert.deepEqual(save.garage[6], { paint: 7, glow: 1, wheels: 3, decals: 1 })
+  assert.deepEqual(save.garage[7], { paint: 1, glow: 4, wheels: 2, decals: 1 })
+  assert.deepEqual(save.garage[8], { paint: 4, glow: 5, wheels: 1, decals: 2 })
   await tap('开始竞速')
   await tap('开始比赛')
   await visible('.touch-controls .accelerate')
@@ -626,6 +655,7 @@ async function timeTrial() {
   await click('计时挑战')
   await click('开始比赛')
   await visible('.hud')
+  if (model === 8) assert.equal(await page.locator('.gear').innerText(), 'D')
   await page.waitForSelector('.results', { timeout: 160000 })
   const saved = await profile()
   assert.equal(saved.stats.starts, 1)

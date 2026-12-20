@@ -40,6 +40,7 @@ const requiredGame = [
 // Keep local SDK settings, signing material and build output out of the source ZIP.
 const sourceFolders = ['android/src', 'docs', 'public', 'scripts', 'server', 'src', 'src-tauri', 'tests']
 const requiredSource = [
+  'AGENTS.md',
   'README.md',
   'README.en.md',
   'package.json',

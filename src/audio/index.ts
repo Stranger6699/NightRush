@@ -1,4 +1,5 @@
 import type { Settings } from '../game/profile'
+import { isHoverBike } from '../game/catalog'
 import type { Race } from '../game/race'
 import type { Trigger } from '../game/vehicle'
 import { Cues } from './cues'
@@ -71,7 +72,7 @@ export class GameAudio {
     }
     if (!this.ready || !this.active) return
     if (race && phase === 'race' && this.gear !== race.player.gear) {
-      if (race.player.gear < this.gear) this.event('shift', -1)
+      if (race.player.gear < this.gear && !isHoverBike(race.player.model)) this.event('shift', -1)
       this.gear = race.player.gear
     }
     this.power?.update(race, phase, dt, this.settings.rain)

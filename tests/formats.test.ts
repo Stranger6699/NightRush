@@ -334,7 +334,7 @@ test('every car finishes both new formats on every course without changing the c
   }
   for (const course of courses.keys())
     for (const model of cars.keys()) {
-      // The next three cars contest the same records as the first three.
+      // Each group of three cars contests the same records.
       const variant = model % difficultyNames.length
       const rival = 1 + ((course + Number(variant === 1)) % opponents.length)
       const races = [

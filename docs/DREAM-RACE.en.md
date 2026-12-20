@@ -1,8 +1,12 @@
-# NightRush V1.2.2 · Dream Race · Before You Wake
+# NightRush V1.2.4 · Dream Race · Before You Wake
 
 [简体中文](DREAM-RACE.md) · English · [NightRush](../README.en.md) · [Original design in Chinese](roadmap/concepts/06-dream-race.md) · [Roadmap](roadmap/README.en.md)
 
-Choose a car on the main menu, then open **Race → Dream Race**. Pick a track and difficulty and select **Start Race**. Your car uses its garage paint. Every track takes three laps. Learn the route on lap one, ride the wall on lap two and tackle an inverted section and two gaps on lap three.
+**Solo.** Choose a car on the main menu, then open **Race → Dream Race**. Pick a track and difficulty and select **Start Race**. Your car uses its garage paint.
+
+**[Multiplayer](MULTIPLAYER.en.md).** Once 2–5 drivers are in a room, the host selects Dream Race and a track. Each driver can choose any of the nine vehicles. There are no AI drivers, collisions between vehicles or slipstream charging. Opening the menu leaves the clock running. The sections below on AI rivals, results posters, replays and retries apply to solo races.
+
+Both modes run for three laps on all four tracks. Learn the route on lap one, ride the wall on lap two and tackle an inverted section and two gaps on lap three.
 
 **For your first run, take the right lane at both gaps.** Move the white marker under the arrow into the teal strip on the right. When you see **Stay in lane**, hold your line until the road rejoins. Left and right always mean the driver's left and right, even upside down.
 
@@ -28,11 +32,11 @@ Everyone merges right before the first gap on lap three. Leave room early so a r
 
 The road rolls overhead and your wheels point up. Watch for **Use either side** as you come out of this section. The narrow left lane has a boost pad. The wider right lane gives you more room. Choose early and stick to that side. Crossing the center gap triggers a rescue.
 
-If the rotation feels uncomfortable, pause and turn on **Settings → Display → Reduce motion**. The road, background and camera stay steady. Fixed icons, wall panels, overhead lights and arrows still mark each section. If you play without sound, use the solid lines and arrows to pick a lane.
+If the rotation feels uncomfortable, turn on **Settings → Display → Reduce motion** before racing. The road, background and camera stay steady. Fixed icons, wall panels, overhead lights and arrows still mark each section. If you play without sound, use the solid lines and arrows to pick a lane.
 
 ## Gaps on all four tracks
 
-Distances in meters start at the beginning of lap three. Each gap has a solid line and a direction prompt at least 340 m in advance. A rescue normally puts you 4 m to the right of the centerline. If another car is there, you'll rejoin farther right or a little farther back. Continue on the right.
+Distances in meters start at the beginning of lap three. Each gap has a solid line and a direction prompt at least 340 m in advance. A rescue normally puts you 4 m to the right of the centerline. In solo races, if another car is there, you'll rejoin farther right or a little farther back. Continue on the right.
 
 | Track | Three laps | Gap 1, keep right | Gap 2, either side | Rescue points for gaps 1 / 2 |
 | --- | ---: | ---: | ---: | ---: |
@@ -74,15 +78,21 @@ Use Node.js 22.14 or later in the repository root. Run `npm ci` on a fresh check
 | --- | --- |
 | `npm test` | 120 Hz simulation, fixed lap count, AI traffic and lane choice, independent rescues, close finishes, replay positions, warnings, orientation, save isolation and existing events |
 | `npm run smoke:dream` | Enter a six-car race from the main menu. Finish with two falls, retry without resets, then repeat the first run on Low with Reduce motion. Check camera angles, standings, replays, photos, audio, saved data and the settings restored on return to Circuit. |
-| `npm run smoke:dream -- --course=1 --car=2` | Select a Raiden GT on the main menu and race at Ember Bay. Track indices run from 0 to 3 and car indices from 0 to 2. Both default to 0. Supports `--shots` and `--en`. |
+| `npm run smoke:dream -- --course=1 --car=2` | Select a Raiden GT on the main menu and race at Ember Bay. Track indices run from 0 to 3 and vehicle indices from 0 to 8. Use 6 for SP, 7 for XR and 8 for H1. Both default to 0. Supports `--shots` and `--en`. |
 | `npm run smoke:dream -- --shots --en` | Check the English UI and save screenshots to `.qa/dream/en/`. Omit `--en` to check Simplified Chinese. |
 | `npm run smoke -- --lap` | Production build, existing events, gamepad and touch input, ghosts, saves and reloads |
 | `npm run balance` | Compare regular events across cars, difficulty levels and input methods. |
-| `npm run balance -- --dream --details` | Test all four tracks, three cars and three difficulties with three driving patterns. Take the right lane, fall twice or aim for the left pad with expert gamepad input. Report position, overtakes and rescues for each race. |
+| `npm run balance -- --dream --details` | Run 324 races across four tracks, nine vehicles, three difficulties and three driving patterns. Take the right lane, fall twice or aim for the left pad with expert gamepad input. Report position, overtakes and rescues for each race. |
 
 Run `npm run smoke:dream -- --docs` and `npm run smoke:dream -- --docs --en` to refresh the Neon Central screenshots in both languages. The browser checks use a dedicated test page and a fixed simulation clock. The test driver stays out of the release builds.
 
-Dream Race shares each track's cover and thumbnail with the other modes. Switching cars keeps the same cover. You race in your selected car with its garage paint. Run `node scripts/covers.mjs` for the four track covers or add `--dream-guide` for final-lap landmarks. The script writes previews to `.qa/covers/`.
+Dream Race shares each track's cover and thumbnail with the other modes. Switching cars keeps the same cover. Solo races use your garage paint. Multiplayer assigns a livery to each seat in the room. Run `node scripts/covers.mjs` for the four track covers or add `--dream-guide` for final-lap landmarks. The script writes previews to `.qa/covers/`.
+
+## V1.2.4 simulations with all nine vehicles
+
+The Mira SP, Cinder XR and Pulse H1 can race on all four tracks. The H1 follows the road surface through wall rides and inverted sections. Gaps still trigger rescues. Follow the solid line on the final lap.
+
+The automated drivers completed 324 races across nine vehicles, four tracks and three difficulties. The gamepad script taking the left boost pad won 35 of 36 Expert races, including all 12 runs with the three new vehicles. All 108 deliberate two-fall runs triggered exactly two rescues.
 
 ## V1.2.2 release checks
 

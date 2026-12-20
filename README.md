@@ -1,12 +1,20 @@
 # 极夜狂飙 · NIGHTRUSH
 
-简体中文 · [English](README.en.md)
+简体中文 · [English](README.en.md) · [下载中英文文档与截图](https://github.com/Stranger6699/NightRush/releases/download/v1.2.4/NightRush-Docs.zip)
 
-**源码版新增 [2～5 人好友联机](docs/MULTIPLAYER.md)**　同一局域网内，Windows 或安卓安装版玩家可在「多人联机 → 局域网联机」直接创建房间，好友输入六位房间号即可搜索并加入，无需另行开服。异地玩家请选择「非局域网联机」并使用同一台自建服务器。下方 V1.2.2 正式版下载仍为单机版本。
+极夜狂飙是一款 3D 街头赛车游戏。可以在四条赛道上离线挑战 AI 和自己的最佳纪录，也可以和朋友一起比赛，最多五人同场。
 
-一款可离线游玩的单人 3D 街头赛车游戏。驾驶苍隼穿过霓虹中环的雨幕，在赤霞湾借尾流超车，到零号禁区练连续漂移，最后驶上天穹之巅的黎明高架。
+**[下载 Windows x64 免安装版](https://github.com/Stranger6699/NightRush/releases/download/v1.2.4/NightRush-Windows-x64.zip)**　·　**[下载 Android 安装包](https://github.com/Stranger6699/NightRush/releases/download/v1.2.4/NightRush-1.2.4-android.apk)**　·　[正式版说明、源码与校验文件](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.4)
 
-**[下载 Windows x64 免安装版](https://github.com/Stranger6699/NightRush/releases/download/v1.2.2/NightRush-Windows-x64.zip)**　·　**[下载 Android 安装包](https://github.com/Stranger6699/NightRush/releases/download/v1.2.2/NightRush-1.2.2-android.apk)**　·　[正式版说明、源码与校验文件](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.2)
+## V1.2.4 正式版 · 好友联机与六款新车
+
+**和朋友跑第一场**　2～5 位车手都更新到 V1.2.4 后，将 Windows 电脑或安卓设备接入同一可信局域网，打开「多人联机 → 局域网联机」。一人创建房间，其他人输入六位房间号加入。全员准备后，房主就能开赛。四条赛道均可选街头竞速（1～3 圈）或梦境赛车（3 圈）。联机成绩独立于单机存档。
+
+**异地联机**　在「非局域网联机」中使用同一台可访问的自建服务器。服务器也需更新到 V1.2.4。安装版在同一局域网内可直接开房，无需另装服务端。[联机与开服指南](docs/MULTIPLAYER.md) · [可选的 Windows x64 独立服务器](https://github.com/Stranger6699/NightRush/releases/download/v1.2.4/NightRush-Server-win32-x64.zip)
+
+**九款车任选**　在「我的车库」试试逐影 RS、焰星 S9 和极光 LM，或换上晴岚 SP、流火 XR 两款敞篷车和脉冲 H1 悬浮摩托。按 C 切到驾驶视角，按住 Q 回头看。两款敞篷车各有独立座舱，H1 配有车把、双侧后视镜和电子仪表。[查看九款车的驾驶特点](#车库和回放)
+
+![晴岚 SP、流火 XR 和脉冲 H1 的车库、赛道与驾驶视角](docs/screens/open-air.webp)
 
 ## V1.2.2 正式版 · 梦境赛车「醒来之前」
 
@@ -50,7 +58,7 @@
 
 两个平台均内置赛道、音轨、字体和美术资源，满足运行要求后可离线游玩。玩家无需安装 Rust 或 Node.js。
 
-**Windows 升级**　先关闭游戏，将新版解压到新文件夹，再用原 Windows 账户启动。V1.2.2 沿用 V1.2.0 和 V1.2.1 的正式版存档。从 V1.1 升级时保留车库、设置和赛季，旧成绩在「车手档案 → 旧版纪录」中查看。V1.2 候选版的独立试玩进度不会自动合并。
+**Windows 升级**　先关闭游戏，将新版解压到新文件夹，再用原 Windows 账户启动。V1.2.4 沿用此前 V1.2 系列的正式版存档。从 V1.1 升级时保留车库、设置和赛季，旧成绩在「车手档案 → 旧版纪录」中查看。V1.2 候选版的独立试玩进度不会自动合并。
 
 **Android 升级**　使用新版 APK 直接覆盖安装。卸载或清除应用数据会删除本机存档。
 
@@ -132,7 +140,7 @@
 
 ![逐影 RS、焰星 S9 和极光 LM 的车头、车尾与赛道驾驶舱实拍](docs/screens/new-cars.webp)
 
-当前源码版可直接选择六款车。车漆、底盘灯、轮圈和拉花按车型保存，改装外观不会改变性能。切换车型时，梦境赛车与其他模式一样保留当前赛道封面。
+九款车均无需解锁。每款车分别保存车漆、底盘灯、轮圈和拉花。脉冲 H1 可调推进器外壳颜色。外观改装不影响性能。切换车型时，梦境赛车与其他模式一样保留当前赛道封面。
 
 | 车型 | 驱动 | 标称极速 | 驾驶特点 |
 | --- | --- | --- | --- |
@@ -142,6 +150,11 @@
 | 逐影 KAZE RS | AWD | 290 km/h | 短车身、抓地强，连续弯里能紧贴内线。 |
 | 焰星 ASTRA S9 | RWD | 291 km/h | 起步最快，出弯回正后再给足油门。 |
 | 极光 LUMEN LM | RWD | 311 km/h | 车速越高下压力越大，长弯稳定，慢弯要留意转向幅度。 |
+| 晴岚 MIRA SP | RWD | 286 km/h | 轻量敞篷，出弯提速快，短促点按手刹就能带动车尾。 |
+| 流火 CINDER XR | RWD | 316 km/h | 双驼峰敞篷，适合高速长弯，入弯前提前收油。 |
+| 脉冲 PULSE H1 | MAG | 303 km/h | 磁悬浮直驱，压弯时轻拨方向，松油后滑行距离更长。仪表以 D 和 R 表示前进和倒车。 |
+
+H1 的推进器会随油门和氮气增强亮度。它与其他车辆遵守相同的护栏、断口和救援规则。开启「减少动态效果」可减小倾角并关闭悬浮起伏。
 
 冲线后，车辆会在结算画面继续滑行，成绩与回放定格在冲线时刻。选择「赛事回放」，可在 0.25 到 2 倍速之间切换。按空格暂停或播放，左右键跳转五秒，R 回到开头，C 切换自动运镜、跟车、前方跟拍、高位俯拍和自由环绕。拖动进度条可精确选取时刻。「关键时刻」能跳到本场的起步、跟车、超车、出弯和淘汰等片段。回放保存在当前比赛内存中，最长约八分钟。离开结算页或开始下一场后释放。
 
@@ -156,7 +169,7 @@
 - **Windows**　正式版存档在 `%LOCALAPPDATA%\com.nightrush.game`，候选版使用独立的 `com.nightrush.game.rc12`。若正式版没有车手档案，会尝试从旧版 Electron 存档的内存副本导入进度和有效的个人最佳幽灵车。照片保存在系统「图片」目录下的 `NightRush` 文件夹。
 - **Android**　进度保存在应用本机数据中。同签名覆盖安装可保留进度，卸载或清除应用数据会删除存档。照片保存到系统相册的 `Pictures/NightRush` 目录。
 - **浏览器**　进度按网站地址独立保存。与 Windows 版一样，在同一存储位置升级时保留 V1.1 旧档，单独保存 V1.2 进度和幽灵。新奖牌、纪录和分段对照使用新规则。各平台之间不自动同步。
-- 在车手档案里可以改名，点选赛道纪录可进入相应赛事。切换窗口时比赛自动暂停。关闭程序会丢弃未跑完的这一场。
+- 在车手档案里可以改名，点选赛道纪录可进入相应赛事。切换窗口时单机比赛自动暂停，关闭程序会丢弃未跑完的这一场。联机时打开菜单或切换窗口，比赛计时继续。
 - 点击「重新加载」可以在图形设备断开后重新初始化。若存储空间不足，请先释放磁盘空间，再重试存档。
 
 ## 从源码运行
@@ -182,21 +195,24 @@ npm run desktop
 | `npm start` | 将上一次构建的前端资源嵌入 Tauri 调试版并启动 |
 | `npm test` | 检查物理、判定、存档、迁移、赛季、回放和音轨 |
 | `npm run test:rust` | 在前端构建后检查窗口、导航、照片写入和旧版数据库读取 |
-| `npm run balance` | 对六款车和四条赛道执行 432 场模拟驾驶 |
-| `npm run balance -- --formats` | 对五名宿敌执行 960 场对决，另跑 96 场末位淘汰 |
-| `npm run balance -- --dream` | 模拟 216 场梦境竞速，比较走右侧、两次失足和高手抢左侧加速带时的名次、超车与救援 |
+| `npm run balance` | 对九款车和四条赛道执行 648 场模拟驾驶 |
+| `npm run balance -- --formats` | 对五名宿敌执行 1,440 场对决，另跑 144 场末位淘汰 |
+| `npm run balance -- --dream` | 模拟 324 场梦境竞速，比较走右侧、两次失足和高手抢左侧加速带时的名次、超车与救援 |
 | `npm run smoke` | 在独立浏览器环境中检查正式构建、中英文切换与保存、键盘改键、屏幕按键布局、触控与模拟手柄 |
-| `npm run smoke -- --lap` | 跑两场计时、一次淘汰和一次对决，检查回放、奖励、重载和幽灵。可加 `--car=5` 让极光 LM 跑计时赛 |
-| `npm run smoke:dream` | 在浏览器中跑三场梦境赛车，检查六车发车、排名、断口、独立救援、输入、声音、回放、重试与档案。默认霓虹中环，加 `-- --course=1` 指定赤霞湾，2 为零号禁区，3 为天穹之巅。可加 `--car=0` 到 `--car=5` 选车，或加 `--en` 切换英文 |
+| `npm run smoke -- --lap` | 跑两场计时、一次淘汰和一次对决，检查回放、奖励、重载和幽灵。可加 `--car=8` 让脉冲 H1 跑计时赛 |
+| `npm run smoke:dream` | 在浏览器中跑三场梦境赛车，检查六车发车、排名、断口、独立救援、输入、声音、回放、重试与档案。默认霓虹中环，加 `-- --course=1` 指定赤霞湾，2 为零号禁区，3 为天穹之巅。可加 `--car=0` 到 `--car=8` 选车，或加 `--en` 切换英文 |
 | `node scripts/roadtest.mjs` | 在三种窗口尺寸检查整场比赛、操作界面与音乐切换。加 `--compact` 覆盖另外七种尺寸，加 `--en` 检查英文界面，加 `--docs` 更新对应语言的文档截图 |
-| `node scripts/cockpit.mjs` | 对照相机投影和实际着色器输出，检查六款车的坐姿、转向、镜面、雨刷与回头复位，加 `--shots` 保存各画幅截图 |
+| `node scripts/open-air.mjs` | 从游戏渲染三款新车的车库、赛道与驾驶视角到 `.qa/open-air/`，加 `--docs` 更新上方实拍图 |
+| `node scripts/cockpit.mjs` | 对照相机投影和实际着色器输出，检查九款车的坐姿、转向、镜面、雨刷与回头复位，加 `--shots` 保存各画幅截图 |
 | `node scripts/scenes.mjs` | 采集固定雨夜、隧道、末圈场景的帧间隔，加 `--shots` 记录截图 |
 | `node --import tsx scripts/comparison.ts` | 用相同种子、出发顺序和键盘脚本对照第二圈的追逐情况 |
-| `npm run smoke:desktop -- --lap` | 在独立的 WebView2 数据目录内用正式 EXE 检查桌面功能、计时、回放和存档重启。可加 `--car=4` 在车库选择焰星 S9 |
+| `npm run smoke:desktop -- --lap` | 在独立的 WebView2 数据目录内用正式 EXE 检查桌面功能、计时、回放和存档重启。可加 `--car=7` 在车库选择流火 XR |
 | `npm run smoke:desktop -- --lap --docs` | 使用全新测试档重新截取主菜单、车库、锦标赛、赛事选择、氮气加速和回放 |
 | `npm run format:check` | 检查源码格式，`npm run format` 可统一格式 |
 | `npm run package` | 在 Windows 上生成可直接运行的桌面目录 |
 | `npm run apk` | 构建并签名 Android 横屏安装包，输出至 `release/android/` |
+| `npm run smoke:online` | 在同一台电脑上用中英文双客户端检查建房、加入、比赛、结算与单机存档隔离 |
+| `npm run package:server` | 生成 Windows x64 独立服务器 ZIP，含网页、运行时、中英文开服指南和许可 |
 | `npm run dist` | 生成桌面目录、免安装 ZIP、源码 ZIP 和 SHA-256 清单 |
 | `node scripts/archive.mjs --verify` | 逐项核对已生成的 ZIP、源码和发行目录 |
 
@@ -217,6 +233,8 @@ npm run desktop
 - [Android 入口](android/src/main/java/com/nightrush/game/MainActivity.java) 负责离线资源、横屏和系统返回键。[前端接口](src/android.ts) 负责照片导出，[渲染预算](src/graphics/renderBudget.ts) 控制分辨率和抗锯齿。
 
 ## 测试与路线图
+
+[V1.2.4 联机测试记录](docs/MULTIPLAYER-TESTS.md)涵盖双客户端实跑、九款车和五人房延迟模拟。同机测试无法覆盖不同路由器的广播限制、实体手机与电脑互联或真实公网环境。
 
 [V1.2.2 梦境赛车验证记录](docs/DREAM-RACE.md)涵盖四条赛道、三款车和三档难度，包括 108 场模拟驾驶、断口救援与回放检查。实体手机、实体手柄和真人对画面翻转的适应程度仍待验证。
 

@@ -11,7 +11,7 @@ import {
   Vector3,
   Vector4,
 } from 'three'
-import { cars } from '../game/catalog'
+import { cars, isHoverBike, isRoadster } from '../game/catalog'
 import { mod } from '../game/math'
 import type { Race } from '../game/race'
 import type { Track } from '../game/track'
@@ -26,10 +26,11 @@ import { cockpitShell } from './cockpitShell'
 import { cockpitRear } from './cockpitRear'
 import { bucketSeats } from './cockpitSeats'
 import { cockpitInstruments } from './cockpitInstruments'
+import { hoverCockpit } from './hoverCockpit'
 import { leftMirror } from './interior'
 import { mirrorViews } from './mirrors'
 import { steering } from './steering'
-import { paneTexture, rearWindow, windscreen, wiperBlades } from './windscreen'
+import { bikeWindscreen, paneTexture, rearWindow, windscreen, wiperBlades } from './windscreen'
 import { wiperMotion } from './weather'
 import glazingVert from './shaders/glazing.vert?raw'
 import glazingFrag from './shaders/glazing.frag?raw'
@@ -51,13 +52,23 @@ function atlas(model: number, track: Track) {
     c.textAlign = 'center'
     c.textBaseline = 'middle'
     c.font = '900 126px "Barlow Condensed", sans-serif'
-    for (const [i, ch] of [...'0123456789R'].entries()) c.fillText(ch, 48 + i * 96, 65, 92)
+    for (const [i, ch] of [...'0123456789RD'].entries()) c.fillText(ch, 48 + i * 96, 65, 92)
     c.font = '700 75px "Exo 2", sans-serif'
     for (const [i, label] of ['GEAR', 'KM/H', 'NITRO', '%'].entries()) c.fillText(label, i * 288 + 144, 192, 258)
     c.font = 'italic 900 112px "Exo 2", sans-serif'
     c.fillText(spec.code, 576, 446, 300)
 
-    const accent = ['#30dfff', '#ff6747', '#ffb247', '#40f9bf', '#ff8341', '#c396ff'][model]
+    const accent = [
+      '#30dfff',
+      '#ff6747',
+      '#ffb247',
+      '#40f9bf',
+      '#ff8341',
+      '#c396ff',
+      '#5be9e3',
+      '#e0ff08',
+      '#ec68ef',
+    ][model]
     c.translate(0, 512)
     const glow = c.createRadialGradient(mapX, mapY, 45, mapX, mapY, 550)
     glow.addColorStop(0, '#182738')
@@ -100,6 +111,7 @@ export class Cockpit {
   readonly mirrors
   private readonly frontGlass
   private readonly backGlass
+  private readonly bike
   private readonly inverse = new Matrix4()
   private readonly root = new Group()
   private readonly bonnet
@@ -120,11 +132,13 @@ export class Cockpit {
     const { model } = car
     const { eye } = cabinMounts[model]
     this.mirrors = mirrorViews(model)
-    const shape = canopy(shell(model))
-    const screen = windscreen(model, shape)
-    const back = rearWindow(shape)
+    this.bike = isHoverBike(model)
+    const shape = this.bike ? null : canopy(shell(model))
+    const windshield = shape && windscreen(model, shape)
+    const screen = windshield ?? bikeWindscreen()
+    const back = shape && !isRoadster(model) ? rearWindow(shape) : null
     this.frontGlass = { size: screen.glass, pane: paneTexture(screen, eye) }
-    this.backGlass = { size: back.glass, pane: paneTexture(back, eye) }
+    this.backGlass = back && { size: back.glass, pane: paneTexture(back, eye) }
     world.lens.spindles = screen.spindles
     this.bonnet = new Mesh(bonnetGeometry(model), car.material)
     this.atlas = atlas(model, track)
@@ -183,12 +197,14 @@ export class Cockpit {
     const cabin = new Batch(),
       backSeat = new Batch(),
       rim = new Batch()
-    cockpitShell(cabin, model)
-    wiperBlades(cabin, screen, eye)
-    cockpitInstruments(cabin, model)
-    cockpitRear(backSeat, model)
-    bucketSeats(backSeat, model)
-    steering(rim, model)
+    if (windshield) {
+      cockpitShell(cabin, model)
+      wiperBlades(cabin, windshield, eye)
+      cockpitInstruments(cabin, model)
+      cockpitRear(backSeat, model)
+      bucketSeats(backSeat, model)
+      steering(rim, model)
+    } else hoverCockpit(cabin, backSeat, rim)
     this.dash = cabin.mesh(this.material)
     this.dash.position.set(...eye)
     this.rear = backSeat.mesh(this.material)
@@ -226,8 +242,8 @@ export class Cockpit {
     this.root.visible = visible
     if (!visible) return
     const glass = rear ? this.backGlass : this.frontGlass
-    this.world.lens.pane = glass.pane
-    this.world.lens.glass = glass.size
+    this.world.lens.pane = glass?.pane ?? null
+    if (glass) this.world.lens.glass = glass.size
     this.dash.visible = this.bonnet.visible = this.wheel.visible = this.glazing.visible = !rear
     this.rear.visible = rear
     const p = race.player,
@@ -236,7 +252,8 @@ export class Cockpit {
     this.root.matrix.copy(car.frame.matrixWorld)
     this.bonnet.material = car.material
     u.uPaint.value = car.material.uniforms.uPaint.value
-    this.wheel.rotation.z = -0.57 * p.steering
+    if (this.bike) this.wheel.rotation.y = -0.1 * p.steering
+    else this.wheel.rotation.z = -0.57 * p.steering
     this.root.updateMatrixWorld(true)
     camera.updateMatrixWorld()
     u.uEye.value.copy(camera.position).applyMatrix4(this.inverse.copy(this.dash.matrixWorld).invert())
@@ -245,7 +262,8 @@ export class Cockpit {
       .multiply(this.dash.matrixWorld)
     u.uWash.value = reduced ? 0 : Math.cos(p.s * 0.127) * 0.4 + Number(p.powered)
     if (rear) return
-    u.uDash.value.set(p.kmh, p.gear, Math.round(p.nitro), p.rpm)
+    // Glyph 11 is D for the H1's direct drive. Negative gears map to R.
+    u.uDash.value.set(p.kmh, this.bike && p.gear >= 0 ? 11 : p.gear, Math.round(p.nitro), p.rpm)
     u.uDraft.value = Number(race.draft > 0)
     u.uPedals.value.set(p.brake, p.throttle)
     const scale = track.mapScale * zoom
@@ -278,15 +296,18 @@ export class Cockpit {
   }
 
   weather(elapsed: number, reduced: boolean) {
+    // Looking over an open deck leaves the weather in the world, with
+    // no glass on which the post-processing pass could place droplets.
+    if (!this.world.lens.pane) this.world.lens.drops = 0
     const { wipers, drops, travel } = this.world.lens
     this.glazing.material.uniforms.uRain.value = drops
     this.glazing.material.uniforms.uTravel.value = travel
-    wiperMotion(wipers, elapsed, drops, reduced || this.rear.visible)
+    wiperMotion(wipers, elapsed, drops, reduced || this.rear.visible || this.bike)
   }
 
   dispose() {
     this.frontGlass.pane.dispose()
-    this.backGlass.pane.dispose()
+    this.backGlass?.pane.dispose()
     this.world.lens.pane = null
     this.atlas.dispose()
     this.material.dispose()

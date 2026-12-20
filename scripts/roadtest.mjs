@@ -112,7 +112,7 @@ try {
   // Render each powertrain through the real Web Audio graph. Include the
   // shift transient, then measure the engine after the cue has decayed.
   const engines = await page.evaluate(async () => {
-    const { cars } = await import('/game/catalog.ts')
+    const { cars, isHoverBike } = await import('/game/catalog.ts')
     const { Race } = await import('/game/race.ts')
     const { Mixer } = await import('/audio/graph.ts')
     const { Powertrain } = await import('/audio/powertrain.ts')
@@ -125,7 +125,7 @@ try {
       const race = new Race({ mode: 'time', laps: 1, difficulty: 1, course: 0 }, model)
       Object.assign(race.player, { speed: 38, rpm: 0.7, throttle: 0.85 })
       new Powertrain(mixer).update(race, 'race', 1 / 60, false)
-      new Cues(mixer).event('shift', 2, model)
+      if (!isHoverBike(model)) new Cues(mixer).event('shift', 2, model)
       const sound = await ctx.startRendering()
       const samples = sound.getChannelData(0)
       const steady = samples.subarray(30000)
@@ -138,7 +138,10 @@ try {
   })
   for (const { code, rms, peak } of engines) assert.ok(rms > 0.04 && peak < 1, code + ' silent or clipping')
   const rms = engines.map(engine => engine.rms)
-  assert.ok(Math.max(...rms) < 2 * Math.min(...rms), 'Engine levels differ by over 6 dB')
+  assert.ok(
+    Math.max(...rms) < 2 * Math.min(...rms),
+    'Engine levels differ by over 6 dB, RMS ' + engines.map(e => e.code + ' ' + e.rms.toFixed(3)).join(', ')
+  )
   await page.evaluate(
     async drivers => {
       // Exercise every legacy table row on an isolated origin, including
@@ -324,25 +327,35 @@ try {
   await run(2.8)
   await draw('charge')
   await draw('cockpit', 3)
-  if (compact) {
+  const checkCompactRoute = async model => {
     // Short tablets use a three-pedal bottom row to clear the navigation unit.
     for (const [width, height] of [
       [480, 320],
+      [568, 320],
       [640, 480],
       [720, 520],
+      [844, 390],
     ]) {
       await page.setViewportSize({ width, height })
       await page.waitForFunction(() => game.state.landscape)
-      await page.evaluate(() => {
+      await page.evaluate(async () => {
+        game.state.device = 'touch'
+        game.profile.settings.camera = 3
         game.profile.settings.minimalMotion = false
+        await new Promise(requestAnimationFrame)
         game.renderer.resetCamera()
         game.render(1 / 60)
       })
       const nav = await page.evaluate(checkNavigation)
-      if (nav) faults.push(width + '×' + height + ' ' + nav)
-      await page.screenshot({ path: output + '/nav-' + width + '-' + height + '.png', animations: 'disabled' })
+      if (nav) faults.push(model + ' ' + width + '×' + height + ' ' + nav)
+      await page.screenshot({
+        path: output + '/nav-' + model + '-' + width + '-' + height + '.png',
+        animations: 'disabled',
+      })
     }
+    console.log('Checked ' + model + ' navigation at three seat positions in five touch layouts')
   }
+  if (compact) await checkCompactRoute('R7')
   if (!compact) {
     await page.evaluate(() => (game.profile.settings.seat = 0))
     await draw('seat-wide', 3)
@@ -549,6 +562,18 @@ try {
     }
   })
   console.log('Checked 3 beat-synced finales, cue ducking, pause, mute, rapid radio changes and restart')
+  if (compact) {
+    for (const [model, code] of [
+      [6, 'SP'],
+      [7, 'XR'],
+      [8, 'H1'],
+    ]) {
+      await page.evaluate(model => (game.profile.car = model), model)
+      await start('time')
+      await run(2.8)
+      await checkCompactRoute(code)
+    }
+  }
   await page.evaluate(() => game.dispose())
   if (faults.length) throw Error([...new Set(faults)].join('\n'))
 } finally {

@@ -1,0 +1,103 @@
+# NightRush · Race with friends
+
+[简体中文](MULTIPLAYER.md) · English · [Home](../README.en.md)
+
+Race with **2–5 drivers** on any of the four tracks. Pick **Circuit** for 1–3 laps or **Dream Race** for three laps. All nine vehicles are available from the start (R7, VX, GT, RS, S9, LM, SP, XR and H1). Friends can pick the same one. Your seat determines your multiplayer paint scheme. Your garage keeps your solo customizations. There are no AI drivers, collisions between vehicles or slipstream boosts. Watch out for guardrails on every track and gaps in Dream Race.
+
+Use the same game version on every device. If you run a standalone server, update it too.
+
+## Play on the same network
+
+1. Connect your Windows or Android devices to the same trusted Wi-Fi or wired network. Open **Multiplayer → LAN** in the installed game. You can play without installing a separate server or entering an address.
+2. One player selects **Create room** and shares the six-digit code. The host's device runs the race. Keep the game in the foreground. The room closes when the host leaves or closes the game.
+3. Friends enter the **Room code**, including any leading zeros, and select **Join room**. You can also paste a full invite into the code field. The game searches only when you join and connects automatically when it finds a match. It keeps the temporary address and certificate fingerprint out of **Saved servers**.
+
+**Can't find the room?** Check the code and game versions. Make sure the devices share an IPv4 subnet and can communicate with each other. Guest Wi-Fi, client isolation or a firewall can block discovery broadcasts on UDP 8789. The host uses TCP 8787 by default and picks a free port if necessary.
+
+If only broadcasts are blocked, ask the host to select **Copy invite**. Choose **Connect manually**, paste the invite into **Server address** and select **Save & select**. Verify the fingerprint with the host before joining.
+
+Use room codes only on a trusted LAN. The game checks the room code and a random query ID in each reply, then checks the secure WebSocket (WSS) certificate against the temporary fingerprint. A six-digit code alone cannot prove the host's identity. If two rooms share a code, ask one host to create a new room.
+
+## Play over the internet or use a standalone LAN server
+
+1. Ask one person to run a [public server](#host-a-public-server) for remote friends or a [standalone LAN server](#run-the-windows-lan-server) for local play. The operator can race on the same PC. Whoever creates the room becomes its host.
+2. Under **Settings → Multiplayer**, enter the operator's address and an optional local alias. The game expands `host:port` to `wss://host:port/ws`. Choose **Test connection** to check compatibility and latency, then **Save & select**. A check mark identifies the selected server for each mode. Leave your room before switching servers.
+3. For remote play, open **Multiplayer → Online**. If you have no server selected, the game opens **Server settings** first. For a standalone LAN server, choose **Multiplayer → LAN → Connect manually** in the installed game. On the first manual LAN connection, compare the SHA-256 fingerprint with the operator over a trusted channel. Select **Cancel** if it differs.
+4. Select **Create room** and share the six-digit code. Friends select the same server, enter the code with any leading zeros and choose **Join room**. Alternatively, paste the invite into **Room code**, check the address and join. There is no public room list.
+
+## Start and finish a race
+
+The host chooses the track, mode and lap count. Other drivers can use **My suggestion → Send to host** and can change or withdraw their suggestion even after selecting **Ready**. Changing race settings clears everyone's ready status. Switching vehicles clears only yours. Once everyone is ready, the host selects **Start race**.
+
+- **During the race**, press Esc or Back to open your local menu. The clock keeps running. After a dropped connection, the game tries to reconnect automatically and holds your seat for 15 seconds. Leaving voluntarily releases it immediately. Leaving before the finish counts as a DNF.
+- **On a standalone server**, if the host leaves, the driver who has been in the room longest and is still online takes over. Restarting the server closes every room.
+- **At the finish**, the other drivers have up to 90 seconds after the winner crosses the line. Each race has a 10-minute limit. From **Final results**, the host can choose **Return to room** immediately. The room reopens automatically after 30 seconds.
+
+## Privacy and progress
+
+The game connects when you test a connection, create or join a room, or reconnect. It stores manually selected addresses and confirmed fingerprints on this device under `nightrush.servers.v1`. Other drivers see your seat, name, vehicle, latency, ready status and results. Only you and the host see your suggestion. The operator can see IP addresses and race data, so choose a server you trust.
+
+Multiplayer results stay in memory. They award no solo rewards and leave your garage, personal records, ghosts and season progress unchanged.
+
+## Run the Windows LAN server
+
+Use the [optional Windows x64 server ZIP](https://github.com/Stranger6699/NightRush/releases/download/v1.2.4/NightRush-Server-win32-x64.zip) to include browser players or keep the room open when the host leaves. The launcher uses Chinese labels.
+
+1. Extract the entire ZIP into a writable folder and run `NightRush-Server.exe`.
+2. Choose the network adapter your friends can reach. The default race port is TCP 8787. If it is busy, pick a free port. Allow access only on trusted private networks.
+3. For a browser session on a trusted LAN, check **启用网页试玩** (enable browser play) before starting. Otherwise leave it off.
+4. Click **局域网开服** (start LAN server). Share the displayed address and fingerprint over a trusted channel. Click **停止服务** (stop server) or close the window when finished.
+
+The server listens on the selected private IPv4 address and creates a certificate for that address. Keep `.nightrush-certs/` private. Share the original ZIP with friends and keep the working directory on your PC. Verify the fingerprint again after changing adapters or renewing or replacing the certificate. If someone cannot connect, check the adapter, address, port, firewall and Wi-Fi client isolation. Friends outside your network need a public server.
+
+**Browser play** uses the HTTP page shown by the launcher because browsers generally reject the self-signed LAN certificate. Open that page and select **Multiplayer → LAN**. The browser uses the page's own server and shares rooms with installed clients, which still use WSS. Browser players cannot host or discover temporary rooms created in the installed game. HTTP traffic is unencrypted and others can read or alter it. **Never expose the HTTP preview to the internet.** See the [OWASP WebSocket guide](https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html).
+
+## Run from source on Windows or Linux
+
+Use Node.js 22.14 or later and npm from the project root. Replace the example IP with your network adapter's private address. Once dependencies are installed, LAN hosting needs no account, database, GPU or additional asset downloads.
+
+```sh
+npm ci
+npm run server -- --lan 192.168.1.23 --port 8787
+```
+
+For browser play, build the game and launch the server with a web port. The Windows server ZIP already includes the built game.
+
+```sh
+npm run build
+npm run server -- --lan 192.168.1.23 --web-port 8788
+```
+
+## Host a public server
+
+Set up an HTTPS reverse proxy with a trusted certificate on a publicly reachable host. Bind Node to loopback and give players the proxy's WSS address. By default the server accepts HTTPS pages from the public address's own origin and native clients without an Origin header. For a separately hosted game page, add `--origin https://game.example.org` once per allowed origin.
+
+```sh
+npm ci
+npm run server -- --listen 127.0.0.1:8787 --public-url wss://race.example.org/ws --name NightRush
+```
+
+Add this location to the existing Nginx HTTPS site. Overwrite the incoming IP header so the backend can apply rate limits, and expose only the proxy port. To serve the browser game from the same site, place the built `dist/` contents at the site root. See [Nginx WebSocket proxying](https://nginx.org/en/docs/http/websocket.html).
+
+```nginx
+location = /ws {
+    proxy_pass http://127.0.0.1:8787;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_read_timeout 60s;
+}
+```
+
+## Protocol and verification
+
+V1.2.4 uses protocol **1** and rules **`1.2.4-online.1`**. The Mira SP, Cinder XR and Pulse H1 require matching rules on the host, all clients and the standalone server. See `src/net/protocol.ts` for message definitions and validation. Update the rules version when changing physics, vehicles, tracks or Dream Race layouts.
+
+The server simulates each driver independently at 120 Hz, buffers inputs for 100 ms and sends snapshots at 20 Hz. Clients send driving inputs. The server calculates lap times, total times and positions. Clients predict their own movement and replay unacknowledged inputs against the latest server state.
+
+- `npm test` checks the protocol, rooms, timeouts, reconnections and races across all tracks.
+- `npm run smoke:online` builds the game and runs a two-client race in local Chrome.
+- `npm run package:server` on Windows x64 packages the Node runtime, WinForms launcher, web game and licenses. It requires the .NET Framework 4.x compiler and the LICENSE file distributed with Node. Set `$env:NIGHTRUSH_EDITION = 'online'` in PowerShell to put separate builds in `release/online/`.
+
+NightRush's original code uses the MIT license. See `licenses/` in the package for dependency licenses.

@@ -1,5 +1,5 @@
 import type { EventSetup } from './catalog'
-import { competitive, dreamSetup, grids, medalFor, opponents } from './catalog'
+import { competitive, dreamSetup, grids, isHoverBike, medalFor, opponents } from './catalog'
 import {
   type DreamGap,
   type DreamResult,
@@ -627,11 +627,18 @@ export class Race {
     if (!this.ghostActive) return
     const k = clamp((time % 1) / Math.max(0.0001, Math.min(1, prev.time * SAMPLE_RATE - Math.floor(time))))
     const blend = (i: number) => mix(samples[index + i], samples[index + FIELDS + i], k)
+    const previousLean = g.lean
     g.place(blend(0) / 100, blend(1) / 100)
     const heading = samples[index + 2] / 1000
     g.heading = heading + angleDiff(heading, samples[index + FIELDS + 2] / 1000) * k
     g.speed = blend(3) / 10
-    g.spin += (g.speed * STEP) / 0.352
+    if (isHoverBike(g.model)) {
+      // Reconstruct the bank from adjacent headings without expanding the
+      // five-field ghost format. A wrapped yaw must not flip the rider.
+      const turn = angleDiff(heading, samples[index + FIELDS + 2] / 1000) * SAMPLE_RATE
+      // Match the rider's 120 Hz response between the 15 Hz samples.
+      g.lean = damp(previousLean, clamp(turn, -1.6, 1.6) * Math.abs(g.speed) * 0.0009, 8, STEP)
+    } else g.spin += (g.speed * STEP) / 0.352
     g.boosting = samples[index + 4] === 1
   }
 

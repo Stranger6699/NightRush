@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { Check, ChevronLeft, ChevronRight, Rotate3d, RotateCcw, Ban, Scan, Undo2 } from '@lucide/vue'
 import { useSession } from '../session'
 import { isEnglish, label, t } from '../i18n'
-import { cars, paints, glows, stockPaint } from '../game/catalog'
+import { cars, paints, glows, isHoverBike, stockPaint } from '../game/catalog'
 import { two } from '../game/math'
 import { wheelColors } from '../graphics/world'
 import TopBar from './TopBar.vue'
@@ -12,6 +12,7 @@ const game = useSession()
 const { profile: p } = game
 const car = computed(() => cars[p.car])
 const job = computed(() => p.garage[p.car])
+const hardware = computed(() => (isHoverBike(p.car) ? t('推进器', 'Thrusters') : t('轮圈', 'Rims')))
 const wheelNames = computed(() => [
   t('石墨', 'Graphite'),
   t('银白', 'Silver'),
@@ -104,7 +105,7 @@ function factory() {
             </button>
           </div>
           <div class="swatch-label">
-            <h3>{{ t('轮圈', 'Rims') }}</h3>
+            <h3>{{ hardware }}</h3>
             <b>{{ wheelNames[job.wheels] }}</b>
           </div>
           <div class="paint-grid wheel-grid">
@@ -114,7 +115,7 @@ function factory() {
               :class="{ chosen: job.wheels === i }"
               :style="{ '--paint': color }"
               :aria-pressed="job.wheels === i"
-              :aria-label="t('轮圈 ', 'Rims ') + wheelNames[i]"
+              :aria-label="hardware + ' ' + wheelNames[i]"
               :title="wheelNames[i]"
               @click="change('wheels', i)"
             >
@@ -124,7 +125,7 @@ function factory() {
           <div class="swatch-label">
             <h3>{{ t('赛车贴花', 'Decals') }}</h3>
           </div>
-          <div class="segment">
+          <div class="segment" role="group" :aria-label="t('赛车贴花', 'Decals')">
             <button
               v-for="(v, i) in [t('纯色', 'Solid'), t('竞速编号', 'Number'), t('双条纹', 'Stripes')]"
               :key="i"

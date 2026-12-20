@@ -209,6 +209,7 @@ export class Cues {
         break
       }
       case 'shift':
+        if (!engines[model].cylinders) break
         this.pitch = engines[model].shift
         this.pulse(132, 51, 0.173, 0.148)
         this.burst(1210, 220, 0.129, 0.33, 0, 0.38)

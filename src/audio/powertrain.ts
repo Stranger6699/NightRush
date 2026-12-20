@@ -1,4 +1,4 @@
-import { cars } from '../game/catalog'
+import { cars, isRoadster } from '../game/catalog'
 import { clamp, damp, smooth } from '../game/math'
 import type { Race } from '../game/race'
 import { type AudioPhase, filter, gain, Mixer, saturate, smoothParam } from './graph'
@@ -10,14 +10,25 @@ const voices = {
   RS: { cylinders: 5, limit: 7960, voice: 1.03, boost: 1.41, trim: 0.64, shift: 1.1 },
   S9: { cylinders: 8, limit: 6310, voice: 0.71, boost: 0, trim: 0.68, shift: 0.72 },
   LM: { cylinders: 12, limit: 9450, voice: 1.28, boost: 0, trim: 0.98, shift: 1.32 },
+  SP: { cylinders: 4, limit: 8020, voice: 1.08, boost: 0, trim: 0.64, shift: 1.14 },
+  XR: { cylinders: 8, limit: 8870, voice: 1.19, boost: 0.84, trim: 0.8, shift: 1.25 },
+  H1: { cylinders: 0, limit: 17300, voice: 1.32, boost: 1.19, trim: 0.56, shift: 0 },
 }
 export const engines = cars.map(c => voices[c.code])
 
-/** A two-revolution firing cycle. Each model has an exhaust pulse train
- * plus the lower intake harmonics. Slightly uneven firing prevents a flat
- * organ note at constant revs. Web Audio band-limits the resulting waveform. */
-function piston(ctx: BaseAudioContext, model: number, intake: boolean) {
+/** Web Audio band-limits both the H1 rotor pair and the two-revolution
+ * firing cycles used by the engines. Slightly uneven firing keeps each
+ * exhaust pulse train distinct from the lower intake harmonics. */
+function motorWave(ctx: BaseAudioContext, model: number, intake: boolean) {
   const { cylinders: n } = engines[model]
+  if (!n) {
+    // A low magnetic hum under a second, brighter rotor. Leave gaps
+    // between their harmonics so the pitch stays legible under boost.
+    const tones = intake
+      ? [0, 0, 0.33, 0, 0.52, 0, 0.21, 0, 0.085, 0, 0.044, 0, 0.016]
+      : [0, 0.82, 0.37, 0.31, 0, 0.14, 0.04, 0.074, 0, 0.048]
+    return ctx.createPeriodicWave(new Float32Array(tones.length), Float32Array.from(tones))
+  }
   const real = new Float32Array(97),
     imag = new Float32Array(97)
   for (let h = 1; h < real.length; h++) {
@@ -26,7 +37,7 @@ function piston(ctx: BaseAudioContext, model: number, intake: boolean) {
     // 90°, 180°, 270°, 180° firing intervals on the same 720° cycle.
     const phase = (h * Math.PI) / 4
     const bank =
-      n === 8 && !intake
+      cars[model].code === 'S9' && !intake
         ? Math.hypot(
             1 + Math.cos(phase) + Math.cos(3 * phase) + Math.cos(6 * phase),
             Math.sin(phase) + Math.sin(3 * phase) + Math.sin(6 * phase)
@@ -81,7 +92,7 @@ export class Powertrain {
 
   constructor(private readonly mixer: Mixer) {
     const { ctx, drive } = mixer
-    this.waves = engines.map((_, i) => [piston(ctx, i, false), piston(ctx, i, true)])
+    this.waves = engines.map((_, i) => [motorWave(ctx, i, false), motorWave(ctx, i, true)])
     this.throttle = gain(ctx, drive, 0)
     this.resonance = filter(ctx, this.throttle, 'lowpass', 1400, 0.3)
     const motor = saturate(ctx, this.resonance, 0.26, 1.72)
@@ -165,35 +176,38 @@ export class Powertrain {
       this.induction.setPeriodicWave(this.waves[this.model][1])
     }
     const engine = engines[this.model]
+    const bike = engine.cylinders === 0
     const speed = clamp(Math.abs(player.speed) / 92)
     const idle = phase === 'countdown'
     const pedal = idle ? 0.23 + 0.14 * Math.sin(now * 9.6) : player.throttle
     const gate = player.shiftTimer > 0.089 ? 0.37 : 1
-    const targetRpm = idle ? 0.19 + pedal * 0.35 : player.rpm
+    const targetRpm = idle ? (bike ? 0.19 : 0.19 + pedal * 0.35) : player.rpm
     const gas = player.powered
     this.rpm = damp(this.rpm || targetRpm, targetRpm, gate < 1 ? 52 : 27, dt)
     const rev = clamp(this.rpm, 0.137, 1)
     const frequency = (rev * engine.limit) / 120
     const flutter = 1 + 0.0024 * Math.sin(45 * now) + 0.0018 * Math.cos(79 * now)
     smoothParam(this.exhaust.frequency, frequency * flutter, now, 0.011)
-    smoothParam(this.induction.frequency, frequency * (0.996 + 0.0007 * Math.sin(29 * now)), now, 0.018)
+    const rotor = bike ? 1.01 + 0.034 * player.drift + 0.026 * Number(gas) : 0.996 + 0.0007 * Math.sin(29 * now)
+    smoothParam(this.induction.frequency, frequency * rotor, now, 0.018)
     smoothParam(this.resonance.frequency, (487 + 1410 * rev + 970 * pedal) * engine.voice, now)
     smoothParam(this.throttle.gain, engine.trim * (0.114 + 0.104 * pedal + 0.058 * rev) * gate, now, 0.022)
-    smoothParam(this.rasp.gain, rev * (0.112 + 0.37 * pedal), now)
-    smoothParam(this.combustion.gain, (0.109 + 0.136 * pedal + 0.083 * rev) * gate, now, 0.018)
+    smoothParam(this.rasp.gain, bike ? 0 : rev * (0.112 + 0.37 * pedal), now)
+    smoothParam(this.combustion.gain, bike ? 0 : (0.109 + 0.136 * pedal + 0.083 * rev) * gate, now, 0.018)
     smoothParam(this.exhaustNote.frequency, 82 + rev * engine.voice * 218 + 33 * pedal, now)
     smoothParam(this.spool.gain, engine.boost * (0.041 + 0.147 * pedal) * rev, now)
     smoothParam(this.turbo.frequency, 990 + rev * 1970 + speed * 350, now, 0.091)
 
     this.wind = damp(this.wind, speed, 11, dt)
-    smoothParam(this.asphalt.gain, Math.sqrt(speed) * 0.167, now)
+    smoothParam(this.asphalt.gain, bike ? 0 : Math.sqrt(speed) * 0.167, now)
     smoothParam(this.asphaltLoop.playbackRate, 0.35 + 1.41 * speed, now)
-    smoothParam(this.air.gain, this.wind ** 1.61 * 0.207, now)
-    smoothParam(this.airFilter.frequency, 538 + this.wind ** 2 * 2441, now)
+    const exposed = bike || isRoadster(this.model)
+    smoothParam(this.air.gain, this.wind ** 1.61 * (exposed ? 0.266 : 0.207), now)
+    smoothParam(this.airFilter.frequency, 538 + this.wind ** 2 * (exposed ? 3040 : 2441), now)
     smoothParam(this.boost.gain, gas ? 0.317 : 0, now, gas ? 0.042 : 0.133)
     const slip = Math.min(1, player.drift * 0.47 + Math.abs(player.slip) * 1.4 + player.brake * 0.34)
     const grip = smooth(0.085, 0.64, slip) * smooth(0.03, 0.4, speed)
-    smoothParam(this.drift.gain, grip * 0.48, now, 0.053)
+    smoothParam(this.drift.gain, bike ? 0 : grip * 0.48, now, 0.053)
     smoothParam(this.wheels.pan, player.steering * -0.41, now)
     smoothParam(this.slide.frequency, 583 + 620 * speed + 120 * grip + 63 * Math.sin(now * 29), now)
     this.tunnel = damp(this.tunnel, Number(race.track.inTunnel(player.s)), 8, dt)

@@ -18,7 +18,11 @@ Each finale uses 24 bars in the original song's tempo and key. In the order show
 
 `GameAudio` in `index.ts` creates a Web Audio context on the first user input. The race continues even if audio playback is unavailable. `graph.ts` manages master, music and effects levels, synthesizes rain and road noise, and handles tunnel echoes and peak limiting.
 
-`powertrain.ts` generates a distinct ignition waveform for each car. RPM determines pitch, throttle shapes exhaust and turbo sounds, speed drives road and wind noise, and lateral slip controls tire sounds. An opponent's direction, relative speed and distance determine stereo position, Doppler shift and volume respectively. `cues.ts` synthesizes sounds for menus, countdowns, turn warnings, slipstreams, driving techniques, knockout warnings, shifts, collisions and the finish.
+`powertrain.ts` gives each car a distinct ignition pattern. The Kaze RS has a turbocharged five-cylinder sound, the Astra S9 emphasizes one bank of a cross-plane V8 and the Lumen LM has a high-revving V12. The Mira SP uses a high-revving four-cylinder sound and the Cinder XR a turbo V8. RPM determines pitch, throttle shapes exhaust and turbo sounds, and lateral slip controls tire sounds.
+
+The Pulse H1 uses two sets of harmonics for its low magnetic hum and rotor sound. Sliding and boosting change the difference in frequency between them. There are no gear shifts, combustion sounds or tire squeals on the H1. Wind noise rises with speed in all three open cockpits.
+
+An opponent's direction, relative speed and distance determine stereo position, Doppler shift and volume respectively. `cues.ts` synthesizes sounds for menus, countdowns, turn warnings, slipstreams, driving techniques, knockout warnings, shifts, collisions and the finish.
 
 ## Rebuilding the soundtrack
 

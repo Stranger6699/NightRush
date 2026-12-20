@@ -1,5 +1,5 @@
 import { mix } from '../game/math'
-import { carbon, darkMetal, gap } from './carShell'
+import { alloy, carbon, darkMetal, gap } from './carShell'
 import type { Batch, Surface, V } from './mesh'
 
 export type Patch = (u: number, v: number, lift?: number) => V
@@ -17,7 +17,68 @@ export const lightCenters = [
   [0.77, 0.746],
   [0.706, 0.781],
   [0.694, 0.688],
+  [0.589, 0.702],
+  [0.711, 0.697],
 ] as const
+
+// SP. A single oval tail light echoes the front projector. A bright
+// chrome return and a shallow clear dome stand proud of the painted tail.
+export function roadsterLamps(b: Batch, face: Patch, lenses: Batch) {
+  const [x, y] = lightCenters[6]
+  const ring = (u: number, r: number, lift: number) => {
+    const a = Math.PI * 2 * u
+    const c = Math.cos(a),
+      s = Math.sin(a)
+    return face(
+      x + r * 0.189 * c * (1 + 0.163 * s * s),
+      y - 0.068 + r * (0.103 * s * (1 + 0.32 * c * c) + 0.013 * c),
+      lift
+    )
+  }
+  const band = (a: number, z: number, h: number, k: number, mat: Surface) =>
+    b.grid(36, 1, (u, v) => ring(u, mix(a, z, v), mix(h, k, v)), mat)
+  band(1, 0.965, -0.007, 0.013, gap)
+  band(0.965, 0.89, 0.013, 0.027, alloy)
+  band(0.89, 0.805, 0.027, 0.019, ruby)
+  band(0.805, 0.556, 0.019, 0.027, red)
+  band(0.744, 0.638, 0.024, 0.029, led)
+  band(0.556, 0.414, 0.027, 0.01, ruby)
+  band(0.414, 0.36, 0.01, 0.014, darkMetal)
+  b.grid(36, 3, (u, v) => ring(u, 0.36 - 0.359 * v, 0.014 + 0.007 * v * (2 - v)), reverse)
+  for (let i = -2; i <= 2; i++) {
+    const dx = i * 0.021
+    b.grid(1, 2, (u, v) => face(x + dx + 0.003 * u, y - 0.087 + 0.038 * v + 0.071 * dx, 0.022), darkMetal)
+  }
+  lenses.grid(36, 6, (u, v) => ring(u, 0.904 - 0.903 * v, 0.028 + 0.024 * v * (2 - v)), glass)
+}
+
+// XR. The two raked branches form an arrow. The inner branch narrows
+// into individual light bars and ends beside the reverse projector.
+export function spyderLamps(b: Batch, face: Patch, lenses: Batch) {
+  const [cx, cy] = lightCenters[7]
+  for (const high of [true, false]) {
+    const guide: Patch = (u, v, d = 0) => {
+      const x = mix(high ? 0.183 + 0.054 * v : 0.532 - 0.075 * v, 0.807 + 0.084 * v, u)
+      const y = high ? cy + (x - cx) * 0.07 : mix(0.582, 0.708, u)
+      return face(x, y + (v - 0.5) * (high ? 0.036 : 0.043), (high ? 0.039 : 0.028) + d)
+    }
+    b.grid(20, 2, guide, ruby)
+    for (const e of [0, 1]) {
+      b.grid(20, 1, (u, v) => guide(u, e, 0.002 - 0.027 * v), carbon)
+      b.grid(1, 3, (u, v) => guide(e, v, 0.002 - 0.027 * u), carbon)
+    }
+    b.grid(20, 1, (u, v) => guide(u, 0.109 + 0.782 * v, 0.005), red)
+    b.grid(20, 1, (u, v) => guide(u, 0.447 + 0.273 * v, 0.008), led)
+    lenses.grid(20, 4, (u, v) => guide(u, v, 0.005 + 0.013 * Math.sin(v * Math.PI)), glass)
+  }
+  for (let i = 0; i < 3; i++) {
+    const vane: Patch = (u, v, d = 0) =>
+      face(0.311 + 0.044 * i + 0.025 * u + 0.021 * v, 0.579 + 0.004 * i + v * 0.036, 0.025 + d)
+    b.grid(2, 2, vane, ruby)
+    b.grid(1, 2, (u, v) => vane(0.111 + 0.725 * u, v, 0.006), red)
+  }
+  b.grid(6, 2, (u, v) => face(0.206 + 0.083 * u + 0.021 * v, 0.578 + 0.034 * v, 0.024), reverse)
+}
 
 // RS. The middle row of each tower contains the reversing cells. The
 // remaining pixels turn the corner into a short guide on the hatch door.

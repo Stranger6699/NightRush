@@ -1015,14 +1015,16 @@
   .car-tabs {
     flex: none;
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 5px;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: clamp(2px, 0.9vw, 5px);
   }
   .car-tabs .icon-button {
     display: none;
   }
   .car-tab {
-    font-size: clamp(12px, 3vw, 15px);
+    font-size: clamp(11px, 3vw, 15px);
+    padding-inline: 0;
     height: clamp(37px, 5.1vh, 48px);
   }
   .garage-bottom .action {
@@ -1501,6 +1503,71 @@
   }
   .xp-summary {
     margin: 2.1vh 0 3.4vh;
+  }
+}
+/* Leave room for the decal selector above the nine vehicle tabs on short screens. */
+@media (max-height: 450px) and (min-aspect-ratio: 27/25), (max-height: 740px) and (max-aspect-ratio: 27/25) {
+  .garage-panel {
+    padding-block: 1px;
+  }
+  .garage .garage-panel h2 {
+    font-size: 23px;
+    line-height: 1.05;
+  }
+  .garage-meta {
+    margin-bottom: 1px;
+  }
+  .metrics {
+    margin-top: 4px;
+    padding-bottom: 4px;
+    row-gap: 2px;
+  }
+  .metrics > div > div {
+    mask-image: repeating-linear-gradient(90deg, black 0 calc(10% - 1px), transparent calc(10% - 1px) 10%);
+  }
+  .swatch-label {
+    margin: 5px 0 2px;
+    line-height: 1.15;
+  }
+  .swatch-label h3 {
+    font-size: 12px;
+  }
+  .styles-box .swatch-label:has(+ .segment) {
+    display: none;
+  }
+  .styles-box .segment {
+    margin-top: 6px;
+    padding: 2px;
+  }
+  .styles-box .segment button {
+    min-height: 32px;
+  }
+}
+@media (max-height: 355px) and (min-aspect-ratio: 27/25), (max-height: 612px) and (max-aspect-ratio: 27/25) {
+  .garage .garage-panel h2 {
+    font-size: 20px;
+  }
+  .metrics {
+    margin-top: 2px;
+    padding-bottom: 2px;
+  }
+  .metrics > div {
+    font-size: 11px;
+    line-height: 1.2;
+  }
+  .swatch-label {
+    margin: 4px 0 1px;
+  }
+  .swatch-label:has(+ .underlights, + .wheel-grid) b {
+    display: none;
+  }
+  .styles-box .segment {
+    margin-top: 4px;
+    padding: 1px;
+  }
+  .styles-box .segment button {
+    min-height: 28px;
+    font-size: 12px;
   }
 }
 @media (max-width: 365px) and (max-aspect-ratio: 27/25) {

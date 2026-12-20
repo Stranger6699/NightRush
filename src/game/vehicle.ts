@@ -1,4 +1,4 @@
-import { cars } from './catalog'
+import { cars, isHoverBike } from './catalog'
 import { angleDiff, clamp, damp, mix, smooth, wrap, TAU } from './math'
 import type { Track } from './track'
 import { burstDuration, draftLine, dreamLines, racingLine, strategies, wakeStrength } from './strategy'
@@ -166,7 +166,8 @@ export class Vehicle {
     return this.spec.halfLength
   }
   get halfWidth() {
-    return 1.03
+    const spec = this.spec
+    return 'halfWidth' in spec ? spec.halfWidth : 1.03
   }
   constructor(
     readonly track: Track,
@@ -249,6 +250,7 @@ export class Vehicle {
   step(dt: number, input: Input, assist: number, emit: Emit, partialRoad = false) {
     const road = this.track.at(this.s)
     const spec = this.spec
+    const hovering = isHoverBike(this.model)
     const top = spec.top / 3.6
     const v = Math.abs(this.speed)
     const prev = this.speed
@@ -263,7 +265,8 @@ export class Vehicle {
     this.shiftTimer -= dt
     const targetSteer = clamp(input.steer, -1, 1)
     const centering = !targetSteer || targetSteer * this.steering < 0
-    this.steering = damp(this.steering, targetSteer, centering ? 14 : 8.4 * (input.steerRate ?? 1), dt)
+    const response = hovering ? 10.3 : 8.4
+    this.steering = damp(this.steering, targetSteer, centering ? 14 : response * (input.steerRate ?? 1), dt)
     this.recovery = Math.max(this.recovery * Math.exp(-dt * 1.92), clamp(Math.abs(targetSteer) * 1.5))
     const angle = angleDiff(road.yaw, this.heading)
     const hand = input.handbrake && this.speed > 9
@@ -302,7 +305,8 @@ export class Vehicle {
     // comes to a stop first; holding it while stationary engages reverse.
     const gas = power ? 1 : this.throttle
     const drive = this.speed < 0 ? 26 : spec.thrust * (1 - 0.44 * (v / top) ** 1.55)
-    const coast = gas || pedal ? 0 : 4.8
+    // The lift jets leave less rolling resistance on a trailing throttle.
+    const coast = gas || pedal ? 0 : hovering ? 3.2 : 4.8
     const drag = spec.thrust * 0.54 * (v / top) ** 2 + coast
     const grade = v > 1 ? 7.5 * Math.sin(road.pitch) * Math.cos(angle) : 0
     this.reverseHold = pedal && !input.gas && this.speed <= 0 ? this.reverseHold + dt : 0
@@ -342,12 +346,12 @@ export class Vehicle {
       : 0
     this.heading = wrap(this.heading + this.yawRate * dt, TAU)
     const slip = this.steering * (0.046 + this.drift * 0.51 * spec.slide) * moving
-    this.slip = damp(this.slip, slip, 6.5, dt)
+    this.slip = damp(this.slip, slip, hovering ? 8.25 : 6.5, dt)
     this.lean = damp(this.lean, this.yawRate * v * 0.0009, 8, dt)
     this.suspension = damp(this.suspension, clamp((this.speed - prev) / dt, -25, 20) * 0.0013, 6, dt)
     this.x += Math.sin(this.heading) * this.speed * dt
     this.z -= Math.cos(this.heading) * this.speed * dt
-    this.spin += (this.speed * dt) / 0.352
+    if (!hovering) this.spin += (this.speed * dt) / 0.352
     // Reprojecting a parked car onto the sampled spline introduces a small
     // offset error. Keep a stopped car exactly on a legal gap boundary.
     const { s, offset, p } =
@@ -384,6 +388,14 @@ export class Vehicle {
     }
     const allowPads = !pedal && !stopping
     if (allowPads && !partialRoad) this.boostPads(emit)
+    if (hovering) {
+      // Direct drive. The tachometer shows continuous motor load and never
+      // cuts thrust for a gear change. Keep direction for reverse lights.
+      this.gear = this.speed < -0.4 ? -1 : 1
+      this.shiftTimer = 0
+      this.rpm = damp(this.rpm, clamp(0.15 + 0.68 * (v / top) + 0.095 * gas + 0.12 * Number(power)), 10, dt)
+      return allowPads
+    }
     let gear = this.speed < -0.4 ? -1 : Math.max(1, this.gear)
     if (gear > 0) {
       while (gear < 6 && this.speed / top > ratios[gear - 1]) gear++

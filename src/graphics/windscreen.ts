@@ -3,6 +3,7 @@ import { clamp, mix, smooth } from '../game/math'
 import type { canopy } from './carCabin'
 import { profiles } from './carProfile'
 import { darkMetal, rubber } from './carShell'
+import { hoverScreen } from './hoverBike'
 import { wipers } from './interior'
 import { sub, type Batch, type Surface, type V } from './mesh'
 
@@ -41,11 +42,11 @@ export function windscreen(model: number, { pane, front }: ReturnType<typeof can
     return new Vector4(p[0], along(p), angle, reach)
   }
   const spindles = [
-    spindle(0.021, [0.124, 0.217, 0.098, 0.122, 0.042, 0.199][model], 0.63),
+    spindle(0.021, [0.124, 0.217, 0.098, 0.122, 0.042, 0.199, 0.134, 0.203][model], model === 6 ? 0.58 : 0.63),
     spindle(
       0.727,
-      [-0.105, -0.194, -0.078, -0.101, -0.027, -0.18][model],
-      [0.56, 0.57, 0.533, 0.548, 0.55, 0.571][model]
+      [-0.105, -0.194, -0.078, -0.101, -0.027, -0.18, -0.114, -0.177][model],
+      [0.56, 0.57, 0.533, 0.548, 0.55, 0.571, 0.508, 0.56][model]
     ),
   ]
   const glass = new Vector4(width, height, 0.046, 0.081)
@@ -53,6 +54,23 @@ export function windscreen(model: number, { pane, front }: ReturnType<typeof can
 }
 
 type Screen = ReturnType<typeof windscreen>
+
+// The H1 has a small, tapered deflector. Its exposed upper edge sheds
+// droplets into the slipstream. There are no blades or rear pane.
+export function bikeWindscreen() {
+  const height = Math.hypot(...sub(hoverScreen(1, 0.5), hoverScreen(0, 0.5)))
+  const width = 2 * hoverScreen(0, 1)[0]
+  const glass = new Vector4(width, height, 0, 0)
+  const point = (x: number, y: number) => {
+    const v = 0.5 + x / width
+    const u = y / height
+    return {
+      position: hoverScreen(u, v),
+      mask: smooth(0, 0.05, Math.min(u, 1 - u, v, 1 - v)),
+    }
+  }
+  return { point, glass, spindles: [new Vector4(), new Vector4()] }
+}
 
 // Looking back through the rear window reverses lateral coordinates. The
 // glass follows the rear roof stations, including the smaller VX aperture.

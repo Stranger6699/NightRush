@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { trackFor } from '../src/game/track'
-import { Race, STEP } from '../src/game/race'
+import { Race, SAMPLE_RATE, STEP } from '../src/game/race'
 import { cars, courses, type Mode } from '../src/game/catalog'
 import { idleInput } from '../src/game/vehicle'
 import { testDriver } from './driver'
@@ -73,6 +73,30 @@ test('time trial ghost reproduces an identical run within sampling error', () =>
     if (replay.ghostActive) assert.ok(Math.abs(replay.ghost!.s - s) < 0.55)
   }
   assert.equal(replay.result?.total, r.result.total)
+})
+
+test('a five-field H1 ghost banks through yaw wrap in either direction without a full roll', () => {
+  const model = cars.findIndex(car => car.code === 'H1')
+  for (const direction of [-1, 1]) {
+    const [a, b] = direction > 0 ? [6270, 17] : [17, 6270]
+    const race = new Race(setup('time'), 0, {
+      model,
+      time: 2 / SAMPLE_RATE,
+      samples: [0, 0, a, 500, 1, 333, 0, b, 500, 0, 666, 0, b, 500, 0],
+    })
+    race.step(idleInput())
+    const bike = race.ghost!
+    const bank = direction * bike.lean
+    assert.ok(bank > 0 && bank < 0.002)
+    assert.ok(bike.boosting)
+    for (let i = 0; i < 7; i++) race.step(idleInput())
+    const peak = direction * bike.lean
+    assert.ok(peak > 0.007 && peak < 0.01)
+    for (let i = 0; i < 3; i++) race.step(idleInput())
+    assert.ok(direction * bike.lean > bank && direction * bike.lean < peak)
+    assert.equal(bike.spin, 0)
+    assert.equal(bike.boosting, false)
+  }
 })
 
 test('drifting earns score, chains bank once, results cannot keep ticking', () => {

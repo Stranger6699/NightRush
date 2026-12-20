@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import { Heat } from '../server/race'
 import { cars } from '../src/game/catalog'
 import { STEP } from '../src/game/race'
@@ -268,9 +268,12 @@ test('malformed restoration and missing recovery data never reach vehicle integr
   assert.equal(parseServer(JSON.stringify(payload)), undefined)
 })
 
-test('five live clients finish with identical standings after a downlink stall', t => {
+test('five live clients finish with identical standings after a downlink stall', t => checkStandings(t, 1))
+test('the mixed S9, LM, SP, XR and H1 field also agrees after a downlink stall', t => checkStandings(t, 4))
+
+function checkStandings(t: TestContext, first: number) {
   const setup: Setup = { ...defaultSetup, laps: 1 }
-  const members = roster.map((m, i) => ({ ...m, car: carIds[i + 1] }))
+  const members = roster.map((m, i) => ({ ...m, car: carIds[i + first] }))
   for (const rtt of [30, 100, 200]) {
     const heat = new Heat('multi', 3000, setup, members)
     const clients = members.map(m => ({
@@ -351,4 +354,4 @@ test('five live clients finish with identical standings after a downlink stall',
       })
     )
   }
-})
+}

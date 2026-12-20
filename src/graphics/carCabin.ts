@@ -1,6 +1,8 @@
+import { isRoadster } from '../game/catalog'
 import { clamp, mix, smooth, TAU } from '../game/math'
 import { cabinMounts, helmetRadii, mirrorMount, wheelMount, wheelProfile } from './carProfile'
-import { carbon, curve, darkMetal, gap, mirror, paint, rubber, type Shell } from './carShell'
+import { alloy, carbon, curve, darkMetal, gap, mirror, paint, rubber, type Shell } from './carShell'
+import { helmetTrim, openInterior, openSeat, suitedDriver } from './roadsterCabin'
 import { windscreen, wiperBlades } from './windscreen'
 import { mul, type Batch, type Surface, type V } from './mesh'
 
@@ -17,7 +19,7 @@ export function canopy(s: Shell) {
     height: H,
     roof: [wind, a, b, trunk],
   } = p
-  const wedge = m === 1 || m === 5,
+  const wedge = m === 1 || m === 5 || m === 7,
     classic = m === 2,
     hatch = m === 3
   const apex = mix(a, b, hatch ? 0.29 : classic ? 0.54 : 0.43)
@@ -68,6 +70,8 @@ function roof(b: Batch, windows: Batch, s: Shell, shape: ReturnType<typeof canop
     },
   } = s
   const { pane } = shape
+  const open = isRoadster(m)
+  const frame: Surface = m === 6 ? alloy : m === 7 ? carbon : paint
   const span = (
     batch: Batch,
     start: number,
@@ -88,7 +92,7 @@ function roof(b: Batch, windows: Batch, s: Shell, shape: ReturnType<typeof canop
         const [x, y, z] = pane(mix(lo, hi, u), d)
         return [x + d * (0.002 * v - 0.009 * v * v), y - 0.014 * v, z]
       },
-      paint
+      frame
     )
   }
   const windshield = (lo: number, hi: number, front: boolean) => {
@@ -96,7 +100,7 @@ function roof(b: Batch, windows: Batch, s: Shell, shape: ReturnType<typeof canop
     const seal = edge + border
     span(windows, u0, u1, -edge, edge, 16, columns, front || m === 1 || m === 5 ? glass : heated)
     span(b, lo, u0, -edge, edge, 2, columns, rubber)
-    span(b, u1, hi, -edge, edge, 2, columns, rubber)
+    if (!open) span(b, u1, hi, -edge, edge, 2, columns, rubber)
     for (const d of [-1, 1]) {
       for (const [z0, z1, n] of [
         [lo, u0, 2],
@@ -104,12 +108,28 @@ function roof(b: Batch, windows: Batch, s: Shell, shape: ReturnType<typeof canop
         [u1, hi, 2],
       ]) {
         span(b, z0, z1, d * edge, d * seal, n, 1, rubber)
-        span(b, z0, z1, d * seal, d, n, front ? 3 : 5, paint)
-        fold(z0, z1, d, n)
+        span(b, z0, z1, d * seal, d, n, front ? 3 : 5, frame)
+        if (open) {
+          // Return the exposed sides to the pane. There is no door glass
+          // above the shoulder, so both sides of the A-pillars are visible.
+          const rail = (u: number) => mix(z0, z1, u)
+          b.grid(n, 1, (u, v) => pane(rail(u), d, -0.022 * v), frame)
+          b.grid(n, 1, (u, v) => pane(rail(u), d * edge, -0.022 * v), rubber)
+          b.grid(n, 3, (u, v) => pane(rail(u), d * mix(edge, 1, v), -0.022), rubber)
+        } else fold(z0, z1, d, n)
       }
     }
   }
   windshield(wind, a, true)
+  if (open) {
+    const { edge, columns, end } = shape.front
+    const lip = (u: number) => 0.004 * (1 - (2 * u - 1) ** 8)
+    b.grid(columns, 2, (u, v) => pane(mix(end, a, v), (2 * u - 1) * edge, lip(u) * v), frame)
+    b.grid(columns, 2, (u, v) => pane(mix(end, a, v), (2 * u - 1) * edge, -0.022 * v), rubber)
+    b.grid(columns, 2, (u, v) => pane(a, (2 * u - 1) * edge, mix(-0.022, lip(u), v)), frame)
+    for (const d of [-1, 1]) b.grid(4, 2, (u, v) => pane(a, d * mix(edge, 1, u), -0.022 * v), frame)
+    return
+  }
   windshield(back, trunk, false)
   span(b, a, back, -1, 1, 14, 32, m === 5 ? carbon : paint)
   for (const d of [-1, 1]) {
@@ -230,33 +250,48 @@ export function rearMirrorMount(shape: ReturnType<typeof canopy>, model: number)
 // own cockpit, and the same parked car in the showroom has empty seats.
 function driver(b: Batch, s: Shell, wheelY: number, wheelZ: number) {
   const { m } = s
+  const open = isRoadster(m)
   const [x, y, z] = cabinMounts[m].helmet
   const [rx, ry, rz] = helmetRadii
   const suit: Surface = [0x1c222e, 24]
-  const shell: Surface = [0x9aa2ae, 24]
+  const shell: Surface = [m === 6 ? 0xd9d8c7 : m === 7 ? 0x4b5264 : 0x9aa2ae, 24]
   const visor: Surface = [0x0a1423, 25]
-  const stripe: Surface = [[0x2e637d, 0xc53e48, 0x3755a0, 0x17b792, 0xe8581a, 0x9448d1][m], 24]
+  const stripe: Surface = [[0x2e637d, 0xc53e48, 0x3755a0, 0x17b792, 0xe8581a, 0x9448d1, 0x27bbbb, 0xe3ee1b][m], 24]
   const cap = (a: number, t: number, lift = 0): V => {
     const r = Math.cos(t),
       h = Math.sin(t)
     const jaw = smooth(-0.06, -0.64, h) * Math.max(0, Math.cos(a)) ** 3
-    return [x + (rx + lift) * r * Math.sin(a), y + ry * h, z - (rz + lift) * r * Math.cos(a) - 0.047 * jaw]
+    return [
+      x + (rx + lift) * r * Math.sin(a),
+      y + (ry + (open ? lift : 0)) * h,
+      z - (rz + lift) * r * Math.cos(a) - 0.047 * jaw,
+    ]
   }
-  b.grid(20, 12, (u, v) => cap(u * TAU, mix(-1.12, 1.483, v)), shell)
+  const steps = open ? 24 : 20
+  b.grid(steps, 12, (u, v) => cap(u * TAU, mix(-1.12, 1.483, v)), shell)
   for (const t of [-1.12, 1.483])
-    for (let i = 0; i < 20; i++) {
-      b.tri(cap((i * TAU) / 20, t), cap(((i + 1) * TAU) / 20, t), [x, y + ry * Math.sign(t), z], suit)
+    for (let i = 0; i < steps; i++) {
+      b.tri(
+        cap((i * TAU) / steps, t),
+        cap(((i + 1) * TAU) / steps, t),
+        [x, y + ry * Math.sign(t), z],
+        open && t > 0 ? shell : suit
+      )
     }
   const shield = (u: number, v: number, lift: number) => {
     const a = u * 2 - 1
-    return cap(a * 1.325, mix(-0.09 + 0.172 * a * a, 0.455 - 0.064 * a * a, v), lift)
+    return cap(a * 1.325, mix((open ? -0.16 : -0.09) + 0.172 * a * a, 0.455 - 0.064 * a * a, v), lift)
   }
   b.grid(14, 4, (u, v) => shield(u, v, 0.008), visor)
   for (const e of [0, 1]) b.grid(14, 1, (u, v) => shield(u, e + 0.089 * (2 * e - 1) * v, 0.008 - 0.011 * v), suit)
-  b.grid(20, 1, (u, v) => cap(TAU * u, -0.519 + 0.118 * v, 0.003), stripe)
-  b.grid(10, 5, (u, v) => cap((u - 0.5) * 0.32, mix(0.51, 1.479, v), 0.003), stripe)
+  if (open) helmetTrim(b, m, cap, suit, stripe)
+  else {
+    b.grid(20, 1, (u, v) => cap(TAU * u, -0.519 + 0.118 * v, 0.003), stripe)
+    b.grid(10, 5, (u, v) => cap((u - 0.5) * 0.32, mix(0.51, 1.479, v), 0.003), stripe)
+  }
   // Collar, shoulders and gauntlets follow the wheel and seat in each car.
   const shoulderZ = cabinMounts[m].eye[2] + 0.025
+  if (open) suitedDriver(b, m, shoulderZ, suit, stripe)
   const { radius, tilt } = wheelMount(m)
   b.tube([x, y - 0.267, shoulderZ], [x, y - 0.082, z], 0.126, suit, 10, 0.083)
   b.tube([x - 0.158, y - 0.238, shoulderZ], [x + 0.158, y - 0.238, shoulderZ], 0.101, suit, 10)
@@ -266,6 +301,29 @@ function driver(b: Batch, s: Shell, wheelY: number, wheelZ: number) {
     const elbow: V = [x + 0.206 * d, (shoulder[1] + hand[1]) / 2 - 0.145, (shoulderZ + hand[2]) / 2 + 0.02]
     b.tube(shoulder, elbow, 0.077, suit, 8, 0.064)
     b.tube(elbow, hand, 0.064, suit, 8, 0.037)
+    if (open) {
+      const sleeve = (t: number): V => [
+        mix(shoulder[0], elbow[0], t),
+        mix(shoulder[1], elbow[1], t),
+        mix(shoulder[2], elbow[2], t),
+      ]
+      const cuff = (t: number): V => [
+        mix(elbow[0], hand[0], t),
+        mix(elbow[1], hand[1], t),
+        mix(elbow[2], hand[2], t),
+      ]
+      b.tube(sleeve(0.224), sleeve(0.311), 0.077, stripe, 8, 0.075, false)
+      b.tube(cuff(0.683), cuff(0.93), 0.051, suit, 8, 0.043)
+      b.tube(cuff(0.69), cuff(0.747), 0.053, stripe, 8, 0.051, false)
+      b.tube(
+        [hand[0], hand[1] - 0.01, hand[2] + 0.015],
+        [hand[0] - d * 0.039, hand[1] + 0.012, hand[2] + 0.018],
+        0.024,
+        suit,
+        8,
+        0.015
+      )
+    }
     b.tube(
       [hand[0], hand[1] - 0.043, hand[2]],
       [hand[0] - d * 0.02, hand[1] + 0.039, hand[2]],
@@ -282,9 +340,10 @@ function driver(b: Batch, s: Shell, wheelY: number, wheelZ: number) {
 // driver's shoulder. The thinner head pad reclines behind the helmet.
 export function seatProfile(s: Shell, shape: ReturnType<typeof canopy>, d: number) {
   const x = d * 0.35
-  const z = [0.237, 0.087, 0.275, 0.218, 0.313, 0.134][s.m]
+  const z = [0.237, 0.087, 0.275, 0.218, 0.313, 0.134, 0.261, 0.126][s.m]
   const recline = 0.096
-  const h = Math.min(s.p.height - 0.122, shape.pane(z + 0.148 + recline, 0.737)[1] - 0.037)
+  const height = s.p.height - 0.122
+  const h = isRoadster(s.m) ? height : Math.min(height, shape.pane(z + 0.148 + recline, 0.737)[1] - 0.037)
   const crown: V = [x, h + 0.009, z + 0.114 + recline]
   const point = (u: number, v: number, lift = 0): V => {
     const a = u * TAU
@@ -304,7 +363,7 @@ export function seatProfile(s: Shell, shape: ReturnType<typeof canopy>, d: numbe
   return { x, z, h, crown, point }
 }
 
-function interior(b: Batch, s: Shell, shape: ReturnType<typeof canopy>) {
+function closedInterior(b: Batch, s: Shell, shape: ReturnType<typeof canopy>) {
   const {
     m,
     p: {
@@ -348,6 +407,10 @@ function interior(b: Batch, s: Shell, shape: ReturnType<typeof canopy>) {
     },
     dark
   )
+}
+
+function controls(b: Batch, s: Shell, shape: ReturnType<typeof canopy>) {
+  const { m } = s
   const { eye } = cabinMounts[m]
   const mount = wheelMount(m)
   const y = eye[1] + mount.y,
@@ -364,8 +427,26 @@ function interior(b: Batch, s: Shell, shape: ReturnType<typeof canopy>) {
     },
     rubber
   )
-  b.beam([eye[0] - mount.radius, y, z], [eye[0] + mount.radius, y, z], 0.027, 0.029, dark)
-  b.box(eye[0], y, z, 0.112, 0.085, 0.044, rubber)
+  const dark: Surface = [0x272733, 3]
+  if (isRoadster(m)) {
+    const spoke = m === 6 ? alloy : carbon
+    const boss: V = [eye[0], y, z - 0.025]
+    for (const a of [0.064, Math.PI - 0.064, Math.PI * 1.5]) {
+      const [px, py, pz] = point(a, 0)
+      const end: V = [
+        eye[0] + 0.9 * px * scale,
+        y + (py * cos - pz * sin) * scale,
+        z + (py * sin + pz * cos) * scale,
+      ]
+      b.beam(boss, end, 0.024, 0.017, spoke)
+    }
+    b.tube(boss, [eye[0], y, z + 0.009], 0.054, darkMetal, 12, 0.048)
+    b.tube([eye[0], y, z + 0.009], [eye[0], y, z + 0.017], 0.027, spoke, 12, 0.022)
+    b.tube(boss, [eye[0], y - 0.071, z - 0.239], 0.039, rubber, 12, 0.061)
+  } else {
+    b.beam([eye[0] - mount.radius, y, z], [eye[0] + mount.radius, y, z], 0.027, 0.029, dark)
+    b.box(eye[0], y, z, 0.112, 0.085, 0.044, rubber)
+  }
   driver(b, s, y, z)
   const { stem, anchor, t, q, mount: mirror } = rearMirrorMount(shape, m)
   b.tube(stem, anchor, 0.008, rubber, 12, 0.009)
@@ -479,7 +560,13 @@ function exterior(b: Batch, s: Shell, shape: ReturnType<typeof canopy>) {
 export function cabin(b: Batch, windows: Batch, s: Shell) {
   const shape = canopy(s)
   roof(b, windows, s, shape)
-  for (const d of [-1, 1]) sideGlass(b, windows, s, shape, d)
-  interior(b, s, shape)
+  if (isRoadster(s.m)) {
+    openInterior(b, s)
+    for (const d of [-1, 1]) openSeat(b, s.m, seatProfile(s, shape, d))
+  } else {
+    for (const d of [-1, 1]) sideGlass(b, windows, s, shape, d)
+    closedInterior(b, s, shape)
+  }
+  controls(b, s, shape)
   exterior(b, s, shape)
 }

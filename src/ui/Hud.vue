@@ -4,7 +4,7 @@ import { Timer, Trophy, Wind, Siren, AlertTriangle, LifeBuoy } from '@lucide/vue
 import { useSession } from '../session'
 import { isEnglish, label, playerName, t } from '../i18n'
 import { clamp, intText, timeText, two } from '../game/math'
-import { paints } from '../game/catalog'
+import { isHoverBike, paints } from '../game/catalog'
 import { cutTimes, lastCut } from '../game/race'
 import { bestFor } from '../game/profile'
 import { keyLabel } from '../game/keyBindings'
@@ -343,6 +343,7 @@ function secondaryTap(e: PointerEvent) {
         :speed="hud.speed"
         :rpm="hud.rpm"
         :gear="hud.gear"
+        :direct-drive="isHoverBike(race.player.model)"
         :nitro="hud.nitro"
         :boost="hud.boost"
         :draft="hud.draft"

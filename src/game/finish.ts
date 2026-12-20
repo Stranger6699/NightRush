@@ -1,4 +1,5 @@
 import { angleDiff, clamp, damp, smooth } from './math'
+import { isHoverBike } from './catalog'
 import { Race, STEP } from './race'
 import type { Vehicle } from './vehicle'
 
@@ -70,6 +71,6 @@ export class FinishDrive {
     car.steering = damp(car.steering, next.curvature * 9, 8, STEP)
     car.lean = damp(car.lean, (turn / STEP) * speed * 0.0009, 8, STEP)
     car.suspension = damp(car.suspension, 0, 6, STEP)
-    car.spin += (speed * STEP) / 0.352
+    if (!isHoverBike(car.model)) car.spin += (speed * STEP) / 0.352
   }
 }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { chromium, type Page } from 'playwright-core'
 import { startServer } from '../server/host'
 import { defaultProfile, profileKey } from '../src/game/profile'
+import { carIds } from '../src/net/protocol'
 
 const server = await startServer({ host: '127.0.0.1', port: 0, webPort: 0, publicUrl: 'wss://race.example.org/ws' })
 const browser = await chromium.launch({
@@ -70,13 +71,19 @@ try {
   await guest.locator('.net-code').fill(code)
   await click(guest, 'Join room')
   await guest.locator('.net-banner').waitFor()
-  for (const page of pages) assert.equal(await page.locator('.net-cars button').count(), 6)
+  for (const page of pages) assert.equal(await page.locator('.net-cars button').count(), carIds.length)
   await click(host, '逐影 RS')
   await guest.locator('.net-member').filter({ hasText: 'RS' }).waitFor()
   await click(host, '焰星 S9')
   await click(guest, 'LUMEN LM')
   await guest.locator('.net-member').filter({ hasText: 'S9' }).waitFor()
   await host.locator('.net-member').filter({ hasText: 'LM' }).waitFor()
+  await click(host, '晴岚 SP')
+  await guest.locator('.net-member').filter({ hasText: 'SP' }).waitFor()
+  await click(host, '流火 XR')
+  await click(guest, 'PULSE H1')
+  await guest.locator('.net-member').filter({ hasText: 'XR' }).waitFor()
+  await host.locator('.net-member').filter({ hasText: 'H1' }).waitFor()
   const background = () => guest.locator('.net-banner').evaluate(el => getComputedStyle(el).backgroundImage)
   const circuit = await background()
   assert.match(circuit, /covers\/track-0\.webp/)

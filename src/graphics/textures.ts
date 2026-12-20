@@ -62,6 +62,93 @@ export function asphaltMap() {
   return map
 }
 
+// Keep each graphic legible down to the size of a door in the chase camera.
+// The SP carries an enamel oval with pinstripes running into a winged badge.
+function roadsterPanel(c: CanvasRenderingContext2D, number: string) {
+  const paper = '#fff0cf',
+    wine = '#47162a'
+  for (const [radius, color] of [
+    [165, wine],
+    [154, paper],
+    [140, wine],
+    [134, paper],
+  ] as const) {
+    c.fillStyle = color
+    c.beginPath()
+    c.ellipse(192, 158, radius * 1.07, radius * 0.91, -0.19, 0, Math.PI * 2)
+    c.fill()
+  }
+  c.fillStyle = wine
+  c.font = '900 italic 210px "Barlow Condensed", Impact'
+  c.fillText(number, 183, 229, 230)
+  c.translate(678, 158)
+  for (const sign of [-1, 1]) {
+    c.save()
+    c.scale(sign, 1)
+    for (let i = 0; i < 3; i++) {
+      c.fillStyle = i === 1 ? paper : wine
+      c.beginPath()
+      c.moveTo(120, -44 + i * 34)
+      c.lineTo(320 - i * 28, -71 + i * 44)
+      c.lineTo(292 - i * 28, -39 + i * 40)
+      c.lineTo(120, -21 + i * 34)
+      c.fill()
+    }
+    c.restore()
+  }
+  c.fillStyle = paper
+  c.strokeStyle = wine
+  c.lineWidth = 10
+  c.beginPath()
+  c.ellipse(0, 0, 169, 86, 0, 0, Math.PI * 2)
+  c.fill()
+  c.stroke()
+  c.fillStyle = wine
+  c.font = '900 italic 86px "Exo 2", Arial'
+  c.fillText('MIRA', -4, 30, 250)
+}
+
+function thrustPanel(c: CanvasRenderingContext2D, car: (typeof cars)[number]) {
+  const bike = car.code === 'H1'
+  const accent = bike ? '#42f6fb' : '#ff4a2a'
+  c.transform(1, 0, -0.2, 1, 72, 0)
+  c.fillStyle = '#111626'
+  c.beginPath()
+  c.moveTo(0, 24)
+  c.lineTo(310, 24)
+  c.lineTo(362, 64)
+  c.lineTo(949, 64)
+  c.lineTo(949, 190)
+  c.lineTo(841, 255)
+  c.lineTo(330, 255)
+  c.lineTo(287, 294)
+  c.lineTo(0, 294)
+  c.fill()
+  c.fillStyle = accent
+  c.font = '900 275px "Barlow Condensed", Impact'
+  c.fillText(car.number, 155, 252, 266)
+  c.fillStyle = '#fff'
+  c.font = '900 142px "Exo 2", Arial'
+  c.fillText(car.make, 630, 192, 561)
+  c.strokeStyle = accent
+  c.lineWidth = 12
+  c.beginPath()
+  c.moveTo(346, 224)
+  if (bike) {
+    c.lineTo(508, 224)
+    c.lineTo(545, 195)
+    c.lineTo(589, 267)
+    c.lineTo(631, 213)
+    c.lineTo(663, 224)
+  } else {
+    c.lineTo(603, 224)
+    c.lineTo(656, 272)
+    c.lineTo(733, 224)
+  }
+  c.lineTo(847, 224)
+  c.stroke()
+}
+
 // Lower 318 px of the same atlas as the plate and sidewall. Keep a clear
 // border so the mip levels do not bleed onto the edges of the door.
 function racePanel(c: CanvasRenderingContext2D, car: (typeof cars)[number]) {
@@ -72,6 +159,8 @@ function racePanel(c: CanvasRenderingContext2D, car: (typeof cars)[number]) {
   const flash = rally ? '#d9ff19' : muscle ? '#ff5227' : '#ff3491'
   c.translate(0, 194)
   c.textAlign = 'center'
+  if (car.code === 'SP') return roadsterPanel(c, car.number)
+  if (car.code === 'XR' || car.code === 'H1') return thrustPanel(c, car)
   if (muscle) {
     // Concentric pinstripes around a vintage roundel.
     for (const [r, color] of [

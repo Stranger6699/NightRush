@@ -37,7 +37,7 @@ test('upgrading a three-car garage preserves the old slots and saves each new ca
   const p = loadProfile(false, disk)
   assert.deepEqual(
     cars.map(c => c.code),
-    ['R7', 'VX', 'GT', 'RS', 'S9', 'LM']
+    ['R7', 'VX', 'GT', 'RS', 'S9', 'LM', 'SP', 'XR', 'H1']
   )
   assert.deepEqual({ ...p, garage: p.garage.slice(0, 3) }, old)
   assert.deepEqual(p.garage.slice(3), defaultProfile().garage.slice(3))
@@ -45,6 +45,31 @@ test('upgrading a three-car garage preserves the old slots and saves each new ca
     p.car = i
     p.cup = { ...old.cup, model: i }
     p.garage[i] = { paint: i, glow: i - 1, decals: 2, wheels: i - 2 }
+    assert.ok(saveProfile(p, disk))
+    assert.deepEqual(loadProfile(false, disk), p)
+  }
+})
+
+test('upgrading six saved slots keeps the LM season and independent roadster and thruster finishes', () => {
+  const disk = memory()
+  const old = defaultProfile()
+  old.garage = old.garage.slice(0, 6)
+  old.garage[5] = { paint: 9, glow: 0, decals: 2, wheels: 3 }
+  old.car = 5
+  old.cup = { model: 5, difficulty: 2, rounds: [[5, 1, 4, 3, 0, 2]] }
+  old.records['0-time'] = { time: 34, value: 34, car: 4, date: 123, medal: 3 }
+  assert.ok(saveProfile(old, disk))
+  const p = loadProfile(false, disk)
+  assert.deepEqual({ ...p, garage: p.garage.slice(0, 6) }, old)
+  assert.deepEqual(p.garage.slice(6), [
+    { paint: 7, glow: 1, wheels: 1, decals: 1 },
+    { paint: 1, glow: 3, wheels: 2, decals: 1 },
+    { paint: 4, glow: 5, wheels: 2, decals: 1 },
+  ])
+  for (const model of [6, 7, 8]) {
+    p.car = model
+    p.cup = { ...old.cup, model }
+    p.garage[model] = { paint: model, glow: 0, decals: 2, wheels: model - 6 }
     assert.ok(saveProfile(p, disk))
     assert.deepEqual(loadProfile(false, disk), p)
   }

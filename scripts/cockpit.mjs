@@ -6,6 +6,7 @@ import { chromium } from 'playwright-core'
 import { createServer } from 'vite'
 
 const shots = process.argv.includes('--shots')
+const selected = process.argv.filter(arg => arg.startsWith('--car=')).map(arg => Number(arg.slice(6)))
 const output = '.qa/cockpit/driver'
 const sizes = [
   [1280, 720],
@@ -24,7 +25,7 @@ async function setup() {
   const { cockpitSeats, shoulderCheck } = await import('/graphics/interior.ts')
   const { defaultProfile } = await import('/game/profile.ts')
   const { Race } = await import('/game/race.ts')
-  const { cars } = await import('/game/catalog.ts')
+  const { cars, isHoverBike, isRoadster } = await import('/game/catalog.ts')
   const { FloatType, Matrix4, ShaderMaterial, Points, Raycaster, Vector2, Vector3, WebGLRenderTarget } =
     window.THREE
   const profile = defaultProfile()
@@ -38,7 +39,7 @@ async function setup() {
   const gpu = game.output.renderer
   if (!gpu.extensions.has('EXT_color_buffer_float')) throw Error('Projection test needs floating-point targets')
   const target = new WebGLRenderTarget(256, 1, { type: FloatType, depthBuffer: false })
-  const mirrors = { 18: 'left', 19: 'rear', 23: 'right' }
+  const mirrors = { 18: 'left', 19: 'rear', 23: 'right', 26: 'tail' }
   const masks = []
   let rightPasses = 0
   game.world.scene.onBeforeRender = (renderer, scene, camera, destination) => {
@@ -52,12 +53,14 @@ async function setup() {
   }
   window.start = async model => {
     const race = new Race(profile.event, model)
+    const bike = isHoverBike(model),
+      open = bike || isRoadster(model)
     const { player } = race
     const { s, offset } = player
     Object.assign(player, { speed: 53, rpm: 0.74, gear: 5, nitro: 74 })
     await game.loadRace(race, profile.garage[model], async () => {})
     const { root, dash, wheel, bonnet, rear, material, frontGlass, backGlass } = game.cockpit
-    if (frontGlass.pane === backGlass.pane) throw Error('Front and rear glass share a surface')
+    if (open !== !backGlass || frontGlass.pane === backGlass?.pane) throw Error('Incorrect rear glazing')
     const code = cars[model].code
     for (const [part, mesh] of Object.entries({ dash, wheel, rear, bonnet })) {
       for (const [attribute, values] of Object.entries(mesh.geometry.attributes)) {
@@ -83,8 +86,12 @@ async function setup() {
     const mount = wheelMount(model)
     const hub = eye.clone().add(new Vector3(0, mount.y, mount.z))
     const origin = new Matrix4().makeTranslation(eye)
-    const rearEye = eye.clone().add(new Vector3(shoulderCheck.x, shoulderCheck.y[model], shoulderCheck.z))
-    const shoulder = new Matrix4().makeRotationY(shoulderCheck.yaw).multiply(new Matrix4().makeRotationX(-0.035))
+    const rearEye = eye
+      .clone()
+      .add(new Vector3(bike ? 0 : shoulderCheck.x, shoulderCheck.y[model], shoulderCheck.z))
+    const shoulder = new Matrix4()
+      .makeRotationY(bike ? -Math.PI : shoulderCheck.yaw)
+      .multiply(new Matrix4().makeRotationX(-0.035))
     const changed = (a, b) => a.elements.some((v, i) => !(Math.abs(v - b.elements[i]) < 1e-5))
     const bases = new Map()
     let seenRight = false
@@ -127,9 +134,15 @@ async function setup() {
         view: camera.matrixWorldInverse.clone().multiply(mesh.matrixWorld),
       }
     }
+    const checkImage = (target, uniform, label) => {
+      const row = new Uint8Array(4 * target.width)
+      gpu.readRenderTargetPixels(target, 0, target.height >> 1, target.width, 1, row)
+      if (uniform.value !== target.texture || !row.some((v, i) => v !== row[i % 4]))
+        throw Error(`Missing ${label} image`)
+    }
     window.measure = ({ seat, turn, touch, rearShot }) => {
       settings.seat = seat
-      settings.minimalMotion = !turn
+      settings.minimalMotion = !turn || (bike && seat === 0)
       // Freeze the blades on the outward stroke, at full sweep and returning.
       race.elapsed = seat === 2 ? 6.18 : turn > 0 ? 5.82 : 5.58
       // Moving to a different bend also catches a cabin left in world space.
@@ -157,10 +170,21 @@ async function setup() {
           throw Error('Wrong cockpit parts visible')
         const wiping = material.uniforms.uWipe.value.x > 0
         if (
-          game.world.lens.pane !== (lookBack ? backGlass : frontGlass).pane ||
-          wiping === (lookBack || settings.minimalMotion)
+          game.world.lens.pane !== (lookBack ? (backGlass?.pane ?? null) : frontGlass.pane) ||
+          wiping !== !(bike || lookBack || settings.minimalMotion) ||
+          (lookBack && open && game.world.lens.drops !== 0)
         )
           throw Error('Wrong glass or wiper state')
+      }
+      const key = seat + '/' + turn
+      const base = bases.get(key)
+      if (bike && seat === 1 && !turn && !base) {
+        player.gear = -1
+        draw(false)
+        const reverse = read(dash).data
+        if (gauges.get(8).some(i => Math.floor(reverse[i * 4 + 2] * 12) !== 10))
+          throw Error('Reverse is missing the R glyph')
+        player.gear = 1
       }
       draw(false)
       const local = car.frame.matrixWorld.clone().invert()
@@ -169,13 +193,22 @@ async function setup() {
       const driver = new Vector3().setFromMatrixPosition(pose).sub(eye)
       // Turn over the right shoulder, then release Q without resetting the camera.
       const before = read(dash).data
+      if (bike && gauges.get(8).some(i => Math.floor(before[i * 4 + 2] * 12) !== 11))
+        throw Error('Direct drive is missing the D glyph')
+      if (bike ? wheel.rotation.y !== -0.1 * turn || wheel.rotation.z !== 0 : wheel.rotation.z !== -0.57 * turn)
+        throw Error('Steering axis diverged from the controls')
       const projection = camera.projectionMatrix.clone()
       const { zoom, fov } = camera
       draw(true)
       const shoulderView = rearShot ? gpu.domElement.toDataURL('image/png').split(',')[1] : null
-      shoulder.setPosition(rearEye.clone().add(driver))
+      const expected = shoulder.clone()
+      if (bike)
+        expected.premultiply(
+          new Matrix4().makeRotationZ(-car.frame.rotation.z * (settings.minimalMotion ? 1 : 0.69))
+        )
+      expected.setPosition(rearEye.clone().add(driver))
       if (
-        changed(local.clone().multiply(camera.matrixWorld), shoulder) ||
+        changed(local.clone().multiply(camera.matrixWorld), expected) ||
         changed(local.clone().multiply(rear.matrixWorld), origin) ||
         camera.view?.enabled ||
         camera.fov !== fov ||
@@ -213,11 +246,9 @@ async function setup() {
         new Vector3().setFromMatrixPosition(wheel.matrixWorld).applyMatrix4(local).distanceTo(hub) > 1e-4
       )
         throw Error('Cabin or steering hub moved relative to the car')
-      const key = seat + '/' + turn
-      const base = bases.get(key)
       if (!base) {
         // Project the centres of the actual shader-positioned digits at
-        // 191 km/h, gear 5 and 74% nitro. The hundreds cell (9) is hidden.
+        // 191 km/h, gear 5 or D and 74% nitro. The hundreds cell (9) is hidden.
         const ray = new Raycaster()
         for (const id of [5, 6, 7, 8, 10, 11]) {
           const center = new Vector2()
@@ -230,7 +261,19 @@ async function setup() {
           ray.setFromCamera(center, camera)
           if (Math.abs(center.x) > 1 || Math.abs(center.y) > 1 || ray.intersectObject(wheel).length)
             throw Error(`${code} gauge ${id} obscured at seat ${seat}, steering ${turn}`)
+          // The deflector and instrument rack must sit behind the screen.
+          // Exclude glyphs since the shader moves them as their values change.
+          if (bike) {
+            const blocker = ray.intersectObject(dash).find(hit => {
+              const kind = surface.getW(hit.face.a) % 32
+              return kind < 5 || kind > 12
+            })
+            const z = dash.geometry.attributes.position.getZ(indices[0])
+            if (blocker && dash.worldToLocal(blocker.point).z > z + 0.001)
+              throw Error(`Motorcycle gauge ${id} blocked by the instrument rack at seat ${seat}`)
+          }
         }
+        if (bike) checkImage(game.mirrors.rear, material.uniforms.uRear, 'tail camera')
       }
       if (base && changed(pose, base.pose)) throw Error('Resizing moved the driver')
       if (base?.aspect === camera.aspect && changed(camera.projectionMatrix, base.projection))
@@ -272,7 +315,16 @@ async function setup() {
               throw Error(`${cars[model].code} ${mirrors[kind]} mirror sampled outside the target at ${u}, ${v}`)
             glass.add(kind)
           }
-          point.fromBufferAttribute(position, i).applyMatrix4(view)
+          point.fromBufferAttribute(position, i)
+          if (kind === 27) {
+            const scale = material.uniforms.uDigitScale.value
+            const centre = new Vector3(u * scale, v * scale, point.z)
+            point
+              .sub(centre)
+              .applyAxisAngle(new Vector3(0, 0, 1), (0.5 - player.rpm) * 2.832)
+              .add(centre)
+          }
+          point.applyMatrix4(view)
           if (point.z > -camera.near) continue
           data[k] = (data[k] + lens[8]) / lens[0]
           data[k + 1] = (data[k + 1] + lens[9]) / lens[5]
@@ -285,18 +337,14 @@ async function setup() {
           }
         }
       }
-      if (glass.size !== 3) throw Error('Missing reflective glass')
+      if (glass.size !== 3 || !glass.has(bike ? 26 : 19)) throw Error('Missing mirror or rear camera')
       if (!base) bases.set(key, { parts, pose, aspect: camera.aspect, projection: camera.projectionMatrix.clone() })
       // Each model reveals the passenger mirror at its own field of view.
       if (rightPasses !== Number(visible))
         throw Error('Unexpected passenger mirror pass at ' + innerWidth + '×' + innerHeight)
       if (visible) {
         seenRight = true
-        const { right } = game.mirrors
-        const row = new Uint8Array(4 * right.width)
-        gpu.readRenderTargetPixels(right, 0, right.height >> 1, right.width, 1, row)
-        if (material.uniforms.uRight.value !== right.texture || !row.some((v, i) => v !== row[i % 4]))
-          throw Error('Missing passenger mirror image')
+        checkImage(game.mirrors.right, material.uniforms.uRight, 'passenger mirror')
       }
       return { drift: (error * lens[5] * innerHeight) / 2, uv, shoulderView }
     }
@@ -339,14 +387,18 @@ try {
   })
   await page.goto(server.resolvedUrls.local[0])
   const cars = await page.evaluate(setup)
+  for (const id of selected) assert.ok(Number.isInteger(id) && cars[id], 'Unknown car ' + id)
   if (shots) await mkdir(output, { recursive: true })
   for (const [model, name] of cars.entries()) {
+    if (selected.length && !selected.includes(model)) continue
     await page.evaluate(model => start(model), model)
     let peak = 0
     for (const [width, height, touch = false] of sizes) {
       await page.setViewportSize({ width, height })
       await input.send('Emulation.setTouchEmulationEnabled', { enabled: touch })
-      for (const [seat, turn = 0] of [[0], [1], [2], [1, -1], [1, 1], [2, -1]]) {
+      const poses = [[0], [1], [2], [1, -1], [1, 1], [2, -1]]
+      if (name === 'H1') poses.push([0, 1])
+      for (const [seat, turn = 0] of poses) {
         const { drift, uv, shoulderView } = await page.evaluate(args => measure(args), {
           seat,
           turn,

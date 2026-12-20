@@ -1,12 +1,20 @@
 # NightRush
 
-[简体中文](README.md) · English
+[简体中文](README.md) · English · [Download bilingual guides and screenshots](https://github.com/Stranger6699/NightRush/releases/download/v1.2.4/NightRush-Docs.zip)
 
-**[Friends multiplayer in source builds](docs/MULTIPLAYER.md)** supports 2–5 drivers. On Windows or Android, choose Multiplayer → LAN to create a room. Friends on the same network can find and join it with the six-digit code. Online play still uses a shared self-hosted server. The published 1.2.2 downloads below are single-player builds.
+NightRush is a 3D street racing game. Race against AI drivers, beat your personal best offline or join up to four friends on any of four tracks.
 
-NightRush is a single-player 3D street racing game you can play offline. Take the Hayate through the rain in Neon Central, slipstream past a rival at Ember Bay, link drifts in Sector Zero, then head up to the Skyline expressway at dawn.
+**[Download for Windows x64](https://github.com/Stranger6699/NightRush/releases/download/v1.2.4/NightRush-Windows-x64.zip)** · **[Download for Android](https://github.com/Stranger6699/NightRush/releases/download/v1.2.4/NightRush-1.2.4-android.apk)** · [Release notes, source and checksums](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.4)
 
-**[Download for Windows x64](https://github.com/Stranger6699/NightRush/releases/download/v1.2.2/NightRush-Windows-x64.zip)** · **[Download for Android](https://github.com/Stranger6699/NightRush/releases/download/v1.2.2/NightRush-1.2.2-android.apk)** · [Release notes, source and checksums](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.2)
+## V1.2.4 · Multiplayer and Six New Vehicles
+
+**Race with friends.** Get 2–5 drivers on V1.2.4 together on the same trusted network. On Windows or Android, open **Multiplayer → LAN**. One player creates the room and shares the six-digit code. Friends enter the code to join. When everyone is ready, the host starts the race. All four tracks support Circuit (1–3 laps) and Dream Race (3 laps). Multiplayer results leave solo saves unchanged.
+
+**Playing from different networks?** Choose **Online** and connect to the same self-hosted V1.2.4 server. Installed games on the same LAN can host directly. [Multiplayer and hosting guide](docs/MULTIPLAYER.en.md) · [Optional Windows x64 server](https://github.com/Stranger6699/NightRush/releases/download/v1.2.4/NightRush-Server-win32-x64.zip)
+
+**Choose from nine vehicles.** Try the Kaze RS, Astra S9 and Lumen LM, take the roof off with the Mira SP or Cinder XR, or lean into corners on the Pulse H1 hoverbike. Press C to switch to the driver's view and hold Q to look back. Each convertible has its own cockpit. The H1 has handlebars, twin mirrors and a digital dash. [Driving tips for all nine vehicles](#garage-and-replays)
+
+![Garage, track and driver views of the Mira SP, Cinder XR and Pulse H1](docs/screens/open-air.webp)
 
 ## V1.2.2 · Dream Race · Before You Wake
 
@@ -50,7 +58,7 @@ If the menus are in Chinese, look for **游戏设置 → 显示与画面**. Use 
 
 Both versions include the tracks, music, fonts and artwork. Once the requirements are met, you can play offline. Players can run the game without installing Rust or Node.js.
 
-To **upgrade on Windows**, close the game, extract the new version into a fresh folder and launch it with the same Windows account. V1.2.2 uses the same saves as V1.2.0 and V1.2.1. Upgrading from V1.1 keeps your garage, settings and season. Find V1.1 results under **Driver Profile → Archive**. Progress from the V1.2 release candidate stays separate.
+To **upgrade on Windows**, close the game, extract the new version into a fresh folder and launch it with the same Windows account. V1.2.4 uses the same saves as earlier stable V1.2 releases. Upgrading from V1.1 keeps your garage, settings and season. Find V1.1 results under **Driver Profile → Archive**. Progress from the V1.2 release candidate stays separate.
 
 To **upgrade on Android**, install the new APK over the existing app. Uninstalling or clearing app data erases local progress.
 
@@ -132,7 +140,7 @@ In **[Dream Race](docs/DREAM-RACE.en.md)**, six cars compete over three laps wit
 
 ![Front, rear and in-race cockpit views of the Kaze RS, Astra S9 and Lumen LM](docs/screens/new-cars.webp)
 
-All six cars are available from the start in source builds. Each car saves its own paint, underglow, wheels and decals. Cosmetic changes leave performance unchanged. Switching cars keeps the same track cover in every mode, including Dream Race.
+All nine vehicles are available from the start. The garage saves paint, underglow, rims and decals per vehicle. On the H1, the rim selector changes the thruster housings. Cosmetic changes leave performance unchanged. Switching cars keeps the same track cover in every mode, including Dream Race.
 
 | Car | Drive | Rated top speed | Driving tips |
 | --- | --- | --- | --- |
@@ -142,6 +150,11 @@ All six cars are available from the start in source builds. Each car saves its o
 | Kaze RS | AWD | 290 km/h | A short body and strong grip help it hug the inside line through tight bends. |
 | Astra S9 | RWD | 291 km/h | Quickest off the line. Unwind the steering before going full throttle. |
 | Lumen LM | RWD | 311 km/h | Downforce builds with speed. It holds a long sweeper well and needs more steering in slow corners. |
+| Mira SP | RWD | 286 km/h | This lightweight roadster accelerates quickly out of bends. Tap the handbrake to rotate the tail. |
+| Cinder XR | RWD | 316 km/h | The twin-fairing spyder holds speed on long sweepers. Lift early before tight turns. |
+| Pulse H1 | MAG | 303 km/h | Use small steering inputs to lean into turns. This direct-drive hoverbike coasts further off throttle. D and R indicate forward and reverse. |
+
+The H1's thrusters brighten under throttle and boost. Guardrails, gaps and rescues work the same way for all nine vehicles. **Reduce motion** limits the lean angle and turns off the vertical hover movement.
 
 The cars coast on the results screen, but your result and replay end at the finish line. Select **Replay** to watch at 0.25× to 2× speed. Press Space to play or pause, left or right to jump five seconds, R to start over and C to cycle through Auto, Chase, Front, Overhead and Orbit cameras. Drag the timeline for precise seeking. Use **Highlights** to jump to starts, slipstreams, overtakes, corner exits and eliminations. The game holds up to about eight minutes of replay in memory for the current race. Leaving the results or starting a new race clears it.
 
@@ -156,7 +169,7 @@ Press V during a race or replay to enter Photo Mode. Drag to orbit, zoom with th
 - **Windows.** Stable releases save under `%LOCALAPPDATA%\com.nightrush.game`. The release candidate uses a separate `com.nightrush.game.rc12` folder. If there's no stable profile, the game tries to import progress and valid personal best ghosts from an in-memory copy of the old Electron save. Photos go to the `NightRush` folder in Pictures.
 - **Android.** Progress lives in the app's local data. Updating with an APK signed with the same key keeps your progress. Uninstalling the game or clearing app data erases it. Photos appear in the system gallery under `Pictures/NightRush`.
 - **Browser.** Each site has its own save. As on Windows, an upgrade in the same storage location keeps the V1.1 data and stores V1.2 progress and ghosts separately. New medals, records and sector comparisons follow the new rules. Progress stays local to each platform.
-- Change your name in Driver Profile. Select a track record to jump to the corresponding event. Switching windows pauses a race automatically. Closing the game discards an unfinished race.
+- Change your name in Driver Profile. Select a track record to jump to the corresponding event. Switching windows pauses a solo race automatically. Closing the game discards an unfinished solo race. The multiplayer clock keeps running while you open the menu or switch windows.
 - Select **Reload** to reinitialize the game if the graphics device disconnects. If storage is full, free up space and try saving again.
 
 ## Running from source
@@ -182,21 +195,24 @@ npm run desktop
 | `npm start` | Embed the previous frontend build in a Tauri debug build and launch it |
 | `npm test` | Test physics, race rules, saves, migration, seasons, replays and music |
 | `npm run test:rust` | After building the frontend, test windows, navigation, photo writes and legacy database reads |
-| `npm run balance` | Simulate 432 runs across six cars and four tracks |
-| `npm run balance -- --formats` | Simulate 960 Duels against five rivals and 96 Knockout races |
-| `npm run balance -- --dream` | Compare finishing positions, passes and rescues in 216 Dream Races with a right-side line, two deliberate falls or an expert run on the left boost pad |
+| `npm run balance` | Simulate 648 runs across nine vehicles and four tracks |
+| `npm run balance -- --formats` | Simulate 1,440 Duels against five rivals and 144 Knockout races |
+| `npm run balance -- --dream` | Compare finishing positions, passes and rescues in 324 Dream Races with a right-side line, two deliberate falls or an expert run on the left boost pad |
 | `npm run smoke` | Check the production build, language switching and persistence, key remapping, button layouts, touch and simulated gamepad input in a private browser context |
-| `npm run smoke -- --lap` | Run two time trials, one Knockout and one Duel to check replays, rewards, reloading and ghosts. Add `--car=5` to drive the Lumen LM in the time trials |
-| `npm run smoke:dream` | Run three Dream Races in the browser to check the six-car grid, positions, routes, independent rescues, controls, sound, replays, retries and saved data. Defaults to Neon Central. Add `-- --course=1` for Ember Bay, 2 for Sector Zero or 3 for Skyline. Use `--car=0` to `--car=5` to select a car or add `--en` for English |
+| `npm run smoke -- --lap` | Run two time trials, one Knockout and one Duel to check replays, rewards, reloading and ghosts. Add `--car=8` to ride the Pulse H1 in the time trials |
+| `npm run smoke:dream` | Run three Dream Races in the browser to check the six-car grid, positions, routes, independent rescues, controls, sound, replays, retries and saved data. Defaults to Neon Central. Add `-- --course=1` for Ember Bay, 2 for Sector Zero or 3 for Skyline. Use `--car=0` to `--car=8` to select a vehicle or add `--en` for English |
 | `node scripts/roadtest.mjs` | Check full races, controls and music transitions at three window sizes. Add `--compact` for seven more sizes, `--en` to test English or `--docs` to refresh screenshots for the selected language |
-| `node scripts/cockpit.mjs` | Compare camera projection with shader output to check seating, steering, mirrors, wipers and rear-view reset for all six cars. Add `--shots` to capture each aspect ratio |
+| `node scripts/open-air.mjs` | Render the garage, track and cockpit views of all three new vehicles to `.qa/open-air/`. Add `--docs` to refresh the gallery above |
+| `node scripts/cockpit.mjs` | Compare camera projection with shader output to check seating, steering, mirrors, wipers and rear-view reset for all nine vehicles. Add `--shots` to capture each aspect ratio |
 | `node scripts/scenes.mjs` | Record frame intervals in fixed rainy-night, tunnel and final-lap scenes. Add `--shots` for screenshots |
 | `node --import tsx scripts/comparison.ts` | Compare second-lap chases with an identical seed, grid order and keyboard script |
-| `npm run smoke:desktop -- --lap` | Use the release EXE and isolated WebView2 data to test desktop features, timing, replays and saves across restarts. Add `--car=4` to select the Astra S9 in the garage |
+| `npm run smoke:desktop -- --lap` | Use the release EXE and isolated WebView2 data to test desktop features, timing, replays and saves across restarts. Add `--car=7` to select the Cinder XR in the garage |
 | `npm run smoke:desktop -- --lap --docs` | Capture the main menu, garage, Grand Prix, race setup, nitro and replay with a fresh test profile |
 | `npm run format:check` | Check source formatting. Run `npm run format` to format the code |
 | `npm run package` | Generate a runnable desktop folder on Windows |
 | `npm run apk` | Build and sign a landscape Android APK in `release/android/` |
+| `npm run smoke:online` | Check rooms, racing, results and solo saves with two local browser clients in Chinese and English |
+| `npm run package:server` | Build the Windows x64 server ZIP with the web game, runtime, bilingual hosting guides and licenses |
 | `npm run dist` | Generate the desktop folder, portable ZIP, source ZIP and SHA-256 manifest |
 | `node scripts/archive.mjs --verify` | Check each ZIP against the source and release folders |
 
@@ -217,6 +233,8 @@ Browser tests use local Chrome by default. To run them with Edge installed, set 
 - The [Android entry point](android/src/main/java/com/nightrush/game/MainActivity.java) handles offline assets, landscape orientation and the system Back button. The [frontend bridge](src/android.ts) exports photos. The [render budget](src/graphics/renderBudget.ts) controls resolution and anti-aliasing.
 
 ## Testing and roadmap
+
+The [V1.2.4 multiplayer test report (Chinese)](docs/MULTIPLAYER-TESTS.md) covers a two-client race and five-driver latency simulations across all nine vehicles. Tests on one PC cannot establish how different routers, physical phones or public internet connections will perform.
 
 The [V1.2.2 Dream Race test report](docs/DREAM-RACE.en.md) covers all four tracks, three cars and three difficulty levels, including 108 simulated races, rescues and replays. Physical phones, physical gamepads and player comfort during camera rolls still need testing.
 

@@ -4,7 +4,7 @@ import { type Pose, type SimulationState, isPose, isSimulationState } from './si
 
 export const PROTOCOL = 1
 // Bump when vehicle tuning, track sampling, dream layout or integration changes.
-export const RULES = '1.2.2-online.2'
+export const RULES = '1.2.4-online.1'
 export const courseIds = ['night', 'sunset', 'underground', 'sky'] as const
 export const carIds = cars.map(car => car.code)
 export type CarId = (typeof carIds)[number]

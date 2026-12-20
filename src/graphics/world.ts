@@ -26,10 +26,11 @@ import {
   UnsignedByteType,
   type WebGLRenderer,
 } from 'three'
-import { courses, cars, paints, stockPaint, type PaintJob } from '../game/catalog'
+import { courses, cars, glows, isHoverBike, paints, stockPaint, type PaintJob } from '../game/catalog'
 import type { Vehicle } from '../game/vehicle'
 import { smooth } from '../game/math'
 import { carGeometry } from './body'
+import { poseBike } from './bikePose'
 import { profiles } from './carProfile'
 import { fallProgress, rivalBank } from './dreamFrame'
 import type { RouteLighting } from './routeLighting'
@@ -280,6 +281,7 @@ export class CarModel {
   private glazing: ShaderMaterial
   private glass: Mesh
   private distant = false
+  readonly hovering: boolean
   private readonly blend = new Vector4()
   private readonly lamps = Array.from({ length: 4 }, () => new Vector4())
   private readonly flatPose?: Matrix4
@@ -291,6 +293,7 @@ export class CarModel {
     role?: 'ghost' | 'dreamRival'
   ) {
     const ghost = role === 'ghost'
+    this.hovering = isHoverBike(model)
     const profile = profiles[model]
     const g = carGeometry(model)
     this.paintJob = job ?? stockPaint(cars[model])
@@ -308,6 +311,8 @@ export class CarModel {
       uDecals: u(0),
       uPaint: u(new Color()),
       uWheels: u(new Color()),
+      uGlow: u(new Color()),
+      uThrust: u(0),
       uSoftbox: world.carLights.uSoftbox,
       uCity: u(world.carLights.uCity.value),
       uCityNext: u(world.carLights.uCity.value),
@@ -341,15 +346,16 @@ export class CarModel {
     this.glass = new Mesh(g.glass, this.glazing)
     this.frame.add(this.body, this.glass)
     this.root.add(this.frame)
-    for (const z of [profile.frontAxle, profile.rearAxle])
-      for (const d of [-1, 1]) {
-        const wheel = new Mesh(g.wheel, this.material)
-        wheel.position.set(d * profile.trackHalf, profile.tireRadius + 0.001, z)
-        wheel.scale.x = d
-        wheel.rotation.order = 'YXZ'
-        this.wheels.push(wheel)
-        this.root.add(wheel)
-      }
+    if (g.wheel)
+      for (const z of [profile.frontAxle, profile.rearAxle])
+        for (const d of [-1, 1]) {
+          const wheel = new Mesh(g.wheel, this.material)
+          wheel.position.set(d * profile.trackHalf, profile.tireRadius + 0.001, z)
+          wheel.scale.x = d
+          wheel.rotation.order = 'YXZ'
+          this.wheels.push(wheel)
+          this.root.add(wheel)
+        }
     world.fleet.add(this.root)
   }
   setDriverView(active: boolean, rear: boolean) {
@@ -367,13 +373,14 @@ export class CarModel {
     const g = carGeometry(this.model, distant)
     this.body.geometry = g.body
     this.glass.geometry = g.glass
-    for (const wheel of this.wheels) wheel.geometry = g.wheel
+    if (g.wheel) for (const wheel of this.wheels) wheel.geometry = g.wheel
   }
   setPaint(job: PaintJob) {
     this.paintJob = job
     const mat = this.material.uniforms
     mat.uPaint.value = srgb(paints[job.paint].hex)
     mat.uWheels.value = srgb(wheelColors[job.wheels])
+    mat.uGlow.value = srgb(job.glow ? glows[job.glow].hex : '#185c78')
     mat.uDecals.value = job.decals
   }
   get visibility() {
@@ -401,8 +408,13 @@ export class CarModel {
     }
     // Limit the visual suspension travel of the lowered bodies. Wheel
     // contact points, handling and the recorded physics remain unchanged.
-    this.frame.rotation.z = 0.041 * Math.tanh(driver.lean / 0.053)
-    this.frame.rotation.x = 0.6 * driver.suspension
+    if (this.hovering) {
+      poseBike(this.frame, elapsed, !!this.world.uniforms.uReduced.value, driver)
+      this.material.uniforms.uThrust.value = driver.powered ? 1 : 0.31 * driver.throttle
+    } else {
+      this.frame.rotation.z = 0.041 * Math.tanh(driver.lean / 0.053)
+      this.frame.rotation.x = 0.6 * driver.suspension
+    }
     this.material.uniforms.uBrake.value = driver.brake
     // Remote poses carry signed speed, but only the local car owns a gearbox.
     this.material.uniforms.uReverse.value = Number(driver.speed < -0.4)

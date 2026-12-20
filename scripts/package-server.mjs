@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { copyFile, mkdir, mkdtemp, rename, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { build } from 'esbuild'
-import { base, ensureRelease, listFiles, release, removeStaging } from './distribution.mjs'
+import { base, ensureRelease, listFiles, release, removeStaging, version } from './distribution.mjs'
 import { collectLicenses } from './licenses.mjs'
 import { fileHash, isReleaseZip, verifyZip, writeZip } from './zip.mjs'
 
@@ -45,7 +45,14 @@ try {
     define: { 'process.env.WS_NO_BUFFER_UTIL': '"1"', 'process.env.WS_NO_UTF_8_VALIDATE': '"1"' },
   })
   await copyFile(process.execPath, join(dir, 'node.exe'))
-  await copyFile(join(base, 'docs', 'MULTIPLAYER.md'), join(dir, 'README.md'))
+  // Keep the language switch local and link back to the matching release's game guide.
+  for (const suffix of ['.md', '.en.md']) {
+    const guide = await readFile(join(base, 'docs', 'MULTIPLAYER' + suffix), 'utf8')
+    const content = guide
+      .replace('](MULTIPLAYER.', '](README.')
+      .replace('](../README.', `](https://github.com/Stranger6699/NightRush/blob/v${version}/README.`)
+    await writeFile(join(dir, 'README' + suffix), content)
+  }
   await collectLicenses(dir, { server: true })
   execFileSync(join(dir, 'node.exe'), ['server.cjs', '--help'], { cwd: dir, windowsHide: true, stdio: 'inherit' })
   const files = new Map()

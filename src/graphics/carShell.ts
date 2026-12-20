@@ -1,3 +1,4 @@
+import { isRoadster } from '../game/catalog'
 import { clamp, mix, smooth } from '../game/math'
 import { endSection, profiles, roll, sideSteps, sideTuck, sillHeight, span, topSteps } from './carProfile'
 import type { Batch, Surface, V } from './mesh'
@@ -88,6 +89,26 @@ const moulds = [
     belt: -0.062,
     recess: 0.12,
   },
+  {
+    spine: [0.173, 0.767, 0.102, 0.793, 0.808, 0.839],
+    shoulder: [0.428, 0.871, 0.805, 0.832, 0.922, -0.158],
+    plan: [0.921, 0.841, 0.936],
+    door: [-0.613, 0.536, -0.625, 0.512, 0.22],
+    opening: 0.388,
+    seam: 0.662,
+    belt: -0.04,
+    recess: 0.028,
+  },
+  {
+    spine: [0.243, 0.702, 0.144, 0.762, 0.775, 0.819],
+    shoulder: [0.501, 0.858, 0.774, 0.819, 0.972, -0.21],
+    plan: [1.025, 0.928, 1.039],
+    door: [-0.909, 0.137, -0.728, -0.007, 0.239],
+    opening: 0.391,
+    seam: 0.6,
+    belt: -0.074,
+    recess: 0.123,
+  },
 ] as const
 
 export function shell(m: number) {
@@ -97,7 +118,7 @@ export function shell(m: number) {
     finish = endSection(m, 1).z
   const mould = moulds[m]
   const { spine, shoulder: rail, plan, opening } = mould
-  const wedge = m === 1 || m === 5,
+  const wedge = m === 1 || m === 5 || m === 7,
     classic = m === 2
   // Independent centre, shoulder and plan lines let the nose drop between
   // the front wheels and the rear quarters stand proud of the trunk.
@@ -134,8 +155,8 @@ export function shell(m: number) {
       classic || m === 4
         ? (classic ? 0.061 : 0.03) * smooth(0.58, 0.28, x)
         : wedge
-          ? (m === 5 ? -0.017 : -0.022) * smooth(0.34, 0.06, x)
-          : (m === 3 ? 0.01 : 0.016) * (1 - x * x)
+          ? (m === 7 ? -0.033 : m === 5 ? -0.017 : -0.022) * smooth(0.34, 0.06, x)
+          : (m === 6 ? 0.031 : m === 3 ? 0.01 : 0.016) * (1 - x * x)
     return [Math.sign(u) * x * width(z), flare - roll(Math.abs(u)) + hood * (muscle + 0.016 * ridge) + lift, z]
   }
   const side = (z: number, y: number, lift = 0): V => {
@@ -179,6 +200,18 @@ export const crown = 0.353
 export const outer = 0.421
 const toe = 0.033
 const angle = 1.514
+const runout = outer * Math.sin(angle) + toe
+
+// Between the wheel wells only the tops of the doors remain. Close both
+// ends on exact deck columns, including at the lower level of detail.
+export function roadsterTub(s: Shell) {
+  const front = s.p.frontAxle + runout,
+    back = s.p.rearAxle - runout
+  const edge = (z: number) =>
+    (12 + (s.m === 6 ? 1.81 : 1.39) * smooth(front, front + 0.24, z) * smooth(back, back - 0.24, z)) / topSteps
+  const rim = (z: number) => s.top(z, edge(z))
+  return { front, back, edge, rim }
+}
 
 // Return the stiffening flange into the body. Each ring has an inner wall,
 // a highlight on the rolled edge and an outer fillet that sinks into paint.
@@ -203,17 +236,22 @@ export function bodyShell(b: Batch, s: Shell) {
   const { frontAxle: f, rearAxle: r } = p
   const inner = s.opening
   const inset = p.trackHalf - p.tireHalfWidth - 0.067
-  b.box(0, 0.277, 0, inset * 2, 0.294, finish - start, gap)
+  const open = isRoadster(s.m)
+  const floor = open ? 0.04 : 0.294
+  b.box(0, 0.13 + floor / 2, 0, inset * 2, floor, finish - start, gap)
   const section = b.count
   type Boundary = (u: number, radius: number) => [number, number]
-  const strip = (steps: number, edge: Boundary, well = false) => {
+  const strip = (steps: number, edge: Boundary, well = false, tub?: ReturnType<typeof roadsterTub>) => {
     // UV.x is the lid boundary in this section. UV.y spans the bonnet.
     // The shader filters the actual shut line, even at grazing angles.
     b.grid(
       steps,
-      topSteps,
-      (u, v) => top(edge(u, outer)[0], v),
-      deckPaint,
+      tub ? topSteps - 12 : topSteps,
+      (u, v) => {
+        const z = edge(u, outer)[0]
+        return top(z, tub ? mix(tub.edge(z), 1, v) : v)
+      },
+      tub ? paint : deckPaint,
       ([, , z], _, v) => [s.seam(z), v]
     )
     b.grid(
@@ -264,9 +302,11 @@ export function bodyShell(b: Batch, s: Shell) {
     }
   }
   const straight = (a: number, z: number, n: number) => strip(n, u => [mix(a, z, u), sillHeight])
-  const runout = outer * Math.sin(angle) + toe
   straight(start, f - runout, 6)
-  straight(f + runout, r - runout, 32)
+  if (open) {
+    const tub = roadsterTub(s)
+    strip(32, u => [mix(tub.front, tub.back, u), sillHeight], false, tub)
+  } else straight(f + runout, r - runout, 32)
   straight(r + runout, finish, 6)
   for (const axle of [f, r]) {
     strip(

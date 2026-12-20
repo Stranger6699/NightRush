@@ -33,6 +33,49 @@ test('the S9 launches quickest, the RS holds a tight line and the LM gains grip 
   assert.ok(turn(5, 82).yawRate > turn(0, 82).yawRate)
 })
 
+test('the roadsters have distinct wheelbases, high-speed grip and drift response', () => {
+  const sp = start('time', 0, 6).player,
+    xr = start('time', 0, 7).player
+  assert.ok(sp.halfWidth < xr.halfWidth && sp.halfLength < xr.halfLength)
+  assert.ok(sp.spec.top < xr.spec.top && sp.spec.thrust > xr.spec.thrust)
+  const base = xr.grip
+  xr.speed = xr.spec.top / 3.6
+  assert.ok(xr.grip > base && xr.grip < sp.grip)
+  const drift = { ...fullGas, steer: 1, handbrake: true }
+  for (const car of [sp, xr]) {
+    car.speed = 46
+    for (let i = 0; i < 35; i++) car.step(STEP, drift, 0, () => {})
+  }
+  assert.ok(sp.slip > xr.slip)
+})
+
+test('the H1 coasts, banks, boosts and reverses without gear cuts or wheel rotation', () => {
+  const r = start('time', 0, 8),
+    bike = r.player
+  const car = start('time').player
+  let shifts = 0
+  r.onEvent = type => {
+    if (type === 'shift') shifts++
+  }
+  assert.ok(bike.roadLimit(bike.yaw) > car.roadLimit(car.yaw) + 0.3)
+  bike.speed = car.speed = 18
+  for (let i = 0; i < 30; i++) {
+    r.step(idleInput(), 0)
+    car.step(STEP, idleInput(), 0, () => {})
+  }
+  assert.ok(bike.speed > car.speed)
+  for (let i = 0; i < 250; i++) r.step(boost, 0)
+  assert.ok(bike.speed > 65 && bike.powered && bike.rpm > 0.72)
+  for (let i = 0; i < 20; i++) r.step({ ...fullGas, steer: -0.7 }, 0)
+  assert.ok(bike.lean < 0 && bike.yawRate < 0)
+  for (let i = 0; i < 410; i++) r.step({ ...idleInput(), brake: 1 }, 0)
+  assert.ok(bike.speed < 0)
+  assert.equal(bike.gear, -1)
+  assert.equal(bike.spin, 0)
+  assert.equal(bike.shiftTimer, 0)
+  assert.equal(shifts, 0)
+})
+
 test('steering taps change lanes, self-centre and accept a quick countersteer', () => {
   const offsets: number[] = []
   for (const assist of [1, 2]) {

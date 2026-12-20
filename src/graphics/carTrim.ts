@@ -1,6 +1,20 @@
+import { isRoadster } from '../game/catalog'
 import { mix, smooth, TAU } from '../game/math'
 import { mirrorMount, sillHeight } from './carProfile'
-import { alloy, carbon, crown, darkMetal, gap, mirror, outer, paint, rubber, ventRim, type Shell } from './carShell'
+import {
+  alloy,
+  carbon,
+  crown,
+  darkMetal,
+  gap,
+  mirror,
+  outer,
+  paint,
+  roadsterTub,
+  rubber,
+  ventRim,
+  type Shell,
+} from './carShell'
 import type { Batch, Surface, V } from './mesh'
 
 const vents: Surface = [0x293440, 20]
@@ -13,7 +27,7 @@ function rockers(b: Batch, s: Shell) {
   // Close the ends of each sill and join the skirt to the floor. At the
   // front the four sections continue the splitter round to the tyre.
   const returns = (z0: number, z1: number, steps: number, door: boolean) => {
-    const wedge = m === 1 || m === 5
+    const wedge = m === 1 || m === 5 || m === 7
     const at = (t: number, i: number): V => {
       const z = mix(z0, z1, t)
       const edge = side(z, sillHeight)[0]
@@ -55,9 +69,9 @@ function rockers(b: Batch, s: Shell) {
       const outer = side(z, y)[0]
       return [mix(a[0], outer - 0.004, v) + 0.01 * Math.sin(v * Math.PI), y, z]
     }
-    const finish = m === 2 ? paint : carbon
+    const finish = m === 2 || m === 6 ? paint : carbon
     b.grid(steps, 2, (u, v) => edge(u, 0.28 * v), finish)
-    b.grid(steps, 1, (u, v) => edge(u, 0.28 + 0.135 * v), m === 2 ? darkMetal : paint)
+    b.grid(steps, 1, (u, v) => edge(u, 0.28 + 0.135 * v), m === 6 ? alloy : m === 2 ? darkMetal : paint)
     b.grid(steps, 3, (u, v) => edge(u, 0.415 + 0.585 * v), finish)
   }
   returns(start, f - wheelFoot, 7, false)
@@ -67,12 +81,13 @@ function rockers(b: Batch, s: Shell) {
 
 function door(b: Batch, s: Shell) {
   const { m, side, top, hinge, latch } = s
-  const wedge = m === 1 || m === 5
+  const wedge = m === 1 || m === 5 || m === 7
+  const tub = isRoadster(m) ? roadsterTub(s) : null
   const edge = (z: number, y: number, dx = 0.0036) => side(z, y, dx)
   // Carry the vertical shut lines over the rolled shoulder to the seals.
   for (const [z, width] of [
-    [hinge, wedge ? 0.769 : 0.792],
-    [latch, wedge ? 0.797 : 0.821],
+    [hinge, tub?.edge(hinge) ?? (wedge ? 0.769 : 0.792)],
+    [latch, tub?.edge(latch) ?? (wedge ? 0.797 : 0.821)],
   ]) {
     b.grid(
       10,
@@ -89,7 +104,7 @@ function door(b: Batch, s: Shell) {
   // A thin return into the outer skin, then a recessed finger pocket. The
   // modern cars have a flush lever and the GT has a separate lock barrel.
   const z = latch - (wedge ? 0.193 : 0.174),
-    y = [0.733, 0.679, 0.768, 0.786, 0.774, 0.669][m]
+    y = [0.733, 0.679, 0.768, 0.786, 0.774, 0.669, 0.697, 0.648][m]
   const w = wedge ? 0.086 : 0.099
   const pull = (u: number, r: number, h: number) => {
     const a = TAU * u
@@ -103,15 +118,15 @@ function door(b: Batch, s: Shell) {
   lip(1.14, 1, 0.001, 0.007, paint)
   lip(1, 0.851, 0.007, 0.005, darkMetal)
   lip(0.851, 0.66, 0.005, 0.005, gap)
-  const h = m === 2 ? 0.032 : 0.015
+  const h = m === 2 || m === 6 ? 0.032 : 0.015
   lip(0.66, 0.742, 0.005, h - 0.006, rubber)
   lip(0.742, 0.61, h - 0.006, h, m === 2 ? alloy : darkMetal)
-  const face: Surface = m === 2 || m === 4 ? alloy : wedge ? carbon : paint
+  const face: Surface = m === 2 || m === 4 || m === 6 ? alloy : wedge ? carbon : paint
   lip(0.61, 0.14, h, h + 0.003, face)
   for (let k = 0; k < 20; k++) {
     b.tri(pull(k / 20, 0.14, h + 0.003), pull((k + 1) / 20, 0.14, h + 0.003), edge(z, y, h + 0.0031), face)
   }
-  if (m === 2) {
+  if (m === 2 || m === 6) {
     const p = edge(z + 0.128, y - 0.003, 0.012)
     b.tube(edge(z + 0.128, y - 0.003, -0.002), p, 0.013, alloy, 12)
     b.ring([p[0] + 0.001, p[1], p[2]], 0.012, 0.009, darkMetal, 12, 'x')
@@ -203,7 +218,41 @@ function fenderVents(b: Batch, s: Shell) {
   if (s.m === 3) return rallyArches(b, s)
   if (s.m === 4 || s.m === 5) return sideIntake(b, s)
   const side = (z: number, y: number, dx = 0.004) => s.side(z, y, dx)
-  if (s.m === 1) {
+  if (s.m === 6) {
+    // An enamel roundel sits just aft of the SP's front wheel arch.
+    const medallion = (u: number, r: number, lift: number) =>
+      side(-0.727 + 0.059 * r * Math.cos(u * TAU), 0.617 + 0.059 * r * Math.sin(u * TAU), lift)
+    b.grid(20, 1, (u, v) => medallion(u, 1 - 0.126 * v, 0.011 * v), alloy)
+    b.grid(20, 2, (u, v) => medallion(u, 0.874 - 0.873 * v, 0.011 + 0.004 * v), [0x253d52, 2])
+    for (const d of [-1, 1])
+      b.grid(
+        2,
+        4,
+        (u, v) => side(-0.727 + d * (0.009 + 0.015 * u) - 0.022 * (v - 0.5), 0.593 + 0.048 * v, 0.017),
+        alloy
+      )
+  } else if (s.m === 7) {
+    // Deep, double-lipped NACA scoop. A body-colour bridge kicks the
+    // upper stream clear of the wheel while a dark fin feeds the brakes.
+    const scoop = (u: number, v: number, lift: number) =>
+      side(
+        mix(0.084 + 0.26 * v ** 2, 0.823 + 0.087 * v, u),
+        mix(0.276 + 0.027 * u, 0.554 + 0.163 * u, v),
+        0.011 + lift
+      )
+    b.grid(16, 10, (u, v) => scoop(u, v, 0), vents)
+    ventRim(b, scoop, 0.53)
+    for (const high of [false, true]) {
+      const blade = (u: number, v: number, seat = 1) => {
+        const x = 1.017 * u - 0.008
+        const sweep = Math.sin(Math.PI * u)
+        const y = (high ? 0.794 : 0.521) - 0.248 * u + 0.074 * v + 0.032 * sweep
+        return scoop(x, y, seat * (0.01 + (high ? 0.098 : 0.054) * sweep * (1 - 0.65 * v)))
+      }
+      b.grid(14, 2, (u, v) => blade(u, v), high ? paint : carbon)
+      for (const edge of [0, 1]) b.grid(14, 1, (u, v) => blade(u, edge, v), carbon)
+    }
+  } else if (s.m === 1) {
     // The floor and the waist converge around the mid-engine air duct.
     const duct = (u: number, v: number, lift: number): V => {
       const lip = mix(0.096, 0.485, v) - 0.046 * Math.sin(v * Math.PI)
@@ -276,7 +325,7 @@ function filler(b: Batch, s: Shell) {
   const { m, p } = s
   const d = m === 2 ? -1 : 1
   const z = p.rearAxle + 0.307
-  const y = [0.746, 0.739, 0.76, 0.771, 0.771, 0.743][m]
+  const y = [0.746, 0.739, 0.76, 0.771, 0.771, 0.743, 0.707, 0.729][m]
   const cap = (u: number, r: number, lift: number) =>
     mirror(d, s.side(z + r * Math.cos(TAU * u), y + r * Math.sin(TAU * u), lift))
   b.grid(28, 1, (u, v) => cap(u, 0.077 + 0.005 * v, 0.004), gap)
@@ -295,8 +344,8 @@ function filler(b: Batch, s: Shell) {
 export function wingMount(s: Shell, side: -1 | 1) {
   const { m } = s
   const mount = mirrorMount(m, side)
-  const w = m === 2 ? 0.106 : 0.119,
-    h = m === 1 || m === 5 ? 0.047 : 0.058
+  const w = m === 6 ? 0.101 : m === 2 ? 0.106 : 0.119,
+    h = m === 6 ? 0.067 : m === 1 || m === 5 || m === 7 ? 0.047 : 0.058
   const stem = s.top(s.p.wingMirror[2] - 0.054, 0.804)
   const arm = (u: number, v: number): V => {
     const a = TAU * u
@@ -327,7 +376,7 @@ export function wingMount(s: Shell, side: -1 | 1) {
     const a = u * TAU,
       dx = Math.cos(a),
       dy = Math.sin(a)
-    return [dx * (1 + 0.24 * dy * dy), dy * (1 + 0.25 * dx * dx)]
+    return m === 6 ? [dx, dy] : [dx * (1 + 0.24 * dy * dy), dy * (1 + 0.25 * dx * dx)]
   }
   const section = (u: number, r: number, t?: number): V => {
     const [dx, dy] = outline(u)
@@ -351,11 +400,11 @@ export function wingMount(s: Shell, side: -1 | 1) {
 function wingMirror(b: Batch, s: Shell, side: -1 | 1) {
   const { m } = s
   const { arm, pad, section, bowl, rim, glass } = wingMount(s, side)
-  b.grid(12, 5, arm, carbon)
+  b.grid(12, 5, arm, m === 6 ? alloy : carbon)
   b.grid(16, 3, pad, rubber)
   // Closed, swept housing, dark gasket and slightly convex mirror glass.
   for (const k of [0, 0.5]) {
-    b.grid(10, 7, (u, v) => bowl(k + u * 0.5, v), k === 0 && m !== 1 && m !== 5 ? paint : carbon)
+    b.grid(10, 7, (u, v) => bowl(k + u * 0.5, v), m === 6 ? alloy : k === 0 && m !== 1 && m !== 5 ? paint : carbon)
   }
   for (let j = 0; j < 20; j++) {
     const a = j / 20,
@@ -364,7 +413,7 @@ function wingMirror(b: Batch, s: Shell, side: -1 | 1) {
     b.tri(glass(a, 1), glass(end, 1), glass(0, 0), lens)
   }
   b.grid(20, 2, rim, rubber)
-  if (m !== 2)
+  if (m !== 2 && m !== 6)
     b.grid(
       12,
       1,

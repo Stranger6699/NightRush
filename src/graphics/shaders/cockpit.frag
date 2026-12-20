@@ -97,6 +97,11 @@ void main(){
     vec2 edge=vUV-.5;
     color=color*vec3(.83,.90,.97)*(1.-.55*dot(edge,edge))+.017;
     color+=vec3(.06,.074,.10)*smoothstep(.78,1.,vUV.y);
+  } else if(kind==26.){
+    // A tail camera looks along +Z. Flip it horizontally so a car on
+    // the rider's left appears on the same side as in the wing mirror.
+    vec2 uv=vec2(1.-vUV.x,vUV.y);
+    color=texture2D(uRear,uv).rgb*vec3(.91,1.,1.07)+vec3(.006,.012,.018);
   } else if(kind==20.){
     color=navigation();
   } else if(kind>=4. && kind<=12.){

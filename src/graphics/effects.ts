@@ -12,6 +12,7 @@ import {
   Vector3,
 } from 'three'
 import { clamp, damp, randomSource, smooth } from '../game/math'
+import { glows } from '../game/catalog'
 import type { Race } from '../game/race'
 import type { Vehicle } from '../game/vehicle'
 import { profiles } from './carProfile'
@@ -20,7 +21,7 @@ import { Airflow } from './airflow'
 import type { ribbonCoordinates } from './dreamFrame'
 import dreamRibbon from './shaders/dreamRibbon.glsl?raw'
 import type { CarModel, World } from './world'
-import { type V } from './mesh'
+import { fromHex, hex, type V } from './mesh'
 import { portalLight, tireWater, wetRoad } from './weather'
 
 const rainVertex = `attribute float atEnd;
@@ -138,6 +139,7 @@ interface Puff {
   gravity: number
 }
 const backfire: V = [1.9, 0.38, 0.063]
+const fieldColors = glows.map(g => hex(fromHex(g.hex), 1.23))
 const blue: V = [0.22, 0.64, 1.9],
   red: V = [1.5, 0.019, 0.041],
   ember: V = [2.3, 1.13, 0.27],
@@ -376,7 +378,7 @@ export class EffectsSystem {
     })
   }
 
-  private tirePlume(
+  private surfacePlume(
     car: CarModel,
     driver: Vehicle,
     side: number,
@@ -391,8 +393,9 @@ export class EffectsSystem {
     const x = profiles[car.model].trackHalf * side
     const at = this.temp.set(x, 0.084, z).applyMatrix4(car.footprint)
     const water = tireWater(driver.track, driver.s - z, at.x, at.z, this.world.uniforms.uNoise.value)
-    if ((water && !rain) || (front && water < 0.47)) return
-    const rate = water ? speed * (68 + 128 * water) + 58 * skid : 100 * skid
+    // Lift fans blow spray away from a wet road without leaving rubber.
+    if ((water && !rain) || (front && water < 0.47) || (car.hovering && !water)) return
+    const rate = car.hovering ? water * speed * 108 : water ? speed * (68 + 128 * water) + 58 * skid : 100 * skid
     if (rate < 1) return
     if (car.footprint !== car.root.matrixWorld) at.set(x, 0.084, z).applyMatrix4(car.root.matrixWorld)
     const count = Math.floor(this.rng() + dt * level * rate)
@@ -400,7 +403,7 @@ export class EffectsSystem {
       const f = this.particle()
       const droplet = water && this.rng() < 0.42
       const lag = (dt * (k + this.rng())) / count
-      // Spread emissions along the actual wheel path between rendered poses.
+      // Spread emissions along the contact path between rendered poses.
       f.p.copy(at)
       if (!droplet) f.p.y += 0.13
       f.p.x -= lag * driver.speed * Math.sin(driver.heading)
@@ -426,11 +429,17 @@ export class EffectsSystem {
   private sparks(car: CarModel, driver: Vehicle, force: number, level: number) {
     const side = driver.impactSide
     const angle = driver.yaw - driver.track.node(driver.s).yaw
-    const corner = -1.5 * clamp(side * Math.sin(angle) * 4, -1, 1)
+    const corner = -(car.hovering ? 1.03 : 1.5) * clamp(side * Math.sin(angle) * 4, -1, 1)
     const count = Math.ceil((6 + 28 * force) * level)
     for (let k = 0; k < count && this.live < capacity; k++) {
       const f = this.particle()
-      f.p.set(side * 1.075, 0.17 + this.rng() * 0.46, corner + this.rng() - 0.5).applyMatrix4(car.root.matrixWorld)
+      f.p
+        .set(
+          side * (driver.halfWidth + 0.045),
+          (car.hovering ? 0.39 : 0.17) + this.rng() * 0.46,
+          corner + this.rng() - 0.5
+        )
+        .applyMatrix4(car.root.matrixWorld)
       f.v
         .set(-side * this.rng() * 5, 1.6 + this.rng() * 5.2, 3 + this.rng() * 14)
         .applyQuaternion(car.root.quaternion)
@@ -465,7 +474,6 @@ export class EffectsSystem {
     const wet = this.world.theme === 0
     const light = race ? portalLight(race.track, race.player.s, reduced) : { cover: 0, exposure: 1 }
     this.world.uniforms.uTunnel.value = light.cover
-    this.world.uniforms.uReduced.value = Number(reduced)
     this.airflow.update(race?.result ? null : race)
     const lens = this.world.lens
     lens.exposure = light.exposure
@@ -503,14 +511,14 @@ export class EffectsSystem {
         if (dt > 0) {
           if (moving) {
             const amount = level * (i === 0 ? 1 : 0.66) * (reduced ? 0.52 : 1)
-            this.tirePlume(car, driver, -1, dt, amount, rain, skid)
-            this.tirePlume(car, driver, 1, dt, amount, rain, skid)
+            this.surfacePlume(car, driver, -1, dt, amount, rain, skid)
+            this.surfacePlume(car, driver, 1, dt, amount, rain, skid)
             if (wet && rain && !reduced && level === 1 && driver.speed > 24) {
-              this.tirePlume(car, driver, -1, dt, amount * 0.42, rain, skid, true)
-              this.tirePlume(car, driver, 1, dt, amount * 0.42, rain, skid, true)
+              this.surfacePlume(car, driver, -1, dt, amount * 0.42, rain, skid, true)
+              this.surfacePlume(car, driver, 1, dt, amount * 0.42, rain, skid, true)
             }
           }
-          if (moving && skid > 0.12 && driver.immunity === 0) {
+          if (moving && !car.hovering && skid > 0.12 && driver.immunity === 0) {
             const wet = wetRoad(driver.track, driver.s)
             this.skidMarks(car, i, time, (0.43 + 0.5 * skid) * (wet ? 0.64 : 1))
           } else prev.time = -1
@@ -529,19 +537,37 @@ export class EffectsSystem {
       const throttle = driver?.throttle ?? 0
       const shift = !!driver && driver.shiftTimer > 0.116 && driver.gear > 1 && throttle > 0.75
       for (let side = -1; side <= 1; side += 2) {
+        if (car.hovering) {
+          const glow = car.paintJob.glow
+          const color = glow ? fieldColors[glow] : blue
+          const energy = (0.33 + 0.22 * throttle + 0.21 * Number(!!fast)) * car.visibility
+          if (glow) {
+            const { frontAxle, rearAxle } = profiles[car.model]
+            this.point(this.mounted(car, side * 0.31, 0.21, frontAxle), 0.53, color, energy * 0.69)
+            this.point(this.mounted(car, side * 0.39, 0.21, rearAxle), 0.64, color, energy * 0.85)
+          }
+          for (const [x, y, z] of outlets)
+            this.point(this.mounted(car, side * x, y, z + 0.034), 0.47 + 0.15 * throttle, color, energy)
+        }
         this.point(
           this.mounted(car, side * rear[0], rear[1], rear[2]),
-          1.13,
+          car.hovering ? 0.74 : 1.13,
           red,
           (0.2 + (driver?.brake || 0) * 0.31) * car.visibility,
           1
         )
-        this.point(this.mounted(car, side * front[0], front[1], front[2]), 1.29, white, 0.32 * car.visibility, 1)
+        this.point(
+          this.mounted(car, side * front[0], front[1], front[2]),
+          car.hovering ? 0.94 : 1.29,
+          white,
+          0.32 * car.visibility,
+          1
+        )
         if ((fast || shift) && !race?.result && !driver?.eliminatedAt) {
           const burst = fast ? 1 : 0.41
           const jet = fast ? blue : backfire
           for (const [x, y, z] of outlets) {
-            const phase = time * 53 + x * 77 + side * 8
+            const phase = (reduced ? 0 : (race?.elapsed ?? time) * 53) + x * 77 + side * 8
             const length = burst * (0.86 + 0.114 * Math.sin(phase) + 0.068 * Math.sin(phase * 2.14))
             for (let k = 0; k < 11; k++) {
               const t = k / 11
@@ -551,9 +577,15 @@ export class EffectsSystem {
                 y + 0.026 * t * Math.sin(phase + t * 7),
                 z + 0.018 + t * length
               )
-              this.point(p, (0.237 - 0.14 * t) * burst, jet, (1.1 - t) * 0.98, 0)
+              this.point(p, (0.237 - 0.14 * t) * burst, jet, (1.1 - t) * 0.98 * car.visibility, 0)
             }
-            this.point(this.mounted(car, side * x, y, z + 0.127), 1.26, jet, (0.49 * burst) / outlets.length, 1)
+            this.point(
+              this.mounted(car, side * x, y, z + 0.127),
+              1.26,
+              jet,
+              (0.49 * burst * car.visibility) / outlets.length,
+              1
+            )
           }
         }
       }

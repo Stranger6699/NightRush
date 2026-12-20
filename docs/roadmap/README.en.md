@@ -2,7 +2,9 @@
 
 [简体中文](README.md) · English · [Back to NightRush](../../README.en.md) · [V1.2 acceptance checklist](v1.2.en.md)
 
-The current stable release is **[V1.2.2 · Before You Wake](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.2)**. The portable Windows x64 build and Android APK add [Dream Race on all four tracks](../DREAM-RACE.en.md), remappable driving keys and customizable on-screen controls. The [V1.2.0 test report](../V1.2-TESTS.en.md) covers the driving update.
+The current stable release is **[V1.2.4 · Multiplayer and Six New Vehicles](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.4)**. Downloads include a portable Windows x64 build, an Android APK and an optional standalone Windows server. Two to five players can race over LAN or on a self-hosted server. [Multiplayer guide](../MULTIPLAYER.en.md) · [Multiplayer test report in Chinese](../MULTIPLAYER-TESTS.md)
+
+Since V1.2.2, the garage has gained the Kaze RS, Astra S9, Lumen LM, Mira SP, Cinder XR and Pulse H1. All nine vehicles are available from the start. [In-game views of the new vehicles](../ART.en.md) · [V1.2.0 test report](../V1.2-TESTS.en.md)
 
 V1.3 through V2.0 are planned releases. The numbers indicate the order of delivery. The tuning values are starting points for playtesting. Release dates and development times are still open. Each plan ends with an acceptance checklist.
 
@@ -18,7 +20,7 @@ V1.3 through V2.0 are planned releases. The numbers indicate the order of delive
 
 ## Standalone events
 
-- [Real-time racing for 2–5 friends](concepts/friends-multiplayer.md) is a proposal for LAN and self-hosted races. The host sets the track, mode (Circuit or Dream Race) and lap count, and can see each player's preferences. The design notes are in Chinese.
+- [Real-time racing for 2–5 friends](concepts/friends-multiplayer.md) shipped in V1.2.4. The host sets the track, mode (Circuit or Dream Race) and lap count, and can see each player's preferences. The design notes are in Chinese.
 - [02 · Shifted City](concepts/02-shifted-city.md) is a proposal with no scheduled release. Change lanes to line up two half-moons and reveal a shortcut. The design notes are in Chinese.
 - [06 · Dream Race](../DREAM-RACE.en.md) shipped in V1.2.2 as **Before You Wake**. Race five rivals on four tracks at three difficulty levels. Ride the wall, drive upside down and follow the solid lines past the gaps on the final lap.
 
@@ -49,4 +51,4 @@ V1.3 through V2.0 are planned releases. The numbers indicate the order of delive
 
 From the repository root, run `npm test` and `npm run balance`. Use `npm run balance -- --formats` for Duel and Knockout, then `npm run smoke -- --lap` for the browser flow. For Dream Race, run `npm run balance -- --dream` and `npm run smoke:dream`.
 
-Build the new desktop package and run `npm run smoke:desktop -- --lap`. See the [Windows packaging guide](../DESKTOP.en.md) for builds, save upgrades and screenshot updates. Follow the [Android guide](../ANDROID.en.md) to check the APK signature, landscape display, system Back button and pause state after switching apps. Cover new gameplay with automated tests and human playtests.
+Build the new desktop package and run `npm run smoke:desktop -- --lap`. See the [Windows packaging guide](../DESKTOP.en.md) for builds, save upgrades and screenshot updates. Follow the [Android guide](../ANDROID.en.md) to check the APK signature, landscape display, system Back button and pause state after switching apps in solo play. Run `npm run smoke:online` for a multiplayer race with two browser clients. Cover new gameplay with automated tests and human playtests.

@@ -5,6 +5,7 @@ import DrivingIcon from './DrivingIcon.vue'
 const props = defineProps<{
   speed: number
   gear: number
+  directDrive?: boolean
   rpm: number
   nitro: number
   boost: boolean
@@ -46,7 +47,7 @@ const charge = computed(() => Math.round(props.nitro))
       </g>
     </svg>
     <div class="gear">
-      <i>{{ gear < 0 ? 'R' : gear }}</i>
+      <i>{{ gear < 0 ? 'R' : directDrive ? 'D' : gear }}</i>
     </div>
     <span class="speed">
       <b v-if="speed < 100">{{ speed < 10 ? '00' : '0' }}</b>
