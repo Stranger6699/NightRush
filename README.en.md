@@ -2,6 +2,8 @@
 
 [简体中文](README.md) · English
 
+**[Friends multiplayer in source builds](docs/MULTIPLAYER.md)** supports 2–5 drivers. On Windows or Android, choose Multiplayer → LAN to create a room. Friends on the same network can find and join it with the six-digit code. Online play still uses a shared self-hosted server. The published 1.2.2 downloads below are single-player builds.
+
 NightRush is a single-player 3D street racing game you can play offline. Take the Hayate through the rain in Neon Central, slipstream past a rival at Ember Bay, link drifts in Sector Zero, then head up to the Skyline expressway at dawn.
 
 **[Download for Windows x64](https://github.com/Stranger6699/NightRush/releases/download/v1.2.2/NightRush-Windows-x64.zip)** · **[Download for Android](https://github.com/Stranger6699/NightRush/releases/download/v1.2.2/NightRush-1.2.2-android.apk)** · [Release notes, source and checksums](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.2)

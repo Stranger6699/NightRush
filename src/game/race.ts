@@ -8,9 +8,10 @@ import {
   dreamMetres,
   dreamRescueOffset,
   dreamRescueSeconds,
+  dreamRoll,
   sweepDreamGap,
 } from './dream'
-import { angleDiff, clamp, damp, mix, smooth } from './math'
+import { angleDiff, clamp, damp, mix, mod, smooth } from './math'
 import { trackFor, type Track, type Turn } from './track'
 import { DriftExit, Miss } from './techniques'
 import { wakeStrength } from './strategy'
@@ -83,7 +84,36 @@ export type RaceResult = {
   dream?: DreamResult
 }
 
+export const raceFields = [
+  'frame',
+  'elapsed',
+  'lap',
+  'lapStart',
+  'timeInLap',
+  'bestLap',
+  'maxSpeed',
+  'driftDistance',
+  'chainDistance',
+  'score',
+  'chain',
+  'combo',
+  'driftTimer',
+  'peakChain',
+  'driftTime',
+  'hits',
+  'pads',
+  'wallTimer',
+  'sectorDelta',
+  'lastDriftDir',
+  'maxProgress',
+  'progressSinceRescue',
+  'resetCount',
+] as const
+
 export class Race {
+  readonly online: boolean
+  onlineWeak = false
+  resetCount = 0
   readonly setup: EventSetup
   readonly dream?: DreamState
   readonly track: Track
@@ -174,8 +204,13 @@ export class Race {
     setup: EventSetup,
     model: number,
     ghost?: GhostData,
-    { grid, showGhost = true }: { grid?: readonly number[]; showGhost?: boolean } = {}
+    {
+      grid,
+      showGhost = true,
+      online = false,
+    }: { grid?: readonly number[]; showGhost?: boolean; online?: boolean } = {}
   ) {
+    this.online = online
     if (setup.mode === 'dream') setup = dreamSetup(setup.difficulty, setup.course)
     this.setup = setup
     const t = (this.track = trackFor(setup.course, setup.mode === 'dream'))
@@ -187,7 +222,7 @@ export class Race {
     this.length = this.elimination ? Infinity : this.laps * t.length
     this.player.place(0, this.duel ? -3.15 : 0)
     this.all = [this.player]
-    if (competitive(setup.mode)) {
+    if (!online && competitive(setup.mode)) {
       grid ??= grids[setup.course]
       const chosen = setup.rival && opponents[setup.rival - 1] ? setup.rival : 3
       for (let i = 1; i <= opponents.length; i++) {
@@ -220,6 +255,47 @@ export class Race {
       }
     }
     this.active = this.all.slice()
+  }
+
+  // One car is authoritative per simulation. Remote cars in all/active are
+  // presentation only. No AI, contacts, wake, or lane choice depend on them.
+  captureDrive() {
+    const state = {} as Record<(typeof raceFields)[number], number>
+    for (const key of raceFields) state[key] = this[key]
+    const recovery = this.recoveries[0]
+    return {
+      ...state,
+      started: this.started,
+      wrongWay: this.wrongWay,
+      called: Number.isFinite(this.called) ? this.called : null,
+      car: this.player.captureDrive(),
+      driftExit: this.driftExit.capture(),
+      dream: this.dream && {
+        ...this.dream.result(),
+        lastRescueAt: Number.isFinite(this.dream.lastRescueAt) ? this.dream.lastRescueAt : null,
+        recovery: recovery ? { gap: recovery.gap.id, until: recovery.until } : null,
+      },
+    }
+  }
+
+  restoreDrive(state: ReturnType<Race['captureDrive']>) {
+    for (const key of raceFields) this[key] = state[key]
+    this.started = state.started
+    this.wrongWay = state.wrongWay
+    this.called = state.called ?? -Infinity
+    this.player.restoreDrive(state.car)
+    this.driftExit.restore(state.driftExit)
+    if (this.dream && state.dream) {
+      const { recovery, lastRescueAt } = state.dream
+      this.dream.restore({ ...state.dream, lastRescueAt: lastRescueAt ?? -Infinity })
+      this.dream.awake = this.player.finish > 0
+      this.recoveries[0] = recovery
+        ? { gap: this.dream.layout.gaps[recovery.gap - 1], until: recovery.until }
+        : undefined
+    }
+    this.result = undefined
+    this.turn = undefined
+    this.events.length = 0
   }
 
   private mark(type: RaceEvent['type'], value = 0, driver = 0, time = this.elapsed) {
@@ -388,6 +464,7 @@ export class Race {
     this.recoveries[car.id] = { gap, until: this.frame + Math.round(dreamRescueSeconds / STEP) }
     if (car !== this.player) return
     const dream = this.dream!
+    this.resetCount++
     this.interruptDriving()
     this.maxProgress = Math.max(car.s, this.maxProgress)
     dream.rescues++
@@ -426,6 +503,7 @@ export class Race {
   }
 
   private openLane(car: Vehicle, s: number, lanes: number[]) {
+    if (this.online) return lanes[0]
     return lanes.find(x =>
       this.active.every(other => {
         if (other === car || other.rescueRemaining || (this.dream && other.finish)) return true
@@ -444,6 +522,7 @@ export class Race {
       this.beginRescue(p, gap, !automatic)
       return
     }
+    this.resetCount++
     this.interruptDriving()
     const s = clamp(Math.max(p.s, this.progressSinceRescue - 100), 0, this.length - 0.5)
     // A reset just before a cut must not aim down the missing centre lane.
@@ -690,7 +769,7 @@ export class Race {
           this.checkDreamRoad(driver, this.before[id], this.beforeOffset[id], this.beforeNitro[id], true)
       }
       if (recovering || p.rescueRemaining) {
-        this.standings(previousS)
+        if (!this.online) this.standings(previousS)
         return
       }
     }
@@ -711,7 +790,7 @@ export class Race {
       return
     }
     const nextSplit = ((this.sectors.length + 1) / 3) * t.length
-    if (p.s >= nextSplit && (!this.dream || previousS < nextSplit)) {
+    if (p.s >= nextSplit && ((!this.dream && !this.online) || previousS < nextSplit)) {
       const time = this.crossing(previousS, p.s, nextSplit)
       this.sectors.push(time)
       this.mark('sector', this.sectors.length, 0, time)
@@ -725,7 +804,11 @@ export class Race {
         this.emit('sector', this.sectors.length)
       }
     }
-    if (p.s >= this.lap * t.length && (!this.dream || previousS < this.lap * t.length)) {
+    if (
+      p.s >= this.lap * t.length &&
+      ((!this.dream && !this.online) || previousS < this.lap * t.length) &&
+      (!this.online || this.sectors.length === this.lap * 3)
+    ) {
       const time = this.sectors[this.lap * 3 - 1] ?? this.crossing(previousS, p.s, this.lap * t.length)
       const lapTime = time - this.lapStart
       p.lapTimes.push(lapTime)
@@ -745,7 +828,32 @@ export class Race {
   }
 
   get order() {
+    if (this.online)
+      return this.active.slice().sort((a, b) => {
+        const x = a.online!,
+          y = b.online!
+        return Number(x.dnf) - Number(y.dnf) || x.rank - y.rank || x.seat - y.seat
+      })
     return this.active.slice().sort(compareDrivers)
+  }
+
+  // Lapped drivers can meet on the flat straights but not across a missing
+  // deck. Use the actual laps to compare both roads at the same station.
+  surfaceVisibility(other: Vehicle) {
+    if (!other.online) return 1
+    if (other.online.dnf || other.finish) return 0
+    if (!this.dream || this.lap === other.online.lap) return 1
+    const remoteLap = other.online.lap
+    const { layout } = this.dream
+    const s = mod(other.s, this.track.length)
+    const angle = dreamRoll(this.lap, s, layout) - dreamRoll(remoteLap, s, layout)
+    let visibility = 1 - smooth(0, 0.16, Math.abs(angle))
+    if (this.lap === 3 || remoteLap === 3) {
+      for (const gap of layout.gaps) {
+        visibility *= smooth(0, 18, Math.max(gap.start - s, s - gap.end))
+      }
+    }
+    return visibility
   }
 
   get nextCut() {

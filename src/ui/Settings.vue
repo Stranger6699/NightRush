@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import {
+  Users,
   Monitor,
   Volume2,
   Gamepad2,
@@ -139,6 +140,10 @@ function disabled(key: string) {
   <LayoutEditor v-if="game.state.screen === 'layout'" />
   <main v-else class="page screen shade settings-screen" data-page>
     <TopBar title="游戏设置" en="Settings">
+      <button v-if="!game.race.value" class="text-button" @click="game.go('online')">
+        <Users />
+        {{ t('联机', 'Multiplayer') }}
+      </button>
       <button v-if="tab !== 2" class="text-button" @click="restore">
         <RotateCcw />
         {{ t('恢复本页默认', 'Reset tab') }}

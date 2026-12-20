@@ -122,7 +122,7 @@ async function collectRust(licenses, lines) {
 
 // Include the full production dependency graph from the lockfile, even when
 // Vite removes some of its modules. Copy license and notice files verbatim.
-export async function collectLicenses(output) {
+export async function collectLicenses(output, { server = false } = {}) {
   await copyFile(join(root, 'LICENSE'), join(output, 'LICENSE'), constants.COPYFILE_EXCL)
   const { packages } = await readJson(join(root, 'package-lock.json'))
   const installed = require.resolve.paths('vue').find(dir => existsSync(join(dir, 'vue/package.json')))
@@ -142,11 +142,13 @@ export async function collectLicenses(output) {
   ]
   for (const key of Object.keys(packages).sort()) {
     if (!key || packages[key].dev) continue
-    if (!/^node_modules\/(?:@[\w.-]+\/)?[\w-][\w.-]*$/.test(key)) {
+    const path = key.slice('node_modules/'.length)
+    const names = path.split('/node_modules/')
+    if (!key.startsWith('node_modules/') || names.some(name => !/^(?:@[\w.-]+\/)?[\w-][\w.-]*$/.test(name))) {
       throw new Error('请检查依赖路径与许可文件名 ' + key)
     }
-    const name = key.slice('node_modules/'.length)
-    const dir = join(installed, name)
+    const name = names.at(-1)
+    const dir = join(installed, path)
     const pkg = await readJson(join(dir, 'package.json'))
     if (pkg.name !== name || pkg.version !== packages[key].version) {
       throw new Error('依赖版本与锁文件不一致，请运行 npm ci。' + name)
@@ -158,14 +160,18 @@ export async function collectLicenses(output) {
       const suffix = /^licen[cs]e(?:\.(?:txt|md))?$/i.test(file)
         ? '.txt'
         : '-' + file + (file.endsWith('.txt') ? '' : '.txt')
-      const target = name.replace('/', '-') + suffix
+      const target = names.join('--').replaceAll('/', '-') + suffix
       await copyFile(join(dir, file), join(licenses, target), constants.COPYFILE_EXCL)
       targets.push(target)
     }
     lines.push([name, pkg.version, pkg.license, targets.join(', ')].join('    '))
   }
-  await collectRust(licenses, lines)
+  if (server) {
+    await copyFile(join(dirname(process.execPath), 'LICENSE'), join(licenses, 'Node.txt'), constants.COPYFILE_EXCL)
+    lines.push('', 'Node.js ' + process.version + '    Node.txt')
+  } else await collectRust(licenses, lines)
   await writeFile(join(licenses, 'INDEX.txt'), textFile(lines.join('\n') + '\n'), { flag: 'wx' })
+  if (server) return
   for (const file of ['游玩说明.txt', 'How to Play.txt']) {
     const guide = await readFile(join(root, 'docs', file), 'utf8')
     await writeFile(join(output, file), textFile(guide), { flag: 'wx' })

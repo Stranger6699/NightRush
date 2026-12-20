@@ -14,6 +14,59 @@ export type Input = {
 }
 export const idleInput = (): Input => ({ gas: 0, brake: 0, steer: 0, handbrake: false, nitro: false })
 
+// Only the local driver needs the non-visual integrator state. Keep the two
+// allowlists explicit so restoring a packet cannot replace methods or track.
+export const poseFields = [
+  's',
+  'offset',
+  'x',
+  'y',
+  'z',
+  'heading',
+  'slip',
+  'speed',
+  'steering',
+  'pitch',
+  'lean',
+  'suspension',
+  'spin',
+  'drift',
+  'brake',
+  'throttle',
+  'rpm',
+  'padBoost',
+  'skillBoost',
+  'damageLeft',
+  'damageRight',
+  'rescueRemaining',
+  'finish',
+] as const
+export const physicsFields = [
+  'yawRate',
+  'nitro',
+  'gear',
+  'shiftTimer',
+  'immunity',
+  'collision',
+  'impactSide',
+  'impactDelay',
+  'lastPad',
+  'railDelay',
+  'reverseHold',
+  'recovery',
+] as const
+
+export const seatPaint = [2, 1, 4, 6, 5] as const
+export type OnlineDriver = {
+  playerId: string
+  seat: number
+  rank: number
+  distance: number
+  lap: number
+  dnf: boolean
+  paint: number
+}
+
 export type Trigger =
   | 'launch'
   | 'exit'
@@ -49,6 +102,7 @@ const paceLevels = [
  * The centre line is used for progress, barrier contacts and optional steering help.
  */
 export class Vehicle {
+  online?: OnlineDriver
   s = 0
   offset = 0
   x = 0
@@ -114,6 +168,34 @@ export class Vehicle {
     readonly id: number,
     public name: string
   ) {}
+
+  capturePose() {
+    const pose = {} as Record<(typeof poseFields)[number], number>
+    for (const key of poseFields) pose[key] = this[key]
+    return { ...pose, boosting: this.boosting }
+  }
+
+  captureDrive() {
+    const state = {} as Record<(typeof physicsFields)[number], number>
+    for (const key of physicsFields) state[key] = this[key]
+    return {
+      ...this.capturePose(),
+      ...state,
+      depleted: this.depleted,
+      splits: [...this.splits],
+      lapTimes: [...this.lapTimes],
+    }
+  }
+
+  restoreDrive(state: ReturnType<Vehicle['captureDrive']>) {
+    for (const key of poseFields) this[key] = state[key]
+    for (const key of physicsFields) this[key] = state[key]
+    this.boosting = state.boosting
+    this.depleted = state.depleted
+    this.splits.splice(0, this.splits.length, ...state.splits)
+    this.lapTimes.splice(0, this.lapTimes.length, ...state.lapTimes)
+  }
+
   place(s: number, offset = 0) {
     const p = this.track.at(s, offset)
     this.s = s

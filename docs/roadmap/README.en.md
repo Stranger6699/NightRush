@@ -18,6 +18,7 @@ V1.3 through V2.0 are planned releases. The numbers indicate the order of delive
 
 ## Standalone events
 
+- [Real-time racing for 2–5 friends](concepts/friends-multiplayer.md) is a proposal for LAN and self-hosted races. The host sets the track, mode (Circuit or Dream Race) and lap count, and can see each player's preferences. The design notes are in Chinese.
 - [02 · Shifted City](concepts/02-shifted-city.md) is a proposal with no scheduled release. Change lanes to line up two half-moons and reveal a shortcut. The design notes are in Chinese.
 - [06 · Dream Race](../DREAM-RACE.en.md) shipped in V1.2.2 as **Before You Wake**. Race five rivals on four tracks at three difficulty levels. Ride the wall, drive upside down and follow the solid lines past the gaps on the final lap.
 

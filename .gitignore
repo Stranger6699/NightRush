@@ -1,4 +1,7 @@
 node_modules/
+.nightrush-certs/
+*.pem
+*.key
 dist/
 release/
 .qa/

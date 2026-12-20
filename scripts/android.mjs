@@ -60,8 +60,9 @@ const outputs = 'android/build/outputs/apk/release'
 const metadata = JSON.parse(await readFile(join(outputs, 'output-metadata.json'), 'utf8'))
 const [{ outputFile, versionName }] = metadata.elements
 const name = 'NightRush-' + versionName + '-android.apk'
-const target = join('release', 'android', name)
-await mkdir('release/android', { recursive: true })
+const directory = process.env.NIGHTRUSH_EDITION === 'online' ? 'release/online' : 'release/android'
+const target = join(directory, name)
+await mkdir(directory, { recursive: true })
 await copyFile(join(outputs, outputFile), target)
 const digest = createHash('sha256')
   .update(await readFile(target))

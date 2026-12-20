@@ -22,6 +22,16 @@ export class DriftExit {
   private remaining = 0
   private spent = false
 
+  capture() {
+    return { duration: this.duration, remaining: this.remaining, spent: this.spent }
+  }
+
+  restore(state: ReturnType<DriftExit['capture']>) {
+    this.duration = state.duration
+    this.remaining = state.remaining
+    this.spent = state.spent
+  }
+
   get ready() {
     return this.duration >= 0.6 - 1e-9
   }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { label, t } from '../i18n'
+import { paints } from '../game/catalog'
 import { trackFor } from '../game/track'
 import type { Race } from '../game/race'
 const props = defineProps<{ index: number; race?: Race; pulse?: number; full?: boolean }>()
@@ -22,9 +23,20 @@ const gaps = computed(() => {
 const drivers = computed(() => {
   if (!props.race || props.pulse === undefined) return []
   const r = props.race
-  const visible = r.dream ? r.active.filter(v => v === r.player || (!v.finish && !v.rescueRemaining)) : r.active
-  const all = visible.map(v => ({ ...track.value.map(v), id: v.id, yaw: (v.yaw * 180) / Math.PI }))
-  if (r.ghost && r.ghostActive) all.push({ ...track.value.map(r.ghost), id: -1, yaw: 0 })
+  const visible = r.online
+    ? r.active.filter(v => !v.online?.dnf)
+    : r.dream
+      ? r.active.filter(v => v === r.player || (!v.finish && !v.rescueRemaining))
+      : r.active
+  const all = visible.map(v => ({
+    ...track.value.map(v),
+    id: v.id,
+    yaw: (v.yaw * 180) / Math.PI,
+    fill: v.online ? paints[v.online.paint].hex : '#ff507c',
+    lap: v.online?.lap,
+  }))
+  if (r.ghost && r.ghostActive)
+    all.push({ ...track.value.map(r.ghost), id: -1, yaw: 0, fill: 'var(--ice)', lap: undefined })
   return all.reverse()
 })
 </script>
@@ -67,10 +79,10 @@ const drivers = computed(() => {
     <g v-for="d in drivers" :key="d.id" :transform="'translate(' + d.x + ' ' + d.y + ') rotate(' + d.yaw + ')'">
       <circle
         v-if="d.id !== 0"
-        :r="d.id === -1 ? 5.5 : 4.8"
+        :r="d.lap ? 7.8 : d.id === -1 ? 5.5 : 4.8"
         stroke="#151427"
         stroke-width="1.5"
-        :fill="d.id === -1 ? 'var(--ice)' : '#ff507c'"
+        :fill="d.fill"
       />
       <path
         v-else
@@ -80,6 +92,20 @@ const drivers = computed(() => {
         stroke-width="1.7"
         stroke-linejoin="round"
       />
+      <text
+        v-if="d.id > 0 && d.lap"
+        :transform="'rotate(' + -d.yaw + ')'"
+        text-anchor="middle"
+        fill="#fff"
+        stroke="#0a0d1b"
+        stroke-width="2.5"
+        paint-order="stroke"
+        y="4.5"
+        font-size="13"
+        font-weight="900"
+      >
+        {{ d.lap }}
+      </text>
     </g>
   </svg>
 </template>

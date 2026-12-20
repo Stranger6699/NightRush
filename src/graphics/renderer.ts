@@ -4,6 +4,7 @@ import { dreamMetres, dreamRoll } from '../game/dream'
 import { type PaintJob } from '../game/catalog'
 import { drivingCamera, type Profile, type Settings } from '../game/profile'
 import type { Race } from '../game/race'
+import { seatPaint } from '../game/vehicle'
 import { City } from './architecture'
 import { disposeModels } from './body'
 import { cabinMounts } from './carProfile'
@@ -31,11 +32,11 @@ export type Orbit = { azimuth: number; elevation: number; zoom: number }
 export const orbitDefaults = (): Orbit => ({ azimuth: -0.745, elevation: 0.18, zoom: 1 })
 
 const rivalFinishes: PaintJob[] = [
-  { paint: 2, glow: 3, decals: 1, wheels: 1 },
-  { paint: 1, glow: 4, decals: 2, wheels: 3 },
-  { paint: 4, glow: 2, decals: 2, wheels: 1 },
-  { paint: 6, glow: 1, decals: 0, wheels: 2 },
-  { paint: 5, glow: 3, decals: 1, wheels: 3 },
+  { paint: seatPaint[0], glow: 3, decals: 1, wheels: 1 },
+  { paint: seatPaint[1], glow: 4, decals: 2, wheels: 3 },
+  { paint: seatPaint[2], glow: 2, decals: 2, wheels: 1 },
+  { paint: seatPaint[3], glow: 1, decals: 0, wheels: 2 },
+  { paint: seatPaint[4], glow: 3, decals: 1, wheels: 3 },
 ]
 const lensAxis = new Vector3(0, 0, 1)
 
@@ -187,7 +188,7 @@ export class GameRenderer {
     this.race = race
     this.cameraReady = false
     for (const [i, d] of race.all.entries()) {
-      const finish = i === 0 ? job : rivalFinishes[d.id - 1]
+      const finish = d.online ? rivalFinishes[d.online.seat - 1] : i === 0 ? job : rivalFinishes[d.id - 1]
       this.cars.push(new CarModel(this.world, d.model, finish, i && race.dream ? 'dreamRival' : undefined))
     }
     this.cockpit ??= new Cockpit(this.world, this.cars[0], race.track)
@@ -280,11 +281,21 @@ export class GameRenderer {
     for (let i = 0; i < this.cars.length; i++) {
       const car = this.cars[i],
         d = race.all[i]
-      const visible = i === 0 || Math.abs(t.trafficDelta(p.s, d.s)) < (this.lowPower ? 185 : 356)
+      const online = i !== 0 && d.online
+      const longitudinal = online ? t.delta(p.s, d.s) : t.trafficDelta(p.s, d.s)
+      const visible = i === 0 || Math.abs(longitudinal) < (this.lowPower ? 185 : 356)
       car.root.visible = visible
+      let opacity = 1
+      if (online && visible) {
+        // The cars can pass through each other. Leave enough room for the
+        // chase camera behind the driver as well as the length of the car.
+        const side = smooth(0.8, 2.5, Math.abs(p.offset - d.offset))
+        const gap = longitudinal < 0 ? smooth(8, 12, -longitudinal) : smooth(2.6, 5.4, longitudinal)
+        opacity = Math.max(side, gap) * race.surfaceVisibility(d)
+      }
       // The last elimination ends simulation immediately. Let the opponent
       // fade in presentation time and keep the player's car in the shot.
-      car.update(d, race.elapsed + (i === 0 ? 0 : resultTime))
+      car.update(d, race.elapsed + (i === 0 ? 0 : resultTime), opacity)
       this.powered[i] = Number(d.powered && !race.result)
     }
     if (this.ghost && race.ghost) {

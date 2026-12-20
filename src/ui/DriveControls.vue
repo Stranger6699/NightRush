@@ -188,7 +188,7 @@ function slideSteering(e: PointerEvent) {
         <kbd v-if="!touch">{{ pad ? 'View' : 'R' }}</kbd>
       </button>
       <button
-        v-if="!touch"
+        v-if="!touch && (editing || !game.race.value?.online)"
         data-control="photo"
         :style="styles.photo"
         :aria-pressed="editing ? editing === 'photo' : undefined"

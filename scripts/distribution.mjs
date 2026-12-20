@@ -15,7 +15,8 @@ export function releaseFor(value) {
   return parts[1] ? join(root, 'v' + value) : root
 }
 
-export const release = releaseFor(version)
+// Keep local multiplayer builds separate from the existing published 1.2.2 files.
+export const release = process.env.NIGHTRUSH_EDITION === 'online' ? join(root, 'online') : releaseFor(version)
 export const gameDirectory = 'NightRush-win32-x64'
 export const destination = join(release, gameDirectory)
 export const stamp = 'build.sha256'

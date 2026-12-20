@@ -1,0 +1,19 @@
+NightRush Android networking dependencies
+
+OkHttp and OkHttp TLS 4.12.0 and Okio 3.6.0
+Copyright Square, Inc.
+https://github.com/square/okhttp
+https://github.com/square/okio
+
+Kotlin standard library 1.9.10
+Copyright JetBrains s.r.o. and Kotlin Programming Language contributors
+https://github.com/JetBrains/kotlin
+
+Netty 4.1.142.Final
+Copyright The Netty Project
+https://netty.io/
+See NETTY-NOTICE.txt for component notices.
+
+Licensed under the Apache License, Version 2.0. A copy is bundled in
+assets/licenses/@tauri-apps/api/LICENSE-APACHE-2.0.
+OkHttp's public suffix list notice is included at okhttp3/internal/publicsuffix/NOTICE.

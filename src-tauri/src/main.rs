@@ -1,7 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod discovery;
+mod lan_host;
 mod legacy;
 mod photo;
+mod race_socket;
 
 use tauri::{
     webview::NewWindowResponse, window::Color, App, Manager, PhysicalPosition, Theme, WebviewUrl,
@@ -98,6 +101,8 @@ fn game_context() -> tauri::Context<tauri::Wry> {
 
 fn main() {
     let result = tauri::Builder::default()
+        .manage(race_socket::Connection::default())
+        .manage(lan_host::Host::default())
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(game) = app.get_webview_window("main") {
                 let _ = game.unminimize();
@@ -106,7 +111,14 @@ fn main() {
         }))
         .invoke_handler(tauri::generate_handler![
             photo::save_photo,
-            legacy::legacy_saves
+            legacy::legacy_saves,
+            discovery::race_discover,
+            lan_host::race_host,
+            lan_host::race_host_send,
+            lan_host::race_host_stop,
+            race_socket::race_open,
+            race_socket::race_send,
+            race_socket::race_close
         ])
         .setup(|app| {
             if let Err(error) = open_game(app) {

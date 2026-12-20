@@ -17,6 +17,8 @@ import { clamp, intText, mod, timeText } from './game/math'
 import { loadLayouts, type LayoutMode } from './game/controlLayout'
 import { drivingCamera, finishEvent, personalGhost, loadProfile, type Rewards, saveProfile } from './game/profile'
 import { Race } from './game/race'
+import { OnlineClient } from './net/client'
+import { OnlineDrive } from './net/drive'
 import { RaceClock } from './game/clock'
 import { FinishDrive } from './game/finish'
 import { Miss } from './game/techniques'
@@ -29,6 +31,7 @@ export type Screen =
   | 'loading'
   | 'error'
   | 'home'
+  | 'online'
   | 'events'
   | 'cup'
   | 'resetCup'
@@ -108,6 +111,14 @@ export class Session {
     photoUi: true,
     photoPending: false,
     saving: true,
+  })
+  private onlineDrive?: OnlineDrive
+  private onlineLoading = false
+  private onlineFrom: 'home' | 'settings' = 'home'
+  readonly online = new OnlineClient({
+    room: () => this.syncRoom(),
+    frame: frame => this.onlineDrive?.receive(frame),
+    notice: message => this.toast(message, 3500),
   })
   private audio = new GameAudio()
   private controls!: Controls
@@ -383,6 +394,12 @@ export class Session {
     if (screen !== 'loading' && screen !== 'playing') void nextTick(focusPrimary)
   }
   go(screen: Screen) {
+    if (screen === 'online') {
+      this.onlineFrom = this.state.screen === 'settings' ? 'settings' : 'home'
+      this.online.state.lan = undefined
+      this.online.state.page = this.onlineFrom === 'settings' ? 'settings' : 'modes'
+    }
+    if (screen === 'photo' && this.onlineDrive) return
     if (screen === 'settings' || screen === 'garage' || screen === 'guide') this.state.from = this.state.screen
     if (screen === 'garage' || screen === 'photo') this.renderer?.resetOrbit()
     if (screen === 'photo') {
@@ -402,6 +419,36 @@ export class Session {
     }
     if (now === 'pause') {
       this.resume()
+      return
+    }
+    if (now === 'online') {
+      if (
+        this.onlineDrive &&
+        this.online.state.room?.greenAt !== undefined &&
+        !this.onlineFinished &&
+        !this.online.state.reconnecting
+      ) {
+        this.resume()
+      } else if (this.online.state.room) {
+        this.toast(
+          this.online.state.hosting
+            ? t('请先选择「关闭房间」', 'Select Close room first')
+            : t('请先选择「离开房间」', 'Select Leave Room first')
+        )
+      } else {
+        const net = this.online.state
+        if (net.challenge) {
+          this.online.disconnect()
+          return
+        }
+        this.online.disconnect()
+        if (net.page !== 'lan' && this.online.usesLanRooms) this.online.chooseMode(true)
+        else if (net.page === 'settings' && net.lan !== undefined && this.online.selected) net.page = 'join'
+        else if (net.lan !== undefined) {
+          net.page = 'modes'
+          net.lan = undefined
+        } else this.open(this.onlineFrom, false)
+      }
       return
     }
     if (now === 'layout') {
@@ -446,7 +493,10 @@ export class Session {
   }
   pause() {
     if (!inRace(this.state.screen)) return
-    this.open('pause', false)
+    if (this.onlineDrive) {
+      this.onlineDrive.release()
+      this.open('online', false)
+    } else this.open('pause', false)
   }
   resume() {
     this.controls.enterRace(this.state.screen === 'loading')
@@ -457,9 +507,70 @@ export class Session {
     this.sampleControls(now)
   }
   resetCar(at: number) {
-    if (this.state.screen === 'playing') this.clock?.input(at, 'reset')
+    if (this.state.screen !== 'playing') return
+    if (this.onlineDrive)
+      this.onlineDrive.sample(this.controls.read(this.profile.settings), this.profile.settings.assist, true)
+    else this.clock?.input(at, 'reset')
   }
-  leave(destination: 'home' | 'events' | 'cup' = 'home') {
+  get onlineFinished() {
+    const s = this.online.state
+    return !!s.room?.standings?.some(row => row.playerId === s.playerId && (row.total > 0 || row.dnf))
+  }
+
+  private syncRoom() {
+    if (this.disposed || this.onlineLoading || this.state.screen === 'error') return
+    const { room, reconnecting } = this.online.state
+    if (reconnecting) {
+      this.onlineDrive?.interrupt()
+      if (this.state.screen === 'playing') this.pause()
+      return
+    }
+    if (this.onlineDrive && this.onlineDrive.id !== room?.raceId) {
+      this.onlineDrive = undefined
+      this.leave('online')
+    }
+    if (!room) return
+    if (room.phase === 'loading' && !this.onlineDrive) void this.loadOnline(room.raceId!)
+    if (!this.onlineDrive) return
+    if (room.phase === 'results' || this.onlineFinished) {
+      if (this.state.screen !== 'online') this.open('online', false)
+    } else if (this.state.screen === 'loading' && room.greenAt !== undefined) {
+      this.state.countdown = 3
+      this.resume()
+      if (!this.active || document.hidden) this.pause()
+    }
+  }
+
+  private async loadOnline(id: string) {
+    const room = this.online.state.room
+    if (!room || !this.renderer) return
+    this.onlineLoading = true
+    this.open('loading', false)
+    this.state.messages = {}
+    this.state.go = 0
+    this.state.skipped = true
+    try {
+      const drive = (this.onlineDrive = new OnlineDrive(this.online, room))
+      await this.loading(0.03, label(courses.find(c => c.id === room.setup.courseId)?.name))
+      if (this.online.state.room?.raceId !== id || this.disposed) return
+      const race = drive.race
+      race.onEvent = this.trigger
+      this.race.value = race
+      await this.renderer.loadRace(race, this.profile.garage[race.player.model], n => this.loading(n))
+      this.render(0)
+      await this.loading(1, t('等待其他车手载入', 'Waiting for drivers'))
+      if (this.online.state.room?.raceId === id && !this.online.state.reconnecting)
+        this.online.act({ type: 'loaded', raceId: id })
+    } catch (error) {
+      this.online.disconnect()
+      this.fail(error)
+    } finally {
+      this.onlineLoading = false
+      this.syncRoom()
+    }
+  }
+
+  leave(destination: 'home' | 'events' | 'cup' | 'online' = 'home') {
     this.inCup = false
     this.clock = undefined
     this.finishDrive = undefined
@@ -581,7 +692,7 @@ export class Session {
     return drivingCamera(this.profile.settings.camera, this.state.landscape)
   }
   get launchSignal() {
-    return this.clock?.signal ?? 'wait'
+    return this.onlineDrive?.prediction.signal ?? this.clock?.signal ?? 'wait'
   }
   camera() {
     const settings = this.profile.settings
@@ -792,6 +903,7 @@ export class Session {
     }
     if (action === 'pause') {
       if (page === 'pause') this.resume()
+      else if (page === 'online' && this.onlineDrive) this.back()
       else if (page === 'home' || page === 'events') void this.start()
       return
     }
@@ -819,7 +931,8 @@ export class Session {
   private sampleControls(time: number) {
     if (this.state.screen !== 'playing') return
     const input = this.controls.read(this.profile.settings)
-    this.clock?.input(time, input)
+    if (this.onlineDrive) this.onlineDrive.sample(input, this.profile.settings.assist)
+    else this.clock?.input(time, input)
     // Show the driver's input, independent of automatic throttle and free boosts.
     this.held.left = input.steer < 0
     this.held.right = input.steer > 0
@@ -832,15 +945,19 @@ export class Session {
 
   private simulate(time: number) {
     const race = this.race.value
-    if (!race || !this.clock || this.state.screen !== 'playing') return
+    if (!race || this.state.screen !== 'playing') return
     this.sampleControls(time)
-    this.clock.advance(time, this.profile.settings.assist)
-    this.state.countdown = this.clock.countdown
+    if (this.onlineDrive) this.state.countdown = this.onlineDrive.advance(n => this.audio.countdown(n))
+    else if (this.clock) {
+      this.clock.advance(time, this.profile.settings.assist)
+      this.state.countdown = this.clock.countdown
+    } else return
     this.state.go = this.state.countdown ? 0 : Math.max(0, 0.92 - race.elapsed)
     this.pulse.value++
     const messages = this.state.messages
     for (const key of Object.keys(messages) as Area[])
       if (race.elapsed >= messages[key]!.until) delete messages[key]
+    if (this.onlineDrive) return
     if (race.result) {
       if (!race.dream) {
         const bonus = this.inCup ? completeRound(this.profile, race) : 0
@@ -925,6 +1042,7 @@ export class Session {
 
   dispose() {
     this.disposed = true
+    this.online.disconnect()
     this.abort.abort()
     this.unbind?.()
     this.unwatch?.()

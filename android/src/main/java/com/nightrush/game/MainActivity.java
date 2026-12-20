@@ -33,6 +33,9 @@ public final class MainActivity extends Activity {
     private static final String ORIGIN = "https://" + WebViewAssetLoader.DEFAULT_DOMAIN;
     private static final String ENTRY = ORIGIN + "/assets/index.html";
     private final ExecutorService photos = Executors.newSingleThreadExecutor();
+    private final RaceSocket race = new RaceSocket();
+    private final LanDiscovery lan = new LanDiscovery();
+    private final LanHost host = new LanHost();
     private WebView game;
 
     @Override
@@ -53,6 +56,7 @@ public final class MainActivity extends Activity {
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
+        settings.setBlockNetworkLoads(true);
         settings.setSupportZoom(false);
         settings.setTextZoom(100);
         settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
@@ -84,6 +88,24 @@ public final class MainActivity extends Activity {
             }
         });
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(game, "nightHost", Collections.singleton(ORIGIN),
+                    (view, message, origin, mainFrame, reply) -> {
+                        if (mainFrame && view == game && ENTRY.equals(view.getUrl())) {
+                            host.command(getApplicationContext(), message.getData(), reply);
+                        }
+                    });
+            WebViewCompat.addWebMessageListener(game, "nightLan", Collections.singleton(ORIGIN),
+                    (view, message, origin, mainFrame, reply) -> {
+                        if (mainFrame && view == game && ENTRY.equals(view.getUrl())) {
+                            lan.command(message.getData(), reply);
+                        }
+                    });
+            WebViewCompat.addWebMessageListener(game, "nightRace", Collections.singleton(ORIGIN),
+                    (view, message, origin, mainFrame, reply) -> {
+                        if (mainFrame && view == game && ENTRY.equals(view.getUrl())) {
+                            race.command(message.getData(), reply);
+                        }
+                    });
             WebViewCompat.addWebMessageListener(game, "nightAndroid", Collections.singleton(ORIGIN),
                     (view, message, origin, mainFrame, reply) -> {
                         if (!mainFrame || view != game) return;
@@ -203,6 +225,9 @@ public final class MainActivity extends Activity {
     }
 
     private void destroyGame() {
+        host.close();
+        lan.close();
+        race.close();
         if (game == null) return;
         if (game.getParent() instanceof ViewGroup parent) parent.removeView(game);
         game.destroy();

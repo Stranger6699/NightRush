@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import {
+  Users,
   Languages,
   CarFront,
   ChevronLeft,
@@ -40,6 +41,7 @@ const menu = computed(() => [
     sub: p.cup && p.cup.rounds.length < 4 ? 'R' + two(p.cup.rounds.length + 1) : '',
   },
   { icon: CarFront, label: t('我的车库', 'Garage'), run: () => game.go('garage') },
+  { icon: Users, label: t('多人联机', 'Multiplayer'), run: () => game.go('online') },
   { icon: IdCard, label: t('车手档案', 'Driver Profile'), run: () => game.go('records') },
   { icon: Settings, label: t('游戏设置', 'Settings'), run: () => game.go('settings') },
   ...(game.desktop ? [{ icon: LogOut, label: t('退出游戏', 'Quit'), run: () => game.go('exit') }] : []),

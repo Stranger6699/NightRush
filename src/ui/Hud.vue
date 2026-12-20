@@ -4,6 +4,7 @@ import { Timer, Trophy, Wind, Siren, AlertTriangle, LifeBuoy } from '@lucide/vue
 import { useSession } from '../session'
 import { isEnglish, label, playerName, t } from '../i18n'
 import { clamp, intText, timeText, two } from '../game/math'
+import { paints } from '../game/catalog'
 import { cutTimes, lastCut } from '../game/race'
 import { bestFor } from '../game/profile'
 import { keyLabel } from '../game/keyBindings'
@@ -19,7 +20,7 @@ const game = useSession()
 const { profile: p, state, pulse } = game
 const race = game.race.value!
 const track = race.track
-const field = race.rivals.length > 0
+const field = race.online || race.rivals.length > 0
 const messages = computed(() => state.messages)
 const arrows = [
   '',
@@ -41,7 +42,7 @@ function turnText(left: boolean, grade: number) {
   const bend = turnGrades.value[grade]
   return isEnglish.value ? bend + (left ? ' left' : ' right') : (left ? '左' : '右') + bend
 }
-const best = race.dream ? undefined : bestFor(p, race.setup.course, mode)
+const best = race.dream || race.online ? undefined : bestFor(p, race.setup.course, mode)
 const touch = computed(() => state.device === 'touch')
 const lessons = computed(() => {
   const boostKey = state.device === 'pad' ? 'LB' : touch.value ? t('氮气', 'Nitro') : keyLabel('nitro')
@@ -59,7 +60,8 @@ const hud = computed(() => {
   const car = race.player
   const speed = car.kmh
   const ranks = race.order
-  const offset = clamp(race.position - 2, 0, Math.max(0, ranks.length - 3))
+  const index = race.online ? ranks.indexOf(car) : race.position - 1
+  const offset = clamp(index - 1, 0, Math.max(0, ranks.length - 3))
   const danger = race.danger
   const practice =
     p.settings.coach && !state.skipped && !race.wrongWay && !(danger && danger.seconds <= 5)
@@ -70,6 +72,7 @@ const hud = computed(() => {
     frame,
     dream: dreamReadout(race, p.settings.minimalMotion),
     signal: game.launchSignal,
+    weak: race.onlineWeak,
     pos: race.position,
     lap: race.lap,
     speed,
@@ -102,9 +105,13 @@ const hud = computed(() => {
     wrong: race.wrongWay,
     ranks: ranks.slice(offset, offset + 3).map((v, i) => ({
       id: v.id,
-      name: v.id === 0 ? playerName(p.name) : label(v.name),
-      n: offset + i + 1,
-      delta: v.s - car.s,
+      name: v.online ? two(v.online.seat) + ' ' + v.name : v.id === 0 ? playerName(p.name) : label(v.name),
+      color: v.online ? paints[v.online.paint].hex : undefined,
+      n: v.online?.rank ?? offset + i + 1,
+      retired: v.online?.dnf,
+      // Both distances must be from the same server step, even when the
+      // visual poses are deliberately on different interpolation timelines.
+      delta: (v.online?.distance ?? v.s) - (car.online?.distance ?? car.s),
       finished: v.finish,
       rescuing: v.id !== 0 && v.rescueRemaining,
     })),
@@ -176,9 +183,12 @@ function secondaryTap(e: PointerEvent) {
       </div>
       <div v-if="field" class="rankings">
         <div v-for="v in hud.ranks" :key="v.id" :class="{ self: v.id === 0 }">
-          <i>{{ two(v.n) }}</i>
+          <i :style="v.color ? { borderLeft: '3px solid ' + v.color, paddingLeft: '4px' } : {}">
+            {{ v.retired ? '––' : two(v.n) }}
+          </i>
           <span>{{ v.name }}</span>
-          <small v-if="v.finished && hud.dream">{{ t('已冲线', 'FIN') }}</small>
+          <small v-if="v.retired">{{ t('退赛', 'DNF') }}</small>
+          <small v-else-if="v.finished && (race.online || hud.dream)">{{ t('已冲线', 'FIN') }}</small>
           <small v-else-if="v.rescuing">{{ t('救援', 'SOS') }}</small>
           <small v-else-if="v.id !== 0">{{ v.delta > 0 ? '+' : '' }}{{ Math.round(v.delta) }} m</small>
           <span v-else class="you">{{ label('你') }}</span>
@@ -227,6 +237,7 @@ function secondaryTap(e: PointerEvent) {
         <Flag />
       </div>
       <section v-if="!count || state.toast" class="pace-stack" :class="{ 'dream-calls': hud.dream }">
+        <div v-if="hud.weak" class="notice race-status" role="status">{{ t('网络不稳定', 'Weak connection') }}</div>
         <button
           v-if="hud.wrong"
           class="turn wrong"
@@ -307,8 +318,11 @@ function secondaryTap(e: PointerEvent) {
       </div>
       <button
         class="icon-button"
-        :title="t('暂停', 'Pause') + (state.device === 'pad' ? ' (Menu)' : ' (Esc / P)')"
-        :aria-label="t('暂停', 'Pause')"
+        :title="
+          (race.online ? t('比赛菜单', 'Race menu') : t('暂停', 'Pause')) +
+          (state.device === 'pad' ? ' (Menu)' : ' (Esc / P)')
+        "
+        :aria-label="race.online ? t('比赛菜单', 'Race menu') : t('暂停', 'Pause')"
         aria-keyshortcuts="Escape P"
         @click="game.pause()"
       >

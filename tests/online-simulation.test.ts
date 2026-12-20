@@ -1,0 +1,335 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { Heat } from '../server/race'
+import { STEP } from '../src/game/race'
+import { idleInput } from '../src/game/vehicle'
+import { Prediction } from '../src/net/prediction'
+import {
+  carIds,
+  courseIds,
+  defaultSetup,
+  parseServer,
+  type Command,
+  type Frame,
+  type Member,
+  type Setup,
+} from '../src/net/protocol'
+import { isPose, isSimulationState, Simulation } from '../src/net/simulation'
+import { dreamDriver, testDriver } from './driver'
+
+const roster: Member[] = ['a', 'b', 'c', 'd', 'e'].map((playerId, i) => ({
+  playerId,
+  name: '同名',
+  seat: i + 1,
+  car: 'R7',
+  online: true,
+  ready: true,
+  ping: 6,
+  loaded: true,
+}))
+const down = { ...idleInput(), manualGas: true, gas: 1 }
+const wire = <T>(value: T): T => JSON.parse(JSON.stringify(value))
+
+function frame(sim: Simulation, ack = 0): Frame {
+  return {
+    type: 'snapshot',
+    raceId: 'race',
+    step: sim.tick,
+    ack,
+    cars: roster.map((m, i) => ({ ...sim.pose(), playerId: m.playerId, rank: 5 - i, dnf: false })),
+    self: sim.snapshot(),
+  }
+}
+
+test('manual launch window, ordered edges and coasting do not move the grid before green', () => {
+  for (const presses of [[-25], [-24], [-24, -12, -6], []]) {
+    const sim = new Simulation(defaultSetup, 'R7')
+    for (let tick = -359; tick <= 0; tick++) {
+      if (presses.includes(tick - 1)) sim.input(presses.indexOf(tick - 1) === 1 ? idleInput() : down, 1)
+      else if (!presses.length) sim.input({ ...down, manualGas: false }, 1)
+      sim.step(tick)
+      assert.equal(sim.race.player.s, 0)
+    }
+    assert.equal(sim.race.player.skillBoost, presses.length === 1 && presses[0] === -24 ? 0.6 : 0)
+  }
+})
+
+test('each route, lap count and dream course runs on the stock car without AI', () => {
+  for (const courseId of courseIds) {
+    for (const laps of [1, 2, 3, 0] as const) {
+      const setup: Setup = { courseId, mode: laps ? 'race' : 'dream', laps: laps || 3 }
+      const sim = new Simulation(setup, 'R7')
+      const { race } = sim
+      assert.equal(race.all.length, 1)
+      assert.equal(race.rivals.length, 0)
+      sim.step(0)
+      const drive = laps ? testDriver : dreamDriver({ falls: true, left: true })
+      for (let tick = 1; tick <= 72000 && !race.player.finish; tick++) {
+        sim.input(drive(race), 1)
+        sim.step(tick)
+        if (tick % 240 === 0) {
+          assert.ok(isPose(wire(sim.pose())))
+          assert.ok(isSimulationState(wire(sim.snapshot())))
+        }
+      }
+      assert.equal(race.sectors.length, 3 * setup.laps, JSON.stringify(setup))
+      assert.equal(race.player.lapTimes.length, setup.laps)
+      assert.equal(race.player.finish, race.sectors.at(-1))
+      assert.equal(race.draft, 0)
+      if (!laps) {
+        assert.equal(race.dream?.rescues, 2)
+        assert.deepEqual(race.dream?.routes, ['right', 'left'])
+      }
+    }
+  }
+})
+
+test('recovery restores the exact rescue deadline and preserves the failed tick’s fuel', () => {
+  const setup: Setup = { courseId: 'night', mode: 'dream', laps: 3 }
+  const sim = new Simulation(setup, 'VX')
+  const peer = new Simulation(setup, 'VX')
+  sim.step(0)
+  const r = sim.race
+  r.lap = 3
+  r.player.place(r.track.length * 2 + r.dream!.layout.gaps[0].start - 0.15)
+  r.player.speed = 85
+  sim.input({ ...down, nitro: true }, 1)
+  sim.step(1)
+  assert.equal(r.player.rescueRemaining, 0.6)
+  assert.equal(r.player.nitro, 65)
+  for (let step = 2; step <= 31; step++) sim.step(step)
+  const state = wire(sim.snapshot())
+  assert.ok(isSimulationState(state))
+  assert.equal(state.drive.dream?.recovery?.until, 73)
+  peer.restore(state)
+  for (let step = 32; step <= 73; step++) {
+    sim.step(step)
+    peer.step(step)
+    assert.deepEqual(wire(peer.snapshot()), wire(sim.snapshot()))
+  }
+  assert.equal(r.dream?.rescues, 1)
+  assert.equal(r.player.speed, 60 / 3.6)
+  assert.equal(r.player.rescueRemaining, 0)
+})
+
+test('a reset does not invent a split or repeat a completed lap', () => {
+  const sim = new Simulation(defaultSetup, 'R7')
+  sim.step(0)
+  const { race } = sim
+  const { player, track } = race
+  function cross(metres: number) {
+    player.place(metres - 0.1)
+    player.speed = 45
+    sim.step(sim.tick + 1)
+  }
+  cross(track.length)
+  assert.equal(race.lap, 1)
+  assert.equal(race.sectors.length, 0)
+  sim.reset()
+  for (let i = 1; i <= 3; i++) cross((track.length * i) / 3)
+  assert.equal(race.lap, 2)
+  assert.equal(race.sectors.length, 3)
+  player.place(track.length + 0.03)
+  player.speed = -10
+  sim.step(sim.tick + 1)
+  assert.ok(player.s < track.length)
+  sim.reset()
+  cross(track.length)
+  assert.equal(race.lap, 2)
+  assert.equal(player.lapTimes.length, 1)
+  assert.equal(race.sectors.length, 3)
+})
+
+test('different dream laps share intact straights, never a gap or an inverted surface', () => {
+  const { race } = new Prediction({ ...defaultSetup, mode: 'dream', laps: 3 }, roster, 'b')
+  const other = race.all[1]
+  const { layout } = race.dream!
+  race.lap = 2
+  other.online!.lap = 3
+  const setStation = (metres: number) => other.place(2 * race.track.length + metres)
+  setStation(100)
+  assert.equal(race.surfaceVisibility(other), 1)
+  setStation(layout.gaps[0].start + 10)
+  assert.equal(race.surfaceVisibility(other), 0)
+  setStation(layout.ceiling.end)
+  assert.equal(race.surfaceVisibility(other), 0)
+  race.lap = 3
+  assert.equal(race.surfaceVisibility(other), 1)
+  other.online!.dnf = true
+  assert.equal(race.surfaceVisibility(other), 0)
+})
+
+test('prediction restores every driving field and replays only unacknowledged controls silently', () => {
+  for (const rtt of [30, 100, 200]) {
+    const sim = new Simulation(defaultSetup, 'R7')
+    const view = new Prediction(defaultSetup, roster, 'd')
+    assert.deepEqual(
+      view.race.all.map(car => car.online?.playerId),
+      ['d', 'a', 'b', 'c', 'e']
+    )
+    assert.equal(new Set(view.race.all.map(car => car.online?.paint)).size, 5)
+    let resets = 0,
+      seq = 0
+    view.race.onEvent = event => {
+      if (event === 'reset') resets++
+    }
+    const delay = Math.round((100 + rtt / 2) / (STEP * 1000))
+    const frames: Frame[] = []
+    for (let tick = -359; tick <= 1600; tick++) {
+      if (tick % 4 === 0) {
+        const input = tick < -20 ? idleInput() : tick < 240 ? down : testDriver(sim.race, tick < 750)
+        const reset = tick === 1120
+        view.queue({ seq: ++seq, step: tick, input, assist: 1, reset })
+        sim.input(input, 1)
+        if (reset) sim.reset()
+      }
+      sim.step(tick)
+      if (tick % 6 === 0) frames.push(frame(sim, seq))
+      const now = (tick + 360) * STEP * 1000
+      if (frames[0]?.step === tick - delay) {
+        const sample = parseServer(JSON.stringify(frames.shift()))
+        assert.ok(sample?.type === 'snapshot')
+        view.receive(sample, now)
+      }
+      view.advance(tick, now)
+      if (tick % 12 === 0) assert.deepEqual(view.race.captureDrive(), sim.race.captureDrive())
+    }
+    assert.equal(resets, 1)
+    assert.equal(view.race.position, 2)
+    assert.equal(view.race.order[1], view.race.player)
+  }
+})
+
+test('remote cars interpolate, coast at most 100 ms, then stop until a new pose', () => {
+  const sim = new Simulation(defaultSetup, 'R7')
+  const view = new Prediction(defaultSetup, roster, 'a')
+  const remote = view.race.all[1]
+  const feed = (tick: number, s: number, resets = 0) => {
+    sim.step(tick)
+    const sample = frame(sim)
+    Object.assign(sample.cars[1], { s, resets })
+    view.receive(sample, tick * STEP * 1000)
+  }
+  feed(0, 0)
+  feed(6, 6)
+  feed(12, 12)
+  view.advance(12, 100)
+  view.advance(15, 125)
+  assert.ok(Math.abs(remote.s - 3) < 1e-6)
+  view.advance(60, 500)
+  assert.equal(remote.s, 24)
+  assert.ok(view.weak)
+  feed(66, 100, 1)
+  view.advance(66, 550)
+  assert.equal(remote.s, 100)
+  assert.ok(!view.weak)
+  view.resetConnection()
+  feed(72, 14)
+  view.advance(72, 600)
+  assert.equal(remote.s, 14)
+})
+
+test('malformed restoration and missing recovery data never reach vehicle integration', () => {
+  const sim = new Simulation({ ...defaultSetup, mode: 'dream', laps: 3 }, 'GT')
+  const original = sim.snapshot()
+  assert.ok(isSimulationState(wire(original)))
+  for (const value of [
+    null,
+    {},
+    { ...original, assist: 100 },
+    { ...original, tick: 0.5 },
+    { ...original, drive: null },
+  ])
+    assert.equal(isSimulationState(value), false)
+  const payload = frame(sim)
+  payload.self.drive.car.rescueRemaining = 0.5
+  assert.equal(parseServer(JSON.stringify(payload)), undefined)
+  payload.self.drive.car.rescueRemaining = 0
+  payload.cars[0].heading = Infinity
+  assert.equal(parseServer(JSON.stringify(payload)), undefined)
+})
+
+test('five live clients finish with identical standings after a downlink stall', t => {
+  const setup: Setup = { ...defaultSetup, laps: 1 }
+  const members = roster.map((m, i) => ({ ...m, car: carIds[i % 3] }))
+  for (const rtt of [30, 100, 200]) {
+    const heat = new Heat('multi', 3000, setup, members)
+    const clients = members.map(m => ({
+      id: m.playerId,
+      view: new Prediction(setup, members, m.playerId),
+      up: [] as { at: number; cmd: Command }[],
+      down: [] as { at: number; raw: string }[],
+    }))
+    let bytes = 0,
+      cpu = 0,
+      maxError = 0,
+      ticks = 0,
+      stalled = false
+    for (let tick = -360; tick < 18000; tick++) {
+      const now = (tick + 360) * STEP * 1000
+      if (heat.done && clients.every(c => !c.down.length)) break
+      for (const c of clients) {
+        const { view, up, down } = c
+        const car = view.race.player
+        // All five links stop delivering snapshots for 300 ms mid-race.
+        while (down.length && down[0].at <= now && (tick < 1400 || tick >= 1436)) {
+          const sample = parseServer(down.shift()!.raw)
+          assert.ok(sample?.type === 'snapshot')
+          const { x, z } = car
+          view.receive(sample, now)
+          maxError = Math.max(maxError, Math.hypot(car.x - x, car.z - z))
+        }
+        if (tick % 2 === 0) view.advance(tick, now)
+        if (view.weak) stalled = true
+        if (tick % 4 === 0 && !car.finish) {
+          const cmd = {
+            seq: (tick + 360) / 4 + 1,
+            step: tick + 1,
+            input: tick < -16 ? idleInput() : testDriver(view.race),
+            assist: 1,
+          }
+          view.queue(cmd)
+          up.push({ at: now + rtt / 2, cmd: wire(cmd) })
+        }
+        if (up.length && up[0].at <= now) {
+          const error = heat.input(c.id, [up.shift()!.cmd])
+          assert.ok(!error || (error === 'phase' && car.finish))
+        }
+      }
+      if (!heat.done) {
+        ticks++
+        const start = performance.now()
+        const { snapshot, changed } = heat.advance(now)
+        cpu += performance.now() - start
+        if (snapshot || changed)
+          heat.snapshots((id, sample) => {
+            const raw = JSON.stringify(sample)
+            bytes += Buffer.byteLength(raw)
+            clients.find(c => c.id === id)!.down.push({ at: now + rtt / 2, raw })
+          })
+      }
+    }
+    assert.ok(heat.done && stalled)
+    const rows = heat.standings()
+    for (const { view, id } of clients) {
+      const me = rows.find(r => r.playerId === id)!
+      assert.ok(me.total > 0)
+      assert.equal(me.total, view.race.player.finish)
+      assert.equal(me.rank, view.race.position)
+      assert.deepEqual(
+        view.race.order.map(car => car.online!.playerId),
+        rows.map(r => r.playerId)
+      )
+    }
+    t.diagnostic(
+      JSON.stringify({
+        rtt,
+        simulatedHz: 60,
+        meanStepUs: Math.round((cpu * 1000) / ticks),
+        KiBPerClientSecond: Math.round(bytes / (ticks * STEP * 1024 * clients.length)),
+        maxCorrectionM: +maxError.toFixed(4),
+        rank: rows.map(r => [r.playerId, r.rank, Math.round(r.total * 1000)]),
+      })
+    )
+  }
+})

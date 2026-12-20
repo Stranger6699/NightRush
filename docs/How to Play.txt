@@ -1,6 +1,17 @@
 NIGHTRUSH
-V1.2.2  ·  Before You Wake  ·  Windows x64 offline edition
+V1.2.3  ·  Before You Wake  ·  Windows x64 multiplayer preview
 中文版见「游玩说明.txt」。
+
+Friends multiplayer (2–5 drivers)
+  On Windows or Android, join the same trusted network and open Multiplayer
+  → LAN. One player selects Create room. Friends enter the six-digit code
+  and select Join room. The host's device runs the room until the host leaves.
+  If discovery fails, check the code, firewall and Wi-Fi client isolation.
+  You can also copy an invite and choose Connect manually.
+  Remote players choose Online and share a reachable WSS server. Solo play
+  works offline. Choose cars and ready up.
+  The host starts the race. Menus leave the clock running. Multiplayer
+  results do not affect your solo profile.
 
 Getting started
   Extract the entire ZIP. Open NightRush-win32-x64 and run NightRush.exe.

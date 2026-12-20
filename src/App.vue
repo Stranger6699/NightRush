@@ -4,6 +4,7 @@ import { t } from './i18n'
 import { Session, sessionKey } from './session'
 import { isAndroidApp } from './android'
 import Home from './ui/Home.vue'
+import Multiplayer from './ui/Multiplayer.vue'
 import EventPicker from './ui/EventPicker.vue'
 import Championship from './ui/Championship.vue'
 import Hud from './ui/Hud.vue'
@@ -75,6 +76,7 @@ const reload = () => location.reload()
       </div>
     </div>
     <Home v-else-if="state.screen === 'home'" />
+    <Multiplayer v-else-if="state.screen === 'online'" />
     <EventPicker v-else-if="state.screen === 'events'" />
     <Championship v-else-if="state.screen === 'cup'" />
     <Hud v-else-if="state.screen === 'playing'" />

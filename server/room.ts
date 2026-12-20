@@ -1,0 +1,272 @@
+import {
+  defaultSetup,
+  type Action,
+  type CarId,
+  type Command,
+  type ErrorCode,
+  type Member,
+  type Room,
+  type ServerMessage,
+} from '../src/net/protocol'
+import { Heat } from './race'
+
+export interface Peer {
+  send(message: ServerMessage): void
+  revoke(): void
+}
+
+export class Seat {
+  peer?: Peer
+  token = ''
+  expires = Infinity
+
+  constructor(
+    readonly room: RaceRoom,
+    readonly member: Member
+  ) {}
+}
+
+export class RaceRoom {
+  private seats: Seat[] = []
+  private host?: Seat
+  private setup = defaultSetup
+  private setupVersion = 1
+  private phase: Room['phase'] = 'waiting'
+  private raceId?: string
+  private loadingDeadline = Infinity
+  private heat?: Heat
+  private returnAt?: number
+  private nextPingUpdate: number
+
+  constructor(
+    readonly code: string,
+    now: number
+  ) {
+    this.nextPingUpdate = now + 2000
+  }
+
+  get empty() {
+    return !this.seats.some(s => s.token)
+  }
+
+  get loading() {
+    return this.phase === 'loading'
+  }
+
+  find(token: string) {
+    return this.seats.find(s => s.token === token)
+  }
+
+  add(name: string, car: CarId): Seat | ErrorCode {
+    if (this.phase !== 'waiting') return 'started'
+    if (this.seats.length === 5) return 'full'
+    const seat = [1, 2, 3, 4, 5].find(n => !this.seats.some(s => s.member.seat === n))!
+    const entry = new Seat(this, {
+      name: name.trim(),
+      car,
+      seat,
+      playerId: crypto.randomUUID(),
+      ready: false,
+      loaded: false,
+      online: true,
+      ping: 0,
+    })
+    this.seats.push(entry)
+    return entry
+  }
+
+  bind(seat: Seat, peer: Peer, requestId: string) {
+    if (seat.peer) {
+      seat.peer.revoke()
+      this.heat?.release(seat.member.playerId, false)
+    }
+    seat.token = crypto.randomUUID()
+    seat.peer = peer
+    seat.expires = Infinity
+    seat.member.online = true
+    this.promote()
+    this.publish(seat, requestId, true)
+    this.heat?.snapshots(this.sendSnapshot, seat.member.playerId)
+  }
+
+  private promote() {
+    if (this.host?.token) return
+    this.host = this.seats.find(s => s.peer)
+    if (this.host) delete this.host.member.preference
+  }
+
+  leave(seat: Seat, now: number, voluntary: boolean) {
+    seat.peer = undefined
+    seat.member.online = false
+    seat.expires = voluntary ? now : now + 15_000
+    const cancelled = this.phase === 'loading' || this.phase === 'countdown'
+    if (cancelled) this.wait()
+    if (voluntary) this.expire(seat, now)
+    else this.heat?.release(seat.member.playerId, false)
+    this.publish(undefined, undefined, false, cancelled ? [seat.member.name] : undefined)
+  }
+
+  private expire(seat: Seat, now: number) {
+    seat.token = ''
+    seat.expires = Infinity
+    delete seat.member.preference
+    // Preserve the starting grid in the results even if a driver leaves.
+    if (this.heat) {
+      this.heat.release(seat.member.playerId, true)
+      if (this.phase === 'racing' && this.heat.done) this.finish(now)
+    } else this.seats = this.seats.filter(s => s !== seat)
+    this.promote()
+  }
+
+  private wait() {
+    this.phase = 'waiting'
+    this.heat = undefined
+    this.raceId = undefined
+    this.returnAt = undefined
+    this.seats = this.seats.filter(s => s.token)
+    for (const s of this.seats) s.member.ready = s.member.loaded = false
+  }
+
+  private finish(now: number) {
+    this.phase = 'results'
+    this.returnAt = now + 30_000
+  }
+
+  reply(seat: Seat, requestId?: string, grant = false, cancelled?: string[]) {
+    if (!seat.peer || !this.host) return
+    const members = this.seats.map(s => {
+      const member = { ...s.member }
+      if (seat !== this.host && seat !== s) delete member.preference
+      return member
+    })
+    seat.peer.send({
+      type: 'room',
+      room: {
+        code: this.code,
+        hostId: this.host.member.playerId,
+        setup: this.setup,
+        setupVersion: this.setupVersion,
+        phase: this.phase,
+        members,
+        raceId: this.raceId,
+        greenAt: this.heat?.greenAt,
+        returnAt: this.returnAt,
+        standings: this.phase === 'results' || this.phase === 'racing' ? this.heat?.standings() : undefined,
+        cancelled,
+      },
+      playerId: seat.member.playerId,
+      token: grant ? seat.token : undefined,
+      requestId,
+    })
+  }
+
+  private publish(sender?: Seat, requestId?: string, grant = false, cancelled?: string[]) {
+    for (const seat of this.seats)
+      this.reply(seat, seat === sender ? requestId : undefined, seat === sender && grant, cancelled)
+  }
+
+  input(seat: Seat, id: string, commands: Command[]): ErrorCode | undefined {
+    if (!this.heat || this.heat.id !== id) return 'stale'
+    if (this.phase === 'results') return 'phase'
+    return this.heat.input(seat.member.playerId, commands)
+  }
+
+  handle(seat: Seat, action: Action, requestId: string, now: number): ErrorCode | undefined {
+    const me = seat.member
+    if ('setupVersion' in action && action.setupVersion !== this.setupVersion) return 'stale'
+    if ('raceId' in action && action.raceId !== this.raceId) return 'stale'
+    if (action.type === 'loaded') {
+      if (this.phase !== 'loading') return 'phase'
+      me.loaded = true
+      if (this.seats.every(s => s.member.loaded)) {
+        this.phase = 'countdown'
+        this.heat = new Heat(
+          action.raceId,
+          now + 3000,
+          this.setup,
+          this.seats.map(s => s.member)
+        )
+      }
+    } else if (action.type === 'return') {
+      if (seat !== this.host) return 'forbidden'
+      if (this.phase !== 'results') return 'phase'
+      this.wait()
+    } else {
+      if (this.phase !== 'waiting') return 'phase'
+      switch (action.type) {
+        case 'setSetup': {
+          if (seat !== this.host) return 'forbidden'
+          const { courseId, mode, laps } = this.setup
+          if (courseId !== action.setup.courseId || mode !== action.setup.mode || laps !== action.setup.laps) {
+            this.setup = action.setup
+            this.setupVersion++
+            for (const s of this.seats) s.member.ready = false
+          }
+          break
+        }
+        case 'setPreference':
+          if (seat === this.host || !this.host) return 'forbidden'
+          me.preference = action.setup
+          this.reply(this.host)
+          this.reply(seat, requestId)
+          return
+        case 'selectCar':
+          if (me.car !== action.car) me.ready = false
+          me.car = action.car
+          break
+        case 'ready':
+          me.ready = action.ready
+          break
+        case 'start':
+          if (seat !== this.host) return 'forbidden'
+          if (this.seats.length < 2 || !this.seats.every(s => s.peer && s.member.ready)) return 'notReady'
+          this.phase = 'loading'
+          this.raceId = crypto.randomUUID()
+          this.loadingDeadline = now + 45_000
+          break
+        default:
+          return 'phase'
+      }
+    }
+    this.publish(seat, requestId)
+  }
+
+  private sendSnapshot = (id: string, message: ServerMessage) => {
+    this.seats.find(s => s.member.playerId === id)?.peer?.send(message)
+  }
+
+  advance(now: number) {
+    let changed = false
+    let cancelled: string[] | undefined
+    if (now >= this.loadingDeadline && this.phase === 'loading') {
+      cancelled = this.seats.filter(s => !s.member.loaded).map(s => s.member.name)
+      this.wait()
+      changed = true
+    }
+    if (this.heat && this.phase === 'countdown' && now >= this.heat.greenAt) {
+      this.phase = 'racing'
+      for (const s of this.seats) delete s.member.preference
+      changed = true
+    }
+    // Run coasting cars only up to their seat deadline, even after a long stall.
+    for (const s of this.seats.filter(s => now >= s.expires).sort((a, b) => a.expires - b.expires)) {
+      this.heat?.advance(s.expires)
+      this.expire(s, s.expires)
+      changed = true
+    }
+    if (this.heat && this.phase !== 'results') {
+      const update = this.heat.advance(now)
+      if (update.snapshot || update.changed) this.heat.snapshots(this.sendSnapshot)
+      if (this.heat.done) this.finish(now)
+      if (update.changed) changed = true
+    }
+    if (this.returnAt !== undefined && now >= this.returnAt) {
+      this.wait()
+      changed = true
+    }
+    if (changed || now >= this.nextPingUpdate) {
+      this.nextPingUpdate = now + 2000
+      this.publish(undefined, undefined, false, cancelled)
+    }
+  }
+}

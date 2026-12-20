@@ -38,7 +38,7 @@ const requiredGame = [
   'licenses/@fontsource-jetbrains-mono.txt',
 ]
 // Keep local SDK settings, signing material and build output out of the source ZIP.
-const sourceFolders = ['android/src', 'docs', 'public', 'scripts', 'src', 'src-tauri', 'tests']
+const sourceFolders = ['android/src', 'docs', 'public', 'scripts', 'server', 'src', 'src-tauri', 'tests']
 const requiredSource = [
   'README.md',
   'README.en.md',
@@ -71,7 +71,7 @@ const exclude = name =>
   /^(?:node_modules|dist|release|target|gen|__pycache__|coverage|thumbs.db|desktop.ini|backup(?:s|[-_].*)?)$/i.test(
     name
   ) ||
-  /(?:~|\.(?:pyc|log|tmp|tsbuildinfo|bak|old|orig|pdb|zip))$/i.test(name)
+  /(?:~|\.(?:pem|key|p12|jks|crt|cer|env|keystore|pyc|log|tmp|tsbuildinfo|bak|old|orig|pdb|zip))$/i.test(name)
 
 async function regularFile(path) {
   try {
@@ -109,6 +109,7 @@ async function inventory() {
   for (const folder of sourceFolders) {
     const dir = join(base, folder)
     for (const file of await listFiles(dir, exclude)) {
+      if (folder === 'server' && !/^(?:[\w-]+\.ts|Launcher\.cs)$/.test(file)) continue
       source.set('NightRush/' + folder + '/' + file, join(dir, file))
     }
   }

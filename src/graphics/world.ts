@@ -384,7 +384,7 @@ export class CarModel {
   get footprint() {
     return this.flatPose ?? this.root.matrixWorld
   }
-  update(driver: Vehicle, elapsed = 0) {
+  update(driver: Vehicle, elapsed = 0, opacity = 1) {
     this.root.position.set(driver.x, driver.y + 0.003, driver.z)
     this.root.rotation.set(driver.pitch, -driver.yaw, 0, 'YXZ')
     if (this.root.visible && this.world.lighting) {
@@ -407,7 +407,7 @@ export class CarModel {
     this.material.uniforms.uBlackout.value = Number(driver.rescueRemaining > 0)
     this.material.uniforms.uWheelPhase.value.set(Math.cos(driver.spin), Math.sin(driver.spin))
     this.material.uniforms.uDamage.value.set(driver.damageLeft, driver.damageRight)
-    const visibility = driver.eliminatedAt ? 1 - smooth(0, 0.72, elapsed - driver.eliminatedAt) : 1
+    const visibility = driver.eliminatedAt ? 1 - smooth(0, 0.72, elapsed - driver.eliminatedAt) : opacity
     this.material.uniforms.uBodyFade.value = visibility
     if (!visibility) this.root.visible = false
     this.wheels.forEach((w, i) => {
@@ -426,7 +426,7 @@ export class CarModel {
     if (driver.rescueRemaining) {
       const fall = fallProgress(driver.rescueRemaining)
       if (!reduced) this.drop(fall * fall)
-      this.material.uniforms.uBodyFade.value = 1 - smooth(reduced ? 0 : 0.6, 1, fall)
+      this.material.uniforms.uBodyFade.value *= 1 - smooth(reduced ? 0 : 0.6, 1, fall)
     }
     const toRoad = this.material.uniforms.uToRoad.value
     if (!rivalBank(bank, shift, driver, this.world.uniforms.uDreamRoad.value)) {

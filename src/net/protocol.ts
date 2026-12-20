@@ -1,0 +1,305 @@
+import type { Input } from '../game/vehicle'
+import { type Pose, type SimulationState, isPose, isSimulationState } from './simulation'
+
+export const PROTOCOL = 1
+// Bump when vehicle tuning, track sampling, dream layout or integration changes.
+export const RULES = '1.2.2-online.1'
+export const courseIds = ['night', 'sunset', 'underground', 'sky'] as const
+export const carIds = ['R7', 'VX', 'GT'] as const
+export type CarId = (typeof carIds)[number]
+export type Setup = { courseId: (typeof courseIds)[number]; mode: 'race' | 'dream'; laps: 1 | 2 | 3 }
+export const defaultSetup: Setup = { courseId: 'night', mode: 'race', laps: 2 }
+export type Member = {
+  playerId: string
+  name: string
+  seat: number
+  car: CarId
+  online: boolean
+  ready: boolean
+  ping: number
+  loaded: boolean
+  preference?: Setup | null
+}
+export type Command = { seq: number; step: number; input: Input; assist: number; reset?: boolean }
+export type Frame = {
+  type: 'snapshot'
+  raceId: string
+  step: number
+  ack: number
+  cars: (Pose & { playerId: string; rank: number; dnf: boolean })[]
+  self: SimulationState
+}
+export type Standing = {
+  playerId: string
+  name: string
+  seat: number
+  car: CarId
+  rank: number
+  dnf: boolean
+  total: number
+  lapTimes: number[]
+  rescues: number
+}
+export type Room = {
+  code: string
+  hostId: string
+  setup: Setup
+  setupVersion: number
+  members: Member[]
+  phase: 'waiting' | 'loading' | 'countdown' | 'racing' | 'results'
+  raceId?: string
+  greenAt?: number
+  returnAt?: number
+  standings?: Standing[]
+  cancelled?: string[]
+}
+export type Action =
+  | { type: 'create'; name: string; car: CarId }
+  | { type: 'join'; code: string; name: string; car: CarId }
+  | { type: 'resume'; token: string }
+  | { type: 'leave' }
+  | { type: 'setPreference'; setup: Setup | null }
+  | { type: 'setSetup'; setup: Setup; setupVersion: number }
+  | { type: 'selectCar'; car: CarId }
+  | { type: 'ready'; ready: boolean; setupVersion: number }
+  | { type: 'start'; setupVersion: number }
+  | { type: 'loaded'; raceId: string }
+  | { type: 'return'; raceId: string }
+export type ClientMessage =
+  | { type: 'hello'; protocol: number; rules: string }
+  | { type: 'ping'; sent: number; ping: number }
+  | (Action & { requestId: string })
+  | { type: 'input' | 'reset'; raceId: string; commands: Command[] }
+export type ErrorCode =
+  | 'invalid'
+  | 'incompatible'
+  | 'notFound'
+  | 'full'
+  | 'started'
+  | 'expired'
+  | 'forbidden'
+  | 'stale'
+  | 'notReady'
+  | 'rate'
+  | 'phase'
+  | 'busy'
+export type ServerMessage =
+  | { type: 'hello'; protocol: number; rules: string; name: string; now: number }
+  | { type: 'pong'; sent: number; now: number }
+  | { type: 'room'; room: Room; playerId: string; token?: string; requestId?: string }
+  | { type: 'left'; requestId: string }
+  | { type: 'error'; code: ErrorCode; requestId?: string }
+  | Frame
+
+const record = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === 'object' && !Array.isArray(value)
+const only = (o: Record<string, unknown>, keys: string) => Object.keys(o).every(k => keys.split(' ').includes(k))
+const bool = (v: unknown) => typeof v === 'boolean'
+const number = (v: unknown, lo = 0, hi = Number.MAX_SAFE_INTEGER): v is number =>
+  typeof v === 'number' && v >= lo && v <= hi
+const int = (v: unknown, lo = 0, hi = Number.MAX_SAFE_INTEGER) => number(v, lo, hi) && Number.isInteger(v)
+const id = (v: unknown) => typeof v === 'string' && /^[\w-]{1,128}$/.test(v)
+const code = (v: unknown) => typeof v === 'string' && /^\d{6}$/.test(v)
+const name = (v: unknown, size = 24) =>
+  typeof v === 'string' && v.length <= size && !!v.trim() && !/[\p{Cc}\p{Cs}\u202a-\u202e\u2066-\u2069]/u.test(v)
+const car = (v: unknown) => carIds.some(c => v === c)
+export function isSetup(v: unknown): v is Setup {
+  return (
+    record(v) &&
+    only(v, 'mode courseId laps') &&
+    courseIds.some(c => v.courseId === c) &&
+    (v.mode === 'race' ? int(v.laps, 1, 3) : v.mode === 'dream' && v.laps === 3)
+  )
+}
+function validCommand(v: unknown, reset: boolean) {
+  if (
+    !record(v) ||
+    !only(v, 'input seq step assist reset') ||
+    !int(v.seq, 1) ||
+    !int(v.step, -360, 72060) ||
+    !int(v.assist, 0, 2) ||
+    (reset ? v.reset !== true : v.reset !== undefined && v.reset !== false)
+  )
+    return false
+  const i = v.input
+  return (
+    record(i) &&
+    only(i, 'gas manualGas brake handbrake steer steerRate nitro') &&
+    number(i.gas, 0, 1) &&
+    number(i.brake, 0, 1) &&
+    number(i.steer, -1, 1) &&
+    (i.steerRate === undefined || number(i.steerRate, 0.6, 1.4)) &&
+    (i.manualGas === undefined || bool(i.manualGas)) &&
+    bool(i.handbrake) &&
+    bool(i.nitro)
+  )
+}
+function validClient(m: unknown): m is ClientMessage {
+  if (!record(m)) return false
+  if (m.type === 'hello') return only(m, 'type protocol rules') && int(m.protocol) && name(m.rules, 64)
+  if (m.type === 'ping') return only(m, 'type sent ping') && number(m.sent) && number(m.ping, 0, 60000)
+  if (m.type === 'input' || m.type === 'reset') {
+    const reset = m.type === 'reset'
+    return (
+      only(m, 'type commands raceId') &&
+      id(m.raceId) &&
+      Array.isArray(m.commands) &&
+      m.commands.length >= 1 &&
+      m.commands.length <= (reset ? 1 : 8) &&
+      m.commands.every(c => validCommand(c, reset))
+    )
+  }
+  if (!id(m.requestId)) return false
+  const fields = (rest = '') => only(m, 'type requestId ' + rest)
+  switch (m.type) {
+    case 'create':
+      return fields('name car') && name(m.name) && car(m.car)
+    case 'join':
+      return fields('name car code') && name(m.name) && car(m.car) && code(m.code)
+    case 'resume':
+      return fields('token') && id(m.token)
+    case 'leave':
+      return fields()
+    case 'setPreference':
+      return fields('setup') && (m.setup === null || isSetup(m.setup))
+    case 'setSetup':
+      return fields('setup setupVersion') && int(m.setupVersion) && isSetup(m.setup)
+    case 'selectCar':
+      return fields('car') && car(m.car)
+    case 'ready':
+      return fields('ready setupVersion') && int(m.setupVersion) && bool(m.ready)
+    case 'start':
+      return fields('setupVersion') && int(m.setupVersion)
+    case 'loaded':
+    case 'return':
+      return fields('raceId') && id(m.raceId)
+    default:
+      return false
+  }
+}
+
+function driver(v: unknown) {
+  return record(v) && id(v.playerId) && int(v.seat, 1, 5) && name(v.name) && car(v.car)
+}
+function validRoom(r: unknown, playerId: unknown) {
+  if (
+    !record(r) ||
+    !code(r.code) ||
+    !id(r.hostId) ||
+    !isSetup(r.setup) ||
+    !int(r.setupVersion) ||
+    !Array.isArray(r.members) ||
+    r.members.length < 1 ||
+    r.members.length > 5 ||
+    !r.members.every(
+      m =>
+        driver(m) &&
+        bool(m.ready) &&
+        bool(m.online) &&
+        bool(m.loaded) &&
+        number(m.ping, 0, 60000) &&
+        (m.preference == null || isSetup(m.preference))
+    )
+  )
+    return false
+  if (
+    new Set(r.members.map(m => m.playerId)).size !== r.members.length ||
+    !r.members.some(m => m.playerId === playerId)
+  )
+    return false
+  if (
+    r.cancelled !== undefined &&
+    (!Array.isArray(r.cancelled) || r.cancelled.length > 5 || !r.cancelled.every(n => name(n)))
+  )
+    return false
+  if (
+    r.standings !== undefined &&
+    (!Array.isArray(r.standings) ||
+      r.standings.length > 5 ||
+      !r.standings.every(
+        s =>
+          driver(s) &&
+          int(s.rank, 0, 5) &&
+          bool(s.dnf) &&
+          number(s.total, 0, 601) &&
+          Array.isArray(s.lapTimes) &&
+          s.lapTimes.length <= 3 &&
+          s.lapTimes.every((n: unknown) => number(n, 0, 601)) &&
+          int(s.rescues)
+      ))
+  )
+    return false
+  if (r.phase === 'waiting') return true
+  if (!id(r.raceId)) return false
+  if (r.phase === 'results') return !!r.standings && number(r.returnAt)
+  return r.phase === 'loading' || ((r.phase === 'countdown' || r.phase === 'racing') && number(r.greenAt))
+}
+function validServer(m: unknown): m is ServerMessage {
+  if (!record(m) || (m.requestId !== undefined && !id(m.requestId))) return false
+  switch (m.type) {
+    case 'hello':
+      return int(m.protocol) && name(m.rules, 64) && number(m.now) && name(m.name, 96)
+    case 'pong':
+      return number(m.now) && number(m.sent)
+    case 'error':
+      return [
+        'invalid',
+        'incompatible',
+        'notFound',
+        'full',
+        'started',
+        'expired',
+        'forbidden',
+        'stale',
+        'notReady',
+        'rate',
+        'phase',
+        'busy',
+      ].some(c => c === m.code)
+    case 'room':
+      return id(m.playerId) && (m.token === undefined || id(m.token)) && validRoom(m.room, m.playerId)
+    case 'left':
+      return id(m.requestId)
+    case 'snapshot':
+      return (
+        id(m.raceId) &&
+        int(m.step, -360, 72060) &&
+        int(m.ack) &&
+        Array.isArray(m.cars) &&
+        m.cars.length >= 1 &&
+        m.cars.length <= 5 &&
+        m.cars.every(p => record(p) && id(p.playerId) && bool(p.dnf) && int(p.rank, 0, 5) && isPose(p)) &&
+        isSimulationState(m.self)
+      )
+    default:
+      return false
+  }
+}
+function parse<T>(raw: string, limit: number, valid: (value: unknown) => value is T) {
+  if (typeof raw !== 'string' || raw.length > limit) return
+  try {
+    const value: unknown = JSON.parse(raw)
+    if (valid(value)) return value
+  } catch {
+    /* A malformed peer never reaches the simulation. */
+  }
+}
+export const parseClient = (raw: string) => parse(raw, 4096, validClient)
+export const parseServer = (raw: string) => parse(raw, 65536, validServer)
+
+type Announcement = { port: number; protocol: number; rules: string; pin: string; proof: string }
+export const parseAnnouncement = (raw: string) =>
+  parse(
+    raw,
+    1024,
+    (m): m is Announcement =>
+      record(m) &&
+      only(m, 'port protocol rules pin proof') &&
+      int(m.protocol) &&
+      name(m.rules, 64) &&
+      int(m.port, 1, 65535) &&
+      typeof m.pin === 'string' &&
+      /^[0-9A-F]{64}$/.test(m.pin) &&
+      typeof m.proof === 'string' &&
+      /^[0-9a-f]{64}$/.test(m.proof)
+  )

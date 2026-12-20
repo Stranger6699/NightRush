@@ -190,7 +190,7 @@ export class Powertrain {
       sin = Math.sin(player.yaw)
     for (let i = 0; i < this.field.length; i++) {
       const v = this.field[i],
-        rival = race.rivals[i]
+        rival = race.online ? race.all[i + 1] : race.rivals[i]
       const dx = rival ? rival.x - player.x : 0,
         dz = rival ? rival.z - player.z : 0
       const d2 = dx * dx + dz * dz
@@ -199,7 +199,7 @@ export class Powertrain {
         rival.eliminatedAt ||
         rival.rescueRemaining ||
         d2 > 68 ** 2 ||
-        (race.dream && Math.abs(race.track.trafficDelta(player.s, rival.s)) > 68)
+        (race.dream && !race.online && Math.abs(race.track.trafficDelta(player.s, rival.s)) > 68)
       ) {
         smoothParam(v.gain.gain, 0, now, 0.08)
         continue
@@ -211,7 +211,7 @@ export class Powertrain {
       const d = Math.sqrt(d2 + 6)
       const rel = Math.sign(dx * sin - dz * cos) * (player.speed - rival.speed)
       const shift = 1 + clamp(rel / 343, -0.21, 0.21)
-      const proximity = 1 / (1 + d2 / 121)
+      const proximity = (race.online ? race.surfaceVisibility(rival) : 1) / (1 + d2 / 121)
       smoothParam(v.voice.frequency, ((rival.rpm * engines[v.model].limit) / 120) * shift, now)
       smoothParam(v.pan.pan, clamp(((dx * cos + dz * sin) / d) * 1.46, -1, 1), now)
       smoothParam(v.gain.gain, proximity * (0.071 + rival.throttle * 0.046), now)

@@ -258,7 +258,13 @@ export class Cockpit {
     const rivals = u.uRivals.value
     let i = 0
     for (const car of race.active) {
-      if (car === p || car.eliminatedAt || (race.dream && (car.finish || car.rescueRemaining))) continue
+      if (
+        car === p ||
+        car.eliminatedAt ||
+        car.online?.dnf ||
+        (race.dream && !race.online && (car.finish || car.rescueRemaining))
+      )
+        continue
       rivals[i++] = (mapX + (car.x - track.mapX) * scale) / 1152
       rivals[i++] = 1 - (mapY + (car.z - track.mapZ) * scale) / 512
     }

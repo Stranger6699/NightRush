@@ -2,6 +2,8 @@
 
 简体中文 · [English](README.en.md)
 
+**源码版新增 [2～5 人好友联机](docs/MULTIPLAYER.md)**　同一局域网内，Windows 或安卓安装版玩家可在「多人联机 → 局域网联机」直接创建房间，好友输入六位房间号即可搜索并加入，无需另行开服。异地玩家请选择「非局域网联机」并使用同一台自建服务器。下方 V1.2.2 正式版下载仍为单机版本。
+
 一款可离线游玩的单人 3D 街头赛车游戏。驾驶苍隼穿过霓虹中环的雨幕，在赤霞湾借尾流超车，到零号禁区练连续漂移，最后驶上天穹之巅的黎明高架。
 
 **[下载 Windows x64 免安装版](https://github.com/Stranger6699/NightRush/releases/download/v1.2.2/NightRush-Windows-x64.zip)**　·　**[下载 Android 安装包](https://github.com/Stranger6699/NightRush/releases/download/v1.2.2/NightRush-1.2.2-android.apk)**　·　[正式版说明、源码与校验文件](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.2)
