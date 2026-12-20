@@ -62,6 +62,63 @@ export function asphaltMap() {
   return map
 }
 
+// Lower 318 px of the same atlas as the plate and sidewall. Keep a clear
+// border so the mip levels do not bleed onto the edges of the door.
+function racePanel(c: CanvasRenderingContext2D, car: (typeof cars)[number]) {
+  const ink = '#0d1120'
+  const paper = '#f6f9ff'
+  const rally = car.code === 'RS'
+  const muscle = car.code === 'S9'
+  const flash = rally ? '#d9ff19' : muscle ? '#ff5227' : '#ff3491'
+  c.translate(0, 194)
+  c.textAlign = 'center'
+  if (muscle) {
+    // Concentric pinstripes around a vintage roundel.
+    for (const [r, color] of [
+      [154, ink],
+      [145, paper],
+      [135, ink],
+      [129, paper],
+    ] as const) {
+      c.fillStyle = color
+      c.beginPath()
+      c.arc(169, 158, r, 0, Math.PI * 2)
+      c.fill()
+    }
+    c.fillStyle = ink
+    c.font = '900 italic 225px "Barlow Condensed",Impact'
+    c.fillText(car.number, 162, 237, 202)
+  } else {
+    // Square rally card and a wider inverted endurance number board.
+    c.fillStyle = ink
+    c.fillRect(14, 7, 321, 299)
+    c.fillStyle = rally ? paper : flash
+    c.fillRect(24, 60, 301, rally ? 236 : 9)
+    c.fillStyle = rally ? flash : paper
+    c.font = '900 italic 40px "Exo 2",Arial'
+    c.fillText('NIGHTRUSH', 174, 49, 281)
+    c.fillStyle = rally ? ink : paper
+    c.font = '900 285px "Barlow Condensed",Impact'
+    c.fillText(car.number, 174, 277, 274)
+  }
+  c.transform(1, 0, -0.19, 1, 385, 0)
+  c.textAlign = 'left'
+  c.font = '900 150px "Exo 2",Arial'
+  c.lineJoin = 'round'
+  c.lineWidth = 14
+  c.strokeStyle = ink
+  c.strokeText(car.make, 0, 146, 612)
+  c.fillStyle = paper
+  c.fillText(car.make, 0, 146, 612)
+  c.fillStyle = ink
+  c.fillRect(4, 173, 626, 82)
+  c.fillStyle = flash
+  for (let j = 0; j < 3; j++) c.fillRect(17 + j * 34, 184, 22, 60)
+  c.fillStyle = paper
+  c.font = '900 74px "Barlow Condensed",Impact'
+  c.fillText(rally ? 'RS  /  RALLY TEAM' : muscle ? 'S9  /  V8 SPORT' : 'LM  /  ENDURANCE', 141, 241, 468)
+}
+
 export function decalMap(model: number) {
   return canvasMap(1024, 512, c => {
     const car = cars[model]
@@ -79,6 +136,7 @@ export function decalMap(model: number) {
     c.fillStyle = '#c7cdd6'
     c.font = '900 italic 55px "Exo 2",Arial'
     c.fillText(car.make.split('').join(' '), 766, 113, 470)
+    if (model >= 3) return racePanel(c, car)
     c.save()
     c.translate(0, 194)
     c.transform(1, 0, -0.19, 1, 62, 0)

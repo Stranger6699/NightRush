@@ -82,7 +82,7 @@ Use Node.js 22.14 or later in the repository root. Run `npm ci` on a fresh check
 
 Run `npm run smoke:dream -- --docs` and `npm run smoke:dream -- --docs --en` to refresh the Neon Central screenshots in both languages. The browser checks use a dedicated test page and a fixed simulation clock. The test driver stays out of the release builds.
 
-Race Setup shows the selected car in factory paint. Your garage paint appears on the track. Run `node scripts/covers.mjs --dream-field` to render the 12 track and car previews. Use `--dream` for track thumbnails or `--dream-guide` for final-lap landmarks. The script writes candidate images to `.qa/covers/`.
+Dream Race shares each track's cover and thumbnail with the other modes. Switching cars keeps the same cover. You race in your selected car with its garage paint. Run `node scripts/covers.mjs` for the four track covers or add `--dream-guide` for final-lap landmarks. The script writes previews to `.qa/covers/`.
 
 ## V1.2.2 release checks
 

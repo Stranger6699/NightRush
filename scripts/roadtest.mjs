@@ -109,6 +109,36 @@ try {
     if (m.type() === 'error') faults.push(m.text())
   })
   await page.goto(server.resolvedUrls.local[0])
+  // Render each powertrain through the real Web Audio graph. Include the
+  // shift transient, then measure the engine after the cue has decayed.
+  const engines = await page.evaluate(async () => {
+    const { cars } = await import('/game/catalog.ts')
+    const { Race } = await import('/game/race.ts')
+    const { Mixer } = await import('/audio/graph.ts')
+    const { Powertrain } = await import('/audio/powertrain.ts')
+    const { Cues } = await import('/audio/cues.ts')
+    const levels = []
+    for (const [model, car] of cars.entries()) {
+      const ctx = new OfflineAudioContext(2, 48000, 48000)
+      const mixer = new Mixer(ctx)
+      mixer.levels(100, 0, 100, true, 'race')
+      const race = new Race({ mode: 'time', laps: 1, difficulty: 1, course: 0 }, model)
+      Object.assign(race.player, { speed: 38, rpm: 0.7, throttle: 0.85 })
+      new Powertrain(mixer).update(race, 'race', 1 / 60, false)
+      new Cues(mixer).event('shift', 2, model)
+      const sound = await ctx.startRendering()
+      const samples = sound.getChannelData(0)
+      const steady = samples.subarray(30000)
+      const rms = Math.sqrt(steady.reduce((sum, x) => sum + x * x, 0) / steady.length)
+      const peak = samples.reduce((high, x) => Math.max(high, Math.abs(x)), 0)
+      levels.push({ code: car.code, rms, peak })
+      mixer.disconnect()
+    }
+    return levels
+  })
+  for (const { code, rms, peak } of engines) assert.ok(rms > 0.04 && peak < 1, code + ' silent or clipping')
+  const rms = engines.map(engine => engine.rms)
+  assert.ok(Math.max(...rms) < 2 * Math.min(...rms), 'Engine levels differ by over 6 dB')
   await page.evaluate(
     async drivers => {
       // Exercise every legacy table row on an isolated origin, including

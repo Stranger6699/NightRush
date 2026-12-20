@@ -3,13 +3,22 @@ import { canopy, rearMirrorMount, sideWindow } from './carCabin'
 import { cabinMounts, floorHeight, instrumentScale } from './carProfile'
 import { mirror, shell } from './carShell'
 import { wingMount } from './carTrim'
-import { accent, black, headlinerDepth, leftMirror, pillars, rearMirror, windowFrame } from './interior'
+import {
+  accent,
+  black,
+  headliner as liningColor,
+  headlinerDepth,
+  leftMirror,
+  pillars,
+  rearMirror,
+  windowFrame,
+} from './interior'
 import { sub, type Batch, type Surface, type V } from './mesh'
 
 type Side = -1 | 1
 const paint: Surface = [0xffffff, windowFrame + 25]
 const rubber: Surface = [black, pillars]
-const headliner = (model: number): Surface => [[0x282a37, 0x211e26, 0x402d32][model], pillars]
+const headliner = (model: number): Surface => [liningColor[model], pillars]
 const between = (a: V, b: V, t: number): V => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)]
 
 // All points below are in vehicle space (metres). Translate only at the
@@ -47,10 +56,12 @@ type Cabin = ReturnType<typeof cabin>
 function roof({ model, grid, glass, top, header, end }: Cabin) {
   // The exact front edge of the exterior glazing curls down into the lining.
   const edge = (u: number) => glass.front.edge * (2 * u - 1)
-  // The low VX roof has a shallow recess around the mirror ball joint.
+  // The low roofs have a shallow recess around the mirror ball joint.
   const lining = (t: number, q: number) => {
     const pocket =
-      model === 1 ? 0.01 * (1 - smooth(0.14, 0.39, Math.abs(q))) * (1 - smooth(header, header + 0.11, t)) : 0
+      model === 1 || model === 5
+        ? 0.01 * (1 - smooth(0.14, 0.39, Math.abs(q))) * (1 - smooth(header, header + 0.11, t))
+        : 0
     return -headlinerDepth(model, t, q) + pocket
   }
   grid(32, 2, (u, v) => glass.pane(mix(top, top + 0.011, v), edge(u), -0.004 - 0.007 * v), rubber)
@@ -70,10 +81,11 @@ function roof({ model, grid, glass, top, header, end }: Cabin) {
   )
   // A pair of padded sun visors folded against the actual roof, with two
   // retaining clips each. Their inner edge clears the rear-view mirror.
-  // The GT's more upright windscreen leaves little room between the
+  // A more upright windscreen leaves little room between the
   // header and the driver's helmet. Hinge a shorter visor at the seam.
-  const hinge = header + (model === 2 ? 0.015 : 0.062)
-  const reach = model === 2 ? 0.118 : 0.147
+  const short = model === 2 || model === 4
+  const hinge = header + (short ? 0.015 : 0.062)
+  const reach = short ? 0.118 : 0.147
   for (const d of [-1, 1]) {
     const visor = (u: number, v: number, lift = 0) => {
       const bevel = 0.027 * Math.max(0, 1 - 6 * Math.min(v, 1 - v)) ** 2
@@ -81,7 +93,7 @@ function roof({ model, grid, glass, top, header, end }: Cabin) {
     }
     grid(12, 8, (u, v) => visor(u, v), rubber)
     grid(12, 8, (u, v) => visor(0.011 + 0.978 * u, 0.024 + 0.949 * v, -0.004), [
-      [0x343745, 0x302932, 0x503a3c][model],
+      [0x343745, 0x302932, 0x503a3c, 0x293e39, 0x4a3531, 0x2e2b41][model],
       pillars,
     ])
     for (const side of [0, 1]) {
@@ -101,8 +113,8 @@ function roof({ model, grid, glass, top, header, end }: Cabin) {
 // the triangular sail where the rising belt line meets the post.
 function cabinSide(c: Cabin, d: Side) {
   const { model, grid, glass, start, header, end, sill, body } = c
-  const wedge = model === 1,
-    classic = model === 2
+  const wedge = model === 1 || model === 5,
+    classic = model === 2 || model === 4
   const { start: corner, opening, split, frame, low, high } = sideWindow(body, glass, d)
   const { edge: gasket, border } = glass.front
   // Return the outer gasket into the inner A-pillar trim. Use the same
@@ -151,7 +163,7 @@ function cabinSide(c: Cabin, d: Side) {
   }
   band(0, 0.106, black)
   band(0.106, 0.172, classic ? 0xacadb3 : 0x515567, 1)
-  band(0.172, 0.86, [0x313444, 0x352c36, 0x473033][model], wedge ? 2 : 0, 6)
+  band(0.172, 0.86, [0x313444, 0x352c36, 0x473033, 0x2b3c3e, 0x4f3931, 0x2e2841][model], wedge ? 2 : 0, 6)
   band(0.86, 1, classic ? 0x979291 : 0x464958, classic ? 1 : 0, 2)
   // Fired ceramic dots on the inside of the glass, beside the rubber seal.
   for (let t = start + 0.038; t < c.top - 0.012; t += 0.009)
@@ -223,14 +235,19 @@ function mirrors(c: Cabin) {
       }
     )
   }
-  const silver = model === 2 ? 0x9698ab : 0x535668
+  const silver = model === 2 || model === 4 ? 0x9698ab : 0x535668
   for (const d of [-1, 1] as const) {
     const g = leftMirror
     const wing = wingMount(body, d)
     grid(14, 6, wing.arm, [0x252733, g + 2])
     grid(18, 3, wing.pad, [black, g])
     for (const half of [0, 0.5])
-      grid(20, 7, (u, v) => wing.bowl(half + u * 0.5, v), half === 0 && model !== 1 ? paint : [0x242733, g + 2])
+      grid(
+        20,
+        7,
+        (u, v) => wing.bowl(half + u * 0.5, v),
+        half === 0 && model !== 1 && model !== 5 ? paint : [0x242733, g + 2]
+      )
     grid(40, 1, (u, v) => wing.rim(u, v * 0.36), [silver, g + 1])
     grid(40, 2, (u, v) => wing.rim(u, 0.36 + v * 0.64), [black, g])
     lens(g + (d < 0 ? 18 : 23), (u, r) => wing.glass(d < 0 ? 0.5 - u : u, r), wing.outline)
@@ -252,7 +269,8 @@ function mirrors(c: Cabin) {
     },
     [0x222434, g]
   )
-  const round = (n: number) => Math.sign(n) * Math.abs(n) ** (model === 2 ? 0.44 : 0.27)
+  const exponent = [0.27, 0.27, 0.44, 0.18, 0.35, 0.21][model]
+  const round = (n: number) => Math.sign(n) * Math.abs(n) ** exponent
   const outline = (u: number) => [round(Math.cos(u * TAU)), round(Math.sin(u * TAU))]
   const section = (u: number, r: number, depth?: number): V => {
     const [dx, dy] = outline(u)
@@ -272,8 +290,8 @@ function mirrors(c: Cabin) {
 
 function door(c: Cabin, d: Side, rails: number[][]) {
   const { model, start, end, sill, eye, grid } = c
-  const wedge = model === 1,
-    classic = model === 2
+  const wedge = model === 1 || model === 5,
+    classic = model === 2 || model === 4
   const g = windowFrame
   const trim = accent[model]
   // The interior door skin runs from the actual window base into the sill.
@@ -305,7 +323,7 @@ function door(c: Cabin, d: Side, rails: number[][]) {
         p[1] += 0.008 * Math.sin(v * Math.PI) * smooth(start, start + 0.21, t)
         return p
       },
-      [[0x323642, 0x332f39, 0x543638][model], g + (wedge ? 2 : 0)]
+      [[0x323642, 0x332f39, 0x543638, 0x2d3d3e, 0x493427, 0x2f2b44][model], g + (wedge ? 2 : 0)]
     )
     grid(
       n,
@@ -319,21 +337,49 @@ function door(c: Cabin, d: Side, rails: number[][]) {
       [classic ? 0x35242a : 0x202331, g]
     )
   }
-  rail(0, 0.064, 0.001, 0.007, [[0x343744, 0x3d2e39, 0x513438][model], g + (wedge ? 2 : 0)])
+  rail(0, 0.064, 0.001, 0.007, [
+    [0x343744, 0x3d2e39, 0x513438, 0x364447, 0x593b2b, 0x39364f][model],
+    g + (wedge ? 2 : 0),
+  ])
   rail(0.042, 0.049, 0.012, 0, [classic ? 0xa8a9ab : 0x73798c, g + 1])
   rail(0.051, 0.0535, 0.011, 0, [trim, g + 3, 0.81])
   const handle = c.station(eye[2] - 0.537)
   const pull = (u: number, v: number, inset: number) =>
     card(handle + 0.188 * u + (wedge ? 0.038 : 0.017) * v, 0.068 + 0.063 * v, inset)
   grid(8, 2, (u, v) => pull(u, v, 0.012), [0x080911, g])
-  grid(8, 5, (u, v) => pull(0.056 + 0.731 * u, 0.126 + 0.461 * v, 0.022 + 0.009 * Math.sin(v * Math.PI)), [
-    classic ? 0xb4b3af : 0x8991a2,
-    g + 1,
-  ])
-  grid(7, 1, (u, v) => pull(0.097 + 0.636 * u, 0.482 + 0.069 * v, 0.033), [0x292c3a, g])
+  if (model === 3 || model === 5) {
+    // Woven door release held at both ends by brushed clamping plates.
+    const strap = (u: number, v: number, lift = 0) => {
+      const arch = Math.sin(u * Math.PI)
+      return pull(0.089 + 0.654 * u, 0.233 + 0.414 * v + 0.114 * arch, 0.016 + 0.039 * arch + lift)
+    }
+    grid(16, 3, (u, v) => strap(u, v), [model === 3 ? 0x31ba94 : 0xf18a28, g + 15])
+    for (const side of [0, 1]) {
+      grid(16, 1, (u, v) => strap(u, side + (1 - 2 * side) * 0.089 * v, 0.001), [0x131522, g])
+      grid(2, 1, (u, v) => strap(side + (1 - 2 * side) * 0.095 * u, 1.24 * v - 0.12, 0.002), [0x8592a0, g + 1])
+    }
+  } else {
+    grid(8, 5, (u, v) => pull(0.056 + 0.731 * u, 0.126 + 0.461 * v, 0.022 + 0.009 * Math.sin(v * Math.PI)), [
+      classic ? 0xb4b3af : 0x8991a2,
+      g + 1,
+    ])
+    grid(7, 1, (u, v) => pull(0.097 + 0.636 * u, 0.482 + 0.069 * v, 0.033), [0x292c3a, g])
+  }
   grid(2, 2, (u, v) => pull(0.816 + 0.139 * u, 0.182 + 0.431 * v, 0.018), [0x4f535e, g + 1])
   grid(1, 1, (u, v) => pull(0.84 + 0.083 * u, 0.245 + 0.077 * v, 0.021), [0xff4635, g + 3, 0.79])
-  if (classic)
+  if (model === 5) {
+    // The LM carries a stiffened carbon panel in place of the padded
+    // armrest, speakers and window switches.
+    rail(0.064, 0.53, 0.004, 0, [0x252636, g + 2])
+    for (const drop of [0.164, 0.211, 0.258]) rail(drop, drop + 0.037, 0.005, 0.011, [0x32344a, g + 2])
+    for (const height of [0.092, 0.33])
+      for (let i = 0; i < 4; i++) {
+        const t = handle - 0.057 + 0.119 * i + (i ? 0.166 : 0)
+        c.batch.tube(c.at(card(t, height, 0.003)), c.at(card(t, height, 0.008)), 0.005, [0x9a9bae, g + 1], 6)
+      }
+    return
+  }
+  if (model === 2)
     for (let i = 0; i < 13; i++) {
       const t = handle + 0.216 + i * 0.026
       grid(3, 2, (u, v) => card(t + u * 0.024, 0.07 + v * 0.105, 0.012 + 0.005 * Math.sin(u * Math.PI)), [
@@ -393,8 +439,8 @@ function dashboard(c: Cabin) {
   const { eye, model, glass, start, grid } = c
   const { columns, edge: gasket } = glass.front
   const scale = instrumentScale(model)
-  const wedge = model === 1,
-    classic = model === 2
+  const wedge = model === 1 || model === 5,
+    classic = model === 2 || model === 4
   const trim = accent[model]
   const g = windowFrame
   const shoulder = (x: number): V => {
@@ -433,7 +479,7 @@ function dashboard(c: Cabin) {
     if ((i + 1) / columns < (j + 1) / steps) c.batch.tri(a, outer(++i), b, rubber)
     else c.batch.tri(a, inner(++j), b, rubber)
   }
-  const cover: Surface = [[0x3b4052, 0x38343f, 0x473536][model], g]
+  const cover: Surface = [[0x3b4052, 0x38343f, 0x473536, 0x24333a, 0x453632, 0x292939][model], g]
   grid(steps, 8, (u, v) => cowl(u, v), cover)
   grid(steps, 4, (u, v) => cowl(u, v * (wedge ? 0.12 : 0.069), 0.0015 + 0.003 * Math.sin(Math.PI * v)), rubber)
   // The padded brow rolls into the fascia, with a sewn seam just below.
@@ -486,7 +532,7 @@ function dashboard(c: Cabin) {
       const x = span(u)
       return between(shoulder(x), panel(x, 0), v)
     },
-    [[0x2a2d3b, 0x39262e, 0x532f2c][model], g + (classic ? 15 : 2)]
+    [[0x2a2d3b, 0x39262e, 0x532f2c, 0x263336, 0x603927, 0x322d49][model], g + (classic ? 15 : 2)]
   )
   const strip = (top: number, width: number, depth: number, material: Surface) =>
     grid(64, 1, (u, v) => panel(span(u), top + width * v, depth), material)
@@ -494,6 +540,23 @@ function dashboard(c: Cabin) {
   strip(-0.003, 0.017, 0.0015, [classic ? 0xa3a19c : 0x727a8f, g + 1])
   strip(0.001, 0.0035, 0.0024, [trim, g + 3, classic ? 0.68 : 0.91])
   strip(0.01, 0.004, 0.0024, [black, g])
+  // Match the passenger fascia to the air outlet slats and door trim.
+  if (model === 4) {
+    for (let i = 0; i < 3; i++) {
+      const width = 0.212 - 0.022 * i
+      grid(16, 2, (u, v) => panel(0.343 + width * (u - 0.5), -0.076 + 0.017 * i + 0.005 * v, 0.004 - 0.002 * v), [
+        0xa99c8d,
+        g + 1,
+      ])
+    }
+  } else if (model === 5) {
+    for (let i = 0; i < 9; i++) {
+      const slot = (u: number, v: number, depth: number) =>
+        panel(0.259 + 0.019 * i + 0.011 * u + 0.021 * v, -0.087 + 0.058 * v, depth)
+      grid(1, 2, (u, v) => slot(u, v, 0.002), [black, g])
+      grid(1, 2, (u, v) => slot(0.17 * u, v, 0.004), [0x55566b, g + 1])
+    }
+  }
   // Lower fascia, flush glove compartment and its inset release.
   const knee = (x: number, v: number, lift = 0) => panel(x, 0.014 + v * 0.152, lift + 0.016 * Math.sin(v * Math.PI))
   grid(64, 9, (u, v) => knee(span(u), v), [classic ? 0x352429 : 0x212433, g])

@@ -1,7 +1,7 @@
 // Compare the real vertex shader with the driver's perspective camera. A
 // narrower view can crop the cabin, but cannot move a mount or shift the eye.
 import assert from 'node:assert/strict'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
 import { createServer } from 'vite'
 
@@ -25,7 +25,8 @@ async function setup() {
   const { defaultProfile } = await import('/game/profile.ts')
   const { Race } = await import('/game/race.ts')
   const { cars } = await import('/game/catalog.ts')
-  const { FloatType, Matrix4, ShaderMaterial, Points, Vector3, WebGLRenderTarget } = window.THREE
+  const { FloatType, Matrix4, ShaderMaterial, Points, Raycaster, Vector2, Vector3, WebGLRenderTarget } =
+    window.THREE
   const profile = defaultProfile()
   const settings = Object.assign(profile.settings, { camera: 3, quality: 'medium', rain: true, shake: true })
   await Promise.all(
@@ -57,6 +58,25 @@ async function setup() {
     await game.loadRace(race, profile.garage[model], async () => {})
     const { root, dash, wheel, bonnet, rear, material, frontGlass, backGlass } = game.cockpit
     if (frontGlass.pane === backGlass.pane) throw Error('Front and rear glass share a surface')
+    const code = cars[model].code
+    for (const [part, mesh] of Object.entries({ dash, wheel, rear, bonnet })) {
+      for (const [attribute, values] of Object.entries(mesh.geometry.attributes)) {
+        if (!values.array.every(Number.isFinite)) throw Error(`${code} has invalid ${part} ${attribute}`)
+      }
+    }
+    // Require every digit, the RPM and boost scales, and the route even
+    // when a new binnacle looks unlike the previous dashboard moulds.
+    const { surface } = dash.geometry.attributes
+    const gauges = new Map()
+    for (let i = 0; i < surface.count; i++) {
+      const kind = surface.getW(i) % 32
+      if (kind < 5 || (kind > 14 && kind !== 20)) continue
+      if (!gauges.has(kind)) gauges.set(kind, [])
+      gauges.get(kind).push(i)
+    }
+    for (const id of [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 20]) {
+      if (!gauges.has(id)) throw Error(`${code} is missing gauge ${id}`)
+    }
     const car = game.cars[0]
     const { camera } = game
     const eye = new Vector3(...cabinMounts[model].eye)
@@ -107,7 +127,7 @@ async function setup() {
         view: camera.matrixWorldInverse.clone().multiply(mesh.matrixWorld),
       }
     }
-    window.measure = ({ seat, turn, touch }) => {
+    window.measure = ({ seat, turn, touch, rearShot }) => {
       settings.seat = seat
       settings.minimalMotion = !turn
       // Freeze the blades on the outward stroke, at full sweep and returning.
@@ -152,6 +172,7 @@ async function setup() {
       const projection = camera.projectionMatrix.clone()
       const { zoom, fov } = camera
       draw(true)
+      const shoulderView = rearShot ? gpu.domElement.toDataURL('image/png').split(',')[1] : null
       shoulder.setPosition(rearEye.clone().add(driver))
       if (
         changed(local.clone().multiply(camera.matrixWorld), shoulder) ||
@@ -194,6 +215,23 @@ async function setup() {
         throw Error('Cabin or steering hub moved relative to the car')
       const key = seat + '/' + turn
       const base = bases.get(key)
+      if (!base) {
+        // Project the centres of the actual shader-positioned digits at
+        // 191 km/h, gear 5 and 74% nitro. The hundreds cell (9) is hidden.
+        const ray = new Raycaster()
+        for (const id of [5, 6, 7, 8, 10, 11]) {
+          const center = new Vector2()
+          const indices = gauges.get(id)
+          for (const i of indices) {
+            center.x += before[i * 4]
+            center.y += before[i * 4 + 1]
+          }
+          center.divideScalar(indices.length)
+          ray.setFromCamera(center, camera)
+          if (Math.abs(center.x) > 1 || Math.abs(center.y) > 1 || ray.intersectObject(wheel).length)
+            throw Error(`${code} gauge ${id} obscured at seat ${seat}, steering ${turn}`)
+        }
+      }
       if (base && changed(pose, base.pose)) throw Error('Resizing moved the driver')
       if (base?.aspect === camera.aspect && changed(camera.projectionMatrix, base.projection))
         throw Error('Input or resolution changed the field of view')
@@ -260,7 +298,7 @@ async function setup() {
         if (material.uniforms.uRight.value !== right.texture || !row.some((v, i) => v !== row[i % 4]))
           throw Error('Missing passenger mirror image')
       }
-      return { drift: (error * lens[5] * innerHeight) / 2, uv }
+      return { drift: (error * lens[5] * innerHeight) / 2, uv, shoulderView }
     }
     window.finish = () => {
       probe.dispose()
@@ -309,12 +347,18 @@ try {
       await page.setViewportSize({ width, height })
       await input.send('Emulation.setTouchEmulationEnabled', { enabled: touch })
       for (const [seat, turn = 0] of [[0], [1], [2], [1, -1], [1, 1], [2, -1]]) {
-        const { drift, uv } = await page.evaluate(args => measure(args), { seat, turn, touch })
+        const { drift, uv, shoulderView } = await page.evaluate(args => measure(args), {
+          seat,
+          turn,
+          touch,
+          rearShot: shots && seat === 1 && !turn,
+        })
         const pose = `${name}-${width}x${height}-${seat}${touch ? '-touch' : ''}${turn ? '-turn' + turn : ''}`
         if (!(drift < 0.1)) faults.push(`${pose} drifted ${drift.toFixed(2)} px`)
         if (!(uv < 1e-5)) faults.push(`${pose} changed UVs by ${uv.toFixed(4)}`)
         peak = Math.max(peak, drift)
         if (shots) await page.screenshot({ path: `${output}/${pose}.png` })
+        if (shoulderView) await writeFile(`${output}/${pose}-rear.png`, Buffer.from(shoulderView, 'base64'))
       }
     }
     await page.evaluate(() => finish())

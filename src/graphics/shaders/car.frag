@@ -15,6 +15,7 @@ uniform vec3 uWheels;
 uniform float uModel;
 uniform float uDecals;
 uniform float uBrake;
+uniform float uReverse;
 uniform float uGhost;
 uniform vec2 uDamage;
 uniform float uBodyFade;
@@ -65,19 +66,28 @@ vec3 livery(vec3 c,vec3 p,vec3 n) {
   // Project the numbers into the door opening of each model. In particular
   // the VX door dives inwards well ahead of the side intake.
   if(x>.745 && p.y<.83 && p.y>.13) {
-    vec3 door=uModel==1.?vec3(-.375,.798,.352):uModel==2.?vec3(.045,1.094,.339):vec3(-.139,1.23,.335);
+    vec3 door=uModel==1.?vec3(-.375,.798,.352):uModel==2.?vec3(.045,1.094,.339):
+              uModel==3.?vec3(-.146,1.147,.366):uModel==4.?vec3(.047,1.159,.364):
+              uModel==5.?vec3(-.373,.77,.35):vec3(-.139,1.23,.335);
     vec2 uv=vec2(-(p.z-door.x)*sign(p.x)/door.y+.5,(p.y-door.z)/(.285*door.y));
     if(uv.x>0. && uv.x<1. && uv.y>0. && uv.y<1.) {
       vec4 logo=texture2D(uDesign,uv*vec2(1.,.62));
-      c=mix(c,mix(c,vinyl,logo.r),logo.a);
+      // The original designs are paint masks. The rally, muscle and
+      // endurance panels use printed ink with its own light and dark areas.
+      vec3 printColor=uModel>2.5 ? logo.rgb*1.24 : mix(c,vinyl,logo.r);
+      c=mix(c,printColor,logo.a);
     }
     float belt=p.y-.013*p.z;
     float tape=max(stripe(belt,.241,.024),stripe(belt,.282,.006));
-    float slash=p.z+(uModel==1.?.37*p.y+.085:.68*p.y);
+    // On the wide noses terminate the tape on the sill, before it could
+    // wrap onto part of an intake or the vertical return of a bumper.
+    if(uModel>2.5) tape*=1.-smoothstep(.95,1.06,abs(p.z));
+    float slash=p.z+(uModel==1.||uModel==5.?.37*p.y+.085:.68*p.y);
     float accents=max(stripe(slash,1.368,.051),stripe(slash,1.477,.017));
     c=mix(c,vinyl,max(tape,accents));
   }
-  if(uDecals>1.5 && n.y>.46 && p.y>.39) {
+  // Test against the car's contact plane even on a wall or an inverted road.
+  if(uDecals>1.5 && dot(n,uPlane.xyz)>.46 && p.y>.39 && (uModel<2.5 || p.z<1.7 || p.y>.74)) {
     c=mix(c,vinyl,max(stripe(x,.096,.072),stripe(x,.193,.009)));
   }
   return c;
@@ -106,6 +116,10 @@ void main(){
   }
   float opacity=1.;
   vec3 c=vData.rgb;
+  if(type==27.) {
+    type=uReverse>.5?6.:5.;
+    if(uReverse>.5) c=vec3(1.54,1.79,2.03);
+  }
   if (type>=5.9 && type<8.5) {
     if (type==7.) c *= .84+.7*uBrake;
     if (type==8.) c*=1.3;
@@ -154,7 +168,7 @@ void main(){
       float peak=max(c.r,max(c.g,c.b));
       float over=max(0.,peak-.58);
       c*=1.-over*over/((.382+over)*max(peak,.001));
-      float wing=uModel==0. ? .22 : uModel==1. ? .14 : 0.;
+      float wing=uModel==0. ? .22 : uModel==1. ? .14 : uModel==5. ? .25 : 0.;
       c*=1.-wing*smoothstep(1.66,2.08,p.z)*smoothstep(.77,.89,p.y)*(1.-smoothstep(.94,1.07,p.y));
       if(deck || doors) {
         float edge=vUV.y-vUV.x;
@@ -166,12 +180,13 @@ void main(){
         } else if(vUV.y<0.) {
           // The nose uses a rounded intersection of the tapered side and
           // curved front edge. At t=1 it meets the bonnet's UV seam exactly.
+          bool wedge=uModel==1. || uModel==5.;
           vec3 shape=uModel==0. ? vec3(.124,.626,.376) :
-                     uModel==1. ? vec3(.142,.472,.283) : vec3(.013,-.69,.612);
+                     wedge ? vec3(.142,.472,.283) : vec3(.013,-.69,.612);
           float v=-vUV.y-1., t=(v-.208)/.792;
           float side=vUV.x+shape.x*(1.-t)*(1.-shape.y*t);
           float x=sat(1.+(vUV.x+shape.x)/shape.z);
-          float lip=.208-(uModel==1. ? .13 : .024)*(1.-x*x);
+          float lip=.208-(wedge ? .13 : .024)*(1.-x*x);
           vec2 q=vec2(side,.27*(lip-v))+.022;
           edge=length(max(q,vec2(0.)))+min(0.,max(q.x,q.y))-.022;
         }
@@ -243,7 +258,7 @@ void main(){
       c=c*(.12+.41*mesh)+envLight*.048*mesh;
     } else if(type==18.) {
       // Filter the GT's diagonal slots and the staggered rows of holes
-      // on the other two rotors as the wheel recedes.
+      // on the other rotors as the wheel recedes.
       float slot=float(uModel==2.);
       float turns=vUV.x*mix(24.,14.,slot);
       float row=vUV.y*mix(3.,1.,slot);

@@ -5,7 +5,7 @@ import { dreamDriver, expertDriver, keyboardDriver, testDriver } from '../tests/
 
 // Run with node --import tsx scripts/balance.ts
 // --all repeats the race cases at one, two and three laps.
-// --formats runs the 480 head-to-head and 48 elimination cases instead.
+// --formats runs the head-to-head and elimination cases instead.
 // --dream compares the wide lane, two deliberate falls and an expert left-pad run.
 // --details prints per-course results including the closest AI's estimated gap.
 const details = process.argv.includes('--details')

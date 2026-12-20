@@ -27,13 +27,15 @@ function frontDeck(body: BufferGeometry, model: number, details: number, end: nu
   const source = body.getIndex()!.array
   const index: number[] = []
   const wind = profiles[model].roof[0]
+  // Match the curve at the foot of the windscreen. The S9 has a flatter
+  // cowl, so the outer corners of its bonnet also end farther forward.
+  const bow = model === 1 || model === 5 ? 0.36 : model === 4 ? 0.08 : 0.24
   for (let i = 0; i < source.length; i += 3) {
     const a = source[i]
     if (surface.getW(a) !== deckPaint[1] && (a < details || a >= end)) continue
     const x = position.getX(a)
     // Include the lip underneath the arched lower windscreen seal.
-    if (position.getZ(a) < wind + 0.055 + x * x * (model === 1 ? 0.36 : 0.24))
-      index.push(a, source[i + 1], source[i + 2])
+    if (position.getZ(a) < wind + 0.055 + x * x * bow) index.push(a, source[i + 1], source[i + 2])
   }
   return indexed(body, index)
 }

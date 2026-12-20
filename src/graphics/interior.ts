@@ -2,7 +2,9 @@ import { smooth, TAU } from '../game/math'
 import { profiles } from './carProfile'
 import type { Batch, Surface } from './mesh'
 
-export const accent = [0x2adfff, 0xff4928, 0xffb342]
+// Shared across the front and rear halves of the same cabin.
+export const accent = [0x2adfff, 0xff4928, 0xffb342, 0x40f9bf, 0xff8341, 0xc396ff]
+export const headliner = [0x282a37, 0x211e26, 0x402d32, 0x1e302e, 0x352b2a, 0x231f35]
 export const black = 0x0d0e17,
   hide = 0x242634
 export const steel: Surface = [0x8994ac, 1],
@@ -29,14 +31,19 @@ export const cockpitSeats = [
 ] as const
 
 // Lean into the space between the front buckets and turn over the right
-// shoulder. Sit up to see over the VX engine cover, duck beneath
-// the GT header. The fore/aft travel accounts for turning the head.
-export const shoulderCheck = { x: 0.18, y: [-0.022, 0.022, -0.028], z: 0.11, yaw: -Math.PI + 0.13 }
+// shoulder. Sit up to see over the engine covers, duck beneath the
+// shorter headers. Fore/aft travel accounts for turning the head.
+export const shoulderCheck = {
+  x: 0.18,
+  y: [-0.022, 0.022, -0.028, -0.019, -0.026, 0.018],
+  z: 0.11,
+  yaw: -Math.PI + 0.13,
+}
 
-// The VX has a thin lining above the two helmet wells, behind the folded
+// The mid-engine cars have thin lining above the helmet wells, behind the folded
 // visors. Blend back into the padded rails along the outside of the roof.
 export function headlinerDepth(model: number, t: number, q: number) {
-  if (model !== 1) return 0.027
+  if (model !== 1 && model !== 5) return 0.027
   const header = profiles[model].roof[1]
   return 0.027 - 0.016 * smooth(header + 0.21, header + 0.35, t) * smooth(0.9, 0.69, Math.abs(q))
 }

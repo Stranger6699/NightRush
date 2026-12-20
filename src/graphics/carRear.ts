@@ -1,5 +1,16 @@
 import { mix, smooth, TAU } from '../game/math'
 import { endSection, profiles, sideSteps, sillHeight, topSteps } from './carProfile'
+import {
+  finLamps,
+  glass,
+  led,
+  lightCenters,
+  pixelLamps,
+  racetrackLamps,
+  red,
+  ruby,
+  type Patch,
+} from './carRearLamps'
 import { crown, deckPaint, gap, outer, paint, type Shell } from './carShell'
 import { type Batch, type Surface, type V } from './mesh'
 
@@ -9,18 +20,29 @@ const steel: Surface = [0x9dabb9, 5]
 const smoked: Surface = [0x240e19, 2]
 const mesh: Surface = [0x353545, 13]
 const black = 0x07070d
-const ruby: Surface = [0xa30a21, 7, 0.92]
-const red: Surface = [0xff1024, 7, 1.68]
-const led: Surface = [0xff3438, 7, 2.24]
 const reverse: Surface = [0xaf9da2, 5]
-const glass: Surface = [0x48151c, 19]
 const rows = sideSteps * 2
 const apron = 5 / 24
-const lightCenters = [
-  [0.703, 0.699],
-  [0.692, 0.744],
-  [0.57, 0.722],
-] as const
+
+// Each return from the last shell section has its own plan and elevation.
+// Wheel and seam heights locate the two ends of the bumper joint.
+const bumpers = [
+  { drop: 0.062, plate: 0.06, inset: 0.085, radius: 0.048, lift: 0.088, wheelY: 0.491, seamY: 0.536 },
+  { drop: 0.062, plate: 0.018, inset: 0.088, radius: 0.048, lift: 0.088, wheelY: 0.508, seamY: 0.592 },
+  { drop: 0.019, plate: 0.083, inset: 0.073, radius: 0.026, lift: 0.152, wheelY: 0.521, seamY: 0.554 },
+  { drop: 0.042, plate: 0.079, inset: 0.063, radius: 0.033, lift: 0.061, wheelY: 0.541, seamY: 0.564 },
+  { drop: 0.034, plate: 0.092, inset: 0.083, radius: 0.039, lift: 0.132, wheelY: 0.496, seamY: 0.529 },
+  { drop: 0.062, plate: 0.013, inset: 0.078, radius: 0.041, lift: 0.078, wheelY: 0.511, seamY: 0.569 },
+]
+
+const diffusers = [
+  { lip: 0.102, reach: 0.157, height: 0.213, fins: [0.087, 0.264, 0.435] },
+  { lip: 0.145, reach: 0.198, height: 0.257, fins: [0.131, 0.31, 0.518, 0.723] },
+  { lip: 0.102, reach: 0.157, height: 0.185, fins: [0.201, 0.442] },
+  { lip: 0.077, reach: 0.14, height: 0.201, fins: [0.222, 0.608] },
+  { lip: 0.113, reach: 0.169, height: 0.219, fins: [0.127, 0.314, 0.785] },
+  { lip: 0.177, reach: 0.235, height: 0.275, fins: [0.084, 0.268, 0.429, 0.63, 0.81] },
+]
 
 // Positions on the right half of the car. Mirror for the left-hand flares.
 export function taillight(m: number): V {
@@ -32,27 +54,33 @@ export function exhausts(m: number): V[] {
   const z = profiles[m].length
   if (m === 1) return [[0.43, 0.515, z + 0.099]]
   if (m === 2) return [[0.646, 0.237, z + 0.124]]
+  if (m === 3) return [[0.103, 0.241, z + 0.183]]
+  if (m === 4)
+    return [
+      [0.513, 0.241, z + 0.155],
+      [0.675, 0.241, z + 0.141],
+    ]
+  if (m === 5) return [[0.442, 0.474, z + 0.084]]
   return [
     [0.572, 0.242, z + 0.135],
     [0.708, 0.242, z + 0.119],
   ]
 }
 
-type Patch = (u: number, v: number, lift?: number) => V
-
 function rearPanel(m: number) {
   const section = endSection(m, 1)
+  const { drop, plate, inset, radius } = bumpers[m]
   const z = profiles[m].length
   const bottom = sillHeight
-  const cap = section.height - (m === 2 ? 0.019 : 0.062)
+  const cap = section.height - drop
   const yAt = (v: number) => mix(bottom, cap, v)
   const plateY = yAt(10 / 24)
-  const plateZ = z + [0.06, 0.018, 0.083][m]
-  const w = section.width - [0.085, 0.088, 0.073][m]
+  const plateZ = z + plate
+  const w = section.width - inset
   const width = (y: number) => w - 0.042 * (1 - (y - bottom) / (cap - bottom)) ** 3
   const face: Patch = (x, y, lift = 0) => {
     const a = x / width(y)
-    const corner = (m === 2 ? 0.026 : 0.048) * a * a + 0.058 * a ** 9
+    const corner = radius * a * a + 0.058 * a ** 9
     const ledge = smooth(cap - 0.068, cap, y)
     // The fastback carries its undercut up to the engine exhausts. On the
     // muscle car the chrome bumper sits farther back than the light panel.
@@ -60,11 +88,15 @@ function rearPanel(m: number) {
       m === 2
         ? smooth(0.215, 0.36, y) * (1 - smooth(0.506, 0.598, y))
         : smooth(0.16, 0.391, y) * (1 - smooth(0.447, 0.574, y))
-    const depth =
-      m === 1
-        ? 0.027 + 0.089 * smooth(0.14, 0.32, y) - 0.108 * smooth(0.347, 0.498, y) + 0.065 * ledge
-        : 0.052 + 0.08 * bumper + (m === 2 ? 0.077 : 0.041) * ledge
-    const well = smooth(0.322, 0.232, x) * smooth(0.122, 0.087, Math.abs(y - plateY))
+    let depth = 0.052 + 0.08 * bumper + (m === 2 ? 0.077 : 0.041) * ledge
+    if (m === 1) depth = 0.027 + 0.089 * smooth(0.14, 0.32, y) - 0.108 * smooth(0.347, 0.498, y) + 0.065 * ledge
+    if (m === 3) depth = 0.047 + 0.089 * bumper + 0.034 * ledge + 0.014 * smooth(0.48, 0.82, y)
+    if (m === 4) depth = 0.044 + 0.094 * bumper + 0.079 * ledge
+    if (m === 5)
+      depth =
+        0.035 + 0.065 * smooth(0.15, 0.264, y) - 0.112 * smooth(0.279, 0.396, y) + 0.048 * smooth(0.59, 0.76, y)
+    // Finish the S9 plate recess below its low, continuous light guide.
+    const well = smooth(0.322, 0.232, x) * smooth(m === 4 ? 0.107 : 0.122, 0.087, Math.abs(y - plateY))
     return [x, y, mix(z + depth - corner, plateZ, well) + lift]
   }
   return { w, z, cap, plateY, plateZ, face, width, yAt }
@@ -82,7 +114,7 @@ function rearSkin(body: Shell) {
     const a = t * t * (3 - 2 * t)
     const b = (3 * t * (1 - t) ** 2 * 0.53 * (q[2] - p[2])) / step
     const c = 3 * t * t * (1 - t)
-    const rise = (m === 2 ? 0.152 : 0.088) * (1 - edge)
+    const rise = bumpers[m].lift * (1 - edge)
     return [
       mix(p[0], q[0], a) + ((p[0] - prev[0]) * b + 0.55 * dx * edge * c),
       mix(p[1], q[1], a) + (p[1] - prev[1]) * b + rise * c,
@@ -178,8 +210,7 @@ function coachwork(b: Batch, s: Skin, body: Shell) {
 // on the transverse seam and run just under the edge of the lamp housing.
 function bumperSeam(b: Batch, body: Shell, s: Skin) {
   const { m, finish, p, side, sideHeight, opening } = body
-  const wheelY = [0.491, 0.508, 0.521][m]
-  const seamY = [0.536, 0.592, 0.554][m]
+  const { wheelY, seamY } = bumpers[m]
   const atWheel = (radius: number, y: number) => p.rearAxle + Math.sqrt(radius ** 2 - (y - crown) ** 2)
   const width = (v: number) => 0.0037 * (v - 0.5)
   const turn: Patch = (u, v) => {
@@ -237,7 +268,7 @@ function registration(b: Batch, s: Skin) {
 }
 
 function badging(b: Batch, s: Skin, m: number) {
-  const y = [0.707, 0.641, 0.728][m]
+  const y = [0.707, 0.641, 0.728, 0.749, 0.691, 0.664][m]
   const z = s.face(0, y, 0.015)[2]
   b.quad(
     [-0.191, y - 0.043, z],
@@ -247,25 +278,48 @@ function badging(b: Batch, s: Skin, m: number) {
     [0xffffff, 10]
   )
   // Small right-hand model script. Dimensions of the strokes are in mm.
-  const start = [0.355, 0.586, 0.354][m]
-  const base = [0.453, 0.471, 0.405][m]
+  const start = [0.355, 0.586, 0.354, 0.389, 0.353, 0.59][m]
+  const base = [0.453, 0.471, 0.405, 0.505, 0.43, 0.45][m]
   const enamel: Surface = [0xde182a, 6, 0.86]
   const stroke = (color: Surface, ...points: [number, number][]) => {
-    const p = points.map(([x, h]) => s.face(start + (x + 0.2 * h) / 1000, base + h / 1000, m === 1 ? 0.024 : 0.004))
+    const p = points.map(([x, h]) =>
+      s.face(start + (x + 0.2 * h) / 1000, base + h / 1000, m === 1 || m === 5 ? 0.024 : 0.004)
+    )
     for (let i = 1; i < p.length; i++) b.beam(p[i - 1], p[i], 0.007, 0.007, color)
   }
-  if (m === 0) {
+  const letterS = (x: number) =>
+    stroke(
+      steel,
+      [x + 35, 37],
+      [x + 5, 37],
+      [x, 32],
+      [x, 23],
+      [x + 5, 18],
+      [x + 30, 18],
+      [x + 35, 13],
+      [x + 35, 5],
+      [x + 30, 0],
+      [x, 0]
+    )
+  if (m === 0 || m === 3) {
     stroke(enamel, [0, 0], [0, 37], [31, 37], [35, 32], [35, 23], [31, 18], [0, 18])
     stroke(enamel, [15, 18], [33, 0])
-    stroke(steel, [44, 37], [79, 37], [56, 0])
+    if (m === 3) letterS(44)
+    else stroke(steel, [44, 37], [79, 37], [56, 0])
   } else if (m === 1) {
     stroke(steel, [0, 35], [20, 0], [39, 35])
     stroke(enamel, [45, 35], [82, 0])
     stroke(enamel, [45, 0], [82, 35])
-  } else {
+  } else if (m === 2) {
     stroke(steel, [36, 37], [7, 37], [0, 30], [0, 7], [7, 0], [36, 0], [36, 16], [21, 16])
     stroke(steel, [44, 37], [85, 37])
     stroke(steel, [64, 37], [64, 0])
+  } else if (m === 4) {
+    letterS(0)
+    stroke(enamel, [77, 17], [48, 17], [44, 21], [44, 33], [48, 37], [73, 37], [77, 33], [77, 5], [72, 0], [44, 0])
+  } else {
+    stroke(steel, [0, 37], [0, 0], [32, 0])
+    stroke(enamel, [42, 0], [42, 37], [63, 14], [84, 37], [84, 0])
   }
 }
 
@@ -391,6 +445,9 @@ function blades(b: Batch, s: Skin, lenses: Batch) {
 }
 
 function lampBottom(m: number, u: number) {
+  if (m === 3) return 0.655 - 0.081 * smooth(0.546, 0.643, u) + 0.009 * u ** 5
+  if (m === 4) return 0.557 + 0.009 * u ** 5
+  if (m === 5) return 0.578 + 0.006 * u ** 5
   return [0.55, 0.58, 0.571][m] + (m === 1 ? 0.105 : 0.013) * u ** 5
 }
 
@@ -400,7 +457,8 @@ function lighting(b: Batch, s: Skin, m: number, lenses: Batch) {
     const y = mix(lampBottom(m, u), cap - 0.026 - 0.017 * (1 - u), v)
     return face(u * width(y), y, 0.01 + lift)
   }
-  b.grid(topSteps, 6, panel, smoked)
+  // Preserve the S9's final row below the raised lip at both LODs.
+  b.grid(topSteps, m === 4 ? 7 : 6, panel, smoked)
   b.grid(
     topSteps,
     2,
@@ -424,7 +482,7 @@ function lighting(b: Batch, s: Skin, m: number, lenses: Batch) {
     1,
     (u, v) => {
       const t = 0.07 + 0.93 * u
-      const center = m === 1 ? 0.681 : 0.708
+      const center = [0.708, 0.681, 0.708, 0.805, 0.804, 0.768][m]
       return wrap(
         t,
         center + (v - 0.5) * mix(0.53, m === 1 ? 0.29 : 0.087, t),
@@ -433,6 +491,9 @@ function lighting(b: Batch, s: Skin, m: number, lenses: Batch) {
     },
     m === 2 ? ruby : red
   )
+  if (m === 3) return pixelLamps(b, face, lenses)
+  if (m === 4) return racetrackLamps(b, face, lenses)
+  if (m === 5) return finLamps(b, face, lenses)
   if (m === 0) roundLamps(b, face, lenses)
   else if (m === 1) blades(b, s, lenses)
   else verticalLamps(b, face, lenses)
@@ -448,21 +509,22 @@ function lighting(b: Batch, s: Skin, m: number, lenses: Batch) {
 }
 
 function exhaust(b: Batch, m: number) {
-  const segments = m === 1 ? 6 : m === 2 ? 28 : 22
-  const rx = [0.057, 0.1, 0.099][m]
-  const ry = [0.057, 0.075, 0.067][m]
+  const segments = [22, 6, 28, 24, 24, 8][m]
+  const rx = [0.057, 0.1, 0.099, 0.069, 0.071, 0.122][m]
+  const ry = [0.057, 0.075, 0.067, 0.069, 0.063, 0.074][m]
+  const phase = m === 5 ? TAU / 16 : 0
   for (const [x, y, z] of exhausts(m)) {
     const p = (a: number, r: number, offset: number): V => {
-      const dx = rx * r * Math.cos(a)
-      const dy = ry * r * Math.sin(a)
+      const dx = rx * r * Math.cos(a + phase)
+      const dy = ry * r * Math.sin(a + phase)
       return [x + dx, y + dy, z + offset - 0.146 * dx + 0.216 * dy]
     }
     const wall = (r0: number, r1: number, z0: number, z1: number, material: Surface) => {
-      if (m !== 1) {
+      if (m !== 1 && m !== 5) {
         b.grid(segments, 1, (u, v) => p(u * TAU, mix(r0, r1, v), mix(z0, z1, v)), material)
         return
       }
-      // Keep all six polished facets of the VX tip at both detail levels.
+      // Preserve all facets of the VX and LM tips at both detail levels.
       for (let i = 0; i < segments; i++) {
         const a = (i * TAU) / segments,
           c = ((i + 1) * TAU) / segments
@@ -496,7 +558,70 @@ function fin(b: Batch, corners: [V, V, V, V], thickness: number, material: Surfa
 
 function reflectors(b: Batch, s: Skin, m: number) {
   const { face, width, quarter, cap } = s
-  if (m === 0) {
+  if (m === 3) {
+    // RS. Make the tailgate a separate stamping and return the pull
+    // underneath its lip, above the licence plate recess.
+    b.grid(10, 1, (u, v) => face(0.504 - 0.027 * u + 0.004 * v, 0.633 - 0.208 * u, 0.004), gap)
+    b.grid(16, 1, (u, v) => face(0.477 * u, 0.425 - 0.061 * (1 - u ** 6) + 0.004 * v, 0.006), gap)
+    const pull: Patch = (u, v, h = 0) => {
+      const round = u ** 8
+      return face(
+        (0.171 + v * 0.017) * u,
+        0.581 + 0.052 * v + round * (0.013 - 0.023 * v),
+        h * (1 - round) - 0.002 * round
+      )
+    }
+    b.grid(12, 3, (u, v) => pull(u, 0.59 * v, 0.005 + 0.016 * v * v), graphite)
+    b.grid(12, 3, (u, v) => pull(u, 0.59 + 0.41 * v, 0.021 - 0.023 * v * v), paint)
+    const duct: Patch = (u, v, d = 0) =>
+      face(0.592 + u * (0.203 - 0.019 * v) + 0.027 * v, 0.332 + 0.018 * u + 0.166 * v, 0.009 + d)
+    b.grid(8, 8, duct, mesh)
+    for (const e of [0, 1]) {
+      b.grid(8, 1, (u, v) => duct(u, e, 0.012 - 0.024 * v), graphite)
+      b.grid(1, 8, (u, v) => duct(e, v, 0.012 - 0.024 * u), graphite)
+    }
+    for (const t of [0.16, 0.4, 0.64])
+      b.grid(
+        8,
+        2,
+        (u, v) => duct(u, t + 0.132 * v, 0.012 + 0.007 * Math.sin(v * Math.PI)),
+        t === 0.16 ? ruby : trim
+      )
+    const guard: Patch = (u, v, d = 0) =>
+      face(0.244 + u * 0.31 + 0.049 * v, 0.168 + 0.08 * v + 0.016 * u, 0.024 + d)
+    b.grid(10, 4, guard, steel)
+    for (let i = 0; i < 5; i++)
+      b.grid(1, 4, (u, v) => guard(0.061 + 0.185 * i + 0.124 * u, 0.18 + 0.63 * v, 0.003), graphite)
+  } else if (m === 4) {
+    const socket: Patch = (u, v, d = 0) =>
+      face(0.472 + 0.319 * u + 0.026 * v, 0.384 + 0.024 * u + 0.064 * v, 0.007 + d)
+    b.grid(12, 4, socket, graphite)
+    b.grid(12, 2, (u, v) => socket(0.059 + 0.882 * u, 0.219 + 0.51 * v, 0.006), ruby)
+    b.grid(12, 1, (u, v) => socket(0.067 + 0.866 * u, 0.62 + 0.136 * v, 0.007), red)
+    b.grid(12, 2, (u, v) => socket(u, 0.911 + 0.12 * v, 0.014 - v * 0.021), steel)
+  } else if (m === 5) {
+    // Deep side screens behind the high-mounted octagonal exhaust tips.
+    const screen: Patch = (u, v, d = 0) => {
+      const x = mix(0.313 - 0.047 * v, 0.775 + 0.109 * v, u)
+      const base = 0.357 + 0.046 * smooth(0, 0.43, u) + 0.009 * u * u
+      return face(x, mix(base, 0.563 + 0.009 * u, v), 0.014 + d)
+    }
+    b.grid(18, 14, screen, mesh)
+    for (const e of [0, 1]) {
+      b.grid(18, 1, (u, v) => screen(u, e, 0.022 - v * 0.042), graphite)
+      b.grid(1, 14, (u, v) => screen(e, v, 0.022 - u * 0.042), graphite)
+    }
+    for (let i = 0; i < 3; i++) {
+      const t = 0.772 + i * 0.076
+      b.grid(
+        2,
+        12,
+        (u, v) => screen(t + 0.024 * u + 0.029 * v, 0.16 + 0.84 * v, 0.032 * Math.sin(Math.PI * u)),
+        trim
+      )
+    }
+    b.grid(14, 2, (u, v) => screen(0.563 + 0.405 * u, 0.048 + 0.075 * v, 0.015), red)
+  } else if (m === 0) {
     // Slotted corner inlets, with the passive reflector in the lower blade.
     const duct: Patch = (u, v, d = 0) =>
       face(mix(0.536 + 0.118 * v, 0.794 + 0.042 * v, u), 0.362 + 0.022 * u + v * (0.082 + 0.034 * u), 0.006 + d)
@@ -539,13 +664,16 @@ function valance(b: Batch, s: Skin, m: number) {
   const { z, face, quarter, yAt, width } = s
   const vx = m === 1
   const cowl: Patch = (u, v, lift = 0) => {
-    const rise = vx
+    let rise = vx
       ? 0.064 * smooth(0.268, 0.4, u) * smooth(0.656, 0.44, u)
       : 0.051 * smooth(0.521, 0.656, u) * smooth(0.995, 0.89, u)
+    if (m === 3) rise = 0.036 * smooth(0.335, 0.196, u)
+    if (m === 4) rise = 0.051 * smooth(0.428, 0.544, u) * smooth(0.962, 0.855, u)
+    if (m === 5) rise = 0.107 * smooth(0.234, 0.476, u) * smooth(1, 0.859, u)
     const y = mix(0.233, yAt(apron) + rise, v)
     return face(width(y) * u, y, 0.009 + lift)
   }
-  b.grid(18, 3, cowl, graphite)
+  b.grid(18, m === 5 ? 8 : 3, cowl, graphite)
   b.grid(18, 1, (u, v) => cowl(u, 0.91 + 0.09 * v, 0.015 * (1 - v)), trim)
   // Continue the bevel around the corner, tapering into the sill.
   const height = yAt(apron) - sillHeight
@@ -574,10 +702,11 @@ function valance(b: Batch, s: Skin, m: number) {
     for (let i = 0; i < steps; i++)
       b.tri(center, rim(i / steps, 0.8, 0.109), rim((i + 1) / steps, 0.8, 0.109), black)
   }
+  const { lip, reach, height: finHeight, fins } = diffusers[m]
   skirt(
     topSteps,
     u => face(width(sillHeight) * u, sillHeight),
-    u => [0.034 * u ** 6, 0.124 + 0.016 * u ** 4, mix(vx ? 0.145 : 0.102, 0.04, u ** 4)]
+    u => [0.034 * u ** 6, 0.124 + 0.016 * u ** 4, mix(lip, 0.04, u ** 4)]
   )
   skirt(
     8,
@@ -588,10 +717,9 @@ function valance(b: Batch, s: Skin, m: number) {
   const heel: V = [p.trackHalf - p.tireHalfWidth - 0.069, 0.126, edge[2]]
   b.tri(center, [edge[0] + 0.02, 0.109, edge[2]], heel, black)
   b.tri(center, heel, [heel[0], 0.13, edge[2]], black)
-  const fins = vx ? [0.131, 0.31, 0.518, 0.723] : m === 2 ? [0.201, 0.442] : [0.087, 0.264, 0.435]
   for (const x of fins) {
-    const h = vx ? 0.257 - 0.035 * x : m === 2 ? 0.185 : 0.213
-    const rear = z + (vx ? 0.198 : 0.157) - 0.112 * x * x
+    const h = finHeight + (vx ? -0.035 * x : m === 5 ? 0.055 * smooth(0.232, 0.438, x) - 0.037 * x : 0)
+    const rear = z + reach - 0.112 * x * x
     fin(
       b,
       [
@@ -604,6 +732,83 @@ function valance(b: Batch, s: Skin, m: number) {
     )
   }
   exhaust(b, m)
+}
+
+// The S9 spoiler grows out of the boot lid. Close the body-colour
+// ramp with a carbon cap, with the stop light inset along its centre.
+function ducktail(b: Batch, s: Skin) {
+  const lip: Patch = (u, v, depth = 1) => {
+    const [x, y, z] = s.deck(0.964 * u, 0.115 + v * (0.664 - 0.058 * u ** 4))
+    const rise = (0.005 + 0.081 * v ** 1.46) * (1 - 0.688 * u ** 6)
+    return [x, y + mix(-0.018, rise, depth), z + 0.038 * depth * v ** 2]
+  }
+  b.grid(18, 10, lip, paint)
+  b.grid(18, 1, (u, v) => lip(u, 0, v), paint)
+  b.grid(1, 10, (u, v) => lip(1, v, u), graphite)
+  b.grid(18, 3, (u, v) => lip(u, 1, 0.735 * v), paint)
+  for (let i = 0; i < 18; i++) {
+    const a = i / 18,
+      e = (i + 1) / 18
+    b.quad(lip(a, 1, 0.735), lip(e, 1, 0.735), lip(e, 1), lip(a, 1), i < 4 ? red : graphite)
+  }
+}
+
+// LM. Twin inverted foils, hung from above to leave a continuous surface
+// underneath. The uprights touch the rear deck aft of the engine window.
+function prototypeWing(b: Batch, s: Skin) {
+  const half = 0.943
+  const foil = (u: number, v: number, flap: boolean): V => {
+    const a = (0.55 + 0.9 * v) * TAU
+    const t = 0.5 - 0.5 * Math.cos(a)
+    const sweep = u ** 4
+    const rise = flap ? 0.052 + 0.038 * t * t : 0.015 * t * t
+    const y = 1.146 + 0.032 * sweep + rise + (flap ? 0.011 : 0.019) * Math.sin(a)
+    const z = s.z - 0.066 * sweep + (flap ? -0.039 + 0.133 * t : -0.309 + 0.29 * t)
+    return [u * half, y, z]
+  }
+  for (const flap of [false, true]) {
+    b.grid(12, 12, (u, v) => foil(u, v, flap), graphite)
+    for (let i = 0; i < 12; i++) {
+      const a = i / 12,
+        e = (i + 1) / 12
+      b.quad(foil(a, 0, flap), foil(e, 0, flap), foil(e, 1, flap), foil(a, 1, flap), flap && i < 3 ? led : trim)
+    }
+  }
+  const anchor: Patch = (u, v, lift = 0.013) => s.deck(0.493 + 0.084 * u, 0.048 + 0.414 * v, lift)
+  b.grid(4, 6, anchor, trim)
+  for (const e of [0, 1]) {
+    b.grid(4, 1, (u, v) => anchor(u, e, -0.007 + 0.02 * v), graphite)
+    b.grid(1, 6, (u, v) => anchor(e, v, -0.007 + 0.02 * u), graphite)
+  }
+  const x = anchor(0.5, 0.5)[0]
+  const bracket = (y: number, z: number): V => [x, y, s.z + z]
+  const elbow = bracket(1.056, -0.274),
+    knee = bracket(1.069, -0.36)
+  const upper = bracket(1.206, -0.373),
+    lower = bracket(1.163, -0.321)
+  const bolt = foil(x / half, 0.65, false)
+  fin(b, [anchor(0.5, 0.056), anchor(0.5, 0.951), elbow, knee], 0.037)
+  fin(b, [knee, elbow, lower, upper], 0.037)
+  fin(b, [upper, lower, bracket(bolt[1] + 0.007, -0.229), bracket(1.196, -0.182)], 0.037)
+  b.box(x, bolt[1] + 0.017, s.z - 0.22, 0.038, 0.051, 0.065, trim)
+  for (const z of [-0.242, -0.201])
+    b.tube(bracket(bolt[1] + 0.043, z), bracket(bolt[1] + 0.049, z), 0.007, steel, 6)
+
+  const tip = (y: number, z: number, offset = 0): V => [half + 0.006 + offset, y, s.z + z]
+  fin(b, [tip(1.116, -0.336), tip(1.236, -0.431), tip(1.317, 0.061), tip(1.138, 0.048)], 0.015)
+  b.quad(
+    tip(1.22, -0.381, 0.008),
+    tip(1.229, -0.389, 0.008),
+    tip(1.291, 0.04, 0.008),
+    tip(1.267, 0.039, 0.008),
+    paint
+  )
+  for (const [y, z] of [
+    [1.184, -0.293],
+    [1.208, -0.13],
+    [1.239, -0.013],
+  ])
+    b.tube(tip(y, z, 0.007), tip(y, z, 0.011), 0.006, steel, 6)
 }
 
 function spoiler(b: Batch, s: Skin, m: number) {
@@ -674,9 +879,11 @@ export function rear(b: Batch, lenses: Batch, body: Shell) {
   lighting(b, s, m, lenses)
   bumperSeam(b, body, s)
   valance(b, s, m)
+  if (m === 4) ducktail(b, s)
+  if (m === 5) prototypeWing(b, s)
   b.mirrorX(start)
   lenses.mirrorX(lens)
   registration(b, s)
   badging(b, s, m)
-  if (m !== 2) spoiler(b, s, m)
+  if (m === 0 || m === 1) spoiler(b, s, m)
 }

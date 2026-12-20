@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { CarFront, Check, ChevronRight, ChevronsRight, RotateCcw, Trophy } from '@lucide/vue'
 import { useSession } from '../session'
 import { isEnglish, label, lapsText, playerName, t } from '../i18n'
-import { cars, courses, difficultyNames, opponents } from '../game/catalog'
+import { cars, courses, difficultyNames, opponents, trackCover } from '../game/catalog'
 import { newSeason, points, standings } from '../game/championship'
 import { two } from '../game/math'
 import { trackFor } from '../game/track'
@@ -46,7 +46,7 @@ function enter() {
     </TopBar>
     <div class="cup-sections">
       <section class="cup-start">
-        <div class="cup-card" :style="{ backgroundImage: 'url(./covers/track-' + course + '.webp)' }">
+        <div class="cup-card" :style="{ backgroundImage: 'url(' + trackCover(course) + ')' }">
           <b>
             {{
               done

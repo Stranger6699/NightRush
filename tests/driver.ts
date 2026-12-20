@@ -14,7 +14,7 @@ export function testDriver(r: Race, drift = false, boost = true, lane = 0) {
   const a = t.at(p.s + d, lane)
   const k = t.node(p.s + d * 0.55).curvature
   const correction = angleDiff(p.heading, Math.atan2(a.x - p.x, p.z - a.z))
-  const angularLimit = Math.min(1.39, (58 + v * 0.13) / Math.max(v, 1)) * p.spec.grip
+  const angularLimit = Math.min(1.39, (58 + v * 0.13) / Math.max(v, 1)) * p.grip
   input.steer = clamp((2.75 * correction + k * v * 0.24) / angularLimit, -1, 1)
   let cap = Infinity
   for (let i = 2; i < 115; i += 8) {
@@ -113,13 +113,13 @@ export function expertDriver() {
     }
     const goal = t.at(ahead, lane)
     const error = angleDiff(p.heading, Math.atan2(goal.x - p.x, p.z - goal.z))
-    const limit = Math.min(1.39, (58 + 0.13 * v) / Math.max(v, 1)) * p.spec.grip
+    const limit = Math.min(1.39, (58 + 0.13 * v) / Math.max(v, 1)) * p.grip
     const k = t.node(p.s + 0.5 * distance).curvature
     const steer = (2.75 * error + 0.24 * k * v) / limit
     let cap = Infinity
     for (let i = 5; i <= 150; i += 8) {
       const curve = Math.max(0.0001, Math.abs(t.node(p.s + i).curvature))
-      cap = Math.min(cap, Math.sqrt((92 * p.spec.grip) / curve + 54 * i))
+      cap = Math.min(cap, Math.sqrt((92 * p.grip) / curve + 54 * i))
     }
     held = {
       steer: clamp(steer, -1, 1),

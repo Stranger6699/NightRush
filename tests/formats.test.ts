@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { cars, opponents, courses } from '../src/game/catalog'
+import { cars, opponents, courses, difficultyNames } from '../src/game/catalog'
 import { completeRound, newSeason } from '../src/game/championship'
 import { RaceClock } from '../src/game/clock'
 import { defaultProfile, finishEvent, loadProfile, recordKey } from '../src/game/profile'
@@ -334,12 +334,12 @@ test('every car finishes both new formats on every course without changing the c
   }
   for (const course of courses.keys())
     for (const model of cars.keys()) {
-      // On each course, vary difficulty for the knockouts. In duels, change
-      // only the opponent or the lap count to exercise both record dimensions.
-      const rival = 1 + ((course + Number(model === 1)) % opponents.length)
+      // The next three cars contest the same records as the first three.
+      const variant = model % difficultyNames.length
+      const rival = 1 + ((course + Number(variant === 1)) % opponents.length)
       const races = [
-        new Race({ ...elimination, course, difficulty: model }, model),
-        new Race({ ...duel, course, rival, laps: model === 2 ? 2 : 1 }, model),
+        new Race({ ...elimination, course, difficulty: variant }, model),
+        new Race({ ...duel, course, rival, laps: variant === 2 ? 2 : 1 }, model),
       ]
       for (const r of races) {
         const drive = expertDriver()
@@ -362,9 +362,19 @@ test('every car finishes both new formats on every course without changing the c
           )
         }
         assert.equal(completeRound(profile, r), 0)
+        const key = recordKey(r.setup)
+        const previous = profile.records[key]
         const reward = finishEvent(profile, r.result, r.length, storage)
-        assert.ok(reward.saved && reward.record && !reward.prev)
-        const best = profile.records[recordKey(r.setup)]
+        assert.ok(reward.saved)
+        assert.equal(reward.prev, previous)
+        const better =
+          !previous || (r.elimination ? r.result.distance > previous.distance! : r.result.total < previous.time)
+        assert.equal(reward.record, better)
+        const best = profile.records[key]
+        if (!better) {
+          assert.deepEqual(best, previous)
+          continue
+        }
         assert.equal(best.time, r.result.total)
         assert.equal(best.car, model)
         if (r.elimination) assert.equal(best.distance, r.result.distance)
@@ -372,7 +382,7 @@ test('every car finishes both new formats on every course without changing the c
     }
   const reloaded = loadProfile(false, storage)
   assert.equal(reloaded.stats.starts, cars.length * courses.length * 2)
-  assert.equal(Object.keys(reloaded.records).length, reloaded.stats.starts)
+  assert.equal(Object.keys(reloaded.records).length, difficultyNames.length * courses.length * 2)
   assert.deepEqual(reloaded.records, profile.records)
   assert.deepEqual(reloaded.archive, {})
   assert.deepEqual(reloaded.cup, season)

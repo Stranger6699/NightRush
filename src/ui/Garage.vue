@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { Check, ChevronLeft, ChevronRight, Rotate3d, RotateCcw, Ban, Scan, Undo2 } from '@lucide/vue'
 import { useSession } from '../session'
 import { isEnglish, label, t } from '../i18n'
-import { cars, paints, glows } from '../game/catalog'
+import { cars, paints, glows, stockPaint } from '../game/catalog'
 import { two } from '../game/math'
 import { wheelColors } from '../graphics/world'
 import TopBar from './TopBar.vue'
@@ -33,7 +33,7 @@ function change(type: 'paint' | 'glow' | 'wheels' | 'decals', val: number) {
   game.sound('change')
 }
 function factory() {
-  p.garage[p.car] = { paint: car.value.paint, glow: car.value.glow, wheels: 0, decals: 1 }
+  p.garage[p.car] = stockPaint(car.value)
   game.sound('back')
   game.toast(t('已恢复当前车辆的原厂外观', 'Stock appearance restored'))
 }
@@ -169,12 +169,13 @@ function factory() {
           :key="v.code"
           :class="{ selected: p.car === i }"
           class="car-tab"
+          :aria-label="v.make + ' ' + v.code"
           :aria-pressed="p.car === i"
           @click="game.chooseCar(i)"
         >
           <small>{{ two(i + 1) }}</small>
           <span>
-            {{ v.make }}
+            <span class="car-make">{{ v.make }}</span>
             <b>{{ v.code }}</b>
           </span>
         </button>
@@ -241,8 +242,8 @@ function factory() {
   color: var(--acid);
 }
 .metrics {
-  margin: calc(24 * var(--u)) 0 0;
-  padding-bottom: calc(23 * var(--u));
+  margin: calc(18 * var(--u)) 0 0;
+  padding-bottom: calc(16 * var(--u));
   border-bottom: 1px solid var(--line);
   display: grid;
   gap: calc(10 * var(--u));
@@ -278,7 +279,7 @@ function factory() {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: calc(18 * var(--u)) 0 calc(8 * var(--u));
+  margin: calc(15 * var(--u)) 0 calc(8 * var(--u));
 }
 .swatch-label h3 {
   font-weight: 680;
@@ -368,17 +369,20 @@ function factory() {
   align-items: center;
   gap: calc(10 * var(--u));
 }
-.garage-bottom {
-  justify-content: space-between;
+.car-tabs,
+.car-tab {
+  flex: 1;
+  min-width: 0;
 }
 .car-tabs .icon-button {
   height: calc(56 * var(--u));
 }
 .car-tab {
+  container: car-tab / inline-size;
   position: relative;
   height: calc(56 * var(--u));
-  padding: 0 calc(24 * var(--u));
-  gap: calc(14 * var(--u));
+  justify-content: center;
+  gap: 0.5em;
   white-space: nowrap;
   background: #111a2adb;
   border: 1px solid var(--line);
@@ -389,8 +393,24 @@ function factory() {
   font: 500 0.74em var(--mono);
   color: #919aae;
 }
+.car-make {
+  margin-right: 0.23em;
+}
 .car-tab b {
   color: inherit;
+}
+@container car-tab (max-width: 7.4em) {
+  .car-tab small {
+    display: none;
+  }
+}
+@container car-tab (max-width: 6em) {
+  .car-make {
+    display: none;
+  }
+  .car-tab b {
+    font-size: 1.2em;
+  }
 }
 .car-tab:hover {
   background: #263453;

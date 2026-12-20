@@ -2,14 +2,13 @@
 
 [简体中文](ART.md) · English · [Back to NightRush](../README.en.md)
 
-## V1.2.2 Dream Race
+## Track covers and Dream Race
 
-The event screen shows the selected track and the car you chose on the main menu. The race uses your garage paint. The [four-track guide](DREAM-RACE.en.md) shows wall rides, inverted sections and final-lap gaps.
+Each track has one cover across all modes. Changing cars leaves the cover in place. The race uses your garage paint. The [four-track guide](DREAM-RACE.en.md) shows wall rides, inverted sections and final-lap gaps.
 
 | Command | Previews in `.qa/covers/` | Destination |
 | --- | --- | --- |
-| `node scripts/covers.mjs --dream` | `dream.webp` and `dream-1.webp` through `dream-3.webp` | Four track thumbnails in `public/covers/` |
-| `node scripts/covers.mjs --dream-field` | 12 images named `dream-{track}-{car}.webp` | Six-car race backgrounds in `public/covers/` |
+| `node scripts/covers.mjs` | `track-0.webp` through `track-3.webp` | Track backgrounds and thumbnails in `public/covers/` |
 | `node scripts/covers.mjs --dream-guide` | `dream-guide-1.webp` through `dream-guide-3.webp` | Final-lap landmarks in `docs/screens/` |
 
 ## In-game tracks in V1.2.1

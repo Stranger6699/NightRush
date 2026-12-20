@@ -29,6 +29,14 @@ Getting started
   over two laps. Try Strong steering assist and Auto throttle under
   Settings > Driving while learning the turns.
 
+Choosing a car
+  All six cars are available immediately. The garage saves paint, underglow,
+  rims and decals separately for each car.
+  The Hayate R7 is balanced, the Velora VX leads on straights and the
+  Raiden GT slides easily. The Kaze RS hugs tight bends, the Astra S9
+  launches fastest and the Lumen LM gains grip as speed builds.
+  Each track uses the same cover in every mode. Your car appears at the start.
+
 Events
   Circuit      Race five rivals over one to three laps. Choose a difficulty.
   Time Attack  Set a one-lap time, then chase your personal best ghost.

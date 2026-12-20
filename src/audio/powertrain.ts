@@ -1,12 +1,17 @@
+import { cars } from '../game/catalog'
 import { clamp, damp, smooth } from '../game/math'
 import type { Race } from '../game/race'
 import { type AudioPhase, filter, gain, Mixer, saturate, smoothParam } from './graph'
 
-const engines = [
-  { cylinders: 6, limit: 7550, voice: 0.94, boost: 0.8, trim: 0.84 },
-  { cylinders: 10, limit: 8750, voice: 1.15, boost: 0.46, trim: 0.64 },
-  { cylinders: 4, limit: 6840, voice: 0.81, boost: 1.29, trim: 0.69 },
-]
+const voices = {
+  R7: { cylinders: 6, limit: 7550, voice: 0.94, boost: 0.8, trim: 0.84, shift: 1 },
+  VX: { cylinders: 10, limit: 8750, voice: 1.15, boost: 0.46, trim: 0.64, shift: 1.21 },
+  GT: { cylinders: 4, limit: 6840, voice: 0.81, boost: 1.29, trim: 0.69, shift: 0.83 },
+  RS: { cylinders: 5, limit: 7960, voice: 1.03, boost: 1.41, trim: 0.64, shift: 1.1 },
+  S9: { cylinders: 8, limit: 6310, voice: 0.71, boost: 0, trim: 0.68, shift: 0.72 },
+  LM: { cylinders: 12, limit: 9450, voice: 1.28, boost: 0, trim: 0.98, shift: 1.32 },
+}
+export const engines = cars.map(c => voices[c.code])
 
 /** A two-revolution firing cycle. Each model has an exhaust pulse train
  * plus the lower intake harmonics. Slightly uneven firing prevents a flat
@@ -17,7 +22,17 @@ function piston(ctx: BaseAudioContext, model: number, intake: boolean) {
     imag = new Float32Array(97)
   for (let h = 1; h < real.length; h++) {
     const body = Math.exp(-0.5 * ((h - n / 2) / 1.32) ** 2)
-    const pulse = h % n === 0 ? 1 : h % (n / 2) === 0 ? 0.43 : 0.16
+    // The S9 exhaust favours one bank of a cross-plane V8. Resolve its
+    // 90°, 180°, 270°, 180° firing intervals on the same 720° cycle.
+    const phase = (h * Math.PI) / 4
+    const bank =
+      n === 8 && !intake
+        ? Math.hypot(
+            1 + Math.cos(phase) + Math.cos(3 * phase) + Math.cos(6 * phase),
+            Math.sin(phase) + Math.sin(3 * phase) + Math.sin(6 * phase)
+          ) / 4
+        : 0
+    const pulse = h % n === 0 ? 1 : h % (n / 2) === 0 ? 0.43 : 0.16 + bank * 0.74
     const strength = intake ? body + 0.28 * pulse : pulse * 0.91 + body * 0.34
     const amp = (strength * Math.exp(-h / (n * (intake ? 0.96 : 3.18)))) / (1 + h * 0.037)
     const offset = h * 0.47 + 1.22 * Math.sin(h * 15.7 + model * 1.9 + (intake ? 3.1 : 0))
@@ -120,8 +135,9 @@ export class Powertrain {
       const pan = ctx.createStereoPanner()
       pan.connect(drive)
       const volume = gain(ctx, pan, 0)
-      const voice = engineNode(ctx, filter(ctx, volume, 'lowpass', 1580), this.waves[i % 3][0])
-      this.field.push({ voice, gain: volume, pan, model: i % 3 })
+      const model = i % engines.length
+      const voice = engineNode(ctx, filter(ctx, volume, 'lowpass', 1580), this.waves[model][0])
+      this.field.push({ voice, gain: volume, pan, model })
     }
   }
 

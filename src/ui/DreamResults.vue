@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ArrowUpRight, Check, Clapperboard, House, Play, RotateCcw } from '@lucide/vue'
 import { useSession } from '../session'
-import { cars, difficultyNames } from '../game/catalog'
+import { cars, difficultyNames, trackCover } from '../game/catalog'
 import { intText, timeText, two } from '../game/math'
 import { dreamRoute, dreamStage, label, playerName, t } from '../i18n'
 import sign from '../graphics/dreamSign.svg'
@@ -146,7 +146,7 @@ const highlights = [
       role="img"
       :aria-label="t('后视镜里的蓝色灯牌仍然倒着', 'The blue sign is still upside down in the mirror')"
     >
-      <img class="dream-reflection" :src="'./covers/track-' + race.track.index + '.webp'" alt="" />
+      <img class="dream-reflection" :src="trackCover(race.track.index)" alt="" />
       <img class="dream-echo" :src="sign" alt="" />
     </aside>
   </main>

@@ -17,20 +17,21 @@ export function canopy(s: Shell) {
     height: H,
     roof: [wind, a, b, trunk],
   } = p
-  const wedge = m === 1,
-    classic = m === 2
-  const apex = mix(a, b, classic ? 0.54 : 0.43)
+  const wedge = m === 1 || m === 5,
+    classic = m === 2,
+    hatch = m === 3
+  const apex = mix(a, b, hatch ? 0.29 : classic ? 0.54 : 0.43)
   const spine = curve(
-    [wind, top(wind, 0)[1], wedge ? 0.442 : 0.61],
+    [wind, top(wind, 0)[1], hatch ? 0.735 : wedge ? 0.442 : 0.61],
     [a, H - (classic ? 0.055 : 0.041), wedge ? 0.211 : 0.266],
     [apex, H, 0],
-    [b, H - (wedge ? 0.017 : 0.035), wedge ? -0.115 : -0.171],
-    [trunk, top(trunk, 0)[1], wedge ? -0.153 : classic ? -0.345 : -0.232]
+    [b, H - (wedge ? 0.017 : 0.035), hatch ? -0.223 : wedge ? -0.115 : -0.171],
+    [trunk, top(trunk, 0)[1], hatch ? -0.94 : wedge ? -0.153 : classic ? -0.345 : -0.232]
   )
   const bow = curve(
-    [wind, wedge ? 0.235 : 0.152, -0.134],
+    [wind, wedge ? 0.235 : m === 4 ? 0.05 : 0.152, -0.134],
     [apex, 0, -0.184],
-    [trunk, classic ? -0.149 : -0.192, -0.1]
+    [trunk, hatch ? -0.081 : classic ? -0.149 : -0.192, -0.1]
   )
   const foot = (t: number) => (wedge ? 0.757 : 0.781) + 0.043 * Math.sin((Math.PI * (t - wind)) / (trunk - wind))
   const base = (t: number, u: number, lift = 0) => top(t + bow(t) * u * u, u * foot(t), lift)
@@ -41,7 +42,7 @@ export function canopy(s: Shell) {
     const centre = top(t, 0)[1]
     const height = spine(t)
     const rise = clamp((height - centre) / (H - centre))
-    const w = (wedge ? 0.574 : classic ? 0.607 : 0.618) + 0.015 * Math.cos((t - apex) * 2.4)
+    const w = (hatch ? 0.674 : wedge ? 0.574 : classic ? 0.607 : 0.618) + 0.015 * Math.cos((t - apex) * 2.4)
     const crown = (classic ? 0.027 : 0.034) * u * u + 0.036 * u ** 10
     return [mix(q[0], w * u, rise), height + mix(q[1] - centre, -crown, rise) + lift, q[2]]
   }
@@ -55,7 +56,7 @@ export function canopy(s: Shell) {
   // Both run in increasing Z, from bonnet to roof and from roof to hatch.
   const gasket = { border: 0.022, columns: 22 }
   const front = { ...gasket, start: wind + 0.051, end: a - 0.026, edge: 0.905 }
-  const rear = { ...gasket, start: b + 0.029, end: trunk - 0.049, edge: wedge ? 0.641 : 0.844 }
+  const rear = { ...gasket, start: b + 0.029, end: trunk - 0.049, edge: hatch ? 0.889 : wedge ? 0.641 : 0.844 }
   return { base, pane, side, shoulder, front, rear }
 }
 
@@ -93,7 +94,7 @@ function roof(b: Batch, windows: Batch, s: Shell, shape: ReturnType<typeof canop
   const windshield = (lo: number, hi: number, front: boolean) => {
     const { start: u0, end: u1, edge, border, columns } = front ? shape.front : shape.rear
     const seal = edge + border
-    span(windows, u0, u1, -edge, edge, 16, columns, front || m === 1 ? glass : heated)
+    span(windows, u0, u1, -edge, edge, 16, columns, front || m === 1 || m === 5 ? glass : heated)
     span(b, lo, u0, -edge, edge, 2, columns, rubber)
     span(b, u1, hi, -edge, edge, 2, columns, rubber)
     for (const d of [-1, 1]) {
@@ -110,7 +111,7 @@ function roof(b: Batch, windows: Batch, s: Shell, shape: ReturnType<typeof canop
   }
   windshield(wind, a, true)
   windshield(back, trunk, false)
-  span(b, a, back, -1, 1, 14, 32, paint)
+  span(b, a, back, -1, 1, 14, 32, m === 5 ? carbon : paint)
   for (const d of [-1, 1]) {
     fold(a, back, d, 14)
     b.grid(18, 1, (u, v) => pane(mix(a, back, u), d * (0.922 + v * 0.012), 0.0025), rubber)
@@ -125,9 +126,9 @@ export function sideWindow(s: Shell, shape: ReturnType<typeof canopy>, d: number
       roof: [wind, , , trunk],
     },
   } = s
-  const start = wind + [0.19, 0.229, 0.178][m]
-  const end = trunk - [0.416, 0.602, 0.472][m]
-  const split = [0.486, 0.191, 0.617][m]
+  const start = wind + [0.19, 0.229, 0.178, 0.19, 0.164, 0.238][m]
+  const end = trunk - [0.416, 0.602, 0.472, 0.339, 0.523, 0.615][m]
+  const split = [0.486, 0.191, 0.617, 0.451, 0.701, 0.219][m]
   const side = (t: number, v: number, dx = 0) => {
     // Rake the B pillar into the roof and taper the rear quarter glass.
     const post = smooth(start, split, t) * smooth(end, split, t)
@@ -154,7 +155,7 @@ export function sideWindow(s: Shell, shape: ReturnType<typeof canopy>, d: number
   }
   const opening = start + 0.018,
     closing = end - 0.018
-  const post = split + (m === 1 ? 0.035 : 0.061)
+  const post = split + (m === 1 || m === 5 ? 0.035 : m === 3 ? 0.094 : 0.061)
   return { start, end, split, opening, closing, post, low: 0.034, high: 0.952, frame, side, bounds }
 }
 
@@ -234,7 +235,7 @@ function driver(b: Batch, s: Shell, wheelY: number, wheelZ: number) {
   const suit: Surface = [0x1c222e, 24]
   const shell: Surface = [0x9aa2ae, 24]
   const visor: Surface = [0x0a1423, 25]
-  const stripe: Surface = [[0x2e637d, 0xc53e48, 0x3755a0][m], 24]
+  const stripe: Surface = [[0x2e637d, 0xc53e48, 0x3755a0, 0x17b792, 0xe8581a, 0x9448d1][m], 24]
   const cap = (a: number, t: number, lift = 0): V => {
     const r = Math.cos(t),
       h = Math.sin(t)
@@ -281,7 +282,7 @@ function driver(b: Batch, s: Shell, wheelY: number, wheelZ: number) {
 // driver's shoulder. The thinner head pad reclines behind the helmet.
 export function seatProfile(s: Shell, shape: ReturnType<typeof canopy>, d: number) {
   const x = d * 0.35
-  const z = [0.237, 0.087, 0.275][s.m]
+  const z = [0.237, 0.087, 0.275, 0.218, 0.313, 0.134][s.m]
   const recline = 0.096
   const h = Math.min(s.p.height - 0.122, shape.pane(z + 0.148 + recline, 0.737)[1] - 0.037)
   const crown: V = [x, h + 0.009, z + 0.114 + recline]
@@ -312,7 +313,7 @@ function interior(b: Batch, s: Shell, shape: ReturnType<typeof canopy>) {
   } = s
   b.grid(30, 20, (u, v) => shape.base(mix(wind + 0.027, trunk - 0.03, u), (v * 2 - 1) * 0.979, 0.004), gap)
   const dark: Surface = [0x272733, 3]
-  const edge = [0x5c6877, 0x9b2636, 0x435899][m]
+  const edge = [0x5c6877, 0x9b2636, 0x435899, 0x259080, 0xa54421, 0x7946bf][m]
   for (const d of [-1, 1]) {
     const { point: seat, crown } = seatProfile(s, shape, d)
     const cover: Surface = [0x272733, 26]
@@ -378,6 +379,58 @@ function interior(b: Batch, s: Shell, shape: ReturnType<typeof canopy>) {
   )
 }
 
+// A roof extension follows the RS hatch hinge, then kicks up over the
+// rear window. Its lower skin carries the high stop lamp in the trailing edge.
+function hatch(b: Batch, shape: ReturnType<typeof canopy>, back: number) {
+  const { pane, rear } = shape
+  const wing = (q: number, t: number, depth: number): V => {
+    const p = pane(back - 0.154 * (1 - Math.min(1, t * 3)), q)
+    p[0] += q * (0.026 * t + 0.038 * Math.sin(t * Math.PI))
+    p[1] += -0.005 + 0.038 * smooth(0, 0.29, t) + 0.038 * t ** 3 - depth * (0.023 + 0.014 * Math.sin(t * Math.PI))
+    p[2] += Math.max(0, t * 1.5 - 0.5) * (0.368 - 0.035 * q * q)
+    return p
+  }
+  for (const i of [0, 1]) {
+    b.grid(24, 12, (u, v) => wing(u * 2 - 1, v, i), i ? carbon : paint)
+    b.grid(12, 2, (u, v) => wing(2 * i - 1, u, v), carbon)
+  }
+  b.grid(24, 2, (u, v) => wing(u * 2 - 1, 1, v), carbon)
+  b.grid(
+    12,
+    2,
+    (u, v) => {
+      const p = wing((2 * u - 1) * 0.325, 1, 0.18 + 0.64 * v)
+      p[2] += 0.002
+      return p
+    },
+    [0xff1a29, 7, 1.94]
+  )
+  // The side blades sit on the C pillars, outside the heated glass.
+  for (const d of [-1, 1]) {
+    const stay = (u: number, v: number, q: number): V => {
+      const a = pane(back + 0.015 + 0.235 * u, d * q, -0.008)
+      const z = wing(d * q, 0.345 + 0.612 * u, 0.91)
+      return [mix(a[0], z[0], v), mix(a[1], z[1], v), mix(a[2], z[2], v)]
+    }
+    for (const e of [0, 1]) {
+      b.grid(12, 4, (u, v) => stay(u, v, 0.925 + e * 0.043), e ? paint : carbon)
+      b.grid(2, 4, (u, v) => stay(e, v, 0.925 + u * 0.043), carbon)
+    }
+  }
+  // Park the single rear wiper along the curve of the glass. Offset it
+  // towards the rear as well as upwards on the steeply sloped window.
+  const wipe = (x: number, t: number, lift: number) => {
+    const p = pane(rear.end - t, x, lift)
+    p[2] += lift
+    return p
+  }
+  const spindle = wipe(0.045, -0.021, 0.025)
+  b.tube(wipe(0.045, -0.021, -0.004), spindle, 0.024, rubber, 12, 0.02)
+  b.beam(spindle, wipe(-0.366, 0.059, 0.021), 0.024, 0.016, carbon)
+  b.grid(20, 2, (u, v) => wipe(-0.71 + u * 0.681, 0.054 + 0.014 * v, 0.015), rubber)
+  b.grid(20, 2, (u, v) => wipe(-0.71 + u * 0.681, 0.061, 0.002 + 0.014 * v), gap)
+}
+
 function exterior(b: Batch, s: Shell, shape: ReturnType<typeof canopy>) {
   const {
     m,
@@ -386,6 +439,7 @@ function exterior(b: Batch, s: Shell, shape: ReturnType<typeof canopy>) {
     },
   } = s
   wiperBlades(b, windscreen(m, shape))
+  if (m === 3) hatch(b, shape, back)
   if (m === 0) {
     const z = back - 0.152
     const fin = (u: number, v: number) => {

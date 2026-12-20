@@ -1,5 +1,5 @@
-import { mix, smooth } from '../game/math'
-import { carbon, darkMetal, gap, mirror, paint, rubber, ventRim, type Vent, type Shell } from './carShell'
+import { mix, smooth, TAU } from '../game/math'
+import { alloy, carbon, darkMetal, gap, mirror, paint, rubber, ventRim, type Vent, type Shell } from './carShell'
 import type { Batch, Surface, V } from './mesh'
 
 const perforated: Surface = [0x333845, 21]
@@ -120,12 +120,112 @@ function engineCover(b: Batch, windows: Batch, s: Shell) {
   )
 }
 
+// Fold the lips of the cooling slots back against the perforated tray.
+// The same construction also makes the larger shutters behind the LM cab.
+function shutters(b: Batch, inlet: Vent, n: number, height: number) {
+  b.grid(16, 12, (u, v) => inlet(u, v, 0), perforated)
+  ventRim(b, inlet)
+  for (let i = 0; i < n; i++) {
+    const row = (i + 0.097) / n
+    const rise = (u: number, v: number) => height * (0.35 + 0.65 * Math.sin(Math.PI * u)) * (0.17 + 0.83 * v)
+    const blade = (u: number, v: number, lift = rise(u, v)) => inlet(u, row + (0.614 * v) / n, lift)
+    b.grid(12, 4, blade, carbon)
+    b.grid(12, 1, (u, v) => blade(u, 1, rise(u, 1) - 0.004 * v), darkMetal)
+    for (const edge of [0, 1]) {
+      b.grid(12, 1, (u, v) => blade(u, edge, (rise(u, edge) - 0.004 * edge) * (1 - v)), gap)
+      b.grid(1, 4, (u, v) => blade(edge, v, rise(edge, v) * (1 - u)), carbon)
+    }
+  }
+}
+
+function rallyDeck(b: Batch, s: Shell) {
+  const outlet: Vent = (u, v, lift) => {
+    const x = 2 * u - 1
+    return s.top(-1.793 + 0.309 * v + 0.033 * x * x, x * (0.274 - 0.041 * v), 0.005 + lift)
+  }
+  shutters(b, outlet, 3, 0.025)
+  // Quarter-turn bonnet fasteners either side of the heat outlet.
+  const start = b.count
+  const lock = (a: number, r: number, h: number) =>
+    s.top(-1.709 + 0.058 * r * Math.sin(a * TAU), 0.434 + 0.033 * r * Math.cos(a * TAU), h)
+  b.grid(20, 1, (u, v) => lock(u, 1 - 0.115 * v, 0.007 * v), rubber)
+  b.grid(20, 2, (u, v) => lock(u, 0.885 - 0.685 * v, 0.007), darkMetal)
+  b.tube(lock(0, 0, 0.002), lock(0, 0, 0.014), 0.013, alloy, 12)
+  b.beam(lock(0.75, 0.439, 0.014), lock(0.25, 0.439, 0.014), 0.007, 0.005, alloy)
+  b.mirrorX(start)
+}
+
+function touringDeck(b: Batch, s: Shell) {
+  // Long reversed cowl. Let the leading edge die into the pressed bonnet
+  // and expose a low breathing slot to the driver at the trailing edge.
+  const cowl = (u: number, v: number, lift: number) => {
+    const x = 2 * u - 1
+    const z = mix(-2.097 + 0.142 * x ** 4, -1.019 - 0.036 * x * x, v)
+    return s.top(z, (0.222 + 0.115 * v) * x, lift)
+  }
+  const rise = (u: number, v: number) =>
+    (0.074 - 0.028 * v ** 3) * smooth(0, 0.574, v) * (1 - (2 * u - 1) ** 6) - 0.003
+  b.grid(24, 20, (u, v) => cowl(u, v, rise(u, v)), paint)
+  const lip = (u: number, v: number) => cowl(u, 1, mix(-0.005, rise(u, 1), v))
+  b.grid(24, 3, (u, v) => lip(u, 0.856 * v), [0x333845, 13])
+  b.grid(24, 1, (u, v) => lip(u, 0.856 + 0.144 * v), carbon)
+  const start = b.count
+  // Keep the outer edge inside the shoulder crease. Its coarser chord
+  // on the distant shell still has to clear the grille below each blade.
+  const outlet: Vent = (u, v, lift) =>
+    s.top(-1.862 + 0.59 * v - 0.051 * u, 0.327 + 0.042 * v + (0.122 - 0.027 * v) * u, 0.005 + lift)
+  shutters(b, outlet, 5, 0.024)
+  b.mirrorX(start)
+}
+
+function enduranceDeck(b: Batch, s: Shell) {
+  const start = b.count
+  // A curved pair of outlets flank the pointed centre spine. The front
+  // wall rises out of the bonnet into the rounded lip over the opening.
+  const duct: Vent = (u, v, lift) => {
+    const z = -2.002 + 0.397 * v + 0.152 * u ** 2 - 0.061 * u * v
+    const x = 0.047 + 0.29 * u + 0.128 * v * (1 - 0.47 * u)
+    return s.top(z, x, 0.006 + lift)
+  }
+  b.grid(12, 12, (u, v) => duct(u, v, 0), perforated)
+  ventRim(b, duct)
+  const ramp = (u: number, v: number, inset = 0) =>
+    duct(u, 0.043 + 0.53 * v, 0.003 + (0.017 + 0.029 * Math.sin(Math.PI * u)) * v * v - inset)
+  b.grid(12, 8, ramp, paint)
+  b.grid(12, 1, (u, v) => ramp(u, 1, 0.006 * v), darkMetal)
+  b.grid(
+    12,
+    2,
+    (u, v) => {
+      const [x, y, z] = ramp(u, 1, 0.006)
+      return [x, mix(y, duct(u, 0.573, 0)[1], v), z]
+    },
+    gap
+  )
+  for (const edge of [0, 1]) b.grid(1, 8, (u, v) => ramp(edge, v, 0.021 * u), carbon)
+
+  // Mid-engine service cover: two banks of swept shutters and a narrow
+  // dorsal fairing taper away below the rear sightline and wing mounts.
+  const bay: Vent = (u, v, lift) => {
+    const z = mix(1.327 - 0.061 * u ** 2, 1.981 - 0.121 * u ** 2, v)
+    return s.top(z, 0.079 + u * (0.369 + 0.042 * v), 0.005 + lift)
+  }
+  shutters(b, bay, 5, 0.042)
+  const spine = (u: number, v: number) =>
+    s.top(1.281 + 0.725 * v, u * (0.066 - 0.024 * v), 0.068 * (1 - u ** 4) * Math.sin(Math.PI * v) - 0.002)
+  b.grid(8, 16, spine, paint)
+  b.mirrorX(start)
+}
+
 export function decks(b: Batch, windows: Batch, s: Shell) {
-  if (s.m !== 2) {
+  if (s.m === 0 || s.m === 1) {
     const start = b.count
     extractors(b, s)
     b.mirrorX(start)
   }
   if (s.m === 1) engineCover(b, windows, s)
   if (s.m === 2) induction(b, s)
+  if (s.m === 3) rallyDeck(b, s)
+  if (s.m === 4) touringDeck(b, s)
+  if (s.m === 5) enduranceDeck(b, s)
 }

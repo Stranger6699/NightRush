@@ -15,7 +15,7 @@ export function mirrorViews(model: number) {
     const normal = new Vector3(...mount.normal)
     const camera = side
       ? new PerspectiveCamera(27, 2, 0.065, 360)
-      : new PerspectiveCamera(model === 2 ? 25.5 : 21, 2.4, 0.06, 360)
+      : new PerspectiveCamera(model === 2 || model === 4 ? 25.5 : 21, 2.4, 0.06, 360)
     camera.lookAt(...mount.axis)
     camera.updateMatrixWorld()
     const project = camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse)

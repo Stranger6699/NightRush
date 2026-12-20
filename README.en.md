@@ -130,7 +130,18 @@ In **[Dream Race](docs/DREAM-RACE.en.md)**, six cars compete over three laps wit
 
 ## Garage and replays
 
-Each car has its own power, grip, drift behavior and engine sound. Learn the tracks in the Hayate R7, use the Velora VX on long straights or kick the tail out in the Raiden GT. Paint, underglow, wheels and decals are saved per car. Cosmetic changes leave performance unchanged.
+![Front, rear and in-race cockpit views of the Kaze RS, Astra S9 and Lumen LM](docs/screens/new-cars.webp)
+
+All six cars are available from the start in source builds. Each car saves its own paint, underglow, wheels and decals. Cosmetic changes leave performance unchanged. Switching cars keeps the same track cover in every mode, including Dream Race.
+
+| Car | Drive | Rated top speed | Driving tips |
+| --- | --- | --- | --- |
+| Hayate R7 | AWD | 298 km/h | Balanced acceleration and handling make it a good choice for learning a track. |
+| Velora VX | RWD | 324 km/h | Fastest on long straights. Leave room to brake. |
+| Raiden GT | RWD | 282 km/h | A tap of the handbrake starts a drift. Link slides through consecutive turns. |
+| Kaze RS | AWD | 290 km/h | A short body and strong grip help it hug the inside line through tight bends. |
+| Astra S9 | RWD | 291 km/h | Quickest off the line. Unwind the steering before going full throttle. |
+| Lumen LM | RWD | 311 km/h | Downforce builds with speed. It holds a long sweeper well and needs more steering in slow corners. |
 
 The cars coast on the results screen, but your result and replay end at the finish line. Select **Replay** to watch at 0.25× to 2× speed. Press Space to play or pause, left or right to jump five seconds, R to start over and C to cycle through Auto, Chase, Front, Overhead and Orbit cameras. Drag the timeline for precise seeking. Use **Highlights** to jump to starts, slipstreams, overtakes, corner exits and eliminations. The game holds up to about eight minutes of replay in memory for the current race. Leaving the results or starting a new race clears it.
 
@@ -171,17 +182,17 @@ npm run desktop
 | `npm start` | Embed the previous frontend build in a Tauri debug build and launch it |
 | `npm test` | Test physics, race rules, saves, migration, seasons, replays and music |
 | `npm run test:rust` | After building the frontend, test windows, navigation, photo writes and legacy database reads |
-| `npm run balance` | Simulate 216 runs across three cars and four tracks |
-| `npm run balance -- --formats` | Simulate 480 Duels against five rivals and 48 Knockout races |
-| `npm run balance -- --dream` | Compare finishing positions, passes and rescues in 108 Dream Races with a right-side line, two deliberate falls or an expert run on the left boost pad |
+| `npm run balance` | Simulate 432 runs across six cars and four tracks |
+| `npm run balance -- --formats` | Simulate 960 Duels against five rivals and 96 Knockout races |
+| `npm run balance -- --dream` | Compare finishing positions, passes and rescues in 216 Dream Races with a right-side line, two deliberate falls or an expert run on the left boost pad |
 | `npm run smoke` | Check the production build, language switching and persistence, key remapping, button layouts, touch and simulated gamepad input in a private browser context |
-| `npm run smoke -- --lap` | Run two time trials, one Knockout and one Duel to check replays, rewards, reloading and ghosts |
-| `npm run smoke:dream` | Run three Dream Races in the browser to check the six-car grid, positions, routes, independent rescues, controls, sound, replays, retries and saved data. Defaults to Neon Central. Add `-- --course=1` for Ember Bay, 2 for Sector Zero or 3 for Skyline. Include `--en` for English |
+| `npm run smoke -- --lap` | Run two time trials, one Knockout and one Duel to check replays, rewards, reloading and ghosts. Add `--car=5` to drive the Lumen LM in the time trials |
+| `npm run smoke:dream` | Run three Dream Races in the browser to check the six-car grid, positions, routes, independent rescues, controls, sound, replays, retries and saved data. Defaults to Neon Central. Add `-- --course=1` for Ember Bay, 2 for Sector Zero or 3 for Skyline. Use `--car=0` to `--car=5` to select a car or add `--en` for English |
 | `node scripts/roadtest.mjs` | Check full races, controls and music transitions at three window sizes. Add `--compact` for seven more sizes, `--en` to test English or `--docs` to refresh screenshots for the selected language |
-| `node scripts/cockpit.mjs` | Compare camera projection with shader output to check seating, steering, mirrors, wipers and rear-view reset for all three cars. Add `--shots` to capture each aspect ratio |
+| `node scripts/cockpit.mjs` | Compare camera projection with shader output to check seating, steering, mirrors, wipers and rear-view reset for all six cars. Add `--shots` to capture each aspect ratio |
 | `node scripts/scenes.mjs` | Record frame intervals in fixed rainy-night, tunnel and final-lap scenes. Add `--shots` for screenshots |
 | `node --import tsx scripts/comparison.ts` | Compare second-lap chases with an identical seed, grid order and keyboard script |
-| `npm run smoke:desktop -- --lap` | Use the release EXE and isolated WebView2 data to test desktop features, timing, replays and saves across restarts |
+| `npm run smoke:desktop -- --lap` | Use the release EXE and isolated WebView2 data to test desktop features, timing, replays and saves across restarts. Add `--car=4` to select the Astra S9 in the garage |
 | `npm run smoke:desktop -- --lap --docs` | Capture the main menu, garage, Grand Prix, race setup, nitro and replay with a fresh test profile |
 | `npm run format:check` | Check source formatting. Run `npm run format` to format the code |
 | `npm run package` | Generate a runnable desktop folder on Windows |

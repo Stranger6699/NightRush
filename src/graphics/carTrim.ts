@@ -1,6 +1,6 @@
 import { mix, smooth, TAU } from '../game/math'
 import { mirrorMount, sillHeight } from './carProfile'
-import { alloy, carbon, darkMetal, gap, mirror, paint, rubber, ventRim, type Shell } from './carShell'
+import { alloy, carbon, crown, darkMetal, gap, mirror, outer, paint, rubber, ventRim, type Shell } from './carShell'
 import type { Batch, Surface, V } from './mesh'
 
 const vents: Surface = [0x293440, 20]
@@ -13,7 +13,7 @@ function rockers(b: Batch, s: Shell) {
   // Close the ends of each sill and join the skirt to the floor. At the
   // front the four sections continue the splitter round to the tyre.
   const returns = (z0: number, z1: number, steps: number, door: boolean) => {
-    const wedge = m === 1
+    const wedge = m === 1 || m === 5
     const at = (t: number, i: number): V => {
       const z = mix(z0, z1, t)
       const edge = side(z, sillHeight)[0]
@@ -67,11 +67,12 @@ function rockers(b: Batch, s: Shell) {
 
 function door(b: Batch, s: Shell) {
   const { m, side, top, hinge, latch } = s
+  const wedge = m === 1 || m === 5
   const edge = (z: number, y: number, dx = 0.0036) => side(z, y, dx)
   // Carry the vertical shut lines over the rolled shoulder to the seals.
   for (const [z, width] of [
-    [hinge, m === 1 ? 0.769 : 0.792],
-    [latch, m === 1 ? 0.797 : 0.821],
+    [hinge, wedge ? 0.769 : 0.792],
+    [latch, wedge ? 0.797 : 0.821],
   ]) {
     b.grid(
       10,
@@ -87,9 +88,9 @@ function door(b: Batch, s: Shell) {
 
   // A thin return into the outer skin, then a recessed finger pocket. The
   // modern cars have a flush lever and the GT has a separate lock barrel.
-  const z = latch - (m === 1 ? 0.193 : 0.174),
-    y = [0.733, 0.679, 0.768][m]
-  const w = m === 1 ? 0.086 : 0.099
+  const z = latch - (wedge ? 0.193 : 0.174),
+    y = [0.733, 0.679, 0.768, 0.786, 0.774, 0.669][m]
+  const w = wedge ? 0.086 : 0.099
   const pull = (u: number, r: number, h: number) => {
     const a = TAU * u
     const x = Math.cos(a),
@@ -105,7 +106,7 @@ function door(b: Batch, s: Shell) {
   const h = m === 2 ? 0.032 : 0.015
   lip(0.66, 0.742, 0.005, h - 0.006, rubber)
   lip(0.742, 0.61, h - 0.006, h, m === 2 ? alloy : darkMetal)
-  const face: Surface = m === 2 ? alloy : m === 1 ? carbon : paint
+  const face: Surface = m === 2 || m === 4 ? alloy : wedge ? carbon : paint
   lip(0.61, 0.14, h, h + 0.003, face)
   for (let k = 0; k < 20; k++) {
     b.tri(pull(k / 20, 0.14, h + 0.003), pull((k + 1) / 20, 0.14, h + 0.003), edge(z, y, h + 0.0031), face)
@@ -121,7 +122,86 @@ function door(b: Batch, s: Shell) {
   }
 }
 
+// Replaceable arch extensions follow the same centre and radius as the
+// pressed flange. Keep the flexible guards behind the tyres at full lock.
+function rallyArches(b: Batch, s: Shell) {
+  for (const axle of [s.p.frontAxle, s.p.rearAxle]) {
+    const arch = (t: number, radius: number, lift: number) => {
+      const a = 1.514 * (2 * t - 1)
+      return s.side(axle + radius * Math.sin(a), crown + radius * Math.cos(a), lift)
+    }
+    const lip = s.opening + 0.002
+    b.grid(32, 2, (u, v) => arch(u, mix(lip, outer, v), 0.009 + 0.01 * v), rubber)
+    b.grid(32, 2, (u, v) => arch(u, outer + 0.024 * v, 0.019 - 0.005 * v), carbon)
+    b.grid(32, 2, (u, v) => arch(u, outer + 0.024 + 0.011 * v, 0.014 - 0.021 * v), rubber)
+    for (const d of [-1, 1]) {
+      const leg = (u: number, v: number, lift: number) => {
+        const p = arch(0.5 + 0.5 * d, mix(lip, outer + 0.035, u), 0)
+        return s.side(p[2] + d * 0.033 * v ** 1.57, mix(p[1], sillHeight, v), lift)
+      }
+      b.grid(6, 6, (u, v) => leg(u, v, 0.009 + 0.011 * Math.sin(Math.PI * u) - 0.014 * u ** 6), carbon)
+    }
+    for (let i = 0; i < 7; i++) {
+      const t = (i + 1) / 8
+      const a = arch(t, outer + 0.011, 0.012)
+      b.tube(a, [a[0] + 0.009, a[1], a[2]], 0.007, darkMetal, 6, 0.005)
+    }
+    const flap = (u: number, v: number, lift = 0): V => [
+      s.p.trackHalf + (u - 0.5) * 0.307,
+      0.258 - v * (0.199 - 0.023 * u ** 8),
+      axle + s.wheelFoot - 0.018 + v * v * 0.064 + lift,
+    ]
+    b.grid(8, 6, flap, rubber)
+    b.grid(8, 1, (u, v) => flap(u, 0.869 + 0.065 * v, 0.002), darkMetal)
+  }
+}
+
+function sideIntake(b: Batch, s: Shell) {
+  const lm = s.m === 5
+  // A polished fender extractor on the S9, a much deeper turning duct
+  // ahead of the LM rear axle. Follow the flank rather than a flat plane.
+  const vent = (u: number, v: number, lift: number) => {
+    const z = lm ? mix(0.071 + 0.239 * v * v, 0.776 + 0.114 * v, u) : mix(-0.993 - 0.065 * v, -0.689 - 0.036 * v, u)
+    const y = lm ? mix(0.278 + 0.035 * u, 0.609 + 0.101 * u, v) : mix(0.471 + 0.066 * u, 0.683, v)
+    return s.side(z, y, 0.009 + lift)
+  }
+  b.grid(16, 10, (u, v) => vent(u, v, 0), vents)
+  ventRim(b, vent, lm ? 0.53 : 0.85)
+  if (lm) {
+    // The leading edge sweeps from the sill into the rear shoulder. A
+    // smaller carbon splitter divides the air stream inside the opening.
+    for (const outside of [false, true]) {
+      const vane = (u: number, v: number, depth = 0) => {
+        const arc = Math.sin(Math.PI * v)
+        const t = outside ? 1.016 - u * 0.219 - 0.059 * arc : 0.273 + 0.064 * u - 0.09 * arc
+        const lift = outside ? 0.005 + 0.028 * u + 0.087 * u * arc : 0.017 + 0.044 * u * arc
+        return vent(t, v, lift - depth)
+      }
+      b.grid(6, 16, vane, outside ? paint : carbon)
+      b.grid(
+        1,
+        16,
+        (u, v) => {
+          const [x, y, z] = vane(1, v)
+          return [mix(x, s.side(z, y, 0.012)[0], u), y, z]
+        },
+        carbon
+      )
+      for (const edge of [0, 1]) b.grid(6, 1, (u, v) => vane(u, edge, 0.036 * v), carbon)
+    }
+  } else {
+    for (let i = 0; i < 3; i++) {
+      const row = 0.146 + 0.308 * i
+      b.grid(10, 3, (u, v) => vent(u, row + 0.102 * v, 0.007 + v * 0.021), darkMetal)
+      b.grid(10, 1, (u, v) => vent(u, row + 0.102 + 0.019 * v, 0.028 - 0.007 * v), alloy)
+      b.grid(10, 1, (u, v) => vent(u, row + 0.121, 0.021 * (1 - v)), carbon)
+    }
+  }
+}
+
 function fenderVents(b: Batch, s: Shell) {
+  if (s.m === 3) return rallyArches(b, s)
+  if (s.m === 4 || s.m === 5) return sideIntake(b, s)
   const side = (z: number, y: number, dx = 0.004) => s.side(z, y, dx)
   if (s.m === 1) {
     // The floor and the waist converge around the mid-engine air duct.
@@ -196,11 +276,11 @@ function filler(b: Batch, s: Shell) {
   const { m, p } = s
   const d = m === 2 ? -1 : 1
   const z = p.rearAxle + 0.307
-  const y = [0.746, 0.739, 0.76][m]
+  const y = [0.746, 0.739, 0.76, 0.771, 0.771, 0.743][m]
   const cap = (u: number, r: number, lift: number) =>
     mirror(d, s.side(z + r * Math.cos(TAU * u), y + r * Math.sin(TAU * u), lift))
   b.grid(28, 1, (u, v) => cap(u, 0.077 + 0.005 * v, 0.004), gap)
-  if (m === 0) return
+  if (m === 0 || m === 3) return
   b.grid(28, 2, (u, v) => cap(u, 0.056 + 0.021 * v, 0.007 + Math.sin(v * Math.PI) * 0.003), alloy)
   b.grid(28, 1, (u, v) => cap(u, 0.049 + 0.007 * v, 0.009), gap)
   b.grid(28, 1, (u, v) => cap(u, 0.004 + 0.045 * v, 0.009 + 0.004 * (1 - v)), m === 1 ? darkMetal : alloy)
@@ -216,7 +296,7 @@ export function wingMount(s: Shell, side: -1 | 1) {
   const { m } = s
   const mount = mirrorMount(m, side)
   const w = m === 2 ? 0.106 : 0.119,
-    h = m === 1 ? 0.047 : 0.058
+    h = m === 1 || m === 5 ? 0.047 : 0.058
   const stem = s.top(s.p.wingMirror[2] - 0.054, 0.804)
   const arm = (u: number, v: number): V => {
     const a = TAU * u
@@ -275,7 +355,7 @@ function wingMirror(b: Batch, s: Shell, side: -1 | 1) {
   b.grid(16, 3, pad, rubber)
   // Closed, swept housing, dark gasket and slightly convex mirror glass.
   for (const k of [0, 0.5]) {
-    b.grid(10, 7, (u, v) => bowl(k + u * 0.5, v), k === 0 && m !== 1 ? paint : carbon)
+    b.grid(10, 7, (u, v) => bowl(k + u * 0.5, v), k === 0 && m !== 1 && m !== 5 ? paint : carbon)
   }
   for (let j = 0; j < 20; j++) {
     const a = j / 20,

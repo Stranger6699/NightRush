@@ -599,7 +599,7 @@ test('a manual reset marker seeks to the first new pose and leaves the rescue fa
 })
 
 for (const [course, map] of courses.entries())
-  test(map.en + ' · three cars can finish clean or with two rescues and one radio ending', () => {
+  test(map.en + ' · all cars can finish clean or with two rescues and one radio ending', () => {
     for (const model of cars.keys()) {
       for (const fall of [false, true]) {
         const r = new Race(dreamSetup(1, course), model)

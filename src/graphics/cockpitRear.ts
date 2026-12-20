@@ -2,7 +2,7 @@ import { mix, smooth, TAU } from '../game/math'
 import { canopy, sideWindow } from './carCabin'
 import { cabinMounts } from './carProfile'
 import { shell } from './carShell'
-import { accent, black, carbon, headlinerDepth, pillars, steel, windowFrame } from './interior'
+import { accent, black, carbon, headliner, headlinerDepth, pillars, steel, windowFrame } from './interior'
 import { sub, type Batch, type Surface, type V } from './mesh'
 
 const rubber: Surface = [black, pillars]
@@ -19,8 +19,11 @@ function rear(batch: Batch, model: number) {
     front = eye[2] + 0.45
   const { start: header, edge } = glass.rear
   const end = glass.rear.end - 0.032
-  const lining: Surface = [[0x282a37, 0x211e26, 0x402d32][model], pillars]
-  const panel: Surface = [[0x303340, 0x302e39, 0x513438][model], windowFrame + (model === 1 ? 2 : 15)]
+  const lining: Surface = [headliner[model], pillars]
+  const panel: Surface = [
+    [0x303340, 0x302e39, 0x513438, 0x253336, 0x573629, 0x343049][model],
+    windowFrame + (model === 1 || model === 5 ? 2 : 15),
+  ]
   const at = (p: V) => sub(p, eye)
   const grid = (nx: number, ny: number, point: (u: number, v: number) => V, mat: Surface) =>
     batch.grid(nx, ny, (u, v) => at(point(u, v)), mat)
@@ -51,7 +54,7 @@ function surround(c: Rear) {
       const curve = Math.sin(Math.PI * v) * fade(t) * turn
       // Wrap the trim inside the quarter-panel flange as the hatch narrows.
       const flange = 0.017 * v ** 4 * smooth(corner - 0.09, corner + 0.1, t)
-      p[0] -= d * (curve * (model === 1 ? 0.026 : 0.012) + flange)
+      p[0] -= d * (curve * (model === 1 || model === 5 ? 0.026 : 0.012) + flange)
       p[1] -= mix(depth(back, mix(edge, 1, v)), 0.005 + 0.022 * fade(t) * v, turn) + 0.011 * curve
       return p
     }
@@ -64,7 +67,7 @@ function surround(c: Rear) {
         grid(k, n, (u, v) => inset(mix(t0, t1, u), mix(a, b, v)), s)
     }
     band(0, 0.086, 1, rubber)
-    band(0.086, 0.154, 1, model === 2 ? steel : lining)
+    band(0.086, 0.154, 1, model === 2 || model === 4 ? steel : lining)
     band(0.154, 1, 7, c.panel)
     const rail = (t: number) => deck(t, d * 0.93)
     const arch = (t: number) => (t < back ? roof(t, d) : inset(t, 1))
@@ -162,7 +165,10 @@ function upholstery(c: Rear) {
 
 function shelf(c: Rear) {
   const { deck, front, end, grid, model, panel } = c
-  const mat: Surface = [[0x292c3a, 0x232632, 0x37262a][model], windowFrame + (model === 1 ? 2 : 15)]
+  const mat: Surface = [
+    [0x292c3a, 0x232632, 0x37262a, 0x1a2529, 0x422922, 0x242235][model],
+    windowFrame + (model === 1 || model === 5 ? 2 : 15),
+  ]
   grid(32, 20, (u, v) => deck(mix(front, end, v), 0.93 * (2 * u - 1)), mat)
   // Wrap the stamped ledge between the seats, with a narrow padded spine
   // in the gap between their inner bolsters.
@@ -213,16 +219,16 @@ function shelf(c: Rear) {
 // has oval 6 x 9 speakers with transverse ribs. The R7 uses round two-way units.
 function speakers(c: Rear) {
   const { model, deck, grid } = c
-  const classic = model === 2
-  const t = classic ? 1.012 : 0.995
+  const classic = model === 2 || model === 4
+  const t = model === 4 ? 1.144 : classic ? 1.012 : 0.995
   for (const d of [-1, 1]) {
     const q = d * (classic ? 0.416 : 0.437)
     const [x, y, z] = deck(t, q)
     const slope = (a: V, b: V, axis: number) => (b[1] - a[1]) / (b[axis] - a[axis])
     const pitch = slope(deck(t - 0.07, q), deck(t + 0.07, q), 2)
     const roll = slope(deck(t, q - 0.08), deck(t, q + 0.08), 0)
-    const w = classic ? 0.127 : 0.099,
-      h = classic ? 0.087 : 0.099
+    const w = model === 4 ? 0.155 : classic ? 0.127 : 0.099,
+      h = model === 4 ? 0.071 : classic ? 0.087 : 0.099
     const point = (u: number, v: number, lift: number): V => [
       x + w * u,
       y + pitch * h * v + roll * w * u + lift,
@@ -269,7 +275,7 @@ function speakers(c: Rear) {
   }
 }
 
-// The mid-engine VX has a fire barrier in place of the soft luggage
+// Both mid-engine cars have a fire barrier in place of the soft luggage
 // shelf. A folded upper flange and sealed service cover sit below the
 // window, clear of the intake plenums under the exterior glass.
 function engineBarrier(c: Rear) {
@@ -280,7 +286,7 @@ function engineBarrier(c: Rear) {
   }
   grid(32, 10, (u, v) => flange(u, v), carbon)
   grid(32, 2, (u, v) => flange(u, 0.127 + 0.055 * v, 0.001), steel)
-  grid(32, 2, (u, v) => flange(u, 0.202 + 0.021 * v, 0.001), [accent[1], windowFrame + 15])
+  grid(32, 2, (u, v) => flange(u, 0.202 + 0.021 * v, 0.001), [accent[c.model], windowFrame + 15])
   grid(32, 3, (u, v) => flange(u, 0.415 + 0.227 * v, 0.001), rubber)
   const hatch = (u: number, v: number, lift: number) =>
     deck(front + 0.134 + 0.399 * v, (u * 2 - 1) * (0.601 - 0.092 * v), lift)
@@ -290,9 +296,14 @@ function engineBarrier(c: Rear) {
     const grille = (u: number, v: number, lift: number) =>
       hatch(0.5 + d * (0.064 + 0.365 * u), 0.115 + 0.771 * v, lift)
     grid(6, 6, (u, v) => grille(u, v, 0.007), rubber)
-    for (let i = 0; i < 9; i++) {
+    const fins = c.model === 5 ? 6 : 9
+    for (let i = 0; i < fins; i++) {
       const slat = (u: number, v: number, lift: number) =>
-        grille(0.034 + 0.932 * u, 0.032 + 0.105 * i + 0.065 * v, 0.013 - 0.005 * v + lift)
+        grille(
+          0.034 + 0.932 * u,
+          c.model === 5 ? 0.026 + 0.14 * i + 0.134 * u + 0.106 * v : 0.032 + 0.105 * i + 0.065 * v,
+          0.013 - 0.005 * v + lift
+        )
       grid(6, 2, (u, v) => slat(u, v, 0), [0x444d5e, 1])
       grid(6, 1, (u, v) => slat(u, 0, -0.006 * v), rubber)
       grid(6, 1, (u, v) => slat(u, 0.075 * v, 0.0003), steel)
@@ -306,11 +317,39 @@ function engineBarrier(c: Rear) {
   }
 }
 
+// Triangulate the RS rear suspension towers at sill height. All three
+// hardpoints follow the shelf, below the driver's view through the hatch.
+function strutBrace(c: Rear) {
+  const { batch, deck, at } = c
+  const shoe = (t: number, q: number, h: number) => {
+    const point = (lift: number) => at(deck(t, q, lift))
+    batch.tube(point(-0.015), point(0.016), 0.074, carbon, 16, 0.066)
+    batch.tube(point(0.016), point(h + 0.017), 0.052, [0x385b57, 1], 12, 0.036)
+    batch.tube(point(h + 0.017), point(h + 0.024), 0.014, steel, 6)
+    return point(h)
+  }
+  const centre = shoe(1.405, 0, 0.041)
+  const left = shoe(0.789, -0.674, 0.082)
+  const right = shoe(0.789, 0.674, 0.082)
+  for (const [a, b] of [
+    [left, right],
+    [left, centre],
+    [right, centre],
+  ]) {
+    batch.tube(a, b, 0.018, [0x37b79c, 1], 12)
+    for (const t of [0.096, 0.869]) {
+      batch.tube(between(a, b, t), between(a, b, t + 0.035), 0.021, carbon, 12)
+      batch.tube(between(a, b, t + 0.008), between(a, b, t + 0.014), 0.022, steel, 12)
+    }
+  }
+}
+
 export function cockpitRear(b: Batch, model: number) {
   const c = rear(b, model)
   surround(c)
   shelf(c)
-  if (model === 1) engineBarrier(c)
+  if (model === 1 || model === 5) engineBarrier(c)
+  else if (model === 3) strutBrace(c)
   else {
     upholstery(c)
     speakers(c)

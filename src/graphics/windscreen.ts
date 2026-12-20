@@ -41,8 +41,12 @@ export function windscreen(model: number, { pane, front }: ReturnType<typeof can
     return new Vector4(p[0], along(p), angle, reach)
   }
   const spindles = [
-    spindle(0.021, [0.124, 0.217, 0.098][model], 0.63),
-    spindle(0.727, [-0.105, -0.194, -0.078][model], [0.56, 0.57, 0.533][model]),
+    spindle(0.021, [0.124, 0.217, 0.098, 0.122, 0.042, 0.199][model], 0.63),
+    spindle(
+      0.727,
+      [-0.105, -0.194, -0.078, -0.101, -0.027, -0.18][model],
+      [0.56, 0.57, 0.533, 0.548, 0.55, 0.571][model]
+    ),
   ]
   const glass = new Vector4(width, height, 0.046, 0.081)
   return { point, glass, spindles, rise, run }

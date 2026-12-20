@@ -58,6 +58,63 @@ export const profiles = [
     deck: 0.95,
     shutLine: 0.625,
   },
+  // RS: wheels at the corners, upright glass and a short hatch overhang.
+  {
+    frontAxle: -1.29,
+    rearAxle: 1.295,
+    length: 2.115,
+    trackHalf: 0.812,
+    tireHalfWidth: 0.126,
+    tireRadius: 0.352,
+    height: 1.455,
+    roof: [-1.125, -0.265, 1.287, 1.77],
+    driverZ: 0.163,
+    rearMirror: [-0.08, 1.319, -0.343],
+    wingMirror: [1.006, 1.046, -0.696],
+    frontWidth: 0.905,
+    rearWidth: 0.916,
+    hood: 0.775,
+    deck: 0.962,
+    shutLine: 0.545,
+  },
+  // S9: set the cabin back between the long bonnet and broad rear arches.
+  {
+    frontAxle: -1.45,
+    rearAxle: 1.452,
+    length: 2.405,
+    trackHalf: 0.85,
+    tireHalfWidth: 0.149,
+    tireRadius: 0.352,
+    height: 1.326,
+    roof: [-0.81, -0.015, 0.56, 1.69],
+    driverZ: 0.255,
+    rearMirror: [-0.123, 1.187, -0.183],
+    wingMirror: [1.03, 0.932, -0.62],
+    frontWidth: 0.956,
+    rearWidth: 0.965,
+    hood: 0.743,
+    deck: 0.91,
+    shutLine: 0.598,
+  },
+  // LM: a low bubble canopy leaves room for a mid-mounted engine.
+  {
+    frontAxle: -1.406,
+    rearAxle: 1.39,
+    length: 2.365,
+    trackHalf: 0.856,
+    tireHalfWidth: 0.155,
+    tireRadius: 0.352,
+    height: 1.192,
+    roof: [-1.385, -0.46, 0.145, 1.28],
+    driverZ: 0.077,
+    rearMirror: [-0.043, 1.096, -0.483],
+    wingMirror: [1.051, 0.889, -0.877],
+    frontWidth: 0.956,
+    rearWidth: 0.996,
+    hood: 0.546,
+    deck: 0.853,
+    shutLine: 0.405,
+  },
 ] as const
 
 // Shared by the exterior model and the driver's cameras, in vehicle space.
@@ -68,6 +125,16 @@ export const cabinMounts = profiles.map(p => {
   const rearMirror: V = [...p.rearMirror]
   return { helmet, eye, rearMirror }
 })
+
+// Keep the camera in front of the windscreen even on the high-roof hatch.
+export const bonnetMounts = [
+  [1.31, -0.811],
+  [1.191, -1.01],
+  [1.31, -0.811],
+  [1.39, -0.925],
+  [1.285, -0.8],
+  [1.176, -0.995],
+] as const
 
 export const sillHeight = 0.145
 // Position of the centre of the silvered glass above its housing.
@@ -132,6 +199,9 @@ const drivingPositions = [
   { scale: 0.93, wheel: { y: -0.337, z: -0.591, tilt: -0.154, radius: 0.17 } },
   { scale: 0.92, wheel: { y: -0.321, z: -0.6, tilt: -0.126, radius: 0.167 } },
   { scale: 0.85, wheel: { y: -0.32, z: -0.558, tilt: -0.194, radius: 0.161 } },
+  { scale: 0.94, wheel: { y: -0.337, z: -0.596, tilt: -0.165, radius: 0.169 } },
+  { scale: 0.86, wheel: { y: -0.33, z: -0.572, tilt: -0.179, radius: 0.164 } },
+  { scale: 0.92, wheel: { y: -0.324, z: -0.603, tilt: -0.107, radius: 0.164 } },
 ] as const
 export const instrumentScale = (model: number) => drivingPositions[model].scale
 export const wheelMount = (model: number) => drivingPositions[model].wheel
@@ -143,7 +213,9 @@ export const floorHeight = sillHeight + 0.025
 export function wheelProfile(model: number) {
   const scale = instrumentScale(model)
   const radius = wheelMount(model).radius / scale
-  const bottom = model === 2 ? -radius : model === 1 ? -0.131 : -0.153
+  const flat = model === 1 || model === 5
+  const round = model === 2 || model === 4
+  const bottom = [-0.153, -0.131, -radius, -0.17, -radius, -0.125][model]
   const point = (a: number, t: number, bias = 0): V => {
     const c = Math.cos(a),
       s = Math.sin(a),
@@ -151,15 +223,15 @@ export function wheelProfile(model: number) {
     const grip = c ** 8
     // An inward pad above each spoke locates the thumbs. The VX has flatter
     // sides and a short flat top, the GT has a thinner, circular rim.
-    const rest = (model === 2 ? 0.006 : 0.008) * Math.exp(-((s - 0.327) ** 2) / 0.013) * Math.max(0, -radial) ** 2
-    const w = (model === 2 ? 0.015 : 0.0175) + (model === 0 ? 0.0023 : 0.0045) * grip + bias
-    const inset = model === 1 ? 0.005 * grip : 0
+    const rest = (round ? 0.006 : 0.008) * Math.exp(-((s - 0.327) ** 2) / 0.013) * Math.max(0, -radial) ** 2
+    const w = (round ? 0.015 : 0.0175) + (model === 0 ? 0.0023 : 0.0045) * grip + bias
+    const inset = flat ? 0.005 * grip : 0
     // Ease into the flat sections, then sweep a round cross-section along
     // the local normal. A radial offset alone pinches the VX's lower corners.
-    const height = model === 1 ? 0.204 : radius
+    const height = flat ? 0.204 : radius
     const y = height * s
-    const limit = s < 0 ? -bottom : model === 1 ? 0.175 : radius
-    const ease = model === 1 ? 0.037 : 0.018
+    const limit = s < 0 ? -bottom : model === 5 ? 0.152 : flat ? 0.175 : radius
+    const ease = flat ? 0.037 : 0.018
     const blend = limit === radius ? 0 : clamp((Math.abs(y) - limit + ease) / (2 * ease))
     const arc = blend === 1 ? limit : Math.abs(y) - ease * blend * blend
     const nx = height * c * (1 - blend),

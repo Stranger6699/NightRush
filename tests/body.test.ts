@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Vector3, type BufferGeometry } from 'three'
+import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3, type BufferGeometry } from 'three'
 import { cars } from '../src/game/catalog'
 import { bonnetGeometry, carGeometry, disposeModels, emitters } from '../src/graphics/body'
 import { endSection, profiles, sideSteps, topSteps } from '../src/graphics/carProfile'
@@ -123,6 +123,33 @@ test('tyres, fixed calipers and visible light and exhaust anchors stay aligned w
     close(rear, 7)
     for (const outlet of outlets) close(outlet, 5)
   }
+})
+
+test('both reversing lenses are visible from behind at either detail level', () => {
+  const material = new MeshBasicMaterial({ side: DoubleSide })
+  const ray = new Raycaster()
+  for (const m of [3, 4, 5]) {
+    for (const far of [false, true]) {
+      const { body } = carGeometry(m, far)
+      const mesh = new Mesh(body, material)
+      const { position, surface } = body.attributes
+      const ids = body.index!.array
+      const visible = new Set<number>()
+      for (let t = 0; t < ids.length && visible.size < 2; t += 3) {
+        if (surface.getW(ids[t]) !== 27) continue
+        const side = Math.sign(position.getX(ids[t]))
+        if (visible.has(side)) continue
+        // Aim at a cell. The geometric centre of a split lens can be a divider.
+        const centre = new Vector3()
+        for (let j = t; j < t + 3; j++) centre.add(new Vector3().fromBufferAttribute(position, ids[j]))
+        ray.set(new Vector3(centre.x / 3, centre.y / 3, 4), new Vector3(0, 0, -1))
+        const hit = ray.intersectObject(mesh)[0]
+        if (surface.getW(hit.face!.a) === 27) visible.add(side)
+      }
+      assert.deepEqual(visible, new Set([-1, 1]), cars[m].code + ' obscured reversing light')
+    }
+  }
+  material.dispose()
 })
 
 test('releasing the fleet disposes both detail levels and drops the model cache', () => {

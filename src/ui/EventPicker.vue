@@ -16,7 +16,16 @@ import {
 } from '@lucide/vue'
 import { useSession } from '../session'
 import { dreamStage, label, lapsText, t } from '../i18n'
-import { cars, competitive, courses, difficultyNames, dreamLaps, modes, opponents } from '../game/catalog'
+import {
+  cars,
+  competitive,
+  courses,
+  difficultyNames,
+  dreamLaps,
+  modes,
+  opponents,
+  trackCover,
+} from '../game/catalog'
 import { intText, timeText, two } from '../game/math'
 import { bestFor, recordKey } from '../game/profile'
 import { cutTimes } from '../game/race'
@@ -32,9 +41,7 @@ const car = computed(() => cars[p.car])
 const course = computed(() => courses[config.course])
 const mode = computed(() => modes.find(m => m.id === config.mode)!)
 const dream = computed(() => config.mode === 'dream')
-const cover = computed(() =>
-  dream.value ? `./covers/dream-${config.course}-${p.car}.webp` : coverFor(config.course)
-)
+const cover = computed(() => trackCover(config.course))
 const rival = computed(() => opponents[(config.rival ?? 3) - 1])
 const tactic = computed(() => {
   const driver = rival.value
@@ -62,10 +69,6 @@ const goals = computed(() =>
 )
 const badges = ['', '#cb896a', '#d1e9ff', '#ffdf58']
 const weather = [CloudRain, Sunset, Factory, Sunrise]
-function coverFor(index: number) {
-  if (dream.value && index === 0) return './covers/dream.webp'
-  return './covers/' + (dream.value ? 'dream-' : 'track-') + index + '.webp'
-}
 function choose(i: number) {
   if (i !== config.course) {
     config.course = i
@@ -249,7 +252,7 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
           :aria-pressed="config.course === i"
           @click="choose(i)"
         >
-          <img :src="coverFor(i)" alt="" draggable="false" />
+          <img :src="trackCover(i)" alt="" draggable="false" />
           <i>{{ two(i + 1) }}</i>
           <Medal
             v-if="!dream && bestFor(p, i, config.mode)?.medal"
@@ -385,18 +388,6 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
 .event-summary .dream-rules svg {
   color: #55ffdb;
 }
-.event-screen.dream-event .event-img {
-  height: min(88vh, 52vw);
-  top: 43%;
-  transform: translateY(-50%);
-  background-position: left center;
-  mask-image: linear-gradient(transparent, black 13% 84%, transparent);
-}
-.event-screen.dream-event:before {
-  background:
-    linear-gradient(90deg, #070b15 20%, #071125ee 31%, #071336a6 42%, transparent 58%),
-    linear-gradient(0deg, #04071a 0%, #070a1cba 15%, transparent 36%, transparent 77%, #070a1cbb);
-}
 .dream-event .option-buttons button.picked {
   background: #253120eb;
 }
@@ -447,32 +438,11 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
   }
 }
 @media (max-aspect-ratio: 27/25) {
-  .event-screen.dream-event .event-img {
-    top: 0;
-    height: min(33vh, 70vw);
-    transform: none;
-    background-position: 58% top;
-  }
   .event-screen.dream-event .course-map {
     top: 0;
     right: 4px;
     width: min(17vw, 8.2vh);
     height: min(17vw, 8.2vh);
-  }
-  .event-screen.dream-event:before {
-    background: linear-gradient(#070b15d1, transparent 13%, #070b1544 25%, #070b15f5 37%, #070b15 52%);
-  }
-}
-@media (min-aspect-ratio: 17/25) and (max-aspect-ratio: 27/25) {
-  .event-screen.dream-event .event-img {
-    left: auto;
-    width: 67.5vh;
-    height: 38vh;
-    mask-image: linear-gradient(90deg, transparent, black 20%), linear-gradient(black 82%, transparent);
-    mask-composite: intersect;
-  }
-  .event-screen.dream-event:before {
-    background: linear-gradient(#070b15cf, transparent 14%, transparent 30%, #070b15 40%);
   }
 }
 @container dream-summary (max-width: 468px) {

@@ -82,7 +82,7 @@
 
 用 `npm run smoke:dream -- --docs` 和 `npm run smoke:dream -- --docs --en` 从游戏内重新截取霓虹中环的实跑配图。浏览器脚本使用独立测试页和固定物理时钟，发布包内没有测试驾驶器。
 
-选赛大图按首页车型展示原厂配色，进入赛道后使用车库涂装。运行 `node scripts/covers.mjs --dream-field` 导出四条赛道与三款车的 12 张大图。`--dream` 导出赛道缩略图，`--dream-guide` 导出第三圈路标图。候选图保存在 `.qa/covers/`。
+梦境赛车与其他模式共用每条赛道的封面和缩略图。切换车型时封面不变，进入赛道后使用所选车辆和车库涂装。运行 `node scripts/covers.mjs` 导出四张赛道封面，加上 `--dream-guide` 可改为导出第三圈路标图。候选图保存在 `.qa/covers/`。
 
 ## V1.2.2 发布检查
 

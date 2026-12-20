@@ -7,7 +7,7 @@ import type { Race } from '../game/race'
 import { seatPaint } from '../game/vehicle'
 import { City } from './architecture'
 import { disposeModels } from './body'
-import { cabinMounts } from './carProfile'
+import { bonnetMounts, cabinMounts } from './carProfile'
 import { Circuit } from './circuit'
 import { fallProgress, rollDrivingCamera } from './dreamFrame'
 import { Cockpit } from './cockpit'
@@ -386,7 +386,8 @@ export class GameRenderer {
       road.z + road.rz * lateral - road.rx * along
     )
     if (close) {
-      c.position.set(0, p.model === 1 ? 1.191 : 1.31, p.model === 1 ? -1.01 : -0.811)
+      const [y, z] = bonnetMounts[p.model]
+      c.position.set(0, y, z)
       this.cars[0].frame.localToWorld(c.position)
       c.position.y += kick * 0.31 * Math.sin(this.time * 93)
     }

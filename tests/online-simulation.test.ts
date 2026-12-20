@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Heat } from '../server/race'
+import { cars } from '../src/game/catalog'
 import { STEP } from '../src/game/race'
 import { idleInput } from '../src/game/vehicle'
 import { Prediction } from '../src/net/prediction'
@@ -8,6 +9,7 @@ import {
   carIds,
   courseIds,
   defaultSetup,
+  parseClient,
   parseServer,
   type Command,
   type Frame,
@@ -40,6 +42,23 @@ function frame(sim: Simulation, ack = 0): Frame {
     self: sim.snapshot(),
   }
 }
+
+test('every garage slot can be selected online and drives the same car on both peers', () => {
+  assert.deepEqual(
+    carIds,
+    cars.map(c => c.code)
+  )
+  for (const [model, car] of carIds.entries()) {
+    const message = { type: 'selectCar', car, requestId: 'test' }
+    assert.deepEqual(parseClient(JSON.stringify(message)), message)
+    const members = [{ ...roster[0], car }, roster[1]]
+    const view = new Prediction(defaultSetup, members, members[0].playerId)
+    const server = new Simulation(defaultSetup, car)
+    assert.equal(server.race.player.model, model)
+    assert.equal(view.race.player.model, model)
+    assert.equal(new Prediction(defaultSetup, members, members[1].playerId).race.all[1].model, model)
+  }
+})
 
 test('manual launch window, ordered edges and coasting do not move the grid before green', () => {
   for (const presses of [[-25], [-24], [-24, -12, -6], []]) {
@@ -251,7 +270,7 @@ test('malformed restoration and missing recovery data never reach vehicle integr
 
 test('five live clients finish with identical standings after a downlink stall', t => {
   const setup: Setup = { ...defaultSetup, laps: 1 }
-  const members = roster.map((m, i) => ({ ...m, car: carIds[i % 3] }))
+  const members = roster.map((m, i) => ({ ...m, car: carIds[i + 1] }))
   for (const rtt of [30, 100, 200]) {
     const heat = new Heat('multi', 3000, setup, members)
     const clients = members.map(m => ({

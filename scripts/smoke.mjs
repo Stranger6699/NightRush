@@ -78,6 +78,13 @@ async function languages() {
   assert.deepEqual(await profile(), save)
   for (const menu of ['Garage', 'Driver Profile', 'Grand Prix', 'How to Play']) {
     await click(menu)
+    if (menu === 'Garage') {
+      for (const name of ['KAZE RS', 'ASTRA S9', 'LUMEN LM', 'VELORA VX']) {
+        await click(name)
+        assert.equal(await text('.garage-panel h2'), name)
+        await checkEnglish()
+      }
+    }
     await checkEnglish()
     await key('Escape')
   }
@@ -337,8 +344,34 @@ async function touch() {
   const { page, running, visible, text, profile } = await setup([390, 844], true)
   const tap = name => page.getByRole('button', { name, exact: true }).tap()
   await tap('我的车库')
+  assert.equal(await page.locator('.car-tab').count(), 6)
+  for (const [width, height] of [
+    [568, 320],
+    [1024, 768],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await page.locator('.car-tab').last().waitFor()
+    assert.ok(
+      await page.locator('.car-tab, .garage-bottom .action').evaluateAll(buttons =>
+        buttons.every(button => {
+          const r = button.getBoundingClientRect()
+          return r.left >= 0 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5 && r.width > 0
+        })
+      ),
+      'Garage controls outside ' + width + ' × ' + height
+    )
+  }
+  await tap('LUMEN LM')
+  await tap('轮圈 银白')
+  await tap('恢复原厂')
+  await tap('KAZE RS')
   await tap('双条纹')
   await tap('完成改装')
+  const save = await profile()
+  assert.equal(save.car, 3)
+  assert.deepEqual(save.garage[3], { paint: 6, glow: 4, wheels: 1, decals: 2 })
+  assert.deepEqual(save.garage[5], { paint: 8, glow: 5, wheels: 2, decals: 1 })
   await tap('开始竞速')
   await tap('开始比赛')
   await visible('.touch-controls .accelerate')
@@ -581,6 +614,9 @@ async function checkReplayJump(page, at) {
 // available to players. No control over the simulation clock or saved profile.
 async function timeTrial() {
   const { page, click, key, visible, profile } = await setup([1280, 720])
+  const model = Number(process.argv.find(arg => arg.startsWith('--car='))?.split('=')[1] ?? 0)
+  assert.ok(Number.isInteger(model) && model >= 0 && model < (await page.locator('.car-dots i').count()))
+  for (let i = 0; i < model; i++) await click('下一辆赛车')
   await click('游戏设置')
   await page.locator('.tab-list button').last().click()
   await click('增强')
@@ -595,6 +631,8 @@ async function timeTrial() {
   assert.equal(saved.stats.starts, 1)
   assert.equal(await page.locator('.sector-times button:disabled').count(), 3)
   const best = saved.records['0-time'].time
+  assert.equal(saved.records['0-time'].car, model)
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('nightrush.v1.r12.ghost.0')).model), model)
   assert.ok(best > 0 && best < 120)
   await click('赛事回放')
   await visible('.replay')

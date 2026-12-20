@@ -1,11 +1,12 @@
+import { cars } from '../game/catalog'
 import type { Input } from '../game/vehicle'
 import { type Pose, type SimulationState, isPose, isSimulationState } from './simulation'
 
 export const PROTOCOL = 1
 // Bump when vehicle tuning, track sampling, dream layout or integration changes.
-export const RULES = '1.2.2-online.1'
+export const RULES = '1.2.2-online.2'
 export const courseIds = ['night', 'sunset', 'underground', 'sky'] as const
-export const carIds = ['R7', 'VX', 'GT'] as const
+export const carIds = cars.map(car => car.code)
 export type CarId = (typeof carIds)[number]
 export type Setup = { courseId: (typeof courseIds)[number]; mode: 'race' | 'dream'; laps: 1 | 2 | 3 }
 export const defaultSetup: Setup = { courseId: 'night', mode: 'race', laps: 2 }

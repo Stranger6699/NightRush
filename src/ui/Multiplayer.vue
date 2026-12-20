@@ -4,7 +4,7 @@ import { Copy, Flag, Users, CarFront, LogOut, Check } from '@lucide/vue'
 import { t, label } from '../i18n'
 import { two, timeText } from '../game/math'
 import { seatPaint } from '../game/vehicle'
-import { courses, cars, paints } from '../game/catalog'
+import { courses, cars, paints, trackCover } from '../game/catalog'
 import { useSession } from '../session'
 import { focusPrimary } from '../game/controls'
 import { carIds, courseIds, defaultSetup, type Member, type Setup } from '../net/protocol'
@@ -21,11 +21,7 @@ const host = computed(() => net.host)
 const me = computed(() => net.me)
 const setup = computed(() => s.draft ?? room.value?.setup ?? defaultSetup)
 const course = computed(() => courseIds.indexOf(setup.value.courseId))
-const cover = computed(() =>
-  setup.value.mode === 'dream'
-    ? './covers/dream-' + course.value + '-0.webp'
-    : './covers/track-' + course.value + '.webp'
-)
+const cover = computed(() => trackCover(course.value))
 const ready = computed(
   () => room.value && room.value.members.length >= 2 && room.value.members.every(m => m.ready && m.online)
 )
@@ -179,7 +175,7 @@ function leave() {
               <CarFront />
               {{ t('我的座驾', 'My car') }}
             </h3>
-            <div class="segment">
+            <div class="segment net-cars">
               <button
                 v-for="(car, i) in carIds"
                 :key="car"

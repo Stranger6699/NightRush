@@ -90,7 +90,6 @@ export type Trigger =
   | 'dreamFall'
 export type Emit = (name: Trigger, value?: number) => void
 const ratios = [0.21, 0.35, 0.5, 0.66, 0.83, 1.1]
-const halfLengths = [2.34, 2.39, 2.31] // Body, including exposed bumpers and splitters.
 const paceLevels = [
   { pace: 0.828, duel: 0.89, corner: 58, launch: 1.91, duration: 1.2 },
   { pace: 0.928, duel: 1.02, corner: 60.5, launch: 1.27, duration: 1.72 },
@@ -156,8 +155,15 @@ export class Vehicle {
   get kmh() {
     return Math.round(Math.abs(this.speed) * 3.6)
   }
+  // The garage quotes total grip at rated speed. The wing's contribution
+  // grows with airspeed squared and is capped during a nitro burst.
+  get grip() {
+    const spec = this.spec
+    if (!('aeroGrip' in spec)) return spec.grip
+    return spec.grip - spec.aeroGrip * (1 - clamp(((this.speed * 3.6) / spec.top) ** 2))
+  }
   get halfLength() {
-    return halfLengths[this.model]
+    return this.spec.halfLength
   }
   get halfWidth() {
     return 1.03
@@ -314,7 +320,7 @@ export class Vehicle {
 
     // Lateral acceleration falls with speed. Countersteering changes the path
     // before it straightens the body, making a held drift controllable.
-    const turnLimit = Math.min(v * 0.104, 1.39, (58 + 0.13 * v) / Math.max(v, 1)) * spec.grip
+    const turnLimit = Math.min(v * 0.104, 1.39, (58 + 0.13 * v) / Math.max(v, 1)) * this.grip
     let yawRate = this.steering * turnLimit * (1 + this.drift * 0.34) * Math.sign(this.speed)
     const moving = smooth(2, 15, this.speed)
     const forward = Math.max(0, Math.cos(angle))

@@ -1,6 +1,7 @@
 import { clamp, randomSource } from '../game/math'
 import type { Trigger } from '../game/vehicle'
 import { filter, gain, Mixer, type UIAction } from './graph'
+import { engines } from './powertrain'
 
 // The three scores are in E, F# and A minor.
 const transpose = [0, 2, 5]
@@ -208,7 +209,7 @@ export class Cues {
         break
       }
       case 'shift':
-        this.pitch = [1, 1.21, 0.83][model]
+        this.pitch = engines[model].shift
         this.pulse(132, 51, 0.173, 0.148)
         this.burst(1210, 220, 0.129, 0.33, 0, 0.38)
         if (value > 1) this.burst(4010, 1220, 0.37, 0.188, 0.027, 2.12)

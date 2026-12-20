@@ -57,7 +57,7 @@ function atlas(model: number, track: Track) {
     c.font = 'italic 900 112px "Exo 2", sans-serif'
     c.fillText(spec.code, 576, 446, 300)
 
-    const accent = ['#30dfff', '#ff6747', '#ffb247'][model]
+    const accent = ['#30dfff', '#ff6747', '#ffb247', '#40f9bf', '#ff8341', '#c396ff'][model]
     c.translate(0, 512)
     const glow = c.createRadialGradient(mapX, mapY, 45, mapX, mapY, 550)
     glow.addColorStop(0, '#182738')

@@ -1,3 +1,5 @@
+// Append only. Saves use the array index, online races use the stable code.
+// halfLength is the collision envelope in metres, excluding aero overhangs.
 export const cars = [
   {
     name: '苍隼',
@@ -12,8 +14,10 @@ export const cars = [
     grip: 1.04,
     slide: 1,
     mass: 1320,
+    halfLength: 2.34,
     paint: 0,
     glow: 1,
+    wheels: 0,
   },
   {
     name: '赤刃',
@@ -28,8 +32,10 @@ export const cars = [
     grip: 0.97,
     slide: 0.85,
     mass: 1450,
+    halfLength: 2.39,
     paint: 2,
     glow: 3,
+    wheels: 0,
   },
   {
     name: '雷鸣',
@@ -44,10 +50,67 @@ export const cars = [
     grip: 1.09,
     slide: 1.23,
     mass: 1195,
+    halfLength: 2.31,
     paint: 4,
     glow: 2,
+    wheels: 0,
   },
-]
+  {
+    name: '逐影',
+    make: 'KAZE',
+    code: 'RS',
+    number: '31',
+    class: 'RALLY',
+    style: '抓地型',
+    drive: 'AWD',
+    top: 290,
+    thrust: 13.2,
+    grip: 1.12,
+    slide: 0.82,
+    mass: 1230,
+    halfLength: 2.2,
+    paint: 6,
+    glow: 4,
+    wheels: 1,
+  },
+  {
+    name: '焰星',
+    make: 'ASTRA',
+    code: 'S9',
+    number: '59',
+    class: 'MUSCLE',
+    style: '爆发型',
+    drive: 'RWD',
+    top: 291,
+    thrust: 14.3,
+    grip: 0.94,
+    slide: 1.02,
+    mass: 1560,
+    halfLength: 2.49,
+    paint: 5,
+    glow: 3,
+    wheels: 3,
+  },
+  {
+    name: '极光',
+    make: 'LUMEN',
+    code: 'LM',
+    number: '98',
+    class: 'PROTOTYPE',
+    style: '下压力型',
+    drive: 'RWD',
+    top: 311,
+    thrust: 11.1,
+    grip: 1.075,
+    aeroGrip: 0.105,
+    slide: 0.92,
+    mass: 1140,
+    halfLength: 2.46,
+    paint: 8,
+    glow: 5,
+    wheels: 2,
+  },
+] as const
 
 export const opponents = [
   { name: 'KIRA', model: 0, habit: '连续弯走线稳定。提前回正，出弯加速超过她。' },
@@ -120,6 +183,10 @@ export const rankedModes = modes.filter(m => m.id !== 'dream')
 export type Mode = (typeof modes)[number]['id']
 export type Theme = 'night' | 'sunset' | 'underground' | 'sky'
 export type PaintJob = { paint: number; glow: number; decals: number; wheels: number }
+export function stockPaint({ paint, glow, wheels }: (typeof cars)[number]): PaintJob {
+  return { paint, glow, wheels, decals: 1 }
+}
+
 export type Course = {
   id: Theme
   name: string
@@ -140,6 +207,9 @@ export type Course = {
   targets: number[]
   scores: number[]
 }
+
+// One bundled photo per track, shared by every mode and car.
+export const trackCover = (index: number) => `./covers/track-${index}.webp`
 
 // Map coordinates in metres. A positive offset is always to the driver's right.
 // The last control point connects back to the first, even on elevated sections.

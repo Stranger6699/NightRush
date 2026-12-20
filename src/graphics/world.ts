@@ -26,7 +26,7 @@ import {
   UnsignedByteType,
   type WebGLRenderer,
 } from 'three'
-import { courses, cars, paints, type PaintJob } from '../game/catalog'
+import { courses, cars, paints, stockPaint, type PaintJob } from '../game/catalog'
 import type { Vehicle } from '../game/vehicle'
 import { smooth } from '../game/math'
 import { carGeometry } from './body'
@@ -291,14 +291,14 @@ export class CarModel {
     role?: 'ghost' | 'dreamRival'
   ) {
     const ghost = role === 'ghost'
-    const spec = cars[model],
-      profile = profiles[model]
+    const profile = profiles[model]
     const g = carGeometry(model)
-    this.paintJob = job || { paint: spec.paint, glow: spec.glow, decals: 1, wheels: 0 }
+    this.paintJob = job ?? stockPaint(cars[model])
     this.material = createMaterial(world, carFrag, {
       uDesign: u(carDecals(model)),
       uModel: u(model),
       uBrake: u(0),
+      uReverse: u(0),
       uGhost: u(ghost ? 1 : 0),
       uBodyFade: u(1),
       uBlackout: u(0),
@@ -404,6 +404,8 @@ export class CarModel {
     this.frame.rotation.z = 0.041 * Math.tanh(driver.lean / 0.053)
     this.frame.rotation.x = 0.6 * driver.suspension
     this.material.uniforms.uBrake.value = driver.brake
+    // Remote poses carry signed speed, but only the local car owns a gearbox.
+    this.material.uniforms.uReverse.value = Number(driver.speed < -0.4)
     this.material.uniforms.uBlackout.value = Number(driver.rescueRemaining > 0)
     this.material.uniforms.uWheelPhase.value.set(Math.cos(driver.spin), Math.sin(driver.spin))
     this.material.uniforms.uDamage.value.set(driver.damageLeft, driver.damageRight)

@@ -124,6 +124,14 @@
   display: grid;
   gap: 0.7em;
 }
+.net .net-cars {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  height: auto;
+}
+.net .net-cars button {
+  min-height: 40px;
+}
 .net .segment button {
   min-width: 0;
   white-space: normal;

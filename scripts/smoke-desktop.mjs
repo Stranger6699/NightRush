@@ -1,5 +1,5 @@
 // Exercise the packaged WebView2 app without a test build or fixed debugging port.
-// Usage: node scripts/smoke-desktop.mjs [--exe path/to/NightRush.exe] [--lap]
+// Usage: node scripts/smoke-desktop.mjs [--exe path/to/NightRush.exe] [--lap] [--car=4]
 // Add --docs to --lap with a fresh profile to refresh the Windows screenshots.
 // Add --legacy-fixture .qa/path/to/synthetic-APPDATA to test migration.
 // Add --previous-exe path/to/V1.1/NightRush.exe to create a real isolated
@@ -19,6 +19,7 @@ const { values } = parseArgs({
   options: {
     exe: { type: 'string' },
     lap: { type: 'boolean' },
+    car: { type: 'string' },
     docs: { type: 'boolean' },
     'legacy-fixture': { type: 'string' },
     'previous-exe': { type: 'string' },
@@ -394,6 +395,18 @@ async function returnHome(page) {
 }
 
 async function race(page) {
+  if (values.car !== undefined) {
+    const model = Number(values.car)
+    await click(page, '我的车库')
+    await visible(page, '.garage')
+    const cars = page.locator('.car-tab')
+    assert.ok(Number.isInteger(model) && model >= 0 && model < (await cars.count()), 'Unknown garage slot')
+    await cars.nth(model).click()
+    await click(page, '完成改装')
+    await visible(page, '.home')
+    assert.equal((await readSave(page)).car, model)
+    console.log('PASS garage selection', await page.locator('.quick-details').innerText())
+  }
   await click(page, '车手档案')
   await click(page, '编辑车手名')
   await page.getByRole('textbox').fill('极夜车手07')
@@ -447,6 +460,7 @@ async function lap(page) {
   await click(page, '开始比赛')
   await page.locator('.results').waitFor({ timeout: 180000 })
   const best = (await readSave(page)).records['0-time'].time
+  if (values.car !== undefined) assert.equal((await readSave(page)).records['0-time'].car, Number(values.car))
   assert.ok(best > 0 && best < 120)
   await click(page, '赛事回放')
   await visible(page, '.replay')

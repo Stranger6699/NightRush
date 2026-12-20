@@ -3,7 +3,7 @@ import { computed, nextTick, ref } from 'vue'
 import { ArrowUpRight, Check, PencilLine, Medal, X, Trophy } from '@lucide/vue'
 import { useSession } from '../session'
 import { label, lapsText, playerName, t } from '../i18n'
-import { cars, courses, rankedModes, difficultyNames, opponents, type Mode } from '../game/catalog'
+import { cars, courses, rankedModes, difficultyNames, opponents, trackCover, type Mode } from '../game/catalog'
 import { intText, timeText, two } from '../game/math'
 import { bestFor, level, medals, type Best } from '../game/profile'
 import TopBar from './TopBar.vue'
@@ -241,7 +241,7 @@ function challenge(course: number, mode: Mode, difficulty?: number, laps?: numbe
             <div
               class="pb-cover"
               :style="{
-                backgroundImage: 'linear-gradient(90deg,#060a14cd,#0b102738),url(./covers/track-' + i + '.webp)',
+                backgroundImage: 'linear-gradient(90deg,#060a14cd,#0b102738),url(' + trackCover(i) + ')',
               }"
             >
               <i>{{ two(i + 1) }}</i>

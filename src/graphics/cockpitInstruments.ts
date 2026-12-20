@@ -15,7 +15,18 @@ import {
   steel,
 } from './interior'
 
-// The VX uses the same chamfered surround on the binnacle and air outlets.
+// The instrument height keeps the digits in the opening of each wheel
+// through a full turn. Offsets align the gear and boost with the side pods.
+const clusters = [
+  { y: -0.326, left: -0.08, right: 0.082, segments: 27 },
+  { y: -0.303, left: -0.08, right: 0.082, segments: 27 },
+  { y: -0.321, left: -0.093, right: 0.094, segments: 21 },
+  { y: -0.316, left: -0.08, right: 0.082, segments: 18 },
+  { y: -0.324, left: -0.097, right: 0.097, segments: 25 },
+  { y: -0.307, left: -0.078, right: 0.078, segments: 8 },
+]
+
+// The VX and LM use a chamfered surround on their binnacles.
 function wedge(b: Batch, x: number, y: number, z: number, w: number, h: number, depth: number, s: Surface) {
   const edge = (i: number, t: number): V => {
     const k = i < 4 ? 1 : -1
@@ -35,7 +46,50 @@ function wedge(b: Batch, x: number, y: number, z: number, w: number, h: number, 
 
 function binnacle(b: Batch, model: number, y: number, z: number) {
   const screen = light(0x05070c)
-  if (model === 2) {
+  if (model === 3) {
+    // A bolted rally computer with a hood over the flat shift bar.
+    bezel(b, 0, y, z - 0.009, 0.377, 0.174, 0.029, carbon, 0.11)
+    bezel(b, 0, y, z - 0.004, 0.36, 0.151, 0.013, [0x546663, 1], 0.12)
+    bezel(b, 0, y, z, 0.34, 0.137, 0.009, screen, 0.11)
+    b.box(0, y + 0.081, z + 0.002, 0.364, 0.008, 0.033, carbon)
+    for (const d of [-1, 1]) {
+      for (const v of [-1, 1])
+        b.tube([d * 0.177, y + v * 0.06, z - 0.005], [d * 0.177, y + v * 0.06, z], 0.004, steel, 6)
+      for (let j = 0; j < 3; j++)
+        face(b, d * 0.144, y + 0.024 - 0.021 * j, z + 0.002, 0.011, 0.012, light(accent[model], 0.96 - 0.21 * j))
+    }
+  } else if (model === 4) {
+    // Twin brushed drums frame a recessed central speedometer. Leave the
+    // space between the rings clear even at three digits and full boost.
+    bezel(b, 0, y, z - 0.014, 0.33, 0.179, 0.031, 0x3b241d, 0.52)
+    bezel(b, 0, y, z - 0.008, 0.312, 0.158, 0.014, steel, 0.48)
+    bezel(b, 0, y, z - 0.004, 0.307, 0.148, 0.011, screen, 0.46)
+    const { left, right } = clusters[model]
+    for (const x of [left, right]) {
+      b.ring([x, y, z], 0.05, 0.046, steel, 44)
+      b.ring([x, y, z + 0.001], 0.044, 0.042, light(accent[model], 0.82), 44)
+      for (let j = -5; j <= 5; j++) {
+        const a = j * 0.19
+        const tick = (r: number): V => [x + r * Math.sin(a), y + r * Math.cos(a), z + 0.002]
+        b.beam(tick(j % 2 ? 0.038 : 0.035), tick(0.041), 0.0018, 0.0018, light(0xffe2bc, 0.92))
+      }
+    }
+  } else if (model === 5) {
+    // The LM's flat rim leaves a narrow strip for the two shift banks.
+    // Keep the speed centred, with the smaller readouts a little lower.
+    wedge(b, 0, y, z - 0.008, 0.36, 0.145, 0.017, carbon)
+    wedge(b, 0, y, z - 0.004, 0.345, 0.134, 0.005, [0x7f789a, 1])
+    wedge(b, 0, y, z, 0.336, 0.127, 0.004, screen)
+    for (const d of [-1, 1]) {
+      b.beam(
+        [d * 0.052, y + 0.013, z + 0.002],
+        [d * 0.052, y - 0.035, z + 0.002],
+        0.002,
+        0.002,
+        light(accent[model], 0.66)
+      )
+    }
+  } else if (model === 2) {
     // Overlapping chrome pods. All three digital readouts sit just inside
     // the raised bezels, with the tachometer in the larger centre drum.
     for (const d of [-1, 1, 0]) {
@@ -90,15 +144,23 @@ function binnacle(b: Batch, model: number, y: number, z: number) {
   }
 }
 
-// Send one threshold per segment to the shader. The GT scale follows its
-// centre pod, the VX uses a stepped redline and the R7 a curved light bar.
+// Send one threshold per segment to the shader. The LM has two banks
+// running from the outside in and shares a threshold for each pair.
 function tachometer(b: Batch, model: number, y: number, z: number) {
-  const n = model === 2 ? 21 : 27
+  const n = clusters[model].segments
   for (let i = 0; i < n; i++) {
     const t = (i + 0.5) / n
-    const paint: Surface = [t > 0.81 ? 0xff3248 : accent[model], 13, 1.25]
+    const color = model === 3 && t > 0.63 ? 0xeaff56 : accent[model]
+    const paint: Surface = [t > 0.81 ? 0xff3248 : color, 13, 1.25]
+    if (model === 5) {
+      for (const d of [-1, 1])
+        face(b, d * (0.109 - 0.056 * t), y + 0.021 + 0.007 * t, z, 0.0054, 0.007, paint, [t, 0, t, 1])
+      continue
+    }
     const mark = (side: number, tip: number): V => {
       const a = 2 * t - 1 + (side * 0.78) / n
+      if (model === 3) return [0.095 * a, y + 0.036 + 0.01 * tip - 0.005 * Math.floor(Math.abs(a) * 1.5), z]
+      if (model === 4) return [0.065 * a, y + 0.046 - 0.009 * a * a + tip * 0.009, z]
       if (model === 2) {
         const r = 0.047 + 0.008 * tip
         return [Math.sin(a * 1.025) * r, y + Math.cos(a * 1.025) * r, z]
@@ -112,15 +174,13 @@ function tachometer(b: Batch, model: number, y: number, z: number) {
 
 function cluster(b: Batch, model: number) {
   const color = accent[model]
-  // The VX column sits farther forward for shin clearance. Its taller
-  // instrument position keeps the units above the hub through a full turn.
-  const z = -0.817,
-    y = [-0.326, -0.303, -0.321][model]
+  const z = -0.817
+  const { y, left, right } = clusters[model]
   binnacle(b, model, y, z)
   tachometer(b, model, y, z + 0.003)
-  const left = model === 2 ? -0.093 : -0.08
-  const right = model === 2 ? 0.094 : 0.082
-  const label = model === 2 ? 0xf0d8b4 : 0xd4dfed
+  const sides = model === 5 ? y - 0.012 : y
+  const warm = model === 2 || model === 4
+  const label = warm ? 0xf0d8b4 : 0xd4dfed
   // Trim the empty margins of the atlas cells. Each quad has an opaque
   // background, so overlapping cells can cut a neighbour's last stroke.
   const text = (i: number, x: number, h: number, w: number, col: number) =>
@@ -128,23 +188,45 @@ function cluster(b: Batch, model: number) {
   const digit = (id: number, x: number, h: number, w: number, col: number) =>
     face(b, x, h, z + 0.005, w * 0.76, w * 1.342, [col, id, 1.25], [0.12, 0.11, 0.88, 0.89])
   const speed = y + (model === 2 ? -0.002 : 0.001)
-  for (let i = 0; i < 3; i++) digit(5 + i, (i - 1) * 0.032, speed, 0.039, model === 2 ? 0xffecd2 : 0xe5f4ff)
-  digit(8, left, y + 0.003, 0.033, color)
-  for (let i = 0; i < 3; i++) digit(9 + i, right - 0.006 + (i - 1) * 0.017, y + 0.006, 0.022, 0x89f6ff)
-  text(0, left, y - 0.026, 0.051, label)
-  text(1, 0, y - (model === 2 ? 0.035 : 0.034), 0.064, label)
-  text(2, right, y - 0.027, 0.051, 0x61eaff)
-  face(b, right + 0.027, y + 0.004, z + 0.005, 0.0136, 0.019, [0x89f6ff, 12], [0.843, 0.544, 0.907, 0.706])
+  for (let i = 0; i < 3; i++) digit(5 + i, (i - 1) * 0.032, speed, 0.039, warm ? 0xffecd2 : 0xe5f4ff)
+  digit(8, left, sides + 0.003, 0.033, color)
+  for (let i = 0; i < 3; i++) digit(9 + i, right - 0.006 + (i - 1) * 0.017, sides + 0.006, 0.022, 0x89f6ff)
+  text(0, left, sides - 0.026, 0.051, label)
+  text(1, 0, y - (model === 2 ? 0.035 : model === 5 ? 0.033 : 0.034), model === 5 ? 0.055 : 0.064, label)
+  text(2, right, sides - 0.027, 0.051, 0x61eaff)
+  face(b, right + 0.027, sides + 0.004, z + 0.005, 0.0136, 0.019, [0x89f6ff, 12], [0.843, 0.544, 0.907, 0.706])
   for (let i = 0; i < 11; i++) {
     const t = (i + 0.5) / 11
-    face(b, right + (i - 5) * 0.0046, y - 0.014, z + 0.004, 0.0037, 0.0048, [0x19deff, 14, 1.4], [t, 0, t, 1])
+    face(b, right + (i - 5) * 0.0046, sides - 0.014, z + 0.004, 0.0037, 0.0048, [0x19deff, 14, 1.4], [t, 0, t, 1])
   }
 }
 
 function outlet(b: Batch, x: number, y: number, z: number, w: number, model: number) {
   const g = consoleFrame,
     color = accent[model]
-  if (model === 2) {
+  if (model === 3 || model === 4) {
+    const rally = model === 3
+    const h = rally ? 0.081 : 0.06
+    const radius = rally ? 0.13 : 0.5
+    bezel(b, x, y, z - 0.004, w + 0.014, h + 0.013, 0.01, [rally ? 0x677d7b : 0xa89a8b, g + 1], radius)
+    bezel(b, x, y, z, w, h, 0.01, [black, g], radius)
+    if (rally)
+      for (let i = -2; i <= 2; i++) b.box(x + i * w * 0.16, y, z + 0.002, 0.004, h - 0.011, 0.004, [0x525b60, g])
+    for (let i = -2; i <= 2; i++) {
+      const span = w - (rally ? 0.012 : 0.013 + 0.007 * i * i)
+      b.box(x, y + i * h * 0.156, z + 0.004, span, 0.004, 0.006, [rally ? 0x829296 : 0xac9f8d, g + 1])
+    }
+    b.box(x, y, z + 0.009, 0.039, 0.012, 0.008, [0x393945, g])
+    b.box(x, y, z + 0.014, 0.027, 0.003, 0.002, [color, g + 3])
+  } else if (model === 5) {
+    const r = Math.min(0.054, w * 0.49)
+    b.tube([x, y, z - 0.023], [x, y, z], r, [black, g], 8)
+    b.ring([x, y, z + 0.002], r, r - 0.006, [0x8e8ca4, g + 1], 8)
+    b.ring([x, y, z + 0.003], r - 0.008, r - 0.011, [color, g + 3, 0.82], 8)
+    for (let i = -2; i <= 2; i++)
+      b.box(x + 0.01 * i, y, z + 0.002, 0.005, 0.066 - Math.abs(i) * 0.009, 0.004, [0x4c4964, g])
+    b.box(x, y, z + 0.006, 0.045, 0.006, 0.003, [0x9395ab, g + 1])
+  } else if (model === 2) {
     const r = w * 0.5
     b.tube([x, y, z - 0.034], [x, y, z], r, [black, g], 32)
     b.ring([x, y, z + 0.001], r, r - 0.005, [0x9499b3, g + 1], 32)
@@ -190,7 +272,7 @@ function navigation(b: Batch, model: number) {
     y = -0.298,
     z = -0.786
   const color = accent[model]
-  const radius = [0.18, 0.075, 0.28][model]
+  const radius = [0.18, 0.075, 0.28, 0.107, 0.222, 0.063][model]
   // The screen and its retaining lip are one assembly. The GT bolts through
   // the brushed surround, the VX clips into a shallow carbon recess.
   bezel(
@@ -201,14 +283,36 @@ function navigation(b: Batch, model: number) {
     0.393,
     0.192,
     0.017,
-    model === 1 ? [0x40303a, g + 2] : [model === 2 ? 0xbcb3a8 : 0x626a7b, g + 1],
+    [[0x626a7b, 0x40303a, 0xbcb3a8, 0x465e5a, 0xab9888, 0x454260][model], g + (model === 1 || model === 5 ? 2 : 1)],
     radius
   )
   bezel(b, x, y, z, 0.374, 0.175, 0.008, [black, g], radius)
   b.grid(3, 1, (u, v) => [x + (u - 0.5) * 0.333, y + (v - 0.5) * 0.148, z + 0.002 + u * 0.004], [color, g + 20])
-  if (model === 0) b.box(x, y - 0.081, z + 0.002, 0.309, 0.003, 0.005, [color, g + 3, 0.79])
+  if (model === 0 || model === 4) b.box(x, y - 0.081, z + 0.002, 0.309, 0.003, 0.005, [color, g + 3, 0.79])
   for (const d of [-1, 1]) {
-    if (model === 1) {
+    if (model === 3) {
+      const k = x + d * 0.181
+      b.box(k, y, z + 0.002, 0.021, 0.175, 0.013, [0x273538, g + 2])
+      for (const v of [-1, 1]) {
+        b.tube([k, y + v * 0.073, z + 0.008], [k, y + v * 0.073, z + 0.011], 0.006, [0x9aabb0, g + 1], 6)
+      }
+      for (let j = -2; j <= 2; j++)
+        b.box(k, y + 0.019 * j, z + 0.009, 0.012, 0.01, 0.006, [j ? 0x536366 : color, g + (j ? 1 : 3)])
+    } else if (model === 5) {
+      for (let j = 0; j < 8; j++) {
+        const t = (j + 0.5) / 8
+        face(
+          b,
+          x + d * 0.176,
+          y + (t - 0.5) * 0.152,
+          z + 0.003,
+          0.008,
+          0.014,
+          [d < 0 ? 0xff5641 : 0x5dffc7, g + (d < 0 ? 21 : 22), 1.15],
+          [t, 0, t, 1]
+        )
+      }
+    } else if (model === 1) {
       for (let j = 0; j < 3; j++) {
         const k = x + d * (0.134 - 0.013 * j)
         b.beam([k, y - 0.085, z + 0.003], [k + d * 0.005, y - 0.078, z + 0.003], 0.003, 0.005, [
@@ -232,8 +336,8 @@ function centreStack(b: Batch, model: number, trim: Surface, cx: number) {
   const color = accent[model],
     g = consoleFrame
   const floor = (floorHeight - cabinMounts[model].eye[1]) / instrumentScale(model)
-  const deck = [-0.798, -0.778, -0.818][model]
-  const lining: Surface = [[0x1c1f29, 0x2c1e28, 0x362723][model], g]
+  const deck = [-0.798, -0.778, -0.818, -0.81, -0.823, -0.765][model]
+  const lining: Surface = [[0x1c1f29, 0x2c1e28, 0x362723, 0x1b2d32, 0x39251d, 0x262036][model], g]
   // Recessed centre stack. Keep its lips behind the steering wheel, including
   // when the driver's eye moves laterally under braking.
   const tunnel = (u: number, v: number, bias = 0): V => {
@@ -255,7 +359,8 @@ function centreStack(b: Batch, model: number, trim: Surface, cx: number) {
   ]
   const arm = (u: number, v: number): V => [
     cx - 0.119 * Math.cos(u * Math.PI),
-    deck + [0.09, 0.115, 0.075][model] * Math.sin(u * Math.PI) ** 0.27 * Math.min(1, v * 6) ** 0.31,
+    deck +
+      [0.09, 0.115, 0.075, 0.096, 0.102, 0.083][model] * Math.sin(u * Math.PI) ** 0.27 * Math.min(1, v * 6) ** 0.31,
     -0.287 + 0.417 * v,
   ]
   b.grid(2, 8, sill, lining)
@@ -285,7 +390,7 @@ function centreStack(b: Batch, model: number, trim: Surface, cx: number) {
   b.box(cx, -0.57, -0.667, 0.112, 0.007, 0.009, [0x8a8c96, g + 1])
   // Rotary selector and two banks of recessed switches at the tunnel base.
   const x = cx,
-    y = model === 1 ? -0.671 : -0.685
+    y = model === 1 || model === 5 ? -0.671 : -0.685
   bezel(b, x, y - 0.023, -0.618, 0.273, 0.132, 0.055, trim)
   b.tube([x, y, -0.623], [x, y, -0.585], 0.041, [0x555761, g + 1], 24, 0.035)
   b.ring([x, y, -0.584], 0.035, 0.03, [black, g])
@@ -301,17 +406,52 @@ function centreStack(b: Batch, model: number, trim: Surface, cx: number) {
   }
 }
 
-function controls(b: Batch, model: number) {
+// The RS uses guarded toggles that can be operated in gloves. An LM driver
+// gets a pair of indexed rotary selectors and a central starter switch.
+function switchPanel(b: Batch, model: number, cx: number, z: number) {
+  const g = consoleFrame
+  const y = -0.474
+  for (const d of [-1, 1]) outlet(b, cx + d * 0.084, -0.393, z + 0.007, 0.126, model)
+  bezel(b, cx, y, z + 0.008, 0.317, 0.075, 0.016, [black, g], 0.18)
+  if (model === 3) {
+    for (let i = -2; i <= 2; i++) {
+      const x = cx + i * 0.056
+      const color = i === -2 ? 0xff5b34 : accent[model]
+      const base: V = [x, y, z + 0.012]
+      const tip: V = [x, y + (i < 0 ? -0.011 : 0.011), z + 0.04]
+      b.ring(base, 0.012, 0.007, [0x879396, g + 1], 12)
+      b.tube(base, tip, 0.004, steel, 10, 0.006)
+      b.tube(tip, [x, tip[1], tip[2] + 0.005], 0.006, [color, g + 3, 0.85], 12)
+      b.box(x, y + 0.025, z + 0.009, 0.023, 0.004, 0.003, [color, g + 3, 0.8])
+      for (const d of [-1, 1])
+        b.beam([x + d * 0.019, y + 0.027, z + 0.009], [x + d * 0.019, y - 0.019, z + 0.032], 0.012, 0.005, [
+          0x637381,
+          g + 1,
+        ])
+    }
+  } else {
+    for (const d of [-1, 1]) {
+      const x = cx + d * 0.092
+      b.tube([x, y, z + 0.008], [x, y, z + 0.033], 0.025, [0x686581, g + 1], 12, 0.021)
+      b.ring([x, y, z + 0.034], 0.021, 0.017, [d < 0 ? 0xffaa42 : 0x37ffe5, g + 3], 24)
+      b.box(x, y, z + 0.037, 0.009, 0.032, 0.009, [black, g])
+      b.box(x, y + 0.011, z + 0.042, 0.004, 0.007, 0.002, [0xf0f6ff, g + 3])
+      for (let i = -3; i <= 3; i++) {
+        const a = 0.54 * i
+        const mark = (r: number): V => [x + r * Math.sin(a), y + r * Math.cos(a), z + 0.01]
+        b.beam(mark(0.029), mark(0.034), 0.002, 0.002, [0xc4c8d4, g + 1])
+      }
+    }
+    b.tube([cx, y, z + 0.008], [cx, y, z + 0.023], 0.026, [0x6a3041, g + 1], 24)
+    b.ring([cx, y, z + 0.024], 0.022, 0.019, [0xff432f, g + 3], 24)
+    b.ring([cx, y, z + 0.024], 0.011, 0.009, [0xfedddb, g + 3], 24, 'z', TAU * 0.34, TAU * 0.82)
+    b.box(cx, y + 0.007, z + 0.024, 0.002, 0.012, 0.001, [0xfedddb, g + 3])
+  }
+}
+
+function climatePanel(b: Batch, model: number, cx: number, z: number) {
   const color = accent[model],
     g = consoleFrame
-  const trim: Surface = model === 2 ? [0x462e2a, g] : [model === 1 ? 0x3c2931 : 0x2b2d38, g + 2]
-  const scale = instrumentScale(model)
-  const cx = -cabinMounts[model].eye[0] / scale
-  centreStack(b, model, trim, cx)
-  // Set the climate panel back from the wheel so the driver's knuckles
-  // clear its left shoulder even when the steering is at full lock.
-  const z = -0.681
-  bezel(b, cx, -0.452, z, 0.349, 0.196, 0.046, trim, model === 1 ? 0.105 : 0.3)
   const ventW = model === 2 ? 0.087 : 0.126
   for (const d of [-1, 1]) {
     outlet(b, cx + d * 0.084, -0.393, z + 0.007, ventW, model)
@@ -356,6 +496,23 @@ function controls(b: Batch, model: number) {
       for (let j = -1; j <= 1; j++) b.box(k + j * 0.005, -0.457, z + 0.043, 0.002, 0.012, 0.001, glyph)
     }
   }
+}
+
+function controls(b: Batch, model: number) {
+  const g = consoleFrame
+  const trim: Surface = [
+    [0x2b2d38, 0x3c2931, 0x462e2a, 0x253538, 0x4d3325, 0x302944][model],
+    g + (model === 2 || model === 4 ? 0 : 2),
+  ]
+  const scale = instrumentScale(model)
+  const cx = -cabinMounts[model].eye[0] / scale
+  centreStack(b, model, trim, cx)
+  // Set the panel back from the wheel so the driver's knuckles clear
+  // its left shoulder even when the steering is at full lock.
+  const z = -0.681
+  bezel(b, cx, -0.452, z, 0.349, 0.196, 0.046, trim, model === 1 || model === 5 ? 0.105 : 0.3)
+  if (model === 3 || model === 5) switchPanel(b, model, cx, z)
+  else climatePanel(b, model, cx, z)
   bezel(b, cx, -0.39, z + 0.016, 0.026, 0.031, 0.019, [black, g])
   b.tri(
     [cx, -0.379, z + 0.018],
@@ -366,9 +523,19 @@ function controls(b: Batch, model: number) {
   b.tri([cx, -0.386, z + 0.019], [cx - 0.005, -0.394, z + 0.019], [cx + 0.005, -0.394, z + 0.019], [black, g])
   // The passenger outlet follows the far end of the fascia. Both GT pods
   // drop below the corners of its much shorter windshield.
-  const drop = model === 2 ? 0.05 / scale : 0
+  const drop = model === 2 || model === 4 ? 0.05 / scale : 0
   const passenger = cx + 0.57 / scale
-  bezel(b, -0.263, -0.31 - drop, -0.766, 0.245, 0.155, 0.041, [[0x252835, 0x33262e, 0x382620][model], g], 0.48)
+  bezel(
+    b,
+    -0.263,
+    -0.31 - drop,
+    -0.766,
+    0.245,
+    0.155,
+    0.041,
+    [[0x252835, 0x33262e, 0x382620, 0x223137, 0x3f2a1c, 0x25223a][model], g],
+    0.48
+  )
   bezel(b, -0.298, -0.307 - drop, -0.74, 0.154, 0.127, 0.028, trim, model === 2 ? 0.84 : 0.35)
   bezel(b, passenger + 0.009, -0.327 - drop, -0.764, 0.183, 0.139, 0.041, trim, model === 2 ? 0.84 : 0.35)
   outlet(b, -0.298, -0.303 - drop, model === 1 ? -0.731 : -0.725, model === 2 ? 0.102 : 0.117, model)
@@ -401,10 +568,10 @@ function column(b: Batch, model: number) {
   b.box(0, y - 0.116, (socket + nose) * 0.5, 0.153, 0.075, nose - socket, 0x161923)
   // Set the fixed paddles deeper behind the GT's more inclined rim.
   for (const d of [-1, 1]) {
-    const x = d * [0.142, 0.141, 0.15][model],
+    const x = d * [0.142, 0.141, 0.15, 0.144, 0.154, 0.136][model],
       h = y + 0.011,
-      front = z - (model === 2 ? 0.066 : 0.06),
-      length = [0.133, 0.147, 0.116][model]
+      front = z - (model === 2 || model === 4 ? 0.066 : 0.06),
+      length = [0.133, 0.147, 0.116, 0.128, 0.113, 0.138][model]
     bezel(b, x, h, front - 0.011, 0.044, length, 0.017, black)
     bezel(b, x, h, front - 0.005, 0.038, length - 0.009, 0.018, steel)
     bezel(b, x, h, front - 0.002, 0.028, length - 0.026, 0.006, model === 2 ? 0x3c3133 : carbon)
@@ -419,8 +586,8 @@ function column(b: Batch, model: number) {
 function floorMats(b: Batch, model: number, floor: number, rail: number) {
   const g = consoleFrame
   const eye = cabinMounts[model].eye[0]
-  const carpet: Surface = [[0x111420, 0x19151a, 0x231718][model], g + 24]
-  const piped: Surface = [[0x29364b, 0x452329, 0x47302a][model], g + 15]
+  const carpet: Surface = [[0x111420, 0x19151a, 0x231718, 0x141f25, 0x281b19, 0x191525][model], g + 24]
+  const piped: Surface = [[0x29364b, 0x452329, 0x47302a, 0x215548, 0x653724, 0x443065][model], g + 15]
   for (const side of [1, -1]) {
     // Cut the driver's mat around the footrest. Mirror the opposite mat
     // about the vehicle centreline, with an uninterrupted leading edge.

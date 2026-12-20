@@ -8,6 +8,9 @@ const designs = [
   { rim: 0.256, rotor: 0.192, inset: 0.015, discX: 0.032, hub: 0.093, caliper: 0xff3215 },
   { rim: 0.27, rotor: 0.205, inset: 0.013, discX: 0.035, hub: 0.094, caliper: 0xffae0a },
   { rim: 0.24, rotor: 0.169, inset: 0.056, discX: -0.005, hub: 0.087, caliper: 0xe22d1d },
+  { rim: 0.233, rotor: 0.174, inset: 0.013, discX: 0.021, hub: 0.085, caliper: 0xace719 },
+  { rim: 0.264, rotor: 0.202, inset: 0.03, discX: 0.024, hub: 0.096, caliper: 0xff5218 },
+  { rim: 0.273, rotor: 0.212, inset: 0.011, discX: 0.036, hub: 0.097, caliper: 0x28edff },
 ]
 
 const enamel: Surface = [0xffffff, 11]
@@ -113,7 +116,7 @@ function rim(b: Batch, m: number) {
   band(b, discX - 0.041, 0.096, -w + 0.01, 0.07, 0x252831, 24)
   disc(b, [-w + 0.01, 0, 0], 0.07, shadow, 24)
 
-  const count = m === 0 ? 7 : 5
+  const count = [7, 5, 5, 12, 5, 6][m]
   const valve = (TAU * 0.375) / count
   const stem = polar(face - 0.006, barrel - 0.009, valve)
   b.tube(polar(face - 0.014, barrel + 0.001, valve), stem, 0.006, graphite, 6, 0.0045, false)
@@ -129,6 +132,18 @@ function rim(b: Batch, m: number) {
       blade(b, a, [0.064, 0, 0.057, hub - 0.003], [0.139, 0.014, 0.054, 0.114], 0.003, 2)
       blade(b, a, [0.139, 0.001, 0.028, 0.114], [end, -0.042, 0.029, x], 0.006, 3)
       blade(b, a, [0.139, 0.028, 0.026, 0.114], [end, 0.097, 0.054, x], 0.011, 3)
+    } else if (m === 3) {
+      // Twelve straight spokes and a thick rim protector on the rally wheel.
+      blade(b, a, [0.063, 0, 0.029, hub - 0.003], [end, 0, 0.021, x], 0.012, 3)
+    } else if (m === 4) {
+      // A recessed split five-spoke. Both shoulders meet the polished lip.
+      blade(b, a, [0.064, 0, 0.063, hub - 0.004], [0.129, 0, 0.066, x - 0.003], 0.005, 2)
+      for (const d of [-1, 1])
+        blade(b, a, [0.129, d * 0.0165, 0.033, x - 0.003], [end, d * 0.062, 0.045, x], 0.011, 3)
+    } else if (m === 5) {
+      // A swept turbine vane and a slim trailing brace feed the brake disc.
+      blade(b, a, [0.062, 0, 0.047, hub - 0.003], [end, 0.091, 0.066, x], 0.014, 5)
+      blade(b, a, [0.092, -0.004, 0.018, hub + 0.011], [end, -0.046, 0.02, x - 0.003], 0.009, 4)
     } else {
       blade(b, a, [0.064, 0, 0.056, hub - 0.003], [end, 0, 0.083, x], 0.017, 5)
       // Exposed hardware inside the polished lip of the split rim.
@@ -145,10 +160,10 @@ function center(b: Batch, m: number) {
   band(b, discX + 0.013, 0.08, x - 0.008, 0.074, graphite, 36)
   band(b, x - 0.008, 0.074, x, 0.068, enamel, 36)
   band(b, x, 0.068, x, 0.03, enamel, 36)
-  if (m === 1) {
-    // Single centre lock on the hypercar.
+  const lock = m === 1 || m === 5
+  if (lock) {
     b.tube([x, 0, 0], [x + 0.01, 0, 0], 0.052, graphite, 6, 0.047)
-    b.ring([x + 0.011, 0, 0], 0.034, 0.03, [0xdb8b21, 5], 24, 'x')
+    b.ring([x + 0.011, 0, 0], 0.034, 0.03, [m === 5 ? 0x28edff : 0xdb8b21, 5], 24, 'x')
   } else {
     for (let i = 0; i < 5; i++) {
       const a = (TAU * (i + 0.5)) / 5
@@ -156,8 +171,8 @@ function center(b: Batch, m: number) {
       b.tube(polar(x + 0.001, 0.051, a), polar(x + 0.008, 0.051, a), 0.009, alloy, 6, 0.008)
     }
   }
-  const cap = x + (m === 1 ? 0.012 : 0.005)
-  band(b, m === 1 ? cap - 0.002 : x, 0.03, cap, 0.025, alloy, 36)
+  const cap = x + (lock ? 0.012 : 0.005)
+  band(b, lock ? cap - 0.002 : x, 0.03, cap, 0.025, alloy, 36)
   disc(b, [cap, 0, 0], 0.025, shadow, 36)
   for (const d of [-1, 1]) {
     const p = (u: number, v: number): V => [cap + 0.001, 0.021 * v, 0.005 * d - 0.01 * v + 0.006 * u]

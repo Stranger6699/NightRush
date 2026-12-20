@@ -9,6 +9,9 @@ const upholstery = [
   { side: 0x283248, pad: 0x1f2634, welt: 0x346987, thread: 0x76c6df, back: 0x191e28 },
   { side: 0x312832, pad: 0x211d26, welt: 0x9e3027, thread: 0xfe653d, back: 0x292832 },
   { side: 0x57352f, pad: 0x462a27, welt: 0x956548, thread: 0xe0b887, back: 0x352127 },
+  { side: 0x263b3c, pad: 0x162328, welt: 0x157861, thread: 0x6ffac9, back: 0x141e22 },
+  { side: 0x663d2f, pad: 0x422920, welt: 0xb15b27, thread: 0xffb477, back: 0x342021 },
+  { side: 0x302943, pad: 0x211f30, welt: 0x7154b2, thread: 0xc4a8ff, back: 0x1a1925 },
 ]
 
 type Point = (u: number, v: number, lift?: number) => V
@@ -20,17 +23,18 @@ function trim(b: Batch, model: number, point: Point) {
   const edge = (v: number) => {
     const neck = smooth(0.52, 0.76, v)
     const taper = smooth(0.895, 0.995, v)
-    if (model === 1) return 0.128 + 0.042 * neck - 0.036 * taper
+    if (model === 1 || model === 5) return 0.128 + 0.042 * neck - 0.036 * taper
+    if (model === 3) return 0.15 + 0.007 * neck - 0.023 * taper
     return 0.137 + 0.018 * neck - 0.025 * taper
   }
-  const width = model === 1 ? 0.014 : model === 2 ? 0.005 : 0.008
+  const width = [0.008, 0.014, 0.005, 0.011, 0.006, 0.012][model]
   // Match the panel samples exactly at each joint and concentrate more
   // of the rings around the rounded upper corners nearest the camera.
   const along = (v: number) => v * (1.41 - 0.41 * v)
   const roll = (v: number, lift: number) => mix(lift, -0.0005, smooth(0.966, 1, v))
   const pad = (u: number, v: number, lift = 0) =>
     point(0.75 + (edge(v) - width) * u, v, roll(v, 0.002 + lift + 0.001 * (1 - u * u)))
-  b.grid(20, 40, (u, v) => pad(2 * u - 1, along(v)), [hide.pad, model === 2 ? 15 : 24])
+  b.grid(20, 40, (u, v) => pad(2 * u - 1, along(v)), [hide.pad, model === 2 || model === 4 ? 15 : 24])
   for (const d of [-1, 1]) {
     const seam = (u: number, v: number, lift: number) => point(0.75 + d * (edge(v) + u), v, lift)
     // The side bolster rolls into a thin hard shell along the back edge.
@@ -87,6 +91,28 @@ function trim(b: Batch, model: number, point: Point) {
           [0x855541, 15]
         )
       }
+  } else if (model === 4) {
+    // The S9's padded ribs run across the seat back, in line with its dash.
+    for (let i = 0; i < 8; i++) {
+      const seam = 0.658 + 0.038 * i
+      b.grid(20, 3, (u, v) => pad(1.88 * u - 0.94, seam + 0.032 * v, 0.0016 * Math.sin(v * Math.PI) + 0.0007), [
+        hide.side,
+        15,
+      ])
+    }
+  } else if (model === 3 || model === 5) {
+    // Narrow woven rally stripes or a pair of outward swept shoulder seams.
+    for (const d of [-1, 1]) {
+      b.grid(
+        2,
+        24,
+        (u, v) => {
+          const x = model === 3 ? 0.058 + 0.109 * u : 0.16 + 0.037 * u + 0.59 * v ** 2
+          return pad(d * x, 0.638 + 0.312 * v, 0.0014)
+        },
+        [hide.welt, 15]
+      )
+    }
   }
 }
 
@@ -95,7 +121,7 @@ function trim(b: Batch, model: number, point: Point) {
 function seatBelt(b: Batch, model: number, d: number, anchor: V, eye: V) {
   const x = d * 0.35 - eye[0]
   const floor = floorHeight - eye[1]
-  const webbing: Surface = [[0x1d2330, 0x80251c, 0x302423][model], 15]
+  const webbing: Surface = [[0x1d2330, 0x80251c, 0x302423, 0x147461, 0x47251a, 0x70439a][model], 15]
   const strap = (from: V, to: V, start: V, end: V) => {
     const point = (u: number, v: number): V => {
       const w = unit([mix(start[0], end[0], v), mix(start[1], end[1], v), mix(start[2], end[2], v)])
@@ -114,7 +140,7 @@ function seatBelt(b: Batch, model: number, d: number, anchor: V, eye: V) {
   b.tube(anchor, [top[0], anchor[1], anchor[2]], 0.009, steel, 12)
   b.box(...top, 0.009, 0.008, 0.057, steel)
   const foot: V = [x + d * 0.253, floor + 0.078, 0.033]
-  const latch: V = [x - d * 0.213, floor + (model === 1 ? 0.22 : 0.27), -0.075]
+  const latch: V = [x - d * 0.213, floor + (model === 1 || model === 5 ? 0.22 : 0.27), -0.075]
   b.box(...foot, 0.018, 0.037, 0.061, black)
   b.beam([x - d * 0.184, floor + 0.098, 0.02], latch, 0.017, 0.031, black)
   b.box(...latch, 0.024, 0.054, 0.049, 0x303039)
@@ -143,7 +169,7 @@ function seatBelt(b: Batch, model: number, d: number, anchor: V, eye: V) {
 function bucket(b: Batch, model: number, seat: ReturnType<typeof seatProfile>, eye: V) {
   const point: Point = (u, v, lift = 0) => sub(seat.point(u, v, lift), eye)
   const hide = upholstery[model]
-  const shell: Surface = [hide.back, model === 1 ? 2 : 15]
+  const shell: Surface = [hide.back, model === 1 || model === 5 ? 2 : 15]
   const crown = sub(seat.crown, eye)
   const cap = (u: number, v: number): V => {
     const p = point(u, 1)
@@ -157,7 +183,7 @@ function bucket(b: Batch, model: number, seat: ReturnType<typeof seatProfile>, e
   // Lower back, side bolsters, seat pan and runners continue into the
   // footwell below the glass line, where the exterior mesh stops.
   const floor = floorHeight - eye[1],
-    base = floor + (model === 1 ? 0.133 : 0.183)
+    base = floor + (model === 1 || model === 5 ? 0.133 : 0.183)
   const x = seat.x - eye[0]
   b.grid(
     48,
@@ -173,7 +199,7 @@ function bucket(b: Batch, model: number, seat: ReturnType<typeof seatProfile>, e
     const h = base + 0.06 * t ** 6 + 0.027 * v
     return [x + 0.211 * t, mix(h, floor + 0.095, drop), 0.097 - 0.473 * v - 0.034 * t * t]
   }
-  b.grid(16, 6, cushion, [hide.pad, model === 2 ? 15 : 24])
+  b.grid(16, 6, cushion, [hide.pad, model === 2 || model === 4 ? 15 : 24])
   for (const side of [0, 1]) {
     b.grid(16, 1, (u, v) => cushion(u, side, v), [hide.side, 15])
     b.grid(6, 1, (u, v) => cushion(side, u, v), shell)

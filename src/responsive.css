@@ -98,12 +98,7 @@
 }
 @media (max-width: 960px) {
   .car-tab {
-    padding: 0 1.7vw;
     font-size: max(11px, calc(16 * var(--u)));
-    gap: 0.62em;
-  }
-  .car-tab small {
-    display: none;
   }
   .viewer-controls {
     padding: 0 0 0 0.73em;
@@ -802,6 +797,9 @@
   }
 }
 @media (max-width: 399px) and (min-aspect-ratio: 27/25) {
+  .garage-bottom .action svg {
+    display: none;
+  }
   .hud.touch {
     --pedal-width: clamp(44px, 14vw, 54px);
   }
@@ -1015,18 +1013,16 @@
     width: min(96%, 580px);
   }
   .car-tabs {
+    flex: none;
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 5px;
   }
-  .car-tabs .icon-button,
-  .car-tab small {
+  .car-tabs .icon-button {
     display: none;
   }
   .car-tab {
-    justify-content: center;
-    font-size: clamp(11px, 3vw, 15px);
-    padding: 0 2px;
+    font-size: clamp(12px, 3vw, 15px);
     height: clamp(37px, 5.1vh, 48px);
   }
   .garage-bottom .action {
@@ -2557,16 +2553,6 @@
     margin-left: 0;
   }
 }
-@media (min-width: 440px) and (max-width: 795px) and (min-aspect-ratio: 27/25) and (max-height: 520px) {
-  .event-screen.dream-event .event-img {
-    left: 35%;
-    top: 38%;
-    height: min(76vh, 42vw);
-    mask-image:
-      linear-gradient(90deg, transparent, black 24%), linear-gradient(transparent, black 15% 84%, transparent);
-    mask-composite: intersect;
-  }
-}
 @media (min-width: 440px) and (min-aspect-ratio: 27/25) and (max-height: 565px) {
   .event-screen.dream-event .event-summary {
     width: min(60vw, 450px);
@@ -2663,15 +2649,6 @@
     font-size: 11px;
     line-height: 1;
     letter-spacing: 0;
-  }
-  .event-screen.dream-event .event-img {
-    left: 48%;
-    height: 29vw;
-    top: 2%;
-    transform: none;
-  }
-  .event-screen.dream-event:before {
-    background: linear-gradient(90deg, #070b15 43%, transparent 66%), linear-gradient(transparent 20%, #070b15 42%);
   }
 }
 @container dream-setup (max-height: 190px) {

@@ -13,6 +13,26 @@ function start(mode: Mode, course = 0, model = 0, difficulty = 1) {
 const fullGas = { ...idleInput(), gas: 1 }
 const boost = { ...fullGas, nitro: true }
 
+test('the S9 launches quickest, the RS holds a tight line and the LM gains grip at speed', () => {
+  const launch = (model: number) => {
+    const race = start('time', 0, model)
+    for (let i = 0; i < 2 / STEP; i++) race.step(fullGas, 0)
+    return race.player.speed
+  }
+  const turn = (model: number, speed: number, handbrake = false) => {
+    const race = start('time', 0, model)
+    race.player.speed = speed
+    for (let i = 0; i < 24; i++) race.step({ ...fullGas, steer: 1, handbrake }, 0)
+    return race.player
+  }
+  const speeds = cars.map((_, model) => launch(model))
+  assert.equal(speeds[4], Math.max(...speeds))
+  assert.ok(turn(3, 35).yawRate > turn(0, 35).yawRate)
+  assert.ok(turn(3, 35, true).slip < turn(2, 35, true).slip)
+  assert.ok(turn(5, 35).yawRate < turn(0, 35).yawRate)
+  assert.ok(turn(5, 82).yawRate > turn(0, 82).yawRate)
+})
+
 test('steering taps change lanes, self-centre and accept a quick countersteer', () => {
   const offsets: number[] = []
   for (const assist of [1, 2]) {

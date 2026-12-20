@@ -12,7 +12,7 @@ const docs = process.argv.includes('--docs')
 const course = Number(process.argv.find(arg => arg.startsWith('--course='))?.split('=')[1] ?? 0)
 if (!Number.isInteger(course) || course < 0 || course > 3) throw Error('Use --course=0, 1, 2 or 3')
 const model = Number(process.argv.find(arg => arg.startsWith('--car='))?.split('=')[1] ?? 0)
-if (!Number.isInteger(model) || model < 0 || model > 2) throw Error('Use --car=0, 1 or 2')
+if (!Number.isInteger(model) || model < 0) throw Error('Use a zero-based car index')
 const stills = english
   ? ['pursuit', 'replay-wall']
   : ['pursuit', 'replay-wall', 'broken', 'replay-ceiling', 'clean']
@@ -232,13 +232,21 @@ try {
     })
     assert.ok(Math.abs(((actual - degrees + 540) % 360) - 180) < 7, `Driving roll ${actual}°, expected ${degrees}°`)
   }
+  assert.ok(model < (await page.locator('.car-dots i').count()), 'Unknown garage slot')
   for (let i = 0; i < model; i++) await click('下一辆赛车', 'Next car')
   const selectedCar = async selector => (await page.locator(selector).innerText()).replace(/\s/g, '')
   const homeCar = await selectedCar('.quick-details')
   assert.equal(await page.evaluate(() => game.profile.car), model)
   await click('开始竞速', 'Race')
   assert.equal(await selectedCar('.event-car'), homeCar)
+  const pictures = () =>
+    page.evaluate(() => ({
+      background: document.querySelector('.event-img').style.backgroundImage,
+      thumbnails: Array.from(document.querySelectorAll('.track-button img'), img => img.getAttribute('src')),
+    }))
+  const circuit = await pictures()
   await click('梦境赛车', 'Dream Race')
+  assert.deepEqual(await pictures(), circuit)
   assert.equal(await selectedCar('.event-car'), homeCar)
   assert.equal(await page.locator('.dream-cars, .dream-stages button').count(), 0)
   assert.equal(await page.locator('.dream-stages > div').count(), 3)
@@ -249,7 +257,9 @@ try {
   await maps.nth(course).click()
   assert.equal(await maps.nth(course).getAttribute('aria-pressed'), 'true')
   const background = await page.locator('.dream-event .event-img').evaluate(el => el.style.backgroundImage)
-  assert.ok(background.includes(`/covers/dream-${course}-${model}.webp`))
+  assert.ok(background.includes(`/covers/track-${course}.webp`))
+  assert.ok(background.includes(circuit.thumbnails[course]))
+  await maps.evaluateAll(buttons => Promise.all(buttons.map(button => button.querySelector('img').decode())))
   const levels = page.locator('.dream-event .option-buttons button')
   assert.equal(await levels.count(), 3)
   assert.equal(await levels.nth(2).getAttribute('aria-pressed'), 'true')

@@ -2,14 +2,13 @@
 
 简体中文 · [English](ART.en.md) · [返回游戏主页](../README.md)
 
-## V1.2.2 梦境赛车
+## 赛道封面与梦境赛车
 
-选赛页按赛道和首页车型显示封面。进入比赛后，车辆使用车库里的涂装。[四条赛道的实跑画面](DREAM-RACE.md)展示了上墙、倒挂和末圈断口。
+同一条赛道在所有模式中共用一张封面，切换车型时封面不变。进入比赛后，车辆使用车库里的涂装。[四条赛道的实跑画面](DREAM-RACE.md)展示了上墙、倒挂和末圈断口。
 
 | 命令 | 输出到 `.qa/covers/` 的预览 | 使用位置 |
 | --- | --- | --- |
-| `node scripts/covers.mjs --dream` | `dream.webp`、`dream-1.webp` 至 `dream-3.webp` | `public/covers/` 的四张赛道缩略图 |
-| `node scripts/covers.mjs --dream-field` | `dream-{赛道编号}-{车型编号}.webp`，共 12 张 | `public/covers/` 的六车竞赛背景 |
+| `node scripts/covers.mjs` | `track-0.webp` 至 `track-3.webp` | `public/covers/` 的赛道背景和缩略图 |
 | `node scripts/covers.mjs --dream-guide` | `dream-guide-1.webp` 至 `dream-guide-3.webp` | `docs/screens/` 的末圈路标 |
 
 ## V1.2.0 赛道实景
