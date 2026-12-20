@@ -155,9 +155,9 @@ const highlights = [
 .dream-results {
   --mint: #55ffdb;
   --space: clamp(7px, 1.75vh, 24px);
-  padding: var(--edge) max(5vw, var(--gutter));
+  --results-side: 5vw;
   display: flex;
-  align-items: center;
+  align-items: safe center;
   background:
     linear-gradient(90deg, #060a18f7 5%, #080e21e9 26%, #04091cb3 42%, transparent 65%),
     linear-gradient(0deg, #030821a1, transparent 26%);
@@ -318,6 +318,9 @@ const highlights = [
   text-align: center;
   padding-bottom: var(--space);
 }
+.dream-splits > div {
+  container: split / inline-size;
+}
 .dream-splits dt {
   justify-content: center;
   gap: 0.35em;
@@ -358,7 +361,7 @@ const highlights = [
 .dream-review button {
   font-size: 0.95em;
   color: var(--ice);
-  min-height: 2.72em;
+  min-height: max(44px, 2.72em);
 }
 .dream-review button:hover {
   color: white;
@@ -367,6 +370,7 @@ const highlights = [
   background: linear-gradient(125deg, #202c53ed, #151e36d9);
   border-bottom: 2px solid #7690dd78;
   padding: 0.63em 0.14em;
+  min-height: 46px;
   font-weight: 720;
   display: grid;
   justify-content: center;
@@ -396,6 +400,7 @@ const highlights = [
 }
 .dream-actions .action {
   gap: 0.43em;
+  min-height: 46px;
   padding: 0;
   font-size: 1.03em;
 }
@@ -406,7 +411,7 @@ const highlights = [
   width: min(26vw, 44vh, 580px);
   aspect-ratio: 4.2;
   top: var(--edge);
-  right: max(5vw, var(--gutter));
+  right: var(--results-right);
   overflow: hidden;
   border: clamp(3px, 0.48vw, 8px) solid #111627;
   border-radius: 9% 9% 15% 15% / 24% 24% 42% 46%;
@@ -439,71 +444,25 @@ const highlights = [
   transform: perspective(240px) rotateY(11deg) rotate(178deg);
   filter: drop-shadow(0 0 7px #47beffcb);
 }
-@media (max-width: 1040px), (max-height: 565px) {
+@media (max-width: 1100px), (max-height: 650px) {
+  .dream-results {
+    --results-side: 3vw;
+  }
   .dream-print {
-    width: min(50vw, 455px);
-    font-size: clamp(11px, 1.55vw, 13px);
+    width: min(49vw, 505px);
+    font-size: clamp(13px, 1.55vw, 15px);
   }
   .dream-finish:lang(en),
   .dream-actions:lang(en) .action {
     letter-spacing: 0;
   }
-}
-@media (max-height: 540px) {
-  .dream-poster {
-    padding: 0.56em 0.9em;
-    clip-path: var(--corners);
-  }
-  .dream-score {
-    margin: 0.36em 0;
-  }
-  .dream-splits dd {
-    font-size: 1em;
-  }
-  .dream-routes {
-    padding-block: 0.47em;
-  }
-  .dream-review {
-    margin-top: 0.1em;
-  }
-  .dream-highlights button {
-    padding: 0.37em 0;
-  }
-  .dream-actions .action {
-    height: 37px;
-  }
-}
-@media (max-height: 460px) {
-  .dream-results {
-    --space: 4px;
-    padding-block: max(4px, env(safe-area-inset-top)) max(4px, env(safe-area-inset-bottom));
-  }
-  .dream-print {
-    font-size: clamp(11px, 2.88vh, 13px);
-  }
-  .dream-order header {
-    margin-bottom: 0.25em;
-  }
-  .dream-standings li {
-    padding-block: 0.1em;
-    line-height: 1.2;
-  }
-  .dream-splits dt svg {
-    height: 1.7em;
-    width: 1.7em;
-  }
-  .dream-review button {
-    min-height: 2.45em;
-  }
-  .dream-actions {
-    margin-top: 0.6em;
-  }
-}
-@media (max-width: 765px), (max-height: 380px) {
   .dream-highlights:lang(en) span,
-  .dream-splits:lang(en) dt {
-    font: 700 1.12em var(--condensed);
+  .dream-splits:lang(en) dt,
+  .dream-actions:lang(en) .action {
+    font: 700 1.17em var(--condensed);
   }
+}
+@media (max-width: 900px), (max-height: 670px) {
   .dream-actions .action svg {
     display: none;
   }
@@ -512,113 +471,349 @@ const highlights = [
   .dream-highlights,
   .dream-actions,
   .dream-splits {
-    gap: 0.35em;
+    gap: 0.4em;
+  }
+}
+@media (min-aspect-ratio: 27/25) and (max-height: 650px), (min-aspect-ratio: 27/25) and (max-width: 910px) {
+  /* Keep the score, standings and split times in one column. Replays have
+     their own controls beside the car, separate from retry/leave actions. */
+  .dream-results {
+    --results-side: 2.65vw;
+    --results-top: max(2.6vh, env(safe-area-inset-top));
+    --results-bottom: max(2.6vh, env(safe-area-inset-bottom));
+    --dream-tap: clamp(46px, 14vh, 64px);
+    --space: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+    grid-template-areas:
+      'poster replay'
+      'standings .'
+      'splits .'
+      'routes highlights'
+      'actions clips';
+    align-content: space-between;
+    column-gap: clamp(10px, 2.5vw, 42px);
+    row-gap: 4px;
+    font-size: clamp(14px, min(1.88vw, 3.85vh), 20px);
+    background:
+      linear-gradient(90deg, #040919f9, #070d21e8 30%, #050b21ac 49%, #0409160d 69%),
+      linear-gradient(0deg, #03071bf5, transparent 32%, transparent 80%, #03071b99);
+  }
+  .dream-print,
+  .dream-review {
+    display: contents;
+  }
+  .dream-print {
+    font-size: inherit;
+  }
+  .dream-poster {
+    grid-area: poster;
+    padding: 0.45em 0.75em;
+    clip-path: var(--corners);
+  }
+  .dream-order {
+    grid-area: standings;
+  }
+  .dream-order header {
+    margin-bottom: 0.22em;
+  }
+  .dream-standings {
+    gap: 3px 7px;
+  }
+  .dream-standings li {
+    padding: 0.18em 0.48em;
+    line-height: 1.28;
+    font-size: 1em;
+  }
+  .dream-standings small {
+    font-size: 0.91em;
+  }
+  .dream-position,
+  .dream-score b {
+    font-size: clamp(23px, min(9cqi, 8.1vh), 52px);
+  }
+  .dream-score {
+    margin: 0.3em 0;
+  }
+  .dream-score img {
+    width: 24%;
+  }
+  .dream-splits {
+    grid-area: splits;
+  }
+  .dream-splits dt svg {
+    width: 1.74em;
+    height: 1.74em;
+  }
+  .dream-splits dd {
+    font-size: 1em;
+    margin-top: 0.1em;
+  }
+  .dream-routes {
+    grid-area: routes;
+    padding-block: 0.42em;
+  }
+  .dream-routes > div {
+    gap: 0.34em;
+  }
+  .dream-actions {
+    grid-area: actions;
+  }
+  .dream-review h2 {
+    grid-area: highlights;
+    justify-self: start;
+    padding: 0.15em 0.55em;
+    background: #080f25b8;
+    color: var(--ice);
+    border-left: 3px solid;
+  }
+  .dream-review .text-button {
+    grid-area: replay;
+    justify-self: end;
+    align-self: start;
+    min-height: var(--dream-tap);
+    padding-inline: 1em;
+    background: #0b1429e6;
+    border: 1px solid #a5c4f672;
+    font-size: 1em;
+  }
+  .dream-mirror {
+    grid-area: replay;
+    position: relative;
+    inset: auto;
+    justify-self: start;
+    align-self: start;
+    margin: 0.3em 0 0 0.2em;
+    width: min(52%, 52vh);
+  }
+  .dream-highlights {
+    grid-area: clips;
+  }
+  .dream-highlights button,
+  .dream-actions .action {
+    height: var(--dream-tap);
+    min-height: var(--dream-tap);
+    padding: 0.2em 0;
+  }
+  .dream-highlights button {
+    align-content: center;
+    gap: 0.15em;
+    background: linear-gradient(130deg, #203565f7, #111c36fa);
+  }
+  .dream-highlights small {
+    font-size: 0.85em;
+  }
+  .dream-highlights span {
+    gap: 0.28em;
+  }
+  .dream-finish:lang(en),
+  .dream-note:lang(en),
+  .dream-routes:lang(en) {
+    font: 700 1.08em var(--condensed);
+  }
+  .dream-mirror {
+    max-width: 350px;
+  }
+}
+@media (min-aspect-ratio: 27/25) and (max-height: 460px) {
+  .dream-score small {
+    display: none;
+  }
+  .dream-poster {
+    padding-block: 0.37em;
+  }
+  .dream-score {
+    margin: 0.19em 0;
+  }
+  .dream-standings li {
+    padding-block: 0.12em;
+  }
+  .dream-splits dt svg {
+    width: 1.53em;
+    height: 1.53em;
+  }
+}
+@media (min-aspect-ratio: 27/25) and (max-height: 362px) {
+  .dream-results {
+    --dream-tap: clamp(44px, 13.35vh, 48px);
+    --results-top: max(5px, env(safe-area-inset-top));
+    --results-bottom: max(5px, env(safe-area-inset-bottom));
+    row-gap: 3px;
+  }
+  .dream-score {
+    margin: 0.15em 0;
+  }
+  .dream-score img {
+    width: 22%;
+  }
+  .dream-routes {
+    padding-block: 0.27em;
+  }
+  .dream-standings li {
+    padding-block: 0.09em;
+  }
+}
+@media (min-aspect-ratio: 27/25) and (max-height: 335px) {
+  .dream-results {
+    font-size: 13px;
+  }
+  .dream-splits dt svg {
+    height: 1.38em;
+    width: 1.38em;
+  }
+  .dream-standings {
+    row-gap: 2px;
+  }
+  .dream-review h2 {
+    line-height: 1.25;
+  }
+  .dream-routes {
+    padding-block: 0.2em;
+  }
+}
+@media (max-width: 735px) {
+  .dream-standings li {
+    gap: 0.42em;
+    padding-inline: 0.34em;
+  }
+  .dream-standings small {
+    font-size: 0.85em;
+  }
+  .dream-standings:lang(en) small {
+    font: 700 14px var(--condensed);
+    font-variant-numeric: tabular-nums;
+  }
+  .dream-standings:lang(en) span {
+    font: 700 15px var(--condensed);
+  }
+  .dream-highlights:lang(en) span {
+    font-size: clamp(13px, 2.17vw, 15px);
+    line-height: 1.05;
+  }
+  .dream-splits dt {
+    gap: 0.2em;
+  }
+  .dream-finish,
+  .dream-splits,
+  .dream-note,
+  .dream-actions {
+    gap: 0.3em;
+  }
+  .dream-highlights svg {
+    display: none;
+  }
+  .dream-actions .action {
+    letter-spacing: 0;
+  }
+  .dream-mirror {
+    width: 45%;
+  }
+  .dream-review .text-button {
+    padding-inline: 0.65em;
+  }
+  .dream-routes {
+    gap: 0.14em;
+  }
+}
+@media (max-width: 620px) {
+  .dream-highlights {
+    gap: 3px;
+  }
+  .dream-highlights small {
+    font-size: 11px;
+  }
+  .dream-actions:lang(en) .action {
+    font-size: 15px;
+  }
+  .dream-routes {
+    font-size: 0.94em;
+  }
+  .dream-standings li {
+    padding-inline: 0.26em;
+    gap: 0.3em;
+  }
+  .dream-standings b {
+    font-size: 0.95em;
   }
 }
 @media (max-aspect-ratio: 27/25) {
   .dream-results {
-    padding: var(--edge) var(--gutter) max(var(--edge), env(safe-area-inset-bottom));
+    --space: clamp(6px, 1.6vh, 18px);
+    --results-side: var(--gutter);
     justify-content: center;
-    align-items: flex-end;
-    background: linear-gradient(0deg, #05091b 7%, #060c21e8 46%, #070c218a 61%, transparent 75%);
+    align-items: safe flex-end;
+    background: linear-gradient(0deg, #05091b 7%, #060c21eb 52%, #070c218a 67%, transparent 78%);
   }
   .dream-print {
     width: min(100%, 538px);
-    font-size: clamp(11px, min(3.24vw, 1.72vh), 16px);
+    font-size: clamp(13px, min(3.52vw, 1.78vh), 17px);
+    padding-top: calc(9vh + 12px);
   }
   .dream-mirror {
     width: min(46vw, 29vh);
-    right: var(--gutter);
+  }
+  .dream-poster {
+    padding: 0.69em 0.8em;
+  }
+  .dream-order header {
+    margin-bottom: 0.25em;
+  }
+  .dream-score {
+    margin: 0.45em 0;
+  }
+  .dream-splits dd {
+    font-size: 1.05em;
+  }
+  .dream-routes {
+    padding-block: 0.55em;
+  }
+  .dream-splits dt svg {
+    height: 1.8em;
+    width: 1.8em;
   }
 }
-@media (max-width: 640px) and (min-aspect-ratio: 27/25) {
-  .dream-print {
-    width: min(86%, 321px);
-  }
-}
-@media (max-height: 370px) {
-  .dream-print {
-    font-size: 11px;
-  }
-  .dream-finish,
-  .dream-note {
-    line-height: 1.2;
+@media (max-aspect-ratio: 27/25) and (max-height: 730px) {
+  .dream-results {
+    --space: 6px;
   }
   .dream-score small {
     display: none;
   }
-  .dream-highlights small {
-    display: none;
-  }
-  .dream-highlights button {
-    min-height: 30px;
-  }
-  .dream-actions {
-    margin-top: 0.64em;
-  }
-}
-@media (max-width: 500px) and (min-aspect-ratio: 27/25) and (max-height: 405px) {
-  .dream-results {
-    background: #060a18b8;
-  }
-  .dream-mirror {
-    display: none;
-  }
-}
-@media (max-height: 335px) {
-  .dream-order header,
-  .dream-standings small {
-    display: none;
-  }
-  .dream-standings {
-    grid-template: repeat(2, auto) / repeat(3, minmax(0, 1fr));
-    grid-auto-flow: row;
-    column-gap: 0.32em;
-  }
   .dream-standings li {
-    padding-inline: 0.5em;
+    line-height: 1.2;
+  }
+  .dream-poster {
+    padding-block: 0.49em;
+  }
+  .dream-score {
+    margin: 0.32em 0;
+  }
+  .dream-review {
+    margin: 0;
   }
 }
-@media (max-height: 310px), (max-aspect-ratio: 27/25) and (max-height: 520px) {
-  .dream-results {
-    overflow: auto;
-    align-items: safe center;
-    background: #090e21c9;
-  }
-  .dream-print {
-    width: min(100%, 440px);
-  }
-  .dream-mirror {
+@media (min-aspect-ratio: 27/25) and (max-height: 310px) {
+  .dream-order header {
     display: none;
-  }
-}
-@media (max-height: 310px) {
-  .dream-results {
-    --space: 3px;
-    padding-block: 2px;
   }
   .dream-splits dt svg {
     display: none;
   }
   .dream-poster {
-    padding-block: 3px;
+    padding-block: 0.22em;
   }
-  .dream-review button {
-    min-height: 24px;
-  }
-  .dream-actions .action {
-    height: 33px;
+  .dream-standings li {
+    padding-block: 0;
   }
 }
-@media (max-height: 265px) {
-  .dream-finish {
+@container split (max-width:128px) {
+  .dream-splits:lang(en) dt svg {
     display: none;
   }
-  .dream-highlights button {
-    min-height: 25px;
-  }
-  .dream-routes {
-    padding-block: 3px;
+}
+@container split (max-width:103px) {
+  .dream-splits:lang(en) dt b {
+    display: none;
   }
 }
 </style>

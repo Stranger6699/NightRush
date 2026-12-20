@@ -1,5 +1,6 @@
-import { PROTOCOL, RULES, parseClient, type Action, type ErrorCode, type ServerMessage } from '../src/net/protocol'
-import { RaceRoom, type Peer, type Seat } from './room'
+import { PROTOCOL, RULES, parseClient, type Action, type ServerMessage } from '../src/net/protocol'
+import { RaceRoom, Seat, type Peer, type RoomError } from './room'
+import { supportedVersions, type ClientVersion } from './versions'
 
 export function randomRoomCode() {
   // Draw 20 random bits and reject the excess values to keep all six-digit codes equally likely.
@@ -50,11 +51,18 @@ export class Lobby {
     return peer
   }
 
+  negotiate(protocol: number, rules: string) {
+    // A device-hosted LAN room advertises only its own version over UDP.
+    if (this.hosted && (protocol !== PROTOCOL || rules !== RULES)) return
+    return supportedVersions.find(v => v.protocol === protocol && v.rules === rules)
+  }
+
   enter(
     action: Extract<Action, { type: 'create' | 'join' | 'resume' }>,
+    version: ClientVersion,
     address: string,
     now: number
-  ): Seat | ErrorCode {
+  ): Seat | RoomError {
     const quota = this.quota(address, now)
     if (action.type === 'create') {
       if (this.hosted && (this.created || address !== this.hosted.owner)) return 'forbidden'
@@ -63,22 +71,24 @@ export class Lobby {
       let code = this.hosted?.code ?? randomRoomCode()
       while (this.rooms.has(code)) code = randomRoomCode()
       const room = new RaceRoom(code, now)
+      const owner = room.add(action.name, action.car, version)
+      if (!(owner instanceof Seat)) return owner
       this.created = true
       this.rooms.set(code, room)
-      return room.add(action.name, action.car)
+      return owner
     }
     if (++quota.joins > 30) return 'rate'
     if (action.type === 'join') {
       const room = this.rooms.get(action.code)
       room?.advance(now)
       if (!room || room.empty) return 'notFound'
-      return room.add(action.name, action.car)
+      return room.add(action.name, action.car, version)
     }
     for (const room of this.rooms.values()) {
       const seat = room.find(action.token)
       if (!seat) continue
       room.advance(now)
-      if (seat.token === action.token) return seat
+      if (seat.token === action.token) return seat.version === version ? seat : 'incompatible'
     }
     return 'expired'
   }
@@ -100,12 +110,12 @@ export class Lobby {
 class Connection implements Peer {
   private seat?: Seat
   private ping = 0
-  private compatible = false
+  private version?: ClientVersion
   private closed = false
   private windowEnd = 0
   private messages = 0
   private actions = 0
-  private readonly recent = new Map<string, { type: Action['type']; error?: ErrorCode; playerId?: string }>()
+  private readonly recent = new Map<string, { type: Action['type']; error?: RoomError; playerId?: string }>()
   private timeout: number
 
   constructor(
@@ -144,9 +154,9 @@ class Connection implements Peer {
     if (terminate) this.close()
   }
 
-  private error(code: ErrorCode, requestId?: string) {
-    if (code === 'stale' && requestId && this.seat) this.seat.room.reply(this.seat)
-    this.send({ type: 'error', code, requestId })
+  private error(error: RoomError, requestId?: string) {
+    if (error === 'stale' && requestId && this.seat) this.seat.room.reply(this.seat)
+    this.send({ type: 'error', requestId, ...(typeof error === 'string' ? { code: error } : error) })
   }
 
   receive(raw: string) {
@@ -160,12 +170,13 @@ class Connection implements Peer {
     const msg = parseClient(raw)
     if (!msg) return this.error('invalid')
     if (msg.type === 'hello') {
-      if (msg.protocol !== PROTOCOL || msg.rules !== RULES) return this.error('incompatible')
-      this.compatible = true
+      const version = this.lobby.negotiate(msg.protocol, msg.rules)
+      if (!version || (this.version && version !== this.version)) return this.error('incompatible')
+      this.version = version
       this.timeout = now + 10_000
-      return this.send({ type: 'hello', protocol: PROTOCOL, rules: RULES, name: this.lobby.name, now })
+      return this.send({ ...msg, name: this.lobby.name, now })
     }
-    if (!this.compatible) return this.error('incompatible')
+    if (!this.version) return this.error('incompatible')
     this.timeout = now + 10_000
     if (msg.type === 'ping') {
       this.ping = Math.round(msg.ping)
@@ -190,17 +201,17 @@ class Connection implements Peer {
       else this.send({ type: 'left', requestId })
       return
     }
-    const error = this.handle(msg, requestId, now)
+    const error = this.handle(msg, requestId, now, this.version)
     this.recent.set(requestId, { type: msg.type, error, playerId: this.seat?.member.playerId })
     if (this.recent.size > 256) this.recent.delete(this.recent.keys().next().value!)
     if (error) this.error(error, requestId)
   }
 
-  private handle(msg: Action, requestId: string, now: number): ErrorCode | undefined {
+  private handle(msg: Action, requestId: string, now: number, version: ClientVersion): RoomError | undefined {
     if (msg.type === 'join' || msg.type === 'create' || msg.type === 'resume') {
       if (this.seat) return 'phase'
-      const result = this.lobby.enter(msg, this.address, now)
-      if (typeof result === 'string') return result
+      const result = this.lobby.enter(msg, version, this.address, now)
+      if (!(result instanceof Seat)) return result
       this.seat = result
       result.member.ping = this.ping
       result.room.bind(result, this, requestId)

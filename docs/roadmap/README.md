@@ -2,7 +2,9 @@
 
 简体中文 · [English](README.en.md) · [返回项目首页](../../README.md) · [V1.2 验收清单](v1.2.md)
 
-当前稳定版为 **[V1.2.4 好友联机与六款新车](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.4)**，提供 Windows x64 免安装包、Android 安装包和可选的 Windows 独立服务器。2～5 人可通过局域网或自建服务器一起比赛。[联机指南](../MULTIPLAYER.md) · [联机测试记录](../MULTIPLAYER-TESTS.md)
+当前稳定版为 **[V1.2.5 联机房间与触屏转向](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.5)**，提供 Windows x64 免安装包、Android 安装包和可选的 Windows 独立服务器。2～5 人可通过局域网或自建服务器一起比赛。
+
+V1.2.5 支持在好友房旋转查看座驾、给房主发送赛道预选和回房查看上场成绩。触屏玩家可在方向按键、虚拟摇杆和滑动转向之间切换。[联机指南](../MULTIPLAYER.md) · [触屏设置](../ANDROID.md#双手触控) · [V1.2.5 联机测试记录](../MULTIPLAYER-TESTS.md)
 
 与 V1.2.2 相比，车库新增逐影 RS、焰星 S9、极光 LM、晴岚 SP、流火 XR 和脉冲 H1，九款车均可直接选择。[六款新车实拍](../ART.md) · [V1.2.0 试玩与验证记录](../V1.2-TESTS.md)
 

@@ -6,7 +6,46 @@ import { angleDiff } from '../src/game/math'
 import { Race, STEP } from '../src/game/race'
 import { RaceTape } from '../src/game/replay'
 import { idleInput } from '../src/game/vehicle'
+import { Prediction } from '../src/net/prediction'
+import { type Member, type Setup } from '../src/net/protocol'
 import { testDriver } from './driver'
+
+test('online finish frames only the local seat and cannot move the live grid or grant a solo result', () => {
+  const members: Member[] = [
+    { playerId: 'a', name: 'Alex', seat: 1, car: 'R7', ready: true, loaded: true, online: true, ping: 7 },
+    { playerId: 'b', name: 'Alex', seat: 4, car: 'H1', ready: true, loaded: true, online: true, ping: 8 },
+  ]
+  for (const mode of ['race', 'dream'] as const) {
+    const setup: Setup = { courseId: 'sunset', mode, laps: 3 }
+    const { race } = new Prediction(setup, members, 'b')
+    race.player.place(race.length, 2)
+    race.player.speed = 71
+    race.elapsed = race.player.finish = 141.254
+    race.player.lapTimes = [49, 47, 45.254]
+    race.lap = 3
+    race.all[1].place(race.length - 68)
+    const poses = race.all.map(car => car.capturePose())
+    const state = race.captureDrive()
+    const finish = new FinishDrive(race)
+    assert.equal(finish.view.online, true)
+    assert.equal(finish.view.rivals.length, 0)
+    assert.equal(finish.view.all.length, 1)
+    assert.equal(finish.view.player.model, race.player.model)
+    assert.equal(finish.view.player.online?.seat, 4)
+    assert.notEqual(finish.view.player.online, race.player.online)
+    if (mode === 'dream') assert.equal(finish.view.dream?.awake, true)
+    finish.advance(3)
+    assert.ok(finish.view.player.s > race.length)
+    assert.equal(finish.view.player.spin, 0)
+    assert.equal(finish.view.result, undefined)
+    assert.deepEqual(race.captureDrive(), state)
+    assert.deepEqual(
+      race.all.map(car => car.capturePose()),
+      poses
+    )
+    assert.equal(race.result, undefined)
+  }
+})
 
 test('results keep rolling without extending the race, ghost or replay', () => {
   const race = new Race({ mode: 'time', course: 0, difficulty: 1, laps: 1 }, 1)

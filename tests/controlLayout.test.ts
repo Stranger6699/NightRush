@@ -3,6 +3,7 @@ import test from 'node:test'
 import {
   arrange,
   defaultControl,
+  layoutControls,
   loadLayouts,
   normalizedCenter,
   saveLayouts,
@@ -12,6 +13,20 @@ import {
 
 const area = { x: 410, y: 240, width: 800, height: 300 }
 const pedal = { x: 760, y: 340, width: 70, height: 50 }
+
+test('only visible steering controls are editable and reserve space for other buttons', () => {
+  const arrows = layoutControls('touch', 'arrows')
+  const stick = layoutControls('touch', 'stick')
+  assert.deepEqual(layoutControls('touch', 'swipe'), stick)
+  assert.deepEqual(stick, ['steer', ...arrows.filter(id => id !== 'left' && id !== 'right')])
+  assert.deepEqual(layoutControls('desktop', 'swipe'), [...arrows, 'photo'])
+  const edit = { ...defaultControl, center: normalizedCenter(110, 340, area) }
+  const layout = { left: edit, steer: edit, gas: edit }
+  const placed = arrange(layout, { steer: { ...pedal, width: 140 }, gas: pedal }, area, [])
+  assert.equal(placed.left, undefined)
+  assert.equal(placed.steer!.x, 110)
+  separate(placed.steer!, placed.gas!)
+})
 
 test('untouched and opacity-only controls keep their responsive CSS slots', () => {
   const bases = { gas: pedal }
@@ -64,7 +79,11 @@ test('local preferences isolate both layouts and tolerate missing, corrupt and b
   })
   assert.deepEqual(loadLayouts(), empty)
   const layouts = {
-    touch: { gas: { size: 125, opacity: 40, center: { x: 0.7, y: 0.9 } } },
+    touch: {
+      steer: defaultControl,
+      left: defaultControl,
+      gas: { size: 125, opacity: 40, center: { x: 0.7, y: 0.9 } },
+    },
     desktop: { photo: defaultControl },
   }
   assert.equal(saveLayouts(layouts), true)
@@ -76,7 +95,7 @@ test('local preferences isolate both layouts and tolerate missing, corrupt and b
       photo: defaultControl,
       bogus: defaultControl,
     },
-    desktop: null,
+    desktop: { steer: defaultControl },
   })
   assert.deepEqual(loadLayouts(), {
     touch: { gas: { size: 70, opacity: 100, center: { x: 1, y: 0 } } },

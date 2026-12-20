@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
+import { once } from 'node:events'
 import { chromium, type Page } from 'playwright-core'
+import { WebSocket } from 'ws'
 import { startServer } from '../server/host'
 import { defaultProfile, profileKey } from '../src/game/profile'
 import { carIds } from '../src/net/protocol'
@@ -15,6 +17,53 @@ let connections = 0
 const click = (p: Page, name: string) => p.getByRole('button', { name, exact: true }).click()
 const profile = (p: Page) => p.evaluate(k => localStorage.getItem(k), profileKey)
 const pages: Page[] = []
+const capture = (p: Page, label: string) =>
+  process.argv.includes('--capture')
+    ? p.screenshot({ path: '.qa/online/' + label + '.png', animations: 'disabled' })
+    : undefined
+
+async function joinOlderClient(code: string, rules: string) {
+  const socket = new WebSocket('ws://127.0.0.1:' + server.port + '/ws')
+  await once(socket, 'open')
+  socket.send(JSON.stringify({ type: 'hello', protocol: 1, rules }))
+  socket.send(JSON.stringify({ type: 'join', requestId: '1', name: 'Guest', car: 'GT', code }))
+  return () => {
+    socket.send(JSON.stringify({ type: 'leave', requestId: '2' }))
+    socket.close()
+  }
+}
+
+async function checkCatalog(page: Page, code: string) {
+  const count = page.locator('.car-count span')
+  const current = page.locator('.car-profile h2 b')
+  const leaveSix = await joinOlderClient(code, '1.2.2-online.2')
+  await count.filter({ hasText: '/ 06' }).waitFor()
+  assert.equal(await current.innerText(), 'R7')
+  await page.keyboard.press('ArrowLeft')
+  assert.equal(await current.innerText(), 'LM')
+  const leaveThree = await joinOlderClient(code, '1.2.2-online.1')
+  await count.filter({ hasText: '/ 03' }).waitFor()
+  assert.equal(await current.innerText(), 'R7')
+  await page.keyboard.press('ArrowLeft')
+  assert.equal(await current.innerText(), 'GT')
+  await capture(page, 'car-mixed')
+  leaveThree()
+  await count.filter({ hasText: '/ 06' }).waitFor()
+  leaveSix()
+  await count.filter({ hasText: '/ 09' }).waitFor()
+  assert.equal(await current.innerText(), 'GT')
+}
+const waitDriver = async (page: Page, car: string) => {
+  await page.locator('.net-member .room-spec b').filter({ hasText: car }).first().waitFor()
+}
+const checkFit = async (page: Page) => {
+  const clipped = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('.net, .net-content, .room-actions, .room-car-picker, .net-settings'))
+      .filter(el => el.scrollWidth > el.clientWidth + 2)
+      .map(el => el.className)
+  )
+  assert.deepEqual(clipped, [])
+}
 async function driver(name: string, english = false) {
   const page = await browser.newPage({
     locale: english ? 'en-US' : 'zh-CN',
@@ -24,6 +73,10 @@ async function driver(name: string, english = false) {
   pages.push(page)
   page.setDefaultTimeout(20000)
   page.on('pageerror', e => errors.push(e.message))
+  page.on('console', m => {
+    if (m.type() === 'error' || m.text().includes('THREE.WebGLProgram'))
+      errors.push(m.text() + ' ' + m.location().url)
+  })
   page.on('websocket', () => connections++)
   const save = defaultProfile(true)
   save.name = name
@@ -64,46 +117,136 @@ try {
   await host.keyboard.press('Escape')
   await click(host, '局域网联机')
   await click(host, '创建房间')
-  const code = await host.locator('.net-banner strong').innerText()
+
+  const roomCode = (page: Page) => page.locator('.net-code-tag strong').innerText()
+  const code = await roomCode(host)
   assert.match(code, /^\d{6}$/)
   await click(guest, 'Multiplayer')
   await click(guest, 'LAN')
   await guest.locator('.net-code').fill(code)
   await click(guest, 'Join room')
-  await guest.locator('.net-banner').waitFor()
-  for (const page of pages) assert.equal(await page.locator('.net-cars button').count(), carIds.length)
-  await click(host, '逐影 RS')
-  await guest.locator('.net-member').filter({ hasText: 'RS' }).waitFor()
-  await click(host, '焰星 S9')
-  await click(guest, 'LUMEN LM')
-  await guest.locator('.net-member').filter({ hasText: 'S9' }).waitFor()
-  await host.locator('.net-member').filter({ hasText: 'LM' }).waitFor()
-  await click(host, '晴岚 SP')
-  await guest.locator('.net-member').filter({ hasText: 'SP' }).waitFor()
-  await click(host, '流火 XR')
-  await click(guest, 'PULSE H1')
-  await guest.locator('.net-member').filter({ hasText: 'XR' }).waitFor()
-  await host.locator('.net-member').filter({ hasText: 'H1' }).waitFor()
-  const background = () => guest.locator('.net-banner').evaluate(el => getComputedStyle(el).backgroundImage)
+  await guest.locator('.net-lobby').waitFor()
+  assert.equal(await roomCode(guest), code)
+  await host.locator('.net-member').nth(1).waitFor()
+  await capture(host, 'room')
+  await click(host, '准备')
+  await click(guest, 'Ready')
+  await click(host, '选择座驾')
+  await host.locator('.model-stage canvas').waitFor()
+  for (const car of carIds) {
+    assert.equal(await host.locator('.car-profile h2 b').innerText(), car)
+    assert.equal(await host.locator('canvas').count(), 1)
+    await host.keyboard.press('ArrowRight')
+  }
+  await host.keyboard.press('ArrowLeft')
+  assert.equal(await host.locator('.car-profile h2 b').innerText(), 'H1')
+  await checkCatalog(host, code)
+  await host.keyboard.press('Escape')
+  await host.getByRole('button', { name: '取消准备', exact: true }).waitFor()
+  assert.equal(await host.locator('.room-car b').innerText(), 'R7')
+  await click(host, '选择座驾')
+  await click(host, '放大预览')
+  await host.locator('.model-full canvas').waitFor()
+  await host.keyboard.press('ArrowLeft')
+  await host.keyboard.press('ArrowLeft')
+  await host.locator('.model-full strong').filter({ hasText: 'XR' }).waitFor()
+  await capture(host, 'car-full')
+  await host.keyboard.press('Escape')
+  await host.locator('.car-preview canvas').waitFor()
+  await checkFit(host)
+  await capture(host, 'car')
+  await click(host, '使用此车')
+  await waitDriver(guest, 'XR')
+  await host.getByRole('button', { name: '准备', exact: true }).waitFor()
+  await guest.getByRole('button', { name: 'Unready', exact: true }).waitFor()
+  await guest.setViewportSize({ width: 844, height: 390 })
+  await guest.getByRole('button', { name: 'Select car' }).tap()
+  await guest.getByRole('button', { name: 'Previous car' }).tap()
+  await guest.locator('.car-profile h2').filter({ hasText: 'H1' }).waitFor()
+  await checkFit(guest)
+  await capture(guest, 'car-mobile')
+  await guest.getByRole('button', { name: 'Use car' }).tap()
+  await waitDriver(host, 'H1')
+  await guest.getByRole('button', { name: 'Ready', exact: true }).waitFor()
+  await guest.setViewportSize({ width: 375, height: 667 })
+  await checkFit(guest)
+  await capture(guest, 'room-portrait')
+  await click(guest, 'Ready')
+  await click(guest, 'My suggestion')
+  await click(guest, 'Ember Bay')
+  await click(guest, 'Dream Race')
+  assert.equal(await guest.getByRole('button', { name: 'Dream Race' }).getAttribute('aria-pressed'), 'true')
+  await checkFit(guest)
+  await capture(guest, 'map-portrait')
+  await click(guest, 'Send to host')
+  await guest.getByRole('button', { name: 'Unready', exact: true }).waitFor()
+  await guest.setViewportSize({ width: 1024, height: 620 })
+  // The label changes before the button finishes transitioning to the new track cover.
+  const background = () =>
+    guest.locator('.room-track').evaluate(async el => {
+      for (const animation of el.getAnimations()) {
+        if (animation instanceof CSSTransition && animation.transitionProperty === 'background-image')
+          await animation.finished
+      }
+      return getComputedStyle(el).backgroundImage
+    })
   const circuit = await background()
   assert.match(circuit, /covers\/track-0\.webp/)
-  await click(host, '梦境赛车')
-  await guest.locator('.net-banner h2').filter({ hasText: 'Dream Race' }).waitFor()
+  await host.locator('.room-note').waitFor()
+  await click(host, '本场设置')
+  await host.getByText(/梦境赛车.*× 1/).click()
+  await host.locator('.net-lock').waitFor()
+  await checkFit(host)
+  await capture(host, 'map')
   assert.equal(await background(), circuit)
-  await click(host, '街头竞速')
-  await guest.locator('.net-banner h2').filter({ hasText: '2 laps' }).waitFor()
-  await click(guest, 'Dream Race')
-  await click(guest, 'Send to host')
-  await host.getByText(/梦境赛车.*× 1/).waitFor()
-  await click(guest, 'Ready')
-  await click(host, '1 圈')
+  await host.keyboard.press('Escape')
+  await guest.getByRole('button', { name: 'Unready', exact: true }).waitFor()
+  await click(host, '本场设置')
+  await host.getByText(/梦境赛车.*× 1/).click()
+  await click(host, '应用设置')
+  await guest.locator('.room-track').filter({ hasText: 'Dream Race' }).waitFor()
+  assert.match(await background(), /covers\/track-1\.webp/)
   await guest.getByRole('button', { name: 'Ready', exact: true }).waitFor()
-  await click(host, '2 圈')
-  await guest.locator('.net-banner h2').filter({ hasText: '2 laps' }).waitFor()
+  await click(guest, 'My suggestion')
+  await click(guest, 'Withdraw')
+  await host.locator('.room-note').waitFor({ state: 'hidden' })
+  // Switching modes remembers laps inside the editor. Cancelling a draft must
+  // leave the last confirmed circuit length intact for the next visit.
+  await click(host, '本场设置')
+  await click(host, '街头竞速')
+  await click(host, '1 圈')
+  await click(host, '梦境赛车')
+  await click(host, '街头竞速')
+  assert.equal(await host.getByRole('button', { name: '1 圈', exact: true }).getAttribute('aria-pressed'), 'true')
+  await click(host, '梦境赛车')
+  await click(host, '取消')
+  await click(host, '本场设置')
+  await click(host, '霓虹中环')
+  await click(host, '街头竞速')
+  assert.equal(await host.getByRole('button', { name: '2 圈', exact: true }).getAttribute('aria-pressed'), 'true')
+  await click(host, '应用设置')
+  await guest.locator('.room-track').filter({ hasText: '2 laps' }).waitFor()
+  assert.equal(await background(), circuit)
   await click(guest, 'Ready')
   await click(host, '准备')
+  await capture(host, 'ready')
+  // A host can start while an already-ready guest has a temporary car preview open.
+  await click(guest, 'Select car')
+  await click(guest, 'Next car')
+  await guest.locator('.model-stage canvas').waitFor()
   await click(host, '开始比赛')
+  await Promise.all(
+    pages.map(async p => {
+      await p.locator('.load-race').waitFor()
+      assert.equal(await p.locator('.loading :is(canvas, img), .model-stage, .toast').count(), 0)
+    })
+  )
+  await capture(host, 'loading')
   await Promise.all(pages.map(p => p.locator('.hud').waitFor({ timeout: 50000 })))
+  for (const p of pages) {
+    const size = await p.locator('canvas').evaluate(el => [el.clientWidth, el.clientHeight])
+    assert.deepEqual(size, [1024, 620])
+  }
   await Promise.all(
     pages.map(p =>
       p.waitForFunction(() => Number(document.querySelector('.speed')?.textContent) > 30, null, { timeout: 20000 })
@@ -112,23 +255,55 @@ try {
   assert.equal(await host.locator('.rankings>div').count(), 2)
   await guest.keyboard.press('Escape')
   await guest.getByText('Race still in progress', { exact: true }).waitFor()
+  await click(guest, 'Leave room')
+  await guest.getByRole('alertdialog').waitFor()
+  await guest.keyboard.press('Escape')
   await click(guest, 'Resume')
   console.log(
-    'PASS server switching, direct code entry, two drivers, suggestions, ready reset, synchronized start and local menu'
+    'PASS server switching, invite code, single-car previews, mixed inputs, settings, ready reset, synchronized start and local menu'
   )
-  await Promise.all(pages.map(p => p.locator('.net-standing').first().waitFor({ timeout: 190000 })))
-  await host.getByText('最终成绩', { exact: true }).waitFor({ timeout: 105000 })
+  const finish = pages.map(async p => {
+    await p.locator('.online-finish').waitFor({ timeout: 195000 })
+    return p
+  })
+  const first = await Promise.race(finish)
+  assert.equal(await first.locator('.net-standing').count(), 0)
+  await capture(first, 'first-finish')
+  await Promise.all(finish)
+  for (const p of pages) {
+    assert.equal(await p.locator('.net-standing').count(), 0)
+    assert.match(await p.locator('.finish-card h1').innerText(), /P[12]/)
+    assert.match(await p.locator('.finish-seat').innerText(), p === host ? /XR/ : /H1/)
+  }
+  await capture(host, 'finish')
+  await guest.setViewportSize({ width: 375, height: 667 })
+  await checkFit(guest)
+  await capture(guest, 'finish-portrait')
+  await click(host, '查看成绩')
+  await click(guest, 'View standings')
+  await host.getByText('最终成绩', { exact: true }).waitFor()
   await guest.getByText('Final results', { exact: true }).waitFor()
+  await click(guest, 'Lap times')
+  await checkFit(guest)
+  await capture(guest, 'standings-portrait')
+  await capture(host, 'standings')
   const standings = await host.locator('.net-standing').allTextContents()
   assert.deepEqual(standings, await guest.locator('.net-standing').allTextContents())
   assert.equal(standings.length, 2)
   for (const text of standings) assert.equal(text.match(/\d+:\d+\.\d{3}/g)?.length, 3)
-  console.log('PASS matching results', standings)
+  console.log('PASS finish camera before matching standings', standings)
+  await guest.keyboard.press('Escape')
+  await guest.locator('.online-finish').waitFor()
   await click(host, '返回房间')
-  for (const p of pages) assert.equal(await p.locator('.net-banner strong').innerText(), code)
+  for (const p of pages) assert.equal(await roomCode(p), code)
+  await click(guest, 'Last race')
+  assert.deepEqual(standings, await guest.locator('.net-standing').allTextContents())
+  await guest.keyboard.press('Escape')
   await click(host, '离开房间')
+  await click(host, '确认离开')
   await guest.getByRole('button', { name: 'Waiting', exact: true }).waitFor()
   await click(guest, 'Leave room')
+  await guest.getByRole('alertdialog').getByRole('button', { name: 'Leave room' }).click()
   await guest.locator('.net-code').waitFor()
   assert.deepEqual(await Promise.all(pages.map(profile)), before)
   assert.deepEqual(errors, [])

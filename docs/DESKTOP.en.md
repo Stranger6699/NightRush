@@ -1,10 +1,10 @@
-# NightRush V1.2.4 · Windows desktop
+# NightRush V1.2.5 · Windows desktop
 
 [简体中文](DESKTOP.md) · English · [Back to NightRush](../README.en.md)
 
 ## Running and upgrading
 
-Download the [Windows x64 portable ZIP](https://github.com/Stranger6699/NightRush/releases/download/v1.2.4/NightRush-Windows-x64.zip), extract it completely into a new folder and double-click `NightRush-win32-x64/NightRush.exe`. The unsigned executable runs with your current account's permissions. It includes the frontend, fonts, artwork, three original songs and their final-lap arrangements.
+Download the [Windows x64 portable ZIP](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-Windows-x64.zip), extract it completely into a new folder and double-click `NightRush-win32-x64/NightRush.exe`. The unsigned executable runs with your current account's permissions. It includes the frontend, fonts, artwork, three original songs and their final-lap arrangements.
 
 Choose English or 简体中文 on the main menu or under **Settings → Display** (游戏设置 → 显示与画面). The game remembers your choice on this device. To keep your save from an earlier stable V1.2 release, close the old game and launch the new version under the same Windows account.
 
@@ -17,9 +17,9 @@ Choose English or 简体中文 on the main menu or under **Settings → Display*
 
 ### Racing with friends
 
-On Windows and Android, join the same trusted network and open **Multiplayer → LAN**. One player selects **Create room**. Everyone else enters the six-digit code and selects **Join room**. Two to five drivers can choose from all nine vehicles and race in Circuit or Dream Race. Pressing Esc opens the menu while the race clock keeps running. The temporary room closes when the host leaves.
+On Windows and Android, check that everyone uses the same multiplayer rules. Join the same trusted network and open **Multiplayer → LAN**. One player selects **Create room**. Everyone else enters the six-digit code and selects **Join room**. Two to five drivers can race in Circuit or Dream Race. Pressing Esc opens the menu while the race clock keeps running. The temporary room closes when the host leaves.
 
-For remote play, connect to the same self-hosted server. Update the host, all drivers and the standalone server to V1.2.4. See the [multiplayer guide](MULTIPLAYER.en.md).
+V1.2.5 and V1.2.4 use the same multiplayer rules and offer all nine vehicles. For remote play, connect to the same self-hosted server. If friends use different rules, use the V1.2.5 standalone server and choose vehicles supported by everyone in the room. See the [multiplayer guide](MULTIPLAYER.en.md).
 
 ### Try Before You Wake
 
@@ -31,10 +31,11 @@ Open **Settings → Controls** from the main menu or the pause menu.
 
 - **Keyboard controls** — Select an action and press a new key, or press **Esc** to cancel. If another driving action uses that key, the two actions swap keys. Arrow keys still work, and menu and replay shortcuts stay the same.
 - **Desktop layout** — Drag the on-screen buttons with the mouse, adjust their size and opacity, then click **Save layout**. The game saves desktop and touch layouts separately on this device.
+- **Touch steering** — Touchscreens default to **Arrows**. **Virtual stick** has a fixed center. **Swipe** uses the spot where your thumb lands on the swipe pad or a clear area on the left half of the screen. Use **Stick sensitivity** under **Driving** to fine-tune both stick and swipe steering.
 
 ### Upgrading from V1.1
 
-Close the old version and start V1.2.4 under the same Windows account. The stable release uses the V1.1 WebView2 save directory. On first launch, check your livery in **Garage**, unfinished season in **Grand Prix** and earlier results in **Driver Profile → Archive**. V1.2.0-rc.1 uses a separate preview profile. Its progress stays separate from the stable release.
+Close the old version and start V1.2.5 under the same Windows account. The stable release uses the V1.1 WebView2 save directory. On first launch, check your livery in **Garage**, unfinished season in **Grand Prix** and earlier results in **Driver Profile → Archive**. V1.2.0-rc.1 uses a separate preview profile. Its progress stays separate from the stable release.
 
 The new save uses `nightrush.v1.r12` with `rules: "1.2"`. Ghosts use `nightrush.v1.r12.ghost.0` through `.3`. The original `nightrush.v1` save and old ghost keys remain intact. Complete one Time Attack, then run another to compare against your best ghost under the new rules.
 
@@ -75,7 +76,7 @@ Packaging and verification read the version from `package.json`. Stable builds g
 - `release/NightRush-Windows-x64.zip` contains `NightRush.exe`, the [English](How%20to%20Play.txt) and [Chinese](游玩说明.txt) player guides, `build.sha256`, the project's MIT License and third-party licenses. Keep the bundled license files with the game.
 - `release/NightRush-Source.zip` contains the frontend, Windows, Android and multiplayer server sources, npm and Cargo lockfiles, the Gradle Wrapper, icons, audio, art, scripts, tests and documentation. Find the third-party license index at `third-party/licenses/INDEX.txt`.
 - `release/SHA256SUMS.txt` lists checksums for both ZIP files. Run `Get-FileHash -Algorithm SHA256 -LiteralPath .\NightRush-Windows-x64.zip` in PowerShell and compare the hash.
-- The optional [standalone Windows server](https://github.com/Stranger6699/NightRush/releases/download/v1.2.4/NightRush-Server-win32-x64.zip) has a [separate checksum file](https://github.com/Stranger6699/NightRush/releases/download/v1.2.4/NightRush-Server-win32-x64.zip.sha256). You can host a LAN room in the game without this download.
+- The optional [standalone Windows server](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-Server-win32-x64.zip) has a [separate checksum file](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-Server-win32-x64.zip.sha256). You can host a LAN room in the game without this download.
 
 Quit the running game before repackaging. The packaging script prepares and checks the new build inside `release` before switching the release directory. If the old folder has extra files or modified content, it stays in a sibling folder named `.nightrush-old-*`. The archive script only replaces a complete set of verified archives marked as belonging to this project.
 

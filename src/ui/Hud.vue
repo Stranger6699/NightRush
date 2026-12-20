@@ -854,7 +854,7 @@ function secondaryTap(e: PointerEvent) {
   }
 }
 .touch .hud-map {
-  bottom: calc(116px + 3vh);
+  bottom: calc(max(22px, env(safe-area-inset-bottom)) + var(--pedal-height) + 68px);
   scale: 0.75;
   transform-origin: bottom left;
 }

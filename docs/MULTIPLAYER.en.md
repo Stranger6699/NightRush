@@ -2,17 +2,17 @@
 
 [简体中文](MULTIPLAYER.md) · English · [Home](../README.en.md)
 
-Race with **2–5 drivers** on any of the four tracks. Pick **Circuit** for 1–3 laps or **Dream Race** for three laps. All nine vehicles are available from the start (R7, VX, GT, RS, S9, LM, SP, XR and H1). Friends can pick the same one. Your seat determines your multiplayer paint scheme. Your garage keeps your solo customizations. There are no AI drivers, collisions between vehicles or slipstream boosts. Watch out for guardrails on every track and gaps in Dream Race.
+Race with **2–5 drivers** on any of the four tracks. Pick **Circuit** for 1–3 laps or **Dream Race** for three laps. The current version offers nine vehicles (R7, VX, GT, RS, S9, LM, SP, XR and H1). Friends can pick the same one. Your seat determines your multiplayer paint scheme. Your garage keeps your solo customizations. There are no AI drivers, collisions between vehicles or slipstream boosts. Watch out for guardrails on every track and gaps in Dream Race.
 
-Use the same game version on every device. If you run a standalone server, update it too.
+**Choosing a server.** Temporary LAN rooms hosted in the installed game require matching multiplayer rules. Both V1.2.5 and V1.2.4 use `1.2.4-online.1`, the only rules ID the original V1.2.4 server accepts. If friends use different rules, run the V1.2.5 standalone server on your LAN or in the cloud. Each room offers only vehicles supported by every driver in it.
 
 ## Play on the same network
 
-1. Connect your Windows or Android devices to the same trusted Wi-Fi or wired network. Open **Multiplayer → LAN** in the installed game. You can play without installing a separate server or entering an address.
+1. Check that everyone uses the same multiplayer rules. Connect your Windows or Android devices to the same trusted Wi-Fi or wired network. Open **Multiplayer → LAN** in the installed game. You can play without installing a separate server or entering an address.
 2. One player selects **Create room** and shares the six-digit code. The host's device runs the race. Keep the game in the foreground. The room closes when the host leaves or closes the game.
 3. Friends enter the **Room code**, including any leading zeros, and select **Join room**. You can also paste a full invite into the code field. The game searches only when you join and connects automatically when it finds a match. It keeps the temporary address and certificate fingerprint out of **Saved servers**.
 
-**Can't find the room?** Check the code and game versions. Make sure the devices share an IPv4 subnet and can communicate with each other. Guest Wi-Fi, client isolation or a firewall can block discovery broadcasts on UDP 8789. The host uses TCP 8787 by default and picks a free port if necessary.
+**Can't find the room?** Check the room code and multiplayer rules ID. Make sure the devices share an IPv4 subnet and can communicate with each other. Guest Wi-Fi, client isolation or a firewall can block discovery broadcasts on UDP 8789. The host uses TCP 8787 by default and picks a free port if necessary.
 
 If only broadcasts are blocked, ask the host to select **Copy invite**. Choose **Connect manually**, paste the invite into **Server address** and select **Save & select**. Verify the fingerprint with the host before joining.
 
@@ -27,11 +27,13 @@ Use room codes only on a trusted LAN. The game checks the room code and a random
 
 ## Start and finish a race
 
-The host chooses the track, mode and lap count. Other drivers can use **My suggestion → Send to host** and can change or withdraw their suggestion even after selecting **Ready**. Changing race settings clears everyone's ready status. Switching vehicles clears only yours. Once everyone is ready, the host selects **Start race**.
+1. **Select car** lets you inspect one 3D model at a time in your seat colors. Use the left and right arrows or **Previous** and **Next**. Drag to rotate, expand the preview, or press C to turn and R to reset. Compare performance, then select **Use car**. Browsing and cancelling preserve your ready status. Confirming a change clears only yours.
+2. Under **Race settings**, the host can preview the route, distance and difficulty or load a suggestion from the group. **Apply settings** publishes the selection. A change clears everyone's ready status. Other drivers can use **My suggestion → Send to host** and can change or withdraw their suggestion even after selecting **Ready**.
+3. With at least two drivers and everyone ready, the host selects **Start race**. The loading screen shows the track, mode, laps, progress and number of drivers loaded. The race uses each driver's confirmed car.
 
 - **During the race**, press Esc or Back to open your local menu. The clock keeps running. After a dropped connection, the game tries to reconnect automatically and holds your seat for 15 seconds. Leaving voluntarily releases it immediately. Leaving before the finish counts as a DNF.
 - **On a standalone server**, if the host leaves, the driver who has been in the room longest and is still online takes over. Restarting the server closes every room.
-- **At the finish**, the other drivers have up to 90 seconds after the winner crosses the line. Each race has a 10-minute limit. From **Final results**, the host can choose **Return to room** immediately. The room reopens automatically after 30 seconds.
+- **At the finish**, you see your position, total time and best lap first. Select **View standings** for live or final results. On a small screen, select **Lap times** for individual splits. Other drivers have up to 90 seconds after the winner crosses the line. Each race has a 10-minute limit. When the race ends, the host can choose **Return to room** immediately. Everyone returns automatically after 30 seconds. **Last race** keeps the latest final standings available until you leave the room.
 
 ## Privacy and progress
 
@@ -41,7 +43,7 @@ Multiplayer results stay in memory. They award no solo rewards and leave your ga
 
 ## Run the Windows LAN server
 
-Use the [optional Windows x64 server ZIP](https://github.com/Stranger6699/NightRush/releases/download/v1.2.4/NightRush-Server-win32-x64.zip) to include browser players or keep the room open when the host leaves. The launcher uses Chinese labels.
+Use the [optional Windows x64 server ZIP](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-Server-win32-x64.zip) to include browser players or keep the room open when the host leaves. The launcher uses Chinese labels.
 
 1. Extract the entire ZIP into a writable folder and run `NightRush-Server.exe`.
 2. Choose the network adapter your friends can reach. The default race port is TCP 8787. If it is busy, pick a free port. Allow access only on trusted private networks.
@@ -92,7 +94,17 @@ location = /ws {
 
 ## Protocol and verification
 
-V1.2.4 uses protocol **1** and rules **`1.2.4-online.1`**. The Mira SP, Cinder XR and Pulse H1 require matching rules on the host, all clients and the standalone server. See `src/net/protocol.ts` for message definitions and validation. Update the rules version when changing physics, vehicles, tracks or Dream Race layouts.
+The V1.2.5 standalone server accepts three rules versions on one port. All use protocol **1**. The game sends its rules ID when connecting. The two IDs starting with `1.2.2-online` come from early multiplayer test builds. The stable V1.2.2 release supports solo play only.
+
+| Rules ID | Supported vehicles |
+| --- | --- |
+| `1.2.2-online.1` | R7, VX and GT |
+| `1.2.2-online.2` | The first three plus RS, S9 and LM |
+| `1.2.4-online.1` | All six above plus SP, XR and H1 |
+
+Each room has its own selection. Everyone in a room must use vehicles that every seated driver supports. If your selected car prevents you from joining, the current client offers a compatible car for your approval. If someone already in the room has an incompatible car, ask them to switch before you try again. R7, VX and GT work across all three versions. A reserved seat keeps its restrictions during a disconnect. Reconnect with the same rules version. The server rejects unverified versions at the handshake.
+
+See `src/net/protocol.ts` for message validation and `server/versions.ts` for supported versions. Update the rules version when changing physics, vehicles, tracks or Dream Race layouts. Run `node scripts/check-online-compatibility.mjs` in a checkout with full Git history to compare simulations with historical clients before adding verified combinations.
 
 The server simulates each driver independently at 120 Hz, buffers inputs for 100 ms and sends snapshots at 20 Hz. Clients send driving inputs. The server calculates lap times, total times and positions. Clients predict their own movement and replay unacknowledged inputs against the latest server state.
 

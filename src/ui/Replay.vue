@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   Camera,
   ListVideo,
@@ -18,6 +18,7 @@ import { dreamRoute, dreamStage, label, t } from '../i18n'
 import { intText, timeText, two } from '../game/math'
 import { replayCameras } from '../graphics/replayCamera'
 import TopBar from './TopBar.vue'
+import MenuScroll from './MenuScroll.vue'
 import OrbitSurface from './OrbitSurface.vue'
 import DreamCalls from './DreamCalls.vue'
 import { dreamReadout } from './dreamHud'
@@ -65,6 +66,22 @@ const moments = computed(() =>
     })
     .sort((a, b) => a.time - b.time)
 )
+const sheet = ref<HTMLElement>()
+// A long tape can contain dozens of turns and passes. Open the list near
+// the current frame, keeping the complete chronological list accessible.
+const nearest = computed(() =>
+  moments.value.reduce(
+    (best, m, i, all) => (Math.abs(m.time - play.time) < Math.abs(all[best].time - play.time) ? i : best),
+    0
+  )
+)
+watch(sheet, panel => panel?.querySelector('[data-default]')?.scrollIntoView({ block: 'center' }), {
+  flush: 'post',
+})
+function reveal() {
+  if (play.moments) game.showMoments(false)
+  play.ui = true
+}
 function jump(time: number) {
   game.showMoments(false)
   game.seekReplay(time)
@@ -75,17 +92,29 @@ function setRate(rate: number) {
   play.rate = rate
   game.sound('change')
 }
+let scrub: { pointer: number; resume: boolean } | undefined
+function startSeek(e: PointerEvent) {
+  if (e.button !== 0 || scrub) return
+  scrub = { pointer: e.pointerId, resume: play.playing }
+  play.playing = false
+  ;(e.currentTarget as HTMLInputElement).setPointerCapture(e.pointerId)
+}
+function endSeek(e: PointerEvent) {
+  if (!scrub || scrub.pointer !== e.pointerId) return
+  play.playing = scrub.resume && play.time < tape.end
+  scrub = undefined
+}
 function seek(e: Event) {
   game.seekReplay(Number((e.target as HTMLInputElement).value))
 }
 </script>
 <template>
-  <main class="page screen replay" :class="{ clean: !play.ui }" data-page @click.self="play.ui = true">
-    <OrbitSurface v-if="play.camera === 4" @tap="play.ui = true" />
+  <main class="page screen replay" :class="{ clean: !play.ui }" data-page @click.self="reveal">
+    <OrbitSurface v-if="play.camera === 4" @tap="reveal" />
     <template v-if="play.ui">
       <template v-if="!play.moments">
         <TopBar title="赛事回放" en="Replay">
-          <div class="angle-select">
+          <div class="angle-select" role="group" :aria-label="t('回放镜头', 'Replay camera')">
             <button
               :title="t('上一个镜头', 'Previous camera')"
               :aria-label="t('上一个镜头', 'Previous camera')"
@@ -155,12 +184,17 @@ function seek(e: Event) {
               :value="play.time"
               :style="{ '--amount': percent + '%' }"
               step="any"
+              :aria-valuetext="timeText(play.time)"
+              @pointerdown="startSeek"
+              @pointerup="endSeek"
+              @pointercancel="endSeek"
+              @lostpointercapture="endSeek"
               @input="seek"
             />
             <span>{{ timeText(tape.end) }}</span>
           </div>
           <div class="replay-buttons">
-            <div class="rates">
+            <div class="rates" role="group" :aria-label="t('播放速度', 'Playback speed')">
               <button v-for="rate in rates" :key="rate" :aria-pressed="play.rate === rate" @click="setRate(rate)">
                 {{ rate }}×
               </button>
@@ -205,10 +239,11 @@ function seek(e: Event) {
           </div>
         </footer>
       </template>
-      <section v-else class="moment-sheet" :aria-label="t('关键时刻', 'Highlights')">
+      <section v-else ref="sheet" class="moment-sheet" :aria-label="t('关键时刻', 'Highlights')">
         <header>
           <ListVideo />
           {{ t('关键时刻', 'Highlights') }}
+          <span class="moment-count">{{ moments.length }}</span>
           <button
             class="icon-button"
             :aria-label="t('关闭关键时刻', 'Close highlights')"
@@ -217,13 +252,18 @@ function seek(e: Event) {
             <X />
           </button>
         </header>
-        <div data-stack>
-          <button v-for="(m, i) in moments" :key="i" :data-default="i === 0 ? '' : undefined" @click="jump(m.time)">
+        <MenuScroll data-stack class="moment-list">
+          <button
+            v-for="(m, i) in moments"
+            :key="i"
+            :data-default="i === nearest ? '' : undefined"
+            @click="jump(m.time)"
+          >
             <b>{{ timeText(m.time) }}</b>
             {{ m.name }}
             <small>{{ intText(m.distance) }} m</small>
           </button>
-        </div>
+        </MenuScroll>
       </section>
     </template>
     <button v-else class="photo-reveal icon-button" :aria-label="t('显示界面', 'Show UI')" @click="play.ui = true">
@@ -233,6 +273,7 @@ function seek(e: Event) {
 </template>
 <style>
 .replay {
+  --tap: clamp(46px, calc(52 * var(--u)), 78px);
   justify-content: space-between;
   text-shadow: 0 2px 8px #000b;
 }
@@ -272,20 +313,23 @@ function seek(e: Event) {
 .angle-select {
   background: #080d1bc9;
   backdrop-filter: blur(6px);
-  height: max(40px, calc(46 * var(--u)));
-  border: 1px solid var(--line);
+  height: var(--tap);
+  box-shadow: inset 0 0 0 1px var(--line);
   font-weight: 710;
 }
 .angle-select button {
   display: grid;
   place-items: center;
   height: 100%;
-  padding: 0 0.7em;
+  width: var(--tap);
+  padding: 0;
+  background: #13233a70;
 }
 .angle-select button:nth-child(2) {
-  width: 6.6em;
+  width: max(88px, 6.6em);
+  background: transparent;
   letter-spacing: 0.08em;
-  font-size: max(13px, calc(15 * var(--u)));
+  font-size: max(14px, calc(15 * var(--u)));
 }
 .angle-select:lang(en) button:nth-child(2) {
   padding-inline: 0;
@@ -319,10 +363,7 @@ function seek(e: Event) {
     margin: 0;
   }
 }
-.angle-select button:hover,
-.replay-transport button:hover {
-  color: var(--acid);
-}
+
 .replay-controls {
   position: relative;
 }
@@ -354,14 +395,16 @@ function seek(e: Event) {
 }
 .moment-open,
 .moment-sheet header,
-.moment-sheet > div > button {
+.moment-list > button {
   display: flex;
   align-items: center;
   gap: 0.65em;
   font-family: var(--ui);
 }
 .moment-open {
-  font-size: max(12px, calc(14 * var(--u)));
+  font-size: max(14px, calc(15 * var(--u)));
+  min-height: var(--tap);
+  border: 1px solid #93b0d94a;
   color: var(--acid);
   background: #0d162bbd;
   padding: 0.55em 0.9em;
@@ -375,7 +418,8 @@ function seek(e: Event) {
   align-self: flex-end;
   display: flex;
   flex-direction: column;
-  width: min(100%, 420px);
+  width: min(100%, max(388px, min(54vw, 560px)));
+  height: 100%;
   max-height: 100%;
   background: #080e20ed;
   border-top: 3px solid var(--acid);
@@ -390,34 +434,33 @@ function seek(e: Event) {
 .moment-sheet small {
   margin-left: auto;
 }
-.moment-sheet > div {
-  min-height: 0;
-  overflow: auto;
+.moment-count {
+  font: 700 0.92em var(--mono);
+  color: var(--soft);
 }
-.moment-sheet > div > button {
+.moment-list > button {
   width: 100%;
-  min-height: 43px;
+  min-height: max(49px, var(--tap));
+  text-align: left;
   border-top: 1px solid var(--line);
   padding: 0.7em;
-  font-size: max(12px, calc(14 * var(--u)));
+  font-size: max(14px, calc(15 * var(--u)));
 }
-.moment-sheet > div > button:is(:hover, :focus) {
+.moment-list > button:focus {
   background: #d5ff2024;
 }
-.moment-sheet > div > button b {
+.moment-list > button b {
   font-family: var(--mono);
   color: var(--ice);
 }
-.moment-sheet > div > button small {
-  color: var(--soft);
+.moment-list > button small {
+  font: 500 max(12px, calc(13 * var(--u))) var(--mono);
+  color: #c7d1ea;
+  white-space: nowrap;
 }
 @media (max-width: 600px) {
   .replay-readout em {
     display: none;
-  }
-  .moment-open {
-    font-size: 11px;
-    padding: 7px;
   }
 }
 .replay-speed {
@@ -435,7 +478,7 @@ function seek(e: Event) {
 }
 .replay-time input {
   flex: 1;
-  height: 32px;
+  height: 44px;
   min-width: 0;
   appearance: none;
   cursor: pointer;
@@ -444,8 +487,8 @@ function seek(e: Event) {
 }
 .replay-time input::-webkit-slider-thumb {
   appearance: none;
-  width: 11px;
-  height: 21px;
+  width: 15px;
+  height: 24px;
   background: var(--acid);
   transform: skewX(-12deg);
   box-shadow: 0 0 11px #cbfb353a;
@@ -455,20 +498,20 @@ function seek(e: Event) {
 }
 .replay-buttons {
   position: relative;
-  min-height: calc(48 * var(--u));
+  min-height: var(--tap);
 }
 .rates {
   gap: 4px;
 }
 .rates button {
-  font: 700 max(12px, calc(14 * var(--u))) var(--display);
+  font: 700 max(13px, calc(15 * var(--u))) var(--display);
   background: #0e162ebd;
   border: 1px solid var(--line);
-  height: max(35px, calc(40 * var(--u)));
-  min-width: 3.71em;
+  height: var(--tap);
+  min-width: max(44px, 3.65em);
 }
-.rates button[aria-pressed='true'],
-.rates button:hover {
+.rates button[aria-pressed='true'] {
+  background: #25322b;
   border-color: var(--acid);
   color: var(--acid);
 }
@@ -482,8 +525,8 @@ function seek(e: Event) {
   position: relative;
   display: grid;
   place-items: center;
-  height: max(42px, calc(48 * var(--u)));
-  width: max(42px, calc(48 * var(--u)));
+  height: var(--tap);
+  width: var(--tap);
 }
 .replay-transport button svg {
   width: 60%;
@@ -498,38 +541,169 @@ function seek(e: Event) {
   background: var(--acid);
   border-radius: 50%;
 }
-.replay-transport .play-toggle:hover {
-  background: #e4ff78;
-  color: #0b1221;
+.replay-transport button:not(.play-toggle) {
+  background: #0b152bbd;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+.replay .icon-button {
+  width: var(--tap);
+  height: var(--tap);
+}
+@media (hover: hover) {
+  .angle-select button:hover,
+  .replay-transport button:not(.play-toggle):hover,
+  .rates button:hover,
+  .moment-open:hover {
+    color: var(--acid);
+    background-color: #1e304c;
+  }
+  .moment-list > button:hover {
+    background: #182745;
+  }
+  .replay-transport .play-toggle:hover {
+    background: #e4ff78;
+  }
 }
 .replay-transport .play-toggle svg {
   width: 48%;
   height: 48%;
 }
-@media (max-width: 920px), (max-height: 560px) {
-  .replay-buttons .hints {
+@media (max-width: 1000px), (max-height: 600px) {
+  .replay-buttons .hints,
+  .replay .topbar > b {
     display: none;
   }
   .replay-transport {
     position: relative;
     left: 0;
     transform: none;
-    gap: 7px;
+    gap: 8px;
   }
   .replay-time {
     padding: 2px 0;
-    gap: 0.8em;
+    gap: 0.9em;
   }
   .replay .topbar {
     gap: 9px;
   }
-  .replay .topbar b {
-    display: none;
+}
+@media (min-aspect-ratio: 27/25) and (max-height: 565px) {
+  .replay.screen {
+    --tap: clamp(46px, 13.4vh, 56px);
+    --edge: max(7px, env(safe-area-inset-top));
+    --gutter: clamp(12px, 2.65vw, 30px);
+    padding-left: max(var(--gutter), env(safe-area-inset-left));
+    padding-bottom: max(2.1vh, env(safe-area-inset-bottom));
+  }
+  .replay-controls {
+    display: grid;
+    grid-template-columns: min-content 1fr min-content;
+    grid-template-areas:
+      'title title speed'
+      'time time time'
+      'rates moments controls';
+    align-items: center;
+    column-gap: 10px;
+  }
+  .replay-readout,
+  .replay-buttons {
+    display: contents;
+  }
+  .replay-readout {
+    font-size: clamp(14px, 3.8vh, 18px);
+  }
+  .replay-readout > span:first-child {
+    grid-area: title;
+  }
+  .replay-speed {
+    grid-area: speed;
+    justify-self: end;
+    line-height: 1;
+  }
+  .replay-speed b {
+    font-size: 1.9em;
+  }
+  .replay-time {
+    grid-area: time;
+    padding: 0;
+    font-size: clamp(13px, 3.55vh, 17px);
+  }
+  .rates {
+    grid-area: rates;
+  }
+  .rates button {
+    font-size: clamp(13px, 1.7vw, 17px);
+    min-width: max(46px, 3.7em);
+  }
+  .moment-open {
+    grid-area: moments;
+    justify-self: center;
+    padding: 0 1.2em;
+    white-space: nowrap;
+  }
+  .replay-transport {
+    grid-area: controls;
+  }
+  .moment-sheet header {
+    padding-block: 5px;
+    font-size: 16px;
   }
 }
-@media (max-width: 600px) {
-  .replay .topbar h1 {
+@media (min-aspect-ratio: 27/25) and (max-width: 695px) {
+  .replay.screen {
+    --tap: 46px;
+  }
+  .moment-open {
+    padding-inline: 0.7em;
+  }
+  .rates button {
+    font-size: 12.5px;
+    min-width: 44px;
+  }
+  .replay-transport {
+    gap: 5px;
+  }
+}
+@media (min-aspect-ratio: 27/25) and (max-width: 610px) {
+  .moment-open svg {
     display: none;
+  }
+  .moment-open {
+    font-size: 14px;
+    padding-inline: 0.5em;
+  }
+  .replay-controls {
+    column-gap: 4px;
+  }
+}
+@media (max-width: 530px) {
+  .replay .topbar h1,
+  .replay .top-line {
+    display: none;
+  }
+  .replay .topbar {
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .replay .topbar .back-button {
+    margin: 0;
+  }
+  .angle-select button:nth-child(2) {
+    width: 5.4em;
+    letter-spacing: 0;
+  }
+  .replay-readout {
+    gap: 6px;
+    font-size: 13px;
+    letter-spacing: 0;
+  }
+  .replay-readout:lang(en) {
+    font-size: 15px;
+  }
+  .moment-open {
+    padding: 0.3em 0.65em;
+    font-size: 13px;
   }
   .replay-buttons {
     flex-direction: column;
@@ -542,25 +716,46 @@ function seek(e: Event) {
   .replay-time {
     margin: 6px 0;
   }
-  .angle-select button {
-    padding: 0 0.44em;
-  }
-  .angle-select button:nth-child(2) {
-    padding: 0;
-    width: 5em;
+  .moment-list > button {
+    font-size: 13px;
+    padding: 0.7em 0.1em;
   }
 }
-@media (max-width: 600px) and (max-height: 260px) {
+@media (max-width: 365px) {
   .replay.screen {
-    gap: 3px;
-    padding-block: 4px;
+    --tap: 44px;
+    --gutter: max(10px, env(safe-area-inset-left));
   }
-  .replay-controls .replay-buttons {
-    gap: 3px;
+  .angle-select button:nth-child(2) {
+    width: 5em;
+    font-size: 13px;
   }
-  .replay-controls .replay-time {
-    margin-block: 0;
-    padding-block: 0;
+  .angle-select:lang(en) button:nth-child(2) {
+    font: 700 15px var(--condensed);
+  }
+  .moment-open svg {
+    display: none;
+  }
+  .replay-speed {
+    font-size: 11px;
+  }
+}
+@media (orientation: landscape) and (max-width: 530px) {
+  .replay-controls {
+    grid-template-areas: 'title title speed' 'time time time' 'rates rates controls';
+  }
+  .replay .moment-open {
+    grid-area: title;
+    justify-self: end;
+  }
+  .replay .top-line {
+    display: block;
+  }
+  .replay-transport {
+    gap: 2px;
+  }
+  .replay-time {
+    margin: 0;
   }
 }
 </style>

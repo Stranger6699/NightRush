@@ -2,6 +2,14 @@
 
 [简体中文](ART.md) · English · [Back to NightRush](../README.en.md)
 
+## V1.2.5 · Private room vehicles
+
+The **My car** thumbnail matches the vehicle and the paint assigned to your seat. Open **Select car** to rotate the live model and compare it with your current ride.
+
+![The second seat's Electric Yellow Pulse H1 in the private room car selector](screens/room-car-en.png)
+
+Run `node scripts/room-cars.mjs` from the repository root to preview nine vehicles in five seat colors each under `.qa/room-cars/covers/`. Check the edges and paint colors, then run `node scripts/room-cars.mjs --write` to refresh the 45 transparent 640 × 320 WebP files in `public/covers/`. Each filename includes the vehicle code and seat number, as in `car-H1-2.webp`.
+
 ## V1.2.4 · Six new vehicles
 
 The Kaze RS, Astra S9 and Lumen LM each have distinct bodywork and instruments. The image below shows their front, rear and cockpit views.

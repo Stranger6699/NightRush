@@ -1,10 +1,10 @@
-# 极夜狂飙 V1.2.4 · Windows 桌面版
+# 极夜狂飙 V1.2.5 · Windows 桌面版
 
 简体中文 · [English](DESKTOP.en.md) · [返回游戏主页](../README.md)
 
 ## 运行与升级
 
-下载 [Windows x64 免安装包](https://github.com/Stranger6699/NightRush/releases/download/v1.2.4/NightRush-Windows-x64.zip)，完整解压到新文件夹，双击 `NightRush-win32-x64/NightRush.exe`。程序使用当前账户权限，未经代码签名。游戏的前端、字体、美术和三首原声及各自的末圈加强段均已嵌入 EXE。
+下载 [Windows x64 免安装包](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-Windows-x64.zip)，完整解压到新文件夹，双击 `NightRush-win32-x64/NightRush.exe`。程序使用当前账户权限，未经代码签名。游戏的前端、字体、美术和三首原声及各自的末圈加强段均已嵌入 EXE。
 
 主菜单和「游戏设置 → 显示与画面」（Settings → Display）均可切换简体中文和 English。选择会保存在本机。从此前的 V1.2 正式版升级时，先关闭旧版，再用原 Windows 账户启动新版即可沿用存档。
 
@@ -17,9 +17,9 @@
 
 ### 与好友联机
 
-Windows 和 Android 玩家可在同一可信网络上打开「多人联机 → 局域网联机」。一人点「创建房间」，其余车手输入六位房间号并点「加入房间」。九款车均可选，2～5 人可一起跑街头竞速或梦境赛车。联机时按 Esc 打开菜单，比赛继续计时。房主退出会关闭临时房间。
+Windows 和 Android 玩家使用相同的联机规则时，可在同一可信网络上打开「多人联机 → 局域网联机」。一人点「创建房间」，其余车手输入六位房间号并点「加入房间」。2～5 人可一起跑街头竞速或梦境赛车。联机时按 Esc 打开菜单，比赛继续计时。房主退出会关闭临时房间。
 
-异地玩家请使用同一台自建服务器。房主、车手和独立服务器都需要更新到 V1.2.4。详见[联机指南](MULTIPLAYER.md)。
+V1.2.5 和 V1.2.4 正式版使用相同的联机规则，九款车均可选。异地玩家请连接同一台自建服务器。若联机规则不同，请使用 V1.2.5 独立服务器，同房仅可选所有车手都支持的车型。详见[联机指南](MULTIPLAYER.md)。
 
 ### 体验「醒来之前」
 
@@ -31,10 +31,11 @@ Windows 和 Android 玩家可在同一可信网络上打开「多人联机 → �
 
 - **键盘驾驶**　选中动作后按新键，按 **Esc** 取消。若新键已分配给另一项驾驶动作，两项会互换按键。方向键仍可驾驶，菜单和回放快捷键保持不变。
 - **桌面布局**　用鼠标拖动屏幕按键，调整大小和不透明度，点击「保存布局」应用。触屏布局和桌面布局分别保存在本机。
+- **触屏转向**　触屏设备默认使用「方向按键」。也可选「虚拟摇杆」或「滑动转向」。摇杆中心固定，滑动转向以左半屏空白处或滑动区的落指位置为中心。两种模式都可在「驾驶辅助」中调整「摇杆灵敏度」。
 
 ### 从 V1.1 升级
 
-关闭旧版，用原 Windows 账户启动 V1.2.4。正式版沿用 V1.1 的 WebView2 存档目录。首次启动后可在「我的车库」确认涂装，在「巡回锦标赛」确认未完成的赛季，在「车手档案 → 旧版纪录」查阅历史成绩。V1.2.0-rc.1 使用独立的试玩档案，正式版不会自动合并试玩进度。
+关闭旧版，用原 Windows 账户启动 V1.2.5。正式版沿用 V1.1 的 WebView2 存档目录。首次启动后可在「我的车库」确认涂装，在「巡回锦标赛」确认未完成的赛季，在「车手档案 → 旧版纪录」查阅历史成绩。V1.2.0-rc.1 使用独立的试玩档案，正式版不会自动合并试玩进度。
 
 新档写在 `nightrush.v1.r12`，使用 `rules: "1.2"` 规则，幽灵车写在 `nightrush.v1.r12.ghost.0` 至 `.3`。原档 `nightrush.v1` 和旧幽灵键保留。完成首次计时挑战后，再跑一场即可与新规则下的最佳幽灵对照。
 
@@ -75,7 +76,7 @@ node scripts/archive.mjs --verify
 - `release/NightRush-Windows-x64.zip` 包含 `NightRush.exe`、[中文游玩说明](游玩说明.txt)、[英文游玩说明](How%20to%20Play.txt)、`build.sha256`、项目的 MIT 许可证和第三方许可。请保留随附的许可文件。
 - `release/NightRush-Source.zip` 包含前端、Windows、Android 和联机服务器源码、npm 和 Cargo 锁文件、Gradle Wrapper、图标、音频、美术、脚本、测试和文档。第三方许可索引位于 `third-party/licenses/INDEX.txt`。
 - `release/SHA256SUMS.txt` 记录两份 ZIP 的校验值。可在 PowerShell 中运行 `Get-FileHash -Algorithm SHA256 -LiteralPath .\NightRush-Windows-x64.zip` 对照检查。
-- 可选的 [Windows 独立服务器](https://github.com/Stranger6699/NightRush/releases/download/v1.2.4/NightRush-Server-win32-x64.zip)使用[单独的校验文件](https://github.com/Stranger6699/NightRush/releases/download/v1.2.4/NightRush-Server-win32-x64.zip.sha256)。在游戏内直接创建局域网房间无需下载此包。
+- 可选的 [Windows 独立服务器](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-Server-win32-x64.zip)使用[单独的校验文件](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-Server-win32-x64.zip.sha256)。在游戏内直接创建局域网房间无需下载此包。
 
 重新打包前请退出正在运行的游戏。打包脚本先在 `release` 内准备并校验新包，再切换发行目录。旧目录若含额外文件或内容已改动，会保留在同级的 `.nightrush-old-*` 目录。归档脚本仅替换带有本项目标记且校验通过的一整套旧归档。
 

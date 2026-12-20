@@ -30,8 +30,8 @@ export function buildShowroom(city: City) {
     return (cx: number, cy: number, cz = 0) => offset(...center, A + angle, cx, cy + 12, w * 0.32 + 0.48 + cz)
   }
   const east = addBlock(19.8, 61, 22, 59, 0.27, 1618, 0x14162b)
-  billboard(b, ...east(-4.3, 8.8, 0.5), 7.25, 13.7, A + 0.27, -1, 0.92)
-  billboard(b, ...east(1.02, 8, 0.56), 2.22, 12.62, A + 0.27, 0, 1.31)
+  billboard(b, ...east(-4.3, 7.45, 0.5), 6.04, 11.42, A + 0.27, -1, 0.92)
+  billboard(b, ...east(0.48, 7, 0.56), 2.06, 10.67, A + 0.27, 0, 1.31)
   billboard(b, ...east(-3.84, 17.72, 0.4), 9.42, 2.75, A + 0.27, 15, 1.13)
   for (let i = 0; i < 4; i++)
     b.box(...east(-8.56 - i * 0.49, 10, 0.25), 0.126, 22, 0.37, neon(0xee2a88, 1.12), A + 0.27)

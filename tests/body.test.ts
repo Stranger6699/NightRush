@@ -1,10 +1,20 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { DoubleSide, Group, Mesh, MeshBasicMaterial, Raycaster, Vector3, type BufferGeometry } from 'three'
+import {
+  DoubleSide,
+  Group,
+  Mesh,
+  MeshBasicMaterial,
+  PerspectiveCamera,
+  Raycaster,
+  Vector3,
+  type BufferGeometry,
+} from 'three'
 import { cars, isHoverBike, isRoadster } from '../src/game/catalog'
 import { poseBike } from '../src/graphics/bikePose'
 import { bonnetGeometry, carGeometry, disposeModels, emitters } from '../src/graphics/body'
 import { cabinMounts, endSection, profiles, sideSteps, topSteps } from '../src/graphics/carProfile'
+import { garageCamera, orbitElevation, showroomFov } from '../src/graphics/garageCamera'
 import type { V } from '../src/graphics/mesh'
 
 function checkMesh(g: BufferGeometry) {
@@ -58,6 +68,56 @@ test('every garage model has complete near and distant meshes sharing one set of
     const triangles = (g: typeof near) =>
       (g.body.index!.count + g.glass.index!.count + 4 * (g.wheel?.index!.count ?? 0)) / 3
     assert.ok(triangles(far) < triangles(near) * 0.5)
+  }
+})
+
+test('the garage camera keeps every model between the controls while turning', () => {
+  const point = new Vector3()
+  for (const [width, height, left, top, w, h] of [
+    [568, 320, 276, 98, 280, 114],
+    [800, 360, 310, 101, 452, 139],
+    [393, 852, 16, 79, 339, 169],
+    [1280, 720, 443, 66, 784, 534],
+  ]) {
+    const camera = new PerspectiveCamera(showroomFov, width / height, 0.074, 1650)
+    for (const m of cars.keys()) {
+      const area = { left, top, width: w, height: h }
+      const { aim, distance, shiftX, shiftY } = garageCamera(m, area, width, height)
+      camera.setViewOffset(width, height, -shiftX * width, shiftY * height, width, height)
+      const radius = Math.cos(orbitElevation) * distance
+      const { body, glass } = carGeometry(m)
+      let fill = 0
+      for (const angle of [-0.745, -0.83 * Math.PI, -Math.PI / 2, 0]) {
+        camera.position.set(
+          Math.sin(angle) * radius,
+          aim + Math.sin(orbitElevation) * distance,
+          Math.cos(angle) * radius
+        )
+        camera.lookAt(0, aim, 0)
+        camera.updateMatrixWorld()
+        let x0 = width,
+          x1 = 0,
+          y0 = height,
+          y1 = 0
+        for (const mesh of [body, glass]) {
+          const vertices = mesh.attributes.position
+          for (let i = 0; i < vertices.count; i++) {
+            point.fromBufferAttribute(vertices, i)
+            if (isHoverBike(m)) point.y += angle === 0 ? 0.043 : -0.015
+            point.project(camera)
+            const x = ((1 + point.x) * width) / 2,
+              y = ((1 - point.y) * height) / 2
+            x0 = Math.min(x0, x)
+            x1 = Math.max(x1, x)
+            y0 = Math.min(y0, y)
+            y1 = Math.max(y1, y)
+          }
+        }
+        assert.ok(x0 > left && y0 > top && x1 < left + w && y1 < top + h, cars[m].code + ' at ' + width)
+        fill = Math.max(fill, (x1 - x0) / w, (y1 - y0) / h)
+      }
+      assert.ok(fill >= 0.75, cars[m].code + ' too small at ' + width)
+    }
   }
 })
 

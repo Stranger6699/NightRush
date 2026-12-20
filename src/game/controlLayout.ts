@@ -1,11 +1,13 @@
 import type { Button } from './controls'
 import { clamp } from './math'
+import type { Settings } from './profile'
 
 export type LayoutMode = 'touch' | 'desktop'
-export type ControlId = Button | 'camera' | 'reset' | 'photo'
+export type ControlId = Button | 'steer' | 'camera' | 'reset' | 'photo'
 export const controlIds: ControlId[] = [
   'left',
   'right',
+  'steer',
   'brake',
   'gas',
   'handbrake',
@@ -25,12 +27,23 @@ export type Box = Position & { width: number; height: number }
 
 const storageKey = 'nightrush.controls.layout.v1'
 
+// Keep the arrow positions when switching to the shared stick/swipe pad.
+export function layoutControls(mode: LayoutMode, steering: Settings['touchSteering']) {
+  const analog = mode === 'touch' && steering !== 'arrows'
+  return controlIds.filter(id => {
+    if (id === 'photo') return mode === 'desktop'
+    if (id === 'steer') return analog
+    if (id === 'left' || id === 'right') return !analog
+    return true
+  })
+}
+
 function readLayout(raw: unknown, mode: LayoutMode): Layout {
   const layout: Layout = {}
   if (!raw || typeof raw !== 'object') return layout
   for (const [key, item] of Object.entries(raw)) {
     const id = key as ControlId
-    if (!controlIds.includes(id) || (mode === 'touch' && id === 'photo') || !item) continue
+    if (!controlIds.includes(id) || id === (mode === 'touch' ? 'photo' : 'steer') || !item) continue
     const { size, opacity, center } = item
     if (!Number.isFinite(size) || !Number.isFinite(opacity)) continue
     const control: Control = {
@@ -63,7 +76,7 @@ export function saveLayouts(layouts: Layouts) {
 }
 
 // Boxes use centre coordinates. Only the player's edits are stored, so untouched
-// buttons still follow the original CSS at every breakpoint and camera angle.
+// buttons follow the same responsive CSS slots in every driving view.
 export function normalizedCenter(x: number, y: number, area: Box): Position {
   return { x: clamp(0.5 + (x - area.x) / area.width), y: clamp(0.5 + (y - area.y) / area.height) }
 }

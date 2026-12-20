@@ -1,8 +1,8 @@
-# NightRush V1.2.4 · Android installation and touch controls
+# NightRush V1.2.5 · Android installation and touch controls
 
 [简体中文](ANDROID.md) · English · [Back to NightRush](../README.en.md)
 
-**[Download the Android APK](https://github.com/Stranger6699/NightRush/releases/download/v1.2.4/NightRush-1.2.4-android.apk)** · [SHA-256 checksum](https://github.com/Stranger6699/NightRush/releases/download/v1.2.4/NightRush-1.2.4-android.apk.sha256)
+**[Download the Android APK](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-1.2.5-android.apk)** · [SHA-256 checksum](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-1.2.5-android.apk.sha256)
 
 You'll need Android 10 or later, Android System WebView 105 or later and graphics hardware that supports WebGL 2. You can race solo offline. All nine vehicles are available immediately, including [two convertibles and the Pulse H1 hoverbike](ART.en.md).
 
@@ -12,7 +12,7 @@ The main menu is from V1.2.4, the Dream Race setup screen from V1.2.2 and the co
 
 ## Installation and your first race
 
-1. Open `NightRush-1.2.4-android.apk` on your phone and follow the installation prompts. If the previous version was signed with the same key, select **Update** to keep your progress. **Uninstalling the app or clearing its data deletes your local save.**
+1. Open `NightRush-1.2.5-android.apk` on your phone and follow the installation prompts. If the previous version was signed with the same key, select **Update** to keep your progress. **Uninstalling the app or clearing its data deletes your local save.**
 2. Launch NightRush and turn your phone to landscape in either direction. Choose English or 简体中文 on the main menu or under **Settings → Display** (游戏设置 → 显示与画面). The game remembers your choice. Tap the arrows on either side of the car name to switch cars. Tap **Quick Race** at the bottom left to start immediately or **Race** to choose a track and mode.
 3. When the last countdown light turns yellow, press and hold **Throttle** at the bottom right. Time it right for a **Perfect Start** and a free boost.
 
@@ -24,7 +24,9 @@ To try **Before You Wake**, pick a car and tap **Race → Dream Race**. All four
 
 ## Racing with friends
 
-Two to five drivers on Windows and Android can race together in Circuit or Dream Race. Update everyone to V1.2.4 first. On the same trusted network, open **Multiplayer → LAN**. One player taps **Create room**. Friends enter the six-digit code and tap **Join room**. The host should keep the game in the foreground. For remote play, connect to the same self-hosted server. See the [multiplayer guide](MULTIPLAYER.en.md).
+Two to five drivers on Windows and Android can race together in Circuit or Dream Race. If everyone uses the same multiplayer rules, join the same trusted network and open **Multiplayer → LAN**. One player taps **Create room**. Friends enter the six-digit code and tap **Join room**. The host should keep the game in the foreground.
+
+For remote play, connect to the same standalone server. If friends use different rules, use the V1.2.5 standalone server and choose vehicles supported by everyone in the room. See the [multiplayer guide](MULTIPLAYER.en.md) for supported rules and hosting instructions.
 
 ## Two-thumb controls
 
@@ -32,13 +34,21 @@ Two to five drivers on Windows and Android can race together in Circuit or Dream
 
 | Action | Touch controls |
 | --- | --- |
-| Steer | Hold an arrow at the bottom left with your left thumb. Slide straight across to the other arrow to change direction. |
+| Steer (default) | Hold an arrow at the bottom left with your left thumb. Slide straight across to the other arrow to change direction. |
 | Accelerate and brake | Hold **Throttle** with your right thumb. Lift off and press **Brake** before a turn. Keep holding Brake after stopping to reverse. |
 | Drift and use nitro | Press **Drift** as you steer, then hold **Nitro** on the way out of the corner. The blue bar below Nitro shows the amount left. |
 | Look around and reset | Tap **View** to change cameras. Hold **Rear** to check behind you and release to return. Tap **Reset** if you're stuck. |
 | Pause and take photos in solo play | Tap the pause button on the right or press the system Back button. Choose **Photo Mode → Save Photo**. Look for the PNG under `Pictures/NightRush` in your gallery. |
 
-Open **Settings → Controls → Touch layout** from the main menu or the pause menu. Drag the throttle and steering buttons within easy reach of your thumbs. Select a button to adjust its size (70% to 160%) and opacity (20% to 100%). Tap the four-way arrow to fine-tune its position, then tap **Save layout**. Pressing the system Back button discards unsaved edits.
+Open **Settings → Controls → Touch steering** from the main menu or pause menu. The game remembers your choice.
+
+- **Arrows** work as described above.
+- **Virtual stick** uses the center of the stick at the bottom left. Press farther from the center to turn more sharply.
+- **Swipe** uses the spot where your thumb lands as the center. Start on a clear area of the left half of the screen or on the swipe pad. Drag farther left or right to turn more sharply.
+
+Both the stick and swipe pad recenter when you lift your thumb. Under **Settings → Driving**, use **Stick sensitivity** to fine-tune small turns in either mode. **Button sensitivity** controls how quickly you reach full steering lock when you hold an arrow.
+
+Open **Settings → Controls → Touch layout**. Drag the throttle and steering controls within easy reach of your thumbs. Select a control to adjust its size (70% to 160%) and opacity (20% to 100%). The stick and swipe pad share these settings and their position. Switching back to arrows restores your previous arrow layout. Tap the four-way arrow to fine-tune the position, then tap **Save layout**. Pressing the system Back button discards unsaved edits.
 
 To free up your right thumb for braking and nitro, enable **Auto throttle** under **Settings → Driving**. If the game stutters, go to **Settings → Display**, set quality to **Low** and turn off **Neon bloom**. The default **Auto** setting starts at up to roughly 920,000 pixels and adjusts the resolution based on frame rate.
 
@@ -64,7 +74,7 @@ The script builds the Vue and Three.js frontend, then runs the Gradle Wrapper to
 Run these commands on a Windows development machine with `ANDROID_HOME` set and one test device connected.
 
 ```powershell
-$apk = 'release/android/NightRush-1.2.4-android.apk'
+$apk = 'release/android/NightRush-1.2.5-android.apk'
 if ((Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash -ne ((Get-Content -LiteralPath "$apk.sha256") -split '\s+')[0]) {
     throw 'APK checksum mismatch'
 }

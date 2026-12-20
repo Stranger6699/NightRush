@@ -149,6 +149,20 @@ async function upgrade() {
   console.log('PASS same-origin upgrade, archive and old-tab writes remain isolated')
 }
 
+function drivingControls(page) {
+  return page.locator('.drive-controls button, .hud-tr button').evaluateAll(buttons =>
+    buttons.map(button => {
+      const { x, y, width, height } = button.getBoundingClientRect()
+      return {
+        id: button.dataset.control || button.className,
+        shortcut: button.getAttribute('aria-keyshortcuts'),
+        label: button.querySelector('kbd')?.innerText,
+        box: [x, y, width, height],
+      }
+    })
+  )
+}
+
 async function checkSpeedReadout(page) {
   const digits = await page.locator('.speed').evaluate(el => ({
     value: el.textContent,
@@ -175,8 +189,37 @@ async function checkRearView(page) {
   assert.ok(rear > 3 && returned < rear * 0.65, 'Rear view and cockpit differences: ' + rear + ', ' + returned)
 }
 
+// Turn the R7 from rear three-quarter to head-on. Compare the car itself,
+// leaving room for the slight camera sway on the home screen.
+async function checkHomeTurn(page, drag, reset) {
+  const { width, height } = page.viewportSize()
+  const clip = { x: width * 0.5, y: height * 0.4, width: width * 0.4, height: height * 0.3 }
+  async function car() {
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
+    const image = await page.screenshot({ clip })
+    return sharp(image).resize(96, 48).removeAlpha().raw().toBuffer()
+  }
+  const original = await car()
+  const difference = image => image.reduce((sum, v, i) => sum + Math.abs(v - original[i]), 0) / image.length
+  await drag()
+  const turned = difference(await car())
+  await reset()
+  const restored = difference(await car())
+  assert.ok(turned > 10 && restored < turned * 0.5, 'Home car rotation and reset: ' + turned + ', ' + restored)
+}
+
 async function keyboard() {
   const { page, key, visible, click, text, profile, running } = await setup([1280, 720])
+  await checkHomeTurn(
+    page,
+    async () => {
+      await page.mouse.move(740, 410)
+      await page.mouse.down()
+      await page.mouse.move(1040, 410, { steps: 4 })
+      await page.mouse.up()
+    },
+    () => page.mouse.dblclick(850, 410)
+  )
   await key('ArrowDown')
   await key('ArrowDown')
   await key('Enter')
@@ -267,9 +310,11 @@ async function keyboard() {
   await click('继续比赛')
   await click('切换镜头')
   assert.equal((await profile()).settings.camera, 2)
+  const controls = await drivingControls(page)
   await key('c')
   await visible('.hud.cockpit')
   assert.equal((await profile()).settings.camera, 3)
+  assert.deepEqual(await drivingControls(page), controls)
   await key('r')
   await visible('.notice')
   await key('p')
@@ -339,6 +384,123 @@ async function keyboard() {
   await page.close()
   console.log('PASS championship save/resume and reset isolation')
   console.log('PASS keyboard, profile, 4 circuits, cockpit, rear view, restart, pause, capture and exit')
+}
+
+async function menuTouch() {
+  const { page, key, visible, profile } = await setup([800, 360], true)
+  const tap = name => page.getByRole('button', { name, exact: true }).tap()
+  const cdp = await page.context().newCDPSession(page)
+  const insets = { top: 0, left: 34, bottom: 12, right: 0 }
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets })
+
+  async function checkTargets(selector) {
+    const targets = page.locator(selector)
+    assert.ok(await targets.count(), selector)
+    const missed = await targets.evaluateAll(
+      (buttons, safe) =>
+        buttons
+          .filter(button => {
+            const box = button.getBoundingClientRect()
+            return (
+              box.width < 43.9 ||
+              box.height < 43.9 ||
+              box.left < safe.left - 0.5 ||
+              box.right > innerWidth - safe.right + 0.5 ||
+              box.top < safe.top - 0.5 ||
+              box.bottom > innerHeight - safe.bottom + 0.5 ||
+              !button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+            )
+          })
+          .map(button => button.ariaLabel || button.textContent.trim()),
+      insets
+    )
+    assert.deepEqual(missed, [], 'Small, clipped or covered controls at ' + JSON.stringify(page.viewportSize()))
+  }
+
+  const widths = []
+  for (const [width, height] of [
+    [568, 320],
+    [844, 390],
+    [800, 360],
+  ]) {
+    await page.setViewportSize({ width, height })
+    assert.equal(await page.locator('.home .stack-item').count(), 6)
+    await checkTargets('.home .stack-item, .home .icon-button, .home-quick, .car-step')
+    const logo = await page.locator('.wordmark .nightrush').evaluate(svg => {
+      const { width, height, bottom } = svg.getBoundingClientRect()
+      const aspect = svg.viewBox.baseVal.width / svg.viewBox.baseVal.height
+      return { width: Math.min(width, height * aspect), bottom }
+    })
+    const menu = await page.locator('.home .menu-list').boundingBox()
+    assert.ok(logo.width >= Math.max(140, menu.width * 0.5) && logo.bottom < menu.y, 'Logo size or overlap')
+    widths.push(logo.width)
+  }
+  assert.ok(widths[0] < widths[2] && widths[2] < widths[1], 'Logo should scale with available space')
+  await checkHomeTurn(
+    page,
+    async () => {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 450, y: 200 }] })
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 750, y: 200 }] })
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    },
+    () => key('r')
+  )
+  await tap('开始竞速')
+  await visible('.event-screen')
+  await checkTargets('.event-car, .track-button, .option-buttons button, .start-race')
+  await key('Escape')
+  await tap('我的车库')
+  await checkTargets(
+    '.paint-grid button, .garage-decals button, .car-tab, .garage-bottom .action, .viewer-controls button'
+  )
+  await tap('幻夜紫')
+  await tap('恢复原厂')
+  await tap('撤销恢复')
+  await tap('切换视角')
+  await tap('完成改装')
+  assert.equal((await profile()).garage[0].paint, 8)
+
+  await tap('车手档案')
+  await tap('对抗赛事')
+  const record = page.locator('.pb-track button').last()
+  await record.tap()
+  await page.locator('.event-car').tap()
+  await tap('完成改装')
+  await visible('.event-screen')
+  await key('Escape')
+  await visible('.pb-table.versus')
+  assert.ok(await record.evaluate(el => el === document.activeElement))
+  await checkTargets('.pb-track:last-child button')
+  await page.locator('.show-titles').tap()
+  await visible('.cup')
+  await key('Escape')
+  await visible('.pb-table.versus')
+  assert.ok(await page.locator('.show-titles').evaluate(el => el === document.activeElement))
+  await key('Escape')
+
+  // Swiping up on an audio slider scrolls the list without changing the mix.
+  await tap('游戏设置')
+  await tap('声音与电台')
+  const mute = page.getByRole('switch', { name: '静音' })
+  await mute.tap()
+  const music = page.getByRole('slider', { name: '音乐音量' })
+  const before = await music.inputValue()
+  const box = await music.boundingBox()
+  const x = box.x + box.width * 0.8
+  for (let step = 0; step <= 8; step++) {
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: step ? 'touchMove' : 'touchStart',
+      touchPoints: [{ x, y: box.y + box.height / 2 - step * 12 }],
+    })
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await page.waitForFunction(() => document.querySelector('.pref-box').scrollTop > 0)
+  assert.equal(await music.inputValue(), before)
+  assert.ok(await mute.isChecked())
+  await key('Escape')
+  await visible('.home')
+  await page.close()
+  console.log('PASS landscape touch targets, adaptive logo, record navigation, paint reset and audio scrolling')
 }
 
 async function touch() {
@@ -434,9 +596,12 @@ async function touch() {
   await hold(1, '油门')
   await page.keyboard.press('m')
   await visible('.touch-controls .accelerate.held')
+  const controls = await drivingControls(page)
   for (const camera of [0, 1, 2, 3]) {
     await tapWhileHeld(10 + camera, '切换镜头')
     assert.equal((await profile()).settings.camera, camera)
+    assert.deepEqual(await drivingControls(page), controls)
+    await visible('.touch-controls .accelerate.held')
   }
   await page.waitForFunction(() => +document.querySelector('.speed').textContent > 60)
   await hold(2, '左转')
@@ -492,7 +657,7 @@ async function touch() {
 }
 
 async function customControls() {
-  const { page, click, key, visible, text } = await setup([844, 390], true)
+  const { page, click, key, visible, text, profile } = await setup([844, 390], true)
   const tap = name => page.getByRole('button', { name, exact: true }).tap()
   const openControls = async () => {
     await click('游戏设置')
@@ -514,14 +679,19 @@ async function customControls() {
     assert.equal(current.opacity, expected.opacity)
   }
   const cdp = await page.context().newCDPSession(page)
-  const finger = (type, point) =>
-    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: point ? [{ x: point.x, y: point.y }] : [] })
+  const finger = (type, ...points) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(({ x, y }, id) => ({ x, y, id })) })
+  const steer = '.touch-controls [data-control="steer"]'
 
   await openControls()
+  assert.equal(await page.getByRole('button', { name: '方向按键' }).getAttribute('aria-pressed'), 'true')
+  await tap('虚拟摇杆')
   await page.locator('[data-binding="gas"]').click()
   await key('i')
   assert.equal(await text('[data-binding="gas"] kbd'), 'I')
   await tap('触屏布局')
+  await visible(steer + '[data-mode="stick"]')
+  assert.equal(await page.locator('.touch-controls :is([data-control="left"], [data-control="right"])').count(), 0)
   const initial = await pedal()
   await finger('touchStart', initial)
   await finger('touchMove', { x: 560, y: 270 })
@@ -538,22 +708,42 @@ async function customControls() {
   assert.match(await text('.layout-choices button'), /已自定义/)
   await page.reload()
   await visible('.home')
+  assert.equal((await profile()).settings.touchSteering, 'stick')
   await tap('开始竞速')
   await tap('开始比赛')
   await visible('.hud .touch-controls .accelerate')
   await checkPedal(preview)
+  for (const camera of [1, 2, 3]) {
+    await tap('切换镜头')
+    assert.equal((await profile()).settings.camera, camera)
+    await checkPedal(preview)
+  }
   await finger('touchStart', preview)
   await visible('.touch-controls .accelerate.held')
+  const stick = await page.locator(steer).boundingBox()
+  const thumb = { x: stick.x + stick.width * 0.35, y: stick.y + stick.height / 2 }
+  await finger('touchStart', preview, thumb)
+  await visible(steer + '.held')
+  const axis = Number(await page.locator(steer).getAttribute('data-axis'))
+  assert.ok(axis > -1 && axis < 0)
+  await finger('touchMove', preview, { ...thumb, x: thumb.x + stick.width })
+  await visible(steer + '[data-axis="1"]')
+  await visible('.touch-controls .accelerate.held')
   await finger('touchEnd')
+  await visible(steer + ':not(.held)[data-axis="0"]')
   await page.keyboard.down('w')
   assert.equal(await page.locator('.accelerate.held').count(), 0)
   await page.keyboard.up('w')
   await page.keyboard.down('i')
   await visible('.desktop-controls .accelerate.held')
+  await key('c')
+  assert.equal((await profile()).settings.camera, 0)
+  await visible('.desktop-controls .accelerate.held')
   assert.equal(await text('.desktop-controls .accelerate kbd'), 'I')
   await page.keyboard.up('i')
   await key('Escape')
   await openControls()
+  await tap('滑动转向')
   await tap('触屏布局')
   await tap('恢复默认')
   await tap('取消')
@@ -566,10 +756,16 @@ async function customControls() {
   await tap('继续比赛')
   await visible('.hud .touch-controls .accelerate')
   await checkPedal(initial)
+  await finger('touchStart', { x: 255, y: 270 })
+  await visible(steer + '[data-mode="swipe"].held[data-axis="0"]')
+  await finger('touchMove', { x: 155, y: 270 })
+  await visible(steer + '[data-axis="-1"]')
+  await finger('touchCancel')
+  await visible(steer + ':not(.held)[data-axis="0"]')
   await page.keyboard.down('w')
   await visible('.desktop-controls .accelerate.held')
   await page.close()
-  console.log('PASS layout drag, size, opacity, reload, race inputs, cancel and defaults')
+  console.log('PASS layout drag, size, opacity, reload, virtual stick, swipe steering, cancel and defaults')
 }
 
 async function controller() {
@@ -596,9 +792,11 @@ async function controller() {
   await press(7, 850)
   assert.equal(await text('.desktop-controls .accelerate kbd'), 'RT')
   await page.waitForFunction(() => +document.querySelector('.speed').textContent > 18)
+  const controls = await drivingControls(page)
   for (const camera of [1, 2, 3]) {
     await press(3, 240)
     assert.equal((await profile()).settings.camera, camera)
+    assert.deepEqual(await drivingControls(page), controls)
   }
   await visible('.hud.cockpit')
   await press(9, 760)
@@ -833,6 +1031,7 @@ try {
     await languages()
     await upgrade()
     await keyboard()
+    await menuTouch()
     await touch()
     await customControls()
     await controller()

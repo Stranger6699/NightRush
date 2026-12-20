@@ -1,9 +1,12 @@
 NIGHTRUSH
-V1.2.4  ·  Multiplayer and Six New Vehicles  ·  Windows x64 stable release
+V1.2.5  ·  Multiplayer Rooms and Touch Steering  ·  Windows x64 stable release
 中文版见「游玩说明.txt」。
 
 Friends multiplayer (2–5 drivers)
-  Update all players and any standalone server to V1.2.4.
+  Temporary LAN rooms require matching multiplayer rules. V1.2.5 and V1.2.4
+  use the same rules. If friends use different rules, connect to the same
+  V1.2.5 standalone server and choose cars everyone supports. R7, VX and GT
+  work across all three sets of rules.
   On Windows or Android, join the same trusted network and open Multiplayer
   → LAN. One player selects Create room. Friends enter the six-digit code
   and select Join room. The host's device runs the room until the host leaves.
@@ -11,11 +14,14 @@ Friends multiplayer (2–5 drivers)
   You can also copy an invite and choose Connect manually.
   Remote players choose Online and share a reachable WSS server. Solo play
   works offline. Choose Circuit (1–3 laps) or Dream Race (3 laps) on any
-  of the four tracks. Each driver chooses a vehicle. Once everyone is
-  ready, the host starts the race. Multiplayer has no AI drivers, contact
+  of the four tracks. In Select car, use the arrows and drag to inspect a
+  vehicle. Switching cars clears only your ready status. The host can preview
+  tracks and suggestions. Applying new settings clears every ready status.
+  When everyone is ready, the host starts the race. Choose View standings
+  after finishing or Last race in the room. Multiplayer has no AI drivers, contact
   between vehicles or slipstream charging. The clock keeps running in
   menus and in the background. Results stay out of your solo profile.
-  https://github.com/Stranger6699/NightRush/blob/v1.2.4/docs/MULTIPLAYER.en.md
+  https://github.com/Stranger6699/NightRush/blob/v1.2.5/docs/MULTIPLAYER.en.md
 
 Getting started
   Extract the entire ZIP. Open NightRush-win32-x64 and run NightRush.exe.
@@ -77,6 +83,10 @@ Solo events
 
 Custom controls
   Open Settings > Controls from the main menu or while paused.
+  Under Touch steering, choose Arrows (default), Virtual stick or Swipe.
+  The stick has a fixed center. Swipe centers on your first touch on the
+  swipe pad or a clear spot on the left half of the screen. With either
+  mode, move farther from center to turn more sharply and lift to recenter.
   In Desktop layout or Touch layout, drag buttons and adjust their size
   and opacity. Select Save layout to apply changes or press Esc to cancel.
   The game remembers each layout separately.
@@ -94,8 +104,9 @@ Driving (default keys)
 
   From Chase, press C three times in landscape for Cockpit. Select Wide,
   Balanced or Close under Settings > Driving. Portrait mode temporarily
-  switches to Chase. Adjust steering speed for keys and touch separately
-  from stick sensitivity for fine steering on the same page.
+  switches to Chase. On the same page, Button sensitivity controls how
+  quickly keys and touch arrows reach full lock. Stick sensitivity adjusts
+  small turns with the gamepad stick, virtual stick or swipe pad.
 
   Perfect Start   The last light turns yellow 0.20s before green. Press the
                   throttle then and hold until green for a 0.6s boost. You
@@ -127,7 +138,7 @@ Solo replays and photos
 Local data
   Look for photos in Pictures\NightRush.
   Close the old version, extract the ZIP into a fresh folder and run the
-  game under the same Windows account. V1.2.4 uses the same saves as earlier
+  game under the same Windows account. V1.2.5 uses the same saves as earlier
   stable V1.2 releases in %LOCALAPPDATA%\com.nightrush.game. Upgrading from V1.1
   keeps your garage, season and settings. Find V1.1 results under Driver
   Profile > Archive. V1.1 records and ghosts stay separate from new ones.

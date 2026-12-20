@@ -10,8 +10,16 @@ export class FinishDrive {
   private pending = 0
 
   constructor(race: Race) {
-    const view = (this.view = new Race({ ...race.setup }, race.player.model))
+    // Online opponents are still controlled by the server. Keep them out
+    // of the local finish camera, and never spawn a replacement AI grid.
+    const view = (this.view = new Race({ ...race.setup }, race.player.model, undefined, { online: race.online }))
     view.elapsed = race.elapsed
+    if (race.player.online) {
+      view.player.online = { ...race.player.online }
+      view.player.name = race.player.name
+      view.position = race.position
+      view.lap = race.lap
+    }
     if (race.dream && view.dream) {
       view.dream.restore(race.dream)
       view.dream.awake = true

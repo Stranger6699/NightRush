@@ -8,6 +8,7 @@ import type { ControlId, Layout } from '../game/controlLayout'
 import { keyLabel, keyShortcut } from '../game/keyBindings'
 import { useControlLayout } from './useControlLayout'
 import DrivingIcon from './DrivingIcon.vue'
+import TouchSteering from './TouchSteering.vue'
 
 const props = defineProps<{
   touch: boolean
@@ -25,20 +26,20 @@ const { held, profile, state } = game
 const controls = ref<HTMLElement>()
 const pad = computed(() => !props.editing && state.device === 'pad')
 const folded = computed(() => !props.editing && !props.touch && state.driveKeysHidden)
+const steering = computed(() => (props.touch ? profile.settings.touchSteering : 'arrows'))
 const styles = useControlLayout(
   controls,
   () => props.layout,
-  () => [props.touch, pad.value, folded.value, game.drivingCamera].join('/')
+  () => [props.touch, pad.value, folded.value, steering.value].join('/')
 )
 const automatic = computed(() => !props.editing && profile.settings.autoGas && !props.starting)
 const foldLabel = computed(() =>
   state.driveKeysHidden ? t('展开驾驶按键', 'Show driving controls') : t('收起驾驶按键', 'Hide driving controls')
 )
 const rearHint = computed(() => t('按住后视，松开恢复视角', 'Hold to look back, release to face forward'))
-const groups = [
-  { side: 'left', buttons: ['left', 'right'] },
-  { side: 'right', buttons: ['brake', 'gas', 'handbrake', 'nitro'] },
-] as const
+const arrows = { side: 'left', buttons: ['left', 'right'] } as const
+const pedals = { side: 'right', buttons: ['brake', 'gas', 'handbrake', 'nitro'] } as const
+const groups = computed(() => (steering.value === 'arrows' ? [arrows, pedals] : [pedals]))
 type Pedal = Exclude<Button, 'rear'>
 const inputs = computed(
   () =>
@@ -86,6 +87,12 @@ function slideSteering(e: PointerEvent) {
   >
     <div class="control-area" aria-hidden="true"></div>
     <div class="drive-pad">
+      <TouchSteering
+        v-if="steering !== 'arrows'"
+        :mode="steering"
+        :editing="editing"
+        :control-style="styles.steer"
+      />
       <div
         v-for="group in groups"
         :key="group.side"
@@ -334,9 +341,8 @@ function slideSteering(e: PointerEvent) {
   border-color: var(--key-color);
 }
 .touch-extra {
-  right: var(--pad);
-  top: calc(var(--edge) + max(60px, 66 * var(--u)));
-  flex-direction: column;
+  left: var(--gutter);
+  bottom: calc(max(22px, env(safe-area-inset-bottom)) + var(--pedal-height) + 10px);
 }
 .touch-extra button {
   font-size: 12px;

@@ -1,4 +1,5 @@
 import {
+  carIds,
   defaultSetup,
   type Action,
   type CarId,
@@ -9,6 +10,9 @@ import {
   type ServerMessage,
 } from '../src/net/protocol'
 import { Heat } from './race'
+import type { ClientVersion } from './versions'
+
+export type RoomError = ErrorCode | { code: 'incompatible'; availableCars: CarId[] }
 
 export interface Peer {
   send(message: ServerMessage): void
@@ -22,7 +26,8 @@ export class Seat {
 
   constructor(
     readonly room: RaceRoom,
-    readonly member: Member
+    readonly member: Member,
+    readonly version: ClientVersion
   ) {}
 }
 
@@ -57,20 +62,37 @@ export class RaceRoom {
     return this.seats.find(s => s.token === token)
   }
 
-  add(name: string, car: CarId): Seat | ErrorCode {
+  // Include reserved offline seats until removal. Drivers who left during
+  // a race also stay in the standings until the return to the room.
+  private commonCars(joining?: ClientVersion) {
+    return carIds.filter(
+      car => (!joining || joining.cars.includes(car)) && this.seats.every(s => s.version.cars.includes(car))
+    )
+  }
+
+  add(name: string, car: CarId, version: ClientVersion): Seat | RoomError {
     if (this.phase !== 'waiting') return 'started'
     if (this.seats.length === 5) return 'full'
+    if (this.seats.some(s => s.version.family !== version.family)) return 'incompatible'
+    const availableCars = this.commonCars(version)
+    if (!availableCars.length) return 'incompatible'
+    if (!availableCars.includes(car) || this.seats.some(s => !availableCars.includes(s.member.car)))
+      return { code: 'incompatible', availableCars }
     const seat = [1, 2, 3, 4, 5].find(n => !this.seats.some(s => s.member.seat === n))!
-    const entry = new Seat(this, {
-      name: name.trim(),
-      car,
-      seat,
-      playerId: crypto.randomUUID(),
-      ready: false,
-      loaded: false,
-      online: true,
-      ping: 0,
-    })
+    const entry = new Seat(
+      this,
+      {
+        name: name.trim(),
+        car,
+        seat,
+        playerId: crypto.randomUUID(),
+        ready: false,
+        loaded: false,
+        online: true,
+        ping: 0,
+      },
+      version
+    )
     this.seats.push(entry)
     return entry
   }
@@ -134,6 +156,7 @@ export class RaceRoom {
 
   reply(seat: Seat, requestId?: string, grant = false, cancelled?: string[]) {
     if (!seat.peer || !this.host) return
+    const availableCars = this.commonCars()
     const members = this.seats.map(s => {
       const member = { ...s.member }
       if (seat !== this.host && seat !== s) delete member.preference
@@ -148,6 +171,7 @@ export class RaceRoom {
         setupVersion: this.setupVersion,
         phase: this.phase,
         members,
+        availableCars: availableCars.length < carIds.length ? availableCars : undefined,
         raceId: this.raceId,
         greenAt: this.heat?.greenAt,
         returnAt: this.returnAt,
@@ -171,7 +195,7 @@ export class RaceRoom {
     return this.heat.input(seat.member.playerId, commands)
   }
 
-  handle(seat: Seat, action: Action, requestId: string, now: number): ErrorCode | undefined {
+  handle(seat: Seat, action: Action, requestId: string, now: number): RoomError | undefined {
     const me = seat.member
     if ('setupVersion' in action && action.setupVersion !== this.setupVersion) return 'stale'
     if ('raceId' in action && action.raceId !== this.raceId) return 'stale'
@@ -210,10 +234,13 @@ export class RaceRoom {
           this.reply(this.host)
           this.reply(seat, requestId)
           return
-        case 'selectCar':
+        case 'selectCar': {
+          const availableCars = this.commonCars()
+          if (!availableCars.includes(action.car)) return { code: 'incompatible', availableCars }
           if (me.car !== action.car) me.ready = false
           me.car = action.car
           break
+        }
         case 'ready':
           me.ready = action.ready
           break

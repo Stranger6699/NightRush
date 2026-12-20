@@ -1,6 +1,6 @@
 import type { Input } from './vehicle'
 import { drivingButton, shortcuts } from './keyBindings'
-import { smooth } from './math'
+import { clamp, smooth } from './math'
 import type { Settings } from './profile'
 
 export type Button = 'gas' | 'brake' | 'left' | 'right' | 'handbrake' | 'nitro' | 'rear'
@@ -49,7 +49,8 @@ export function steeringInput(buttons: number, axis: number, cfg: Pick<Settings,
 
 export class Controls {
   private held = new Map<string, Button | undefined>()
-  private touched = new Map<number, Button>()
+  // A pointer owns either a button or the analogue steering axis, including its neutral position.
+  private touched = new Map<number, Button | number>()
   private pad?: Gamepad
   private lastPoll = 0
   private syncPad = false
@@ -172,17 +173,32 @@ export class Controls {
   get holdingPointer() {
     return this.touched.size > 0
   }
+  get touchAxis(): number | undefined {
+    for (const value of this.touched.values()) if (typeof value === 'number') return value
+  }
+  touchSteer(e: PointerEvent, axis: number) {
+    if (!Number.isFinite(axis)) return
+    if (e.type === 'pointermove') {
+      if (typeof this.touched.get(e.pointerId) !== 'number') return
+    } else if (this.touchAxis !== undefined) return
+    this.trackTouch(e, clamp(axis, -1, 1))
+  }
   touch(e: PointerEvent, action: Button) {
-    if (!this.active || e.button > 0) return
     if (e.type === 'pointermove') {
       // Only hand off steering between arrows. Never recapture a released
       // finger or let a slide from another control become a steering input.
       const from = this.touched.get(e.pointerId)
       if (!((from === 'left' && action === 'right') || (from === 'right' && action === 'left'))) return
-    } else {
+    }
+    this.trackTouch(e, action)
+  }
+  private trackTouch(e: PointerEvent, action: Button | number) {
+    if (!this.active || e.button > 0) return
+    if (e.type === 'pointerdown') {
+      if (this.touched.has(e.pointerId)) return
       const target = e.currentTarget as HTMLElement
       target.setPointerCapture?.(e.pointerId)
-    }
+    } else if (e.type !== 'pointermove' || this.touched.get(e.pointerId) === action) return
     this.touched.set(e.pointerId, action)
     this.sample(e.timeStamp)
   }
@@ -210,7 +226,7 @@ export class Controls {
       manualGas: manual > 0.1,
       gas: brake > 0.02 ? 0 : gas,
       brake,
-      ...steeringInput(keyboard, this.axis(0), cfg),
+      ...steeringInput(keyboard, this.touchAxis ?? this.axis(0), cfg),
       handbrake: this.on('handbrake') || this.button(2) > 0.5,
       nitro: this.on('nitro') || this.button(4) > 0.5,
     }
@@ -258,7 +274,19 @@ export class Controls {
 
 export function focusPrimary() {
   const el = document.querySelector<HTMLElement>('[data-page] [data-default]:not(:disabled)')
+  // Opening a form on a phone should not bring up the keyboard before the
+  // driver has chosen an input. Explicit focus and D-pad navigation still work.
+  if (el?.matches('input[type="text"]') && matchMedia('(pointer: coarse)').matches) return
   el?.focus({ preventScroll: true })
+}
+
+// Native Back, Escape and the controller's B button dismiss the active
+// inline prompt before leaving the page underneath.
+export function cancelPrompt() {
+  const cancel = document.querySelector<HTMLButtonElement>('[data-page] [data-cancel]:enabled')
+  if (!cancel || !cancel.offsetWidth || cancel.closest('[inert]')) return false
+  cancel.click()
+  return true
 }
 
 export function acceptFocus() {
@@ -289,7 +317,8 @@ export function navigate(action: 'up' | 'down' | 'left' | 'right') {
   ].filter(n => n.offsetWidth && n.offsetHeight && !n.closest('[inert]'))
   const el = document.activeElement as HTMLElement
   if (!all.includes(el)) {
-    focusPrimary()
+    const first = all.find(n => n.hasAttribute('data-default')) ?? all[0]
+    first?.focus()
     return
   }
   if (el instanceof HTMLInputElement && el.type === 'range' && xAxis) {

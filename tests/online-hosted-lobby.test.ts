@@ -37,6 +37,16 @@ test('hosted lobbies require a six-digit code', () => {
   assert.match(randomRoomCode(), /^\d{6}$/)
 })
 
+test('a temporary LAN host accepts only the version it advertises', () => {
+  const { lobby, request } = hostGame()
+  lobby.open('old', guest)
+  assert.deepEqual(request('old', { type: 'hello', protocol: PROTOCOL, rules: '1.2.2-online.1' }), {
+    type: 'error',
+    code: 'incompatible',
+  })
+  assert.equal(request('old', { ...join, code: '004321' })?.type, 'error')
+})
+
 test('only the in-process host can create a room, and only once per hosted lobby', () => {
   const { lobby, replies, request, open } = hostGame()
   lobby.open('fake', '')

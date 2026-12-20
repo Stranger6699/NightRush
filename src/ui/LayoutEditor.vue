@@ -17,8 +17,8 @@ import { t } from '../i18n'
 import { mod } from '../game/math'
 import { focusPrimary } from '../game/controls'
 import {
-  controlIds,
   defaultControl,
+  layoutControls,
   limits,
   normalizedCenter,
   saveLayouts,
@@ -32,7 +32,8 @@ import { bounds } from './useControlLayout'
 const game = useSession()
 const mode = game.state.layoutMode
 const touch = mode === 'touch'
-const ids = controlIds.filter(id => !touch || id !== 'photo')
+const steering = game.profile.settings.touchSteering
+const ids = layoutControls(mode, steering)
 const preview = ref<HTMLElement>()
 const hidden = ref(false)
 function toggleTools() {
@@ -49,6 +50,7 @@ const names: Record<ControlId, string> = {
   brake: t('刹车', 'Brake'),
   left: t('左转', 'Steer left'),
   right: t('右转', 'Steer right'),
+  steer: steering === 'stick' ? t('虚拟摇杆', 'Stick') : t('滑动区', 'Swipe'),
   handbrake: t('漂移', 'Drift'),
   nitro: t('氮气', 'Nitro'),
   camera: t('镜头', 'View'),
@@ -127,8 +129,7 @@ function pick(e: MouseEvent) {
   if (id && e.detail === 0) select(id)
 }
 function restore(all: boolean) {
-  if (all) draft.value = {}
-  else delete draft.value[selected.value]
+  for (const id of all ? ids : [selected.value]) delete draft.value[id]
   position.value = undefined
   game.sound('change')
 }
@@ -151,7 +152,7 @@ function save() {
     <div
       ref="preview"
       class="page hud"
-      :class="{ touch, cockpit: game.drivingCamera === 3 }"
+      :class="{ touch }"
       @touchstart.prevent
       @pointerdown.capture.stop.prevent="begin"
       @pointermove="move"
@@ -355,8 +356,8 @@ function save() {
 .layout-pick button {
   display: grid;
   place-items: center;
-  width: max(34px, calc(36 * var(--u)));
-  height: max(38px, calc(44 * var(--u)));
+  width: max(44px, calc(44 * var(--u)));
+  height: max(44px, calc(44 * var(--u)));
 }
 .layout-pick strong {
   text-align: center;
@@ -364,7 +365,20 @@ function save() {
   color: var(--acid);
   font-size: clamp(13px, 1.13vw, 18px);
 }
+.layout-toolbar .text-button {
+  min-height: 44px;
+  min-width: 44px;
+}
+.layout-pick strong:lang(en) {
+  font: 700 clamp(15px, 1.3vw, 22px) var(--condensed);
+  width: 4.55em;
+}
 .layout-slider {
+  display: flex;
+  position: relative;
+  justify-content: space-between;
+  align-items: flex-start;
+  height: clamp(44px, 6.45vh, 63px);
   flex: 1;
   max-width: 16vw;
   margin-left: clamp(8px, 1.2vw, 23px);
@@ -372,24 +386,44 @@ function save() {
   font-weight: 650;
 }
 .layout-slider b {
-  float: right;
-  font: 700 1em var(--mono);
+  font: 700 1em/1.35 var(--mono);
   color: var(--acid);
 }
 .layout-slider .range-wrap {
+  position: absolute;
+  inset: 0;
   width: 100%;
 }
 .layout-slider .range-wrap input {
   margin: 0;
   width: 100%;
-  height: clamp(28px, 3.8vh, 39px);
+  height: 100%;
+  padding: 1.2em 0 0;
   background-size: 100% 5px;
-  background-position: center;
+  background-position: center calc(50% + 0.6em);
   background-repeat: no-repeat;
   touch-action: none;
 }
 .layout-slider .range-wrap input::-webkit-slider-thumb {
   transform: none;
+  height: 23px;
+}
+.layout-toolbar :is(.layout-pick button, .text-button):active {
+  background: #ffffff19;
+}
+.layout-title p {
+  font-size: clamp(12px, 1vw, 16px);
+}
+@media (max-width: 980px) {
+  .layout-slider {
+    font-size: 13px;
+  }
+  .layout-slider:lang(en) {
+    font: 700 14px var(--condensed);
+  }
+  .layout-slider b:lang(en) {
+    font-size: 12px;
+  }
 }
 @media (max-width: 1200px) {
   .layout-toolbar .action {
@@ -441,7 +475,7 @@ function save() {
   .layout-tools {
     display: grid;
     grid-template-columns: 1fr auto auto;
-    grid-template-rows: 42px auto;
+    grid-template-rows: 46px auto;
     gap: 6px;
   }
   .layout-pick {
@@ -492,7 +526,6 @@ function save() {
     display: block;
   }
   .layout-toolbar .text-button {
-    min-width: 40px;
     justify-content: center;
   }
   .layout-toolbar .text-button span {

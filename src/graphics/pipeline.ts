@@ -7,6 +7,7 @@ import {
   OrthographicCamera,
   PerspectiveCamera,
   Points,
+  type Scene,
   ShaderMaterial,
   Uniform,
   UnsignedByteType,
@@ -298,6 +299,19 @@ export class Pipeline {
     r.setRenderTarget(this.screen)
     world.render(r, camera)
     world.water.uSeaActive.value = 0
+    this.present(world, fx)
+  }
+
+  // Static studio lighting is already on the car. Skip the city, road,
+  // reflections, mirrors and weather passes in the room.
+  drawStage(world: World, stage: Scene, camera: PerspectiveCamera, bloom: boolean) {
+    this.renderer.setRenderTarget(this.screen)
+    this.renderer.render(stage, camera)
+    this.present(world, { speed: 0, boost: 0, hit: 0, blur: 0, bloom: Number(bloom), fade: 0 }, 1.2)
+  }
+
+  private present(world: World, fx: Effects, exposure = world.lens.exposure) {
+    const r = this.renderer
     this.calls = r.info.render.calls
     this.tris = r.info.render.triangles
     const uni = this.finish.uniforms
@@ -325,7 +339,7 @@ export class Pipeline {
     uni.uSpeed.value = fx.speed
     uni.uBlur.value = fx.blur
     uni.uBloom.value = fx.bloom
-    uni.uExposure.value = world.lens.exposure
+    uni.uExposure.value = exposure
     uni.uMist.value = world.lens.mist
     uni.uFade.value = fx.fade
     uni.uCockpit.value = Number(world.lens.cockpit)

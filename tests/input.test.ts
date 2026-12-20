@@ -69,7 +69,7 @@ function driver() {
     timeStamp: number,
     pointerId = 1,
     button = 0,
-    action: Button = 'gas'
+    action: Button | number = 'gas'
   ) {
     const e = new Event(type)
     Object.defineProperties(e, {
@@ -78,8 +78,9 @@ function driver() {
       timeStamp: { value: timeStamp },
       currentTarget: { value: bus },
     })
-    if (type === 'pointerdown' || type === 'pointermove') controls.touch(e as PointerEvent, action)
-    else bus.dispatchEvent(e)
+    if (type !== 'pointerdown' && type !== 'pointermove') bus.dispatchEvent(e)
+    else if (typeof action === 'number') controls.touchSteer(e as PointerEvent, action)
+    else controls.touch(e as PointerEvent, action)
   }
   function resume(at = 0, starting = true) {
     controls.enterRace(starting)
@@ -156,6 +157,33 @@ test('remapped keys work during loading and driving while menu shortcuts and bac
     assert.equal(controls.rear, false)
     key('KeyQ', 11)
     assert.equal(input().nitro, true)
+  })
+})
+
+test('cycling the camera keeps remapped driving inputs held on keyboard and gamepad', () => {
+  simulate(({ resume, key, release, button, controls, settings, actions }) => {
+    bindKey('gas', 'KeyI')
+    resume()
+    key('KeyI', 1)
+    key('ArrowLeft', 2)
+    button(4, 1, 3)
+    controls.poll(3, true)
+    const held = controls.read(settings)
+    assert.equal(held.manualGas, true)
+    assert.equal(held.steer, -1)
+    assert.equal(held.nitro, true)
+    for (let i = 0; i < 2; i++) {
+      const at = 10 + i * 10
+      key('KeyC', at)
+      release('KeyC')
+      assert.deepEqual(controls.read(settings), held)
+      button(3, 1, at + 1)
+      controls.poll(at + 1, true)
+      assert.deepEqual(controls.read(settings), held)
+      button(3, 0, at + 2)
+      controls.poll(at + 2, true)
+    }
+    assert.deepEqual(actions, ['left', 'camera', 'camera', 'camera', 'camera'])
   })
 })
 
@@ -271,6 +299,77 @@ test('a steering slide switches arrows without taking another finger or reviving
     assert.equal(controls.read(settings).steer, 0)
     assert.equal(controls.holdingPointer, true)
     touch('pointerup', 7)
+    assert.equal(controls.holdingPointer, false)
+  })
+})
+
+test('analogue touch uses stick sensitivity and takes priority over the pad axis until released', () => {
+  simulate(({ controls, settings, touch, resume, pad, key, release }) => {
+    const input = () => controls.read(settings)
+    settings.stick = 140
+    settings.steering = 60
+    pad.axes[0] = 0.5
+    resume()
+    const partial = input().steer
+    assert.ok(partial > 0 && partial < 1)
+    touch('pointerdown', 1, 1, 0, 0)
+    assert.equal(controls.holdingPointer, true)
+    assert.equal(controls.touchAxis, 0)
+    assert.equal(input().steer, 0)
+    touch('pointermove', 2, 1, -1, 0.08)
+    assert.equal(input().steer, 0)
+    touch('pointermove', 3, 1, -1, -0.5)
+    assert.equal(input().steer, -partial)
+    assert.equal(input().steerRate, 1)
+    key('ArrowRight', 4)
+    assert.equal(input().steer, 1)
+    assert.equal(input().steerRate, 0.6)
+    release('ArrowRight')
+    assert.equal(input().steer, -partial)
+    touch('pointermove', 5, 1, -1, 1.5)
+    assert.equal(controls.touchAxis, 1)
+    assert.equal(input().steer, 1)
+    touch('pointerup', 6)
+    assert.equal(input().steer, partial)
+    assert.equal(controls.holdingPointer, false)
+  })
+})
+
+test('only the first steering finger controls the axis and releasing it leaves other pedals held', () => {
+  for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+    simulate(({ controls, settings, touch, resume }) => {
+      resume()
+      touch('pointerdown', 1)
+      touch('pointerdown', 2, 2, 0, -0.5)
+      touch('pointerdown', 3, 3, 0, 1)
+      touch('pointermove', 4, 1, -1, 1)
+      touch('pointermove', 5, 3, -1, 1)
+      assert.equal(controls.touchAxis, -0.5)
+      touch(end, 6, 2)
+      touch('pointermove', 7, 2, -1, -1)
+      touch('pointermove', 8, 3, -1, 1)
+      assert.equal(controls.touchAxis, undefined)
+      assert.equal(controls.read(settings).steer, 0)
+      assert.equal(controls.read(settings).manualGas, true)
+      touch('pointerup', 9)
+      assert.equal(controls.holdingPointer, false)
+    })
+  }
+})
+
+test('resuming and regaining focus require a fresh steering touch', () => {
+  simulate(({ controls, touch, resume }) => {
+    resume()
+    touch('pointerdown', 1, 1, 0, 1)
+    resume(2, false)
+    touch('pointermove', 3, 1, -1, 1)
+    assert.equal(controls.touchAxis, undefined)
+    touch('pointerdown', 4, 2, 0, -1)
+    assert.equal(controls.touchAxis, -1)
+    controls.setActive(false)
+    touch('pointerdown', 5, 3, 0, 1)
+    controls.setActive(true)
+    touch('pointermove', 6, 2, -1, -1)
     assert.equal(controls.holdingPointer, false)
   })
 })

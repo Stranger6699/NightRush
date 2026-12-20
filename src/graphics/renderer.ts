@@ -8,6 +8,7 @@ import { seatPaint } from '../game/vehicle'
 import { City } from './architecture'
 import { disposeModels } from './body'
 import { poseBike } from './bikePose'
+import { garageCamera, orbitElevation, showroomFov, type GarageArea } from './garageCamera'
 import { bonnetMounts, cabinMounts } from './carProfile'
 import { Circuit } from './circuit'
 import { fallProgress, rollDrivingCamera } from './dreamFrame'
@@ -18,6 +19,7 @@ import { RearMirrors } from './mirrors'
 import { Pipeline } from './pipeline'
 import { aboveTraffic, positionReplayCamera } from './replayCamera'
 import { Road } from './road'
+import { RoomStage } from './roomStage'
 import { buildShowroom } from './showroom'
 import { clearDecals, loadBillboards } from './textures'
 import { CarModel, World } from './world'
@@ -27,10 +29,11 @@ export interface View {
   countdown: number
   lookBack: boolean
   frozen: boolean
+  homeYaw?: number
   replay?: { camera: number; time: number; rate: number }
 }
 export type Orbit = { azimuth: number; elevation: number; zoom: number }
-export const orbitDefaults = (): Orbit => ({ azimuth: -0.745, elevation: 0.18, zoom: 1 })
+export const orbitDefaults = (): Orbit => ({ azimuth: -0.745, elevation: orbitElevation, zoom: 1 })
 
 const rivalFinishes: PaintJob[] = [
   { paint: seatPaint[0], glow: 3, decals: 1, wheels: 1 },
@@ -65,6 +68,8 @@ export class GameRenderer {
   private followYaw = 0
   private followPitch = 0
   private garageBlend = 0
+  private garageView?: ReturnType<typeof garageCamera>
+  private roomStage?: RoomStage
   private rotation = orbitDefaults()
   private orbit = orbitDefaults()
   private lens = 0
@@ -112,6 +117,7 @@ export class GameRenderer {
   }
 
   private clear() {
+    this.closeRoomStage()
     if (this.world.theme === 1) this.output.releaseSea()
     this.mirrors?.dispose()
     this.mirrors = undefined
@@ -148,14 +154,54 @@ export class GameRenderer {
 
   showCar(profile: Profile) {
     if (this.race) return
-    const model = profile.car,
-      job = profile.garage[model]
+    this.setStudioCar(profile.car, profile.garage[profile.car])
+  }
+
+  private setStudioCar(model: number, job: PaintJob) {
     if (this.cars[0]?.model !== model) {
       this.cars[0]?.dispose()
       this.cars[0] = new CarModel(this.world, model, job)
     }
     this.cars[0].setPaint(job)
     this.road.update(this.cars, [])
+  }
+
+  // Share the gameplay car and renderer, with the paint used on race day.
+  showRoomCar(model: number, seat: number, entering: boolean) {
+    if (this.race) return
+    this.roomStage ??= new RoomStage(this.world)
+    this.setStudioCar(model, rivalFinishes[seat - 1])
+    this.roomStage.fit(this.cars[0])
+    if (entering) {
+      this.resetOrbit('front')
+      this.rotation = { ...this.orbit }
+      this.garageBlend = 1
+    }
+    this.frameGarage({ left: 0, top: 0, width: this.width, height: this.height })
+  }
+
+  // An idle parked car has no animation. Leave its last frame on the
+  // canvas until a selection, gesture, or resize makes the view dirty.
+  roomCarMoving(settings: Settings) {
+    if (!this.roomStage || settings.minimalMotion) return false
+    return (
+      this.cars[0].hovering ||
+      Math.abs(angleDiff(this.rotation.azimuth, this.orbit.azimuth)) > 0.0001 ||
+      Math.abs(this.rotation.elevation - this.orbit.elevation) > 0.0001 ||
+      Math.abs(this.rotation.zoom - this.orbit.zoom) > 0.0001
+    )
+  }
+
+  private closeRoomStage() {
+    this.roomStage?.dispose()
+    this.roomStage = undefined
+    this.garageBlend = 0
+    this.garageView = undefined
+  }
+
+  restoreStudio(profile: Profile) {
+    this.closeRoomStage()
+    this.showCar(profile)
   }
 
   async loadRace(race: Race, job: PaintJob, report: (n: number) => Promise<void>) {
@@ -227,8 +273,14 @@ export class GameRenderer {
     this.orbit.zoom = clamp(this.orbit.zoom + zoom, 0.69, 1.5)
     this.studioIdle = 0
   }
-  resetOrbit() {
+  frameGarage(area: GarageArea) {
+    this.garageView = garageCamera(this.cars[0].model, area, this.width, this.height, this.roomStage?.bounds)
+  }
+  resetOrbit(view?: 'front' | 'side' | 'rear') {
     this.orbit = orbitDefaults()
+    if (!this.race && view) {
+      this.orbit.azimuth = { front: -Math.PI * 0.83, side: -Math.PI / 2, rear: 0 }[view]
+    }
     this.studioIdle = 0
     if (this.race) {
       this.orbit.azimuth = -0.58
@@ -248,6 +300,13 @@ export class GameRenderer {
       aspect = c.aspect
     const garage = view.mode === 'garage'
     const car = this.cars[0]
+    // Turn the model in place. A camera orbit at the portrait viewing distance
+    // would pass through the buildings around the showroom.
+    const yaw = garage ? 0 : (view.homeYaw ?? 0)
+    if (car.root.rotation.y !== yaw) {
+      car.root.rotation.y = yaw
+      this.road.update(this.cars, [])
+    }
     if (car.hovering) poseBike(car.frame, this.time, s.minimalMotion)
     const vertical = aspect <= 1.08
     this.studioIdle += dt
@@ -255,24 +314,27 @@ export class GameRenderer {
     const g = (this.garageBlend = motion ? damp(this.garageBlend, garage ? 1 : 0, 7.5, dt) : garage ? 1 : 0)
     const homeAngle = -0.74 + Math.sin(this.time * 0.161) * 0.031 * motion
     const a = homeAngle + angleDiff(homeAngle, this.rotation.azimuth) * g
-    const fov = 33
-    const distance = clamp(14.05 / aspect, 7.2, 14.4)
-    const t = vertical ? 1 : 0
-    const garageDistance = vertical ? Math.min(30, 11.4 / aspect) : clamp(14.9 / aspect, 7.56, 14.4)
-    const size = car.hovering ? 0.739 : 1
-    const rad =
-      size * mix(vertical ? Math.min(30, 11.24 / aspect) : distance, garageDistance * this.rotation.zoom, g)
+    const compact = this.height <= 565 && !vertical
+    const frame = this.garageView
+    // Allow for the full length broadside and the near bumper head-on.
+    const homeDistance =
+      (car.hovering ? 0.739 : 1) *
+      (vertical ? clamp(10.1 / aspect, 13.5, 30) : Math.max(8, (compact ? 17.8 : 15.6) / aspect))
+    const rad = mix(homeDistance, (frame?.distance ?? homeDistance) * this.rotation.zoom, g)
+    const aim = frame?.aim ?? 0.76
     const y = mix(
       1.47 + 0.11 * Math.sin(this.time * 0.22) * motion,
-      0.71 + Math.sin(this.rotation.elevation) * rad,
+      aim + Math.sin(this.rotation.elevation) * rad,
       g
     )
     const radius = rad * mix(1, Math.cos(this.rotation.elevation), g)
     c.position.set(Math.sin(a) * radius, y, Math.cos(a) * radius)
-    c.lookAt(0, mix(1.137, 0.76, g), 0)
-    c.fov = fov
-    const shiftX = mix(0.124, 0.139, g) * (1 - t)
-    const shiftY = vertical ? mix(0.151, 0.252, g) : smooth(1.82, 2.18, aspect) * mix(0.044, 0.025, g)
+    c.lookAt(0, mix(1.137, aim, g), 0)
+    c.fov = showroomFov
+    const homeX = vertical ? 0 : compact ? 0.215 : 0.165
+    const homeY = vertical ? 0.156 + 0.014 * smooth(0.49, 0.7, aspect) : 0.064 + smooth(1.78, 2.18, aspect) * 0.036
+    const shiftX = mix(homeX, frame?.shiftX ?? homeX, g)
+    const shiftY = mix(homeY, frame?.shiftY ?? homeY, g)
     c.setViewOffset(this.width, this.height, -this.width * shiftX, this.height * shiftY, this.width, this.height)
   }
   private prepareCars(race: Race, resultTime: number) {
@@ -286,6 +348,13 @@ export class GameRenderer {
     for (let i = 0; i < this.cars.length; i++) {
       const car = this.cars[i],
         d = race.all[i]
+      // The online finish shot follows just the local car. Other drivers
+      // may still be racing and must not be simulated in this presentation.
+      if (!d) {
+        car.root.visible = false
+        this.powered[i] = 0
+        continue
+      }
       const online = i !== 0 && d.online
       const longitudinal = online ? t.delta(p.s, d.s) : t.trafficDelta(p.s, d.s)
       const visible = i === 0 || Math.abs(longitudinal) < (this.lowPower ? 185 : 356)
@@ -510,6 +579,10 @@ export class GameRenderer {
     } else this.studio(view, settings, dt)
     this.lastView = view.mode
     this.camera.updateProjectionMatrix()
+    if (this.roomStage) {
+      this.output.drawStage(this.world, this.roomStage.scene, this.camera, settings.bloom)
+      return
+    }
     if (race) {
       this.circuit?.update(this.camera.position, race.player.s, this.lowPower, lap, metres, settings.minimalMotion)
       // Directional shadows need the same rotated sun as the current frame.

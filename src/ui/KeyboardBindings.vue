@@ -8,6 +8,7 @@ import { useSession } from '../session'
 import DrivingIcon from './DrivingIcon.vue'
 
 const game = useSession()
+const touch = game.state.device === 'touch'
 const listening = ref<Button>()
 const names = computed<Record<Button, string>>(() => ({
   gas: t('油门', 'Throttle'),
@@ -70,11 +71,16 @@ function capture(e: KeyboardEvent) {
     <p class="pref-text" role="status">
       {{
         listening
-          ? t('请按下新键，按 Esc 取消。', 'Press a key or Esc to cancel.')
-          : t(
-              '选中动作后按新键。重复按键会互换，方向键仍可驾驶。',
-              'Select an action and press a key. Reusing a key swaps actions. Arrow keys still work.'
-            )
+          ? t('按下新键，再次点选或按 Esc 取消。', 'Press a key. Tap again or press Esc to cancel.')
+          : touch
+            ? t(
+                '选中动作后，按下外接键盘的新键。重复按键会互换，方向键仍可驾驶。',
+                'Select an action and press a key on a connected keyboard. Reusing a key swaps actions. Arrow keys still work.'
+              )
+            : t(
+                '选中动作后按新键。重复按键会互换，方向键仍可驾驶。',
+                'Select an action and press a key. Reusing a key swaps actions. Arrow keys still work.'
+              )
       }}
     </p>
     <div class="binding-grid">
@@ -83,6 +89,7 @@ function capture(e: KeyboardEvent) {
         :key="id"
         :data-binding="id"
         :aria-pressed="id === listening"
+        :data-cancel="id === listening ? true : undefined"
         @click="listen(id, $event)"
         @blur="listening = undefined"
         @keydown="capture"
@@ -97,7 +104,7 @@ function capture(e: KeyboardEvent) {
 
 <style scoped>
 .keyboard-bindings {
-  margin-top: 1em;
+  margin-top: 1.2em;
   border-top: 1px solid var(--line);
 }
 .keyboard-bindings header {
@@ -112,17 +119,17 @@ function capture(e: KeyboardEvent) {
 .binding-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px;
+  gap: 9px;
 }
 .binding-grid button {
   display: flex;
   align-items: center;
-  gap: 0.65em;
+  gap: 0.6em;
   background: #202942a3;
   border: 1px solid var(--line);
   padding: 0.6em 0.85em;
-  min-height: 42px;
-  font-size: max(13px, calc(16 * var(--u)));
+  min-height: 52px;
+  font-size: var(--pref-size);
   font-weight: 620;
 }
 .binding-grid button[aria-pressed='true'] {
@@ -131,20 +138,37 @@ function capture(e: KeyboardEvent) {
 }
 .binding-grid kbd {
   margin-left: auto;
-  min-width: 4.25em;
+  font-size: max(13px, 14 * var(--u));
+  min-width: 4.1em;
   color: inherit;
+}
+.binding-grid button[aria-pressed='true'] kbd {
+  color: var(--dark);
+  background: var(--acid);
 }
 @media (hover: hover) {
   .binding-grid button:hover {
     color: var(--acid);
   }
 }
-@media (max-width: 440px) {
+@container preferences (max-width: 442px) {
   .binding-grid button {
     padding-inline: 0.5em;
+    font-size: 14px;
   }
   .binding-grid button svg {
     display: none;
+  }
+}
+@container preferences (max-width: 346px) {
+  .binding-grid {
+    grid-template-columns: 1fr;
+  }
+  .binding-grid button svg {
+    display: block;
+  }
+  .keyboard-bindings header {
+    flex-wrap: wrap;
   }
 }
 </style>

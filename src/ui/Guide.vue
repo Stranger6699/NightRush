@@ -1,13 +1,41 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { t } from '../i18n'
 import { useSession } from '../session'
 import { keyLabel } from '../game/keyBindings'
-import { Keyboard, Gamepad2, ChevronRight } from '@lucide/vue'
+import { Keyboard, Gamepad2, ChevronRight, Pointer, Lightbulb } from '@lucide/vue'
 import TopBar from './TopBar.vue'
+import MenuScroll from './MenuScroll.vue'
+import { useCompactMenu } from './useCompactMenu'
 import DrivingIcon from './DrivingIcon.vue'
 const game = useSession()
-const touch = computed(() => game.state.device === 'touch')
+// Pick the initial device once. A finger, key or gamepad used to scroll shouldn't
+// replace the instructions while the driver is reading them.
+const touch = ref(game.state.device === 'touch')
+const compact = useCompactMenu()
+const tips = ref(false)
+const tipsOnly = computed(() => compact.value && tips.value)
+function chooseGuide(page: 'touch' | 'keys' | 'tips') {
+  tips.value = page === 'tips'
+  if (!tips.value) touch.value = page === 'touch'
+  game.sound('change')
+}
+const note = computed(() =>
+  touch.value
+    ? t(
+        '横屏可切换驾驶舱。支持多指操作，转向方式可在「设置 → 按键设置」切换。',
+        'Landscape cockpit. Multi-touch supported. Set steering in Settings → Controls.'
+      )
+    : t(
+        '横屏可切换驾驶舱。在「游戏设置 → 按键设置」调整键盘映射。',
+        'Use cockpit view in landscape. Change your keyboard bindings in Settings → Controls.'
+      )
+)
+const steeringGesture = {
+  arrows: t('按住箭头，左右滑动换向', 'Slide between arrows to steer'),
+  stick: t('左右拨动摇杆，松手回正', 'Move the stick left or right. Release to center.'),
+  swipe: t('左半屏左右滑动，松手回正', 'Drag on the left half. Release to center.'),
+}[game.profile.settings.touchSteering]
 const rows = [
   ['gas', t('油门加速', 'Throttle'), keyLabel('gas') + ' / ↑', 'RT / A', t('按住油门加速', 'Hold the throttle')],
   [
@@ -22,7 +50,7 @@ const rows = [
     t('左右转向', 'Steer'),
     keyLabel('left') + ' ' + keyLabel('right') + ' / ← →',
     t('左摇杆', 'Left stick'),
-    t('按住箭头，左右滑动换向', 'Slide between arrows to steer'),
+    steeringGesture,
   ],
   [
     'handbrake',
@@ -44,7 +72,7 @@ const rows = [
   ['reset', t('车辆复位', 'Reset'), 'R', 'View', t('发车后轻点复位', 'Tap Reset after the start')],
   [
     'pause',
-    t('暂停 / 继续', 'Pause / Resume'),
+    t('暂停/继续', 'Pause / Resume'),
     'Esc / P',
     'Menu',
     t('点暂停，再选继续比赛', 'Tap Pause, then Resume'),
@@ -52,15 +80,47 @@ const rows = [
 ] as const
 </script>
 <template>
-  <main class="page screen shade guide" data-page>
+  <main class="page screen shade guide" :class="{ 'compact-guide': compact }" data-page>
     <TopBar title="操作指南" en="How to Play">
-      <span class="guide-cabin">{{ t('横屏可切至驾驶舱', 'Cockpit in landscape') }}</span>
+      <nav class="segment guide-modes" :aria-label="t('指南分类', 'Guide sections')">
+        <button
+          :class="{ selected: touch && !tipsOnly }"
+          :aria-pressed="touch && !tipsOnly"
+          :data-default="compact && touch && !tipsOnly ? true : undefined"
+          @click="chooseGuide('touch')"
+        >
+          <Pointer />
+          {{ t('触屏', 'Touch') }}
+        </button>
+        <button
+          :class="{ selected: !touch && !tipsOnly }"
+          :aria-pressed="!touch && !tipsOnly"
+          :data-default="compact && !touch && !tipsOnly ? true : undefined"
+          @click="chooseGuide('keys')"
+        >
+          <Keyboard />
+          {{ t('键盘 / 手柄', 'Keys / Pad') }}
+        </button>
+        <button
+          v-if="compact"
+          :class="{ selected: tipsOnly }"
+          :aria-pressed="tipsOnly"
+          :data-default="tipsOnly ? true : undefined"
+          @click="chooseGuide('tips')"
+        >
+          <Lightbulb />
+          {{ t('驾驶技巧', 'Tips') }}
+        </button>
+      </nav>
     </TopBar>
-    <div class="guide-content" data-scroll="page">
-      <section class="key-table" :class="{ 'touch-guide': touch }">
+    <MenuScroll class="guide-content" data-scroll="page" :key="tipsOnly ? 'tips' : touch ? 'touch' : 'keys'">
+      <section v-if="!tipsOnly" class="key-table" :class="{ 'touch-guide': touch }">
         <div>
           <b>{{ t('驾驶操作', 'Controls') }}</b>
-          <b v-if="touch">{{ t('触屏 · 支持多指操作', 'Multi-touch') }}</b>
+          <b v-if="touch">
+            <Pointer />
+            {{ t('触屏 · 支持多指操作', 'Multi-touch') }}
+          </b>
           <template v-else>
             <b>
               <Keyboard />
@@ -89,13 +149,13 @@ const rows = [
           </template>
         </div>
       </section>
-      <section class="tips">
+      <section v-if="!compact || tipsOnly" class="tips">
         <div
           v-for="(pair, index) in [
             [
               t('完美起步', 'Perfect Start'),
               t(
-                '最后一灯变黄时首次踩下油门，保持到绿灯。抓住这 0.20 秒，免费加速 0.6 秒。',
+                '最后一盏灯变黄后 0.20 秒内首次踩下油门，保持到绿灯，可加速 0.6 秒。',
                 'Hit the throttle when the last light turns yellow and hold until green. Nail the 0.20s window for a free 0.6s boost.'
               ),
             ],
@@ -128,8 +188,8 @@ const rows = [
             [
               t('梦境赛车', 'Dream Race'),
               t(
-                '驾驶首页选定的赛车，与五名 AI 车手竞速，固定三圈。上墙或倒挂时，左右仍以车手为准。各赛道断口位置不同，末圈第一处靠右，第二处可走两侧，左侧有加速带。沿实线通过，别在断口中换道。救援时对手仍在前进。',
-                'Race five AI drivers in the car selected on the main menu. Every race lasts three laps. Steer relative to your car, even upside down. Gaps vary by track. On lap three, keep right at the first gap. Take either side at the second, with a boost pad on the left. Follow the solid lines without changing lanes. Rivals keep racing during rescues.'
+                '驾驶首页选定的赛车与五名 AI 车手跑三圈。上墙、倒挂时仍以车手的左右为准。各赛道断口位置不同。末圈第一个断口靠右，第二个两侧都能走，左侧有加速带。沿实线开，过断口别换道。救援时对手仍在前进。',
+                'Race five AI drivers for three laps in the car selected on the main menu. Steer relative to your car, even upside down. Gaps vary by track. On lap three, stay right at the first gap. Take either side at the second. The left lane has a boost pad. Follow the solid lines and hold your lane. Rivals keep racing during rescues.'
               ),
             ],
           ]"
@@ -142,16 +202,10 @@ const rows = [
           </div>
         </div>
       </section>
-    </div>
-    <footer class="guide-footer">
-      <span>
-        {{
-          t(
-            '横屏可切换驾驶舱。触屏可同时按下多个按钮，拇指在左右箭头间滑动即可换向。',
-            'Cockpit view requires landscape. Hold multiple controls at once and slide between arrows to steer.'
-          )
-        }}
-      </span>
+      <p v-if="compact && !tipsOnly" class="guide-note">{{ note }}</p>
+    </MenuScroll>
+    <footer v-if="!compact" class="guide-footer">
+      <span>{{ note }}</span>
       <button class="action primary" data-default @click="game.back()">
         {{ t('知道了', 'Got it') }}
         <ChevronRight />
@@ -160,63 +214,73 @@ const rows = [
   </main>
 </template>
 <style>
-.guide-cabin {
-  display: none;
-  font-size: 12px;
-  color: var(--soft);
+.guide-modes button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  min-height: max(48px, 40 * var(--u));
+  min-width: 72px;
+}
+.guide-modes {
+  gap: 6px;
+}
+.guide-modes svg {
+  width: 1.2em;
+  height: 1.2em;
+}
+.guide .menu-scroll {
+  width: min(100%, 1280 * var(--u));
+  align-self: center;
 }
 .guide-content {
-  flex: 1;
-  min-height: 0;
   display: grid;
-  grid-template-columns: 1.24fr 1fr;
-  gap: 6vw;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  gap: min(4vw, 64 * var(--u));
   align-items: safe center;
-  overflow-y: auto;
-  width: min(100%, 1190 * var(--u));
-  margin: auto;
+  scroll-padding: 6px;
+  animation: appear 0.18s var(--ease);
 }
 .key-table > div {
   display: grid;
-  grid-template-columns: 1.1fr 1fr 0.75fr;
+  grid-template-columns: 1.18fr 1.05fr 0.82fr;
   align-items: center;
-  padding: 0 0.94em;
-  height: calc(52 * var(--u));
+  gap: 0.65em;
+  padding: 0.3em 0.94em;
+  min-height: max(38px, 50 * var(--u));
   border-bottom: 1px solid var(--line);
-  font-size: max(13px, calc(16 * var(--u)));
+  font-size: max(14px, 16 * var(--u));
+  color: #c3d1e7;
 }
 .key-table > div:first-child {
   color: var(--acid);
-  background: #d9ff2312;
-  border: 0;
+  border-bottom-color: #d9ff233d;
+  background: linear-gradient(95deg, #d9ff231c, #d9ff230a);
 }
 .key-table.touch-guide > div {
-  grid-template-columns: 40% 1fr;
+  grid-template-columns: 38% 1fr;
+  text-wrap: balance;
 }
-.key-table b {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.key-table b svg {
-  width: 1.27em;
-  height: 1.27em;
-}
+.key-table b,
 .drive-legend {
   display: flex;
   align-items: center;
-  gap: 0.52em;
-  text-wrap: balance;
-  line-height: 1.15;
+  gap: 0.6em;
 }
-.drive-legend svg {
-  width: 1.34em;
-  height: 1.34em;
+.key-table svg {
+  width: 1.28em;
+  height: 1.28em;
+}
+.drive-legend {
+  color: var(--text);
+  font-weight: 650;
+  line-height: 1.25;
 }
 .drive-legend small {
   display: inline-block;
-  color: #c3d0ea;
-  font-size: 0.9em;
+  color: var(--soft);
+  font-size: 0.85em;
+  font-weight: 500;
   white-space: nowrap;
 }
 .drive-legend [data-action='gas'] {
@@ -229,33 +293,35 @@ const rows = [
   color: var(--ice);
 }
 .key-table kbd {
-  white-space: nowrap;
-  font-size: max(12px, calc(14 * var(--u)));
-  padding: 0 0.76em;
+  font-size: max(12px, 14 * var(--u));
+  padding: 0.05em 0.7em;
 }
 .tips {
   display: grid;
-  gap: calc(29 * var(--u));
+  gap: max(14px, 20 * var(--u));
 }
 .tips > div {
   display: flex;
-  gap: calc(18 * var(--u));
+  gap: 1em;
 }
 .tips strong {
-  font: 900 italic calc(25 * var(--u)) var(--display);
+  font: 900 italic max(20px, 25 * var(--u)) var(--display);
   color: var(--acid);
 }
 .tips h2 {
-  font-size: max(15px, calc(21 * var(--u)));
-  letter-spacing: 0.06em;
+  font-size: max(16px, 20 * var(--u));
+  letter-spacing: 0.05em;
 }
 .tips p,
-.guide-footer span {
-  margin-top: 0.57em;
-  line-height: 1.78;
-  color: #bfcae0;
-  letter-spacing: 0.02em;
-  font-size: max(13px, calc(15 * var(--u)));
+.guide-footer span,
+.guide-note {
+  line-height: 1.6;
+  color: #c2cde3;
+  font-size: max(14px, 15 * var(--u));
+}
+.tips p {
+  margin-top: 0.36em;
+  text-wrap: pretty;
 }
 .guide-footer {
   display: flex;
@@ -263,27 +329,123 @@ const rows = [
   justify-content: space-between;
   gap: 18px;
 }
-.key-table:lang(en) > div {
-  min-height: min(3.1em, 44px);
-  height: auto;
-  padding-block: 0.25em;
-  column-gap: 4px;
+.compact-guide .guide-content {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  justify-content: safe center;
 }
-.tips:lang(en) p {
-  line-height: 1.45;
-  letter-spacing: 0;
+.compact-guide .menu-scroll {
+  width: min(100%, 860px);
 }
-@media (max-width: 740px) {
-  .key-table:lang(en) > div {
-    padding-inline: 3px;
-    font-size: 12px;
-    grid-template-columns: 1.1fr 1fr 0.8fr;
+.compact-guide .key-table,
+.compact-guide .tips {
+  flex: none;
+}
+.compact-guide .key-table > div {
+  min-height: 48px;
+  font-size: 15px;
+}
+.guide-note {
+  font-size: 14px;
+  color: #b1bfd9;
+}
+.compact-guide .tips > div {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+@media (max-width: 730px), (max-height: 565px) {
+  .guide-modes {
+    padding: 0;
+    gap: 6px;
+    border: none;
   }
-  .key-table.touch-guide:lang(en) > div {
-    grid-template-columns: 38% 1fr;
+  .guide-modes button {
+    font-size: 14px;
+    padding-inline: 0.88em;
   }
-  .key-table:lang(en) b svg {
+  .guide-modes button:nth-child(2) {
+    flex-grow: 1.25;
+  }
+}
+@media (max-width: 539px) {
+  .guide .topbar {
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
+  .guide-modes {
+    flex: 1 0 100%;
+  }
+  .guide-modes button {
+    padding-inline: 0.4em;
+    font-size: 14px;
+    white-space: normal;
+  }
+  .compact-guide .key-table > div {
+    grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr) minmax(0, 0.84fr);
+    padding: 0.45em 0.2em;
+    gap: 0.34em;
+    font-size: 13px;
+  }
+  .compact-guide .key-table.touch-guide > div {
+    grid-template-columns: 39% 1fr;
+    font-size: 14px;
+  }
+  .key-table kbd {
+    padding-inline: 0.32em;
+    text-wrap: balance;
+  }
+  .key-table b svg {
     display: none;
+  }
+  .guide-modes button {
+    min-width: 0;
+  }
+  .key-table kbd {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 400px), (max-width: 619px) and (orientation: landscape) {
+  .guide-modes svg {
+    display: none;
+  }
+  .drive-legend {
+    gap: 0.3em;
+  }
+}
+@media (min-width: 540px) {
+  .compact-guide .touch-guide {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(5, auto);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 3vw;
+  }
+  .compact-guide .touch-guide > div:first-child {
+    display: none;
+  }
+  .compact-guide .touch-guide > div {
+    grid-template-columns: minmax(96px, 35%) minmax(0, 1fr);
+    min-height: clamp(42px, 12.3vh, 68px);
+    font-size: clamp(14px, 1.85vw, 17px);
+    gap: 0.55em;
+    padding: 0.27em 0.1em;
+    line-height: 1.35;
+  }
+  .compact-guide .tips {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 3vw;
+  }
+  .compact-guide .tips > div {
+    gap: 0.65em;
+  }
+  .compact-guide .tips > div:last-child {
+    grid-column: 1/-1;
+  }
+  .compact-guide .tips p {
+    line-height: 1.45;
   }
 }
 </style>

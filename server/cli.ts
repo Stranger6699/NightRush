@@ -1,11 +1,15 @@
 import { parseArgs } from 'node:util'
 import { startServer } from './host'
 import { lanAddress } from './lan'
+import { supportedVersions } from './versions'
+
+const versions = '支持的联机规则  ' + supportedVersions.map(v => v.rules).join(' / ')
 
 const usage = [
   'npm run server -- --lan 192.168.1.23 [--port 8787] [--web-port 8788]',
   'npm run server -- --listen 127.0.0.1:8787 --public-url wss://race.example.org/ws',
   '可选参数  --name 服务器名  --origin https://game.example.org',
+  versions,
 ].join('\n')
 
 function port(value: string) {
@@ -49,6 +53,7 @@ export async function main(args: string[]) {
     const server = await startServer(parseOptions(args))
     console.log('NightRush\n' + server.url)
     if (server.fingerprint) console.log('SHA-256  ' + server.fingerprint)
+    console.log(versions)
     if (server.webUrl) {
       console.log('网页试玩使用明文连接。请仅在可信内网中使用。')
       console.log(server.webUrl + '\n' + server.webUrl.replace('http:', 'ws:') + '/ws')

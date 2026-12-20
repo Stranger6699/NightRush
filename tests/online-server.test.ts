@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Lobby } from '../server/lobby'
+import { supportedVersions, versionsForEngine } from '../server/versions'
 import { idleInput } from '../src/game/vehicle'
 import {
   PROTOCOL,
   RULES,
+  carIds,
   courseIds,
   defaultSetup,
   parseServer,
@@ -20,6 +22,10 @@ import { Simulation } from '../src/net/simulation'
 import { dreamDriver, testDriver } from './driver'
 
 const hello = { type: 'hello', protocol: PROTOCOL, rules: RULES }
+const three = '1.2.2-online.1'
+const six = '1.2.2-online.2'
+const classic = ['R7', 'VX', 'GT']
+const expanded = [...classic, 'RS', 'S9', 'LM']
 const gas = { ...idleInput(), gas: 1, manualGas: true }
 const dream = { courseId: 'sunset', mode: 'dream', laps: 3 } as const
 
@@ -37,7 +43,7 @@ class Pilot {
   constructor(
     lobby: Lobby,
     readonly car: CarId = 'R7',
-    handshake = true
+    readonly rules: string | false = RULES
   ) {
     this.link = lobby.connect(
       'local',
@@ -46,9 +52,10 @@ class Pilot {
         this.closed = true
       }
     )!
-    if (handshake) {
-      this.send(hello)
-      assert.equal(this.last?.type, 'hello')
+    if (rules) {
+      this.send({ ...hello, rules })
+      assert.ok(this.last?.type === 'hello')
+      assert.equal(this.last.rules, rules)
     }
   }
 
@@ -96,9 +103,9 @@ class Session {
   readonly lobby = new Lobby('Test', () => this.now)
   readonly pilots: Pilot[] = []
 
-  constructor(count = 2) {
+  constructor(count = 2, rules: string[] = []) {
     for (let i = 0; i < count; i++) {
-      const p = new Pilot(this.lobby, i < 2 ? 'R7' : i === 2 ? 'VX' : 'GT')
+      const p = new Pilot(this.lobby, i < 2 ? 'R7' : i === 2 ? 'VX' : 'GT', rules[i])
       const name = 'D' + i
       if (!i) p.act({ type: 'create', name, car: p.car })
       else p.act({ type: 'join', code: this.pilots[0].room.code, name, car: p.car })
@@ -158,6 +165,197 @@ test('handshake, room scope, capacity and permissions', () => {
   assert.equal(host.room.members.length, 5)
   assert.equal(new Set(host.room.members.map(m => m.seat)).size, 5)
   assert.equal(other.room.members.length, 1)
+})
+
+test('an unverified engine or changed catalog serves only its matching client', () => {
+  for (const engine of [
+    { protocol: PROTOCOL, rules: 'new-rules', cars: carIds },
+    { protocol: PROTOCOL + 1, rules: RULES, cars: carIds },
+    { protocol: PROTOCOL, rules: RULES, cars: carIds.slice(0, -1) },
+    { protocol: PROTOCOL, rules: RULES, cars: carIds.slice().reverse() },
+  ]) {
+    const versions = versionsForEngine(engine.protocol, engine.rules, engine.cars)
+    assert.deepEqual(
+      versions.map(({ protocol, rules, cars }) => ({ protocol, rules, cars })),
+      [engine]
+    )
+  }
+})
+
+test('a verified engine never offers more cars than it can simulate', () => {
+  assert.deepEqual(
+    versionsForEngine(1, three, carIds.slice(0, 3)).map(v => v.rules),
+    [three]
+  )
+  assert.deepEqual(
+    versionsForEngine(1, six, carIds.slice(0, 6))
+      .map(v => v.rules)
+      .sort(),
+    [three, six]
+  )
+})
+
+test('only tested protocol and rule pairs negotiate, and a second hello cannot upgrade a connection', () => {
+  const s = new Session(0)
+  const legacy = new Pilot(s.lobby, 'R7', false)
+  const current = supportedVersions.find(v => v.protocol === PROTOCOL && v.rules === RULES)!
+  assert.deepEqual(current.cars, carIds)
+  for (const bad of [{ protocol: 2, rules: three }, { rules: '1.2.2-online.99' }, { rules: RULES + ' ' }]) {
+    legacy.send({ ...hello, ...bad })
+    assert.deepEqual(legacy.last, { type: 'error', code: 'incompatible' })
+  }
+  legacy.send({ ...hello, rules: three })
+  legacy.send(hello)
+  assert.deepEqual(legacy.last, { type: 'error', code: 'incompatible' })
+  legacy.act({ type: 'create', name: 'A', car: 'RS' }, 'incompatible', 'tooNew')
+  assert.deepEqual(legacy.last, {
+    type: 'error',
+    code: 'incompatible',
+    requestId: 'tooNew',
+    availableCars: classic,
+  })
+  legacy.act({ type: 'create', name: 'A', car: 'GT' })
+  assert.deepEqual(legacy.room.availableCars, classic)
+  const join = { type: 'join', code: legacy.room.code, name: 'B', car: 'GT' } as const
+  assert.equal(s.lobby.enter(join, { ...current, family: 'other-physics' }, 'other', s.now), 'incompatible')
+})
+
+test('mixed rooms use the intersection without changing an existing car or readiness on a rejected action', () => {
+  const s = new Session(1)
+  const [host] = s.pilots
+  const middle = new Pilot(s.lobby, 'LM', six)
+  const oldest = new Pilot(s.lobby, 'GT', three)
+  const join = { type: 'join', code: host.room.code, name: 'Guest', car: 'LM' } as const
+  host.act({ type: 'selectCar', car: 'H1' })
+  host.ready()
+  middle.act({ ...join, code: join.code === '000001' ? '000002' : '000001' }, 'notFound')
+  middle.act(join, 'incompatible', 'existing')
+  assert.deepEqual(middle.last, {
+    type: 'error',
+    requestId: 'existing',
+    code: 'incompatible',
+    availableCars: expanded,
+  })
+  assert.equal(host.room.members.length, 1)
+  assert.equal(host.room.members[0].car, 'H1')
+  assert.ok(host.room.members[0].ready)
+  assert.equal(host.room.availableCars, undefined)
+  host.act({ type: 'selectCar', car: 'GT' })
+  middle.act(join)
+  assert.deepEqual(host.room.availableCars, expanded)
+  oldest.act({ ...join, car: 'GT' }, 'incompatible')
+  middle.act({ type: 'selectCar', car: 'VX' })
+  oldest.act({ ...join, car: 'GT' })
+  for (const p of [host, middle, oldest]) {
+    assert.deepEqual(p.room.availableCars, classic)
+    p.ready()
+  }
+  host.act({ type: 'selectCar', car: 'SP' }, 'incompatible', 'blocked')
+  assert.deepEqual(host.last, {
+    type: 'error',
+    code: 'incompatible',
+    requestId: 'blocked',
+    availableCars: classic,
+  })
+  assert.ok(host.room.members.every(m => m.ready))
+  const latest = new Pilot(s.lobby)
+  latest.act(join, 'incompatible')
+  latest.act({ ...join, car: 'R7' })
+  assert.ok(latest.room.members.slice(0, 3).every(m => m.ready))
+  assert.deepEqual(
+    latest.room.members.map(m => m.car),
+    ['GT', 'VX', 'GT', 'R7']
+  )
+  oldest.act({ type: 'leave' })
+  assert.deepEqual(latest.room.availableCars, expanded)
+  latest.act({ type: 'selectCar', car: 'LM' })
+  middle.act({ type: 'leave' })
+  assert.equal(host.room.availableCars, undefined)
+  latest.act({ type: 'selectCar', car: 'H1' })
+})
+
+test('reserved seats keep their car restrictions, resume requires the exact version, expiry promotes the host', () => {
+  const s = new Session(2, [three, RULES])
+  const [legacy, current] = s.pilots
+  const wrong = new Pilot(s.lobby, 'R7', six)
+  wrong.act({ type: 'resume', token: legacy.token }, 'incompatible')
+  assert.equal(legacy.closed, false)
+  legacy.link.disconnect()
+  current.act({ type: 'selectCar', car: 'RS' }, 'incompatible')
+  wrong.act({ type: 'resume', token: legacy.token }, 'incompatible')
+  const recovered = new Pilot(s.lobby, 'R7', three)
+  recovered.act({ type: 'resume', token: legacy.token })
+  assert.equal(recovered.id, legacy.id)
+  assert.notEqual(recovered.token, legacy.token)
+  assert.deepEqual(recovered.room.availableCars, classic)
+  recovered.link.disconnect()
+  s.until(14_999)
+  assert.equal(current.room.hostId, legacy.id)
+  assert.deepEqual(current.room.availableCars, classic)
+  s.until(15_000)
+  assert.equal(current.room.hostId, current.id)
+  assert.equal(current.room.availableCars, undefined)
+  current.act({ type: 'selectCar', car: 'XR' })
+  new Pilot(s.lobby, 'R7', three).act({ type: 'resume', token: recovered.token }, 'expired')
+})
+
+test('a retired seat keeps the mixed catalog through standings and releases it on return', () => {
+  const s = new Session(2, [RULES, three])
+  const [host, legacy] = s.pilots
+  const raceId = s.start()
+  s.until(3100)
+  legacy.act({ type: 'leave' })
+  s.until(603_100)
+  assert.equal(host.room.phase, 'results')
+  assert.deepEqual(host.room.availableCars, classic)
+  assert.equal(host.room.standings?.length, 2)
+  host.act({ type: 'return', raceId })
+  assert.equal(host.room.availableCars, undefined)
+  host.act({ type: 'selectCar', car: 'H1' })
+})
+
+test('room and error car lists reject empty, duplicate, unknown and contradictory entries', () => {
+  const [host] = new Session(1).pilots
+  const room = (availableCars: unknown) =>
+    parseServer(
+      JSON.stringify({
+        type: 'room',
+        playerId: host.id,
+        room: { ...host.room, availableCars },
+      })
+    )
+  const error = (availableCars: unknown, code = 'incompatible') =>
+    parseServer(JSON.stringify({ type: 'error', code, availableCars }))
+  for (const invalid of [[], ['R7', 'R7'], ['R7', '???'], null, 'R7', {}]) {
+    assert.equal(room(invalid), undefined)
+    assert.equal(error(invalid), undefined)
+  }
+  assert.equal(room(['VX']), undefined)
+  assert.equal(error(classic, 'notFound'), undefined)
+  assert.ok(room(classic))
+  assert.ok(error(classic))
+})
+
+test('a final room carries exactly one confirmed result per original seat', () => {
+  const s = new Session(2)
+  const [host] = s.pilots
+  s.start()
+  s.until(603_100)
+  const [a, b] = host.room.standings!
+  const parse = (standings: unknown) =>
+    parseServer(JSON.stringify({ type: 'room', playerId: host.id, room: { ...host.room, standings } }))
+  assert.ok(parse([b, a]))
+  for (const rows of [
+    [],
+    [b],
+    [b, b],
+    [a, { ...b, seat: a.seat }],
+    [a, { ...b, car: 'H1' }],
+    [a, { ...b, rank: 0 }],
+    [a, { ...b, dnf: false, total: 0 }],
+  ]) {
+    assert.equal(parse(rows), undefined)
+  }
 })
 
 test('preferences are private and independent of official setup, ready version, car and host', () => {
@@ -325,7 +523,7 @@ function drive(s: Session, setup: Setup, rtt = 100, idle = false) {
     if (rescue && !resumedRescue) {
       const previous = clients[2].p
       previous.link.disconnect()
-      const restored = new Pilot(s.lobby, previous.car)
+      const restored = new Pilot(s.lobby, previous.car, previous.rules)
       restored.act({ type: 'resume', token: previous.token })
       assert.deepEqual(restored.frame?.self.drive.dream?.recovery, rescue)
       assert.equal(restored.frame?.self.drive.dream?.rescues, 1)
@@ -373,6 +571,13 @@ function drive(s: Session, setup: Setup, rtt = 100, idle = false) {
   assert.equal(host.room.phase, 'waiting')
   assert.ok(!host.room.members.some(m => m.ready))
 }
+
+test('three compatible versions can race, resume during a rescue and play a rematch together', () => {
+  const s = new Session(3, [RULES, six, three])
+  drive(s, { ...defaultSetup, laps: 1 })
+  drive(s, dream)
+  for (const p of s.pilots) assert.deepEqual(p.room.availableCars, classic)
+})
 
 test('all 16 legal courses, modes and lap counts, 2–5 drivers, same-room rematches', () => {
   for (const [index, courseId] of courseIds.entries()) {

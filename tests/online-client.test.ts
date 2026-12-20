@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { once } from 'node:events'
+import { test, type TestContext } from 'node:test'
 import { WebSocket } from 'ws'
 import { startServer } from '../server/host'
-import { OnlineClient } from '../src/net/client'
+import { OnlineClient, sameSetup } from '../src/net/client'
 import { normalizeAddress, localServer, readInvitation } from '../src/net/address'
-import { defaultSetup, parseClient } from '../src/net/protocol'
+import { defaultSetup, parseClient, parseServer, type Room } from '../src/net/protocol'
 
 test('server preview normalizes WSS and restricts HTTP play to the same private host', () => {
   const page = { protocol: 'http:', host: '192.168.1.3:8788' }
@@ -66,11 +67,23 @@ async function until(ok: () => boolean) {
   }
 }
 
-test('no probes on selection, persistent LAN and online choices, handshake, rapid setup and real reconnect', async t => {
+async function browser(t: TestContext) {
   const host = await startServer({ host: '127.0.0.1', port: 0, publicUrl: 'wss://race.example.org/ws' })
-  t.after(host.stop)
+  const endpoint = 'ws://127.0.0.1:' + host.port + '/ws'
   const storage = new Map<string, string>()
   const sockets: WebSocket[] = []
+  const clients: OnlineClient[] = []
+  const previous = ['window', 'location', 'localStorage', 'WebSocket'].map(
+    key => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const
+  )
+  t.after(async () => {
+    for (const client of clients) client.disconnect()
+    await host.stop()
+    for (const [key, descriptor] of previous) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor)
+      else Reflect.deleteProperty(globalThis, key)
+    }
+  })
   Object.assign(globalThis, {
     window: { setTimeout },
     location: new URL('https://game.example.org'),
@@ -81,14 +94,55 @@ test('no probes on selection, persistent LAN and online choices, handshake, rapi
     // Terminate the test transport at the loopback proxy, retaining the WSS URL seen by the game.
     WebSocket: class extends WebSocket {
       constructor() {
-        super('ws://127.0.0.1:' + host.port + '/ws')
+        super(endpoint)
         sockets.push(this)
       }
     },
   })
-  const hooks = { room() {}, frame() {}, notice() {} }
-  const client = new OnlineClient(hooks)
+  function driver() {
+    const client = new OnlineClient({ room() {}, frame() {}, notice() {} })
+    clients.push(client)
+    return client
+  }
   const first = { url: host.url, alias: 'One', pin: '' }
+  return { driver, first, storage, sockets, endpoint }
+}
+
+test('a stalled preview gets a fresh probe, but two unanswered probes still trigger reconnect', async t => {
+  const { driver, first } = await browser(t)
+  let heartbeat: (() => void) | undefined
+  Object.assign(window, {
+    setTimeout(callback: () => void, delay: number) {
+      if (delay !== 2000) return setTimeout(callback, delay)
+      heartbeat = callback
+      return 0
+    },
+  })
+  const client = driver()
+  client.connect(first, false, { type: 'create', name: 'Lin', car: 'VX' })
+  await until(() => !!client.me)
+  assert.ok(heartbeat)
+  // Keep the socket open, but hold replies in the event queue as a blocked
+  // WebView would. Advance only the synchronous callbacks, never the server.
+  let now = performance.now() + 7100
+  const clock = t.mock.method(performance, 'now', () => now)
+  try {
+    heartbeat()
+    assert.ok(client.state.connected)
+    now += 2000
+    heartbeat()
+    assert.ok(client.state.connected)
+    now += 2000
+    heartbeat()
+    assert.equal(client.state.reconnecting, true)
+  } finally {
+    clock.mock.restore()
+  }
+})
+
+test('no probes on selection, persistent LAN and online choices, handshake, rapid setup and real reconnect', async t => {
+  const { driver, first, sockets, storage } = await browser(t)
+  const client = driver()
   const second = { ...first, url: 'wss://another.example.org/ws' }
   const lan = { ...first, url: 'wss://192.168.1.4:8787/ws' }
   client.chooseMode(false)
@@ -100,8 +154,7 @@ test('no probes on selection, persistent LAN and online choices, handshake, rapi
   assert.equal(client.selected?.url, second.url)
   client.chooseMode(true)
   assert.equal(client.selected?.url, lan.url)
-  const net = new OnlineClient(hooks)
-  t.after(() => net.disconnect())
+  const net = driver()
   net.chooseMode(false)
   assert.equal(net.selected?.url, second.url)
   net.forget(second.url)
@@ -130,4 +183,130 @@ test('no probes on selection, persistent LAN and online choices, handshake, rapi
   assert.ok(!storage.get('nightrush.servers.v1')!.includes(me))
   net.act({ type: 'leave' })
   await until(() => !net.state.room)
+})
+
+async function legacyDriver(endpoint: string, rules: string, code?: string) {
+  const socket = new WebSocket(endpoint)
+  await once(socket, 'open')
+  const welcome = once(socket, 'message', { signal: AbortSignal.timeout(3000) })
+  socket.send(JSON.stringify({ type: 'hello', protocol: 1, rules }))
+  const [raw] = await welcome
+  const ack = parseServer(raw.toString())
+  assert.ok(ack?.type === 'hello' && ack.rules === rules)
+  let room: Room | undefined
+  socket.on('message', data => {
+    const message = parseServer(data.toString())
+    if (message?.type === 'room') room = message.room
+  })
+  const action = code ? { type: 'join', code } : { type: 'create' }
+  socket.send(JSON.stringify({ ...action, name: rules, car: 'GT', requestId: '1' }))
+  await until(() => !!room)
+  return {
+    get room() {
+      return room!
+    },
+    leave: () => socket.send(JSON.stringify({ type: 'leave', requestId: '2' })),
+  }
+}
+
+test('a rejected H1 join offers an explicit retry, then the catalog follows the remaining drivers', async t => {
+  const { driver, first, endpoint, sockets, storage } = await browser(t)
+  const old = await legacyDriver(endpoint, '1.2.2-online.1')
+  const { code } = old.room
+  const net = driver()
+  net.chooseMode(false)
+  net.select(first)
+  const join = { type: 'join', name: 'Lin', code, car: 'H1' } as const
+  net.connect(first, false, join)
+  const s = net.state
+  await until(() => !s.busy && !s.pending)
+  assert.ok(s.connected)
+  assert.equal(s.page, 'join')
+  assert.equal(s.playerId, '')
+  assert.equal(Boolean(s.room), false)
+  assert.equal(old.room.members.length, 1)
+  assert.match(s.error, /R7.*VX.*GT/)
+  const option = s.joinOption
+  assert.deepEqual(option, { code, car: 'R7' })
+  net.act({ ...join, ...option })
+  await until(() => !s.pending && old.room.members.length === 2)
+  assert.equal(sockets.length, 1)
+  assert.equal(s.error, '')
+  assert.equal(s.joinOption, undefined)
+  assert.equal(net.me?.car, 'R7')
+  assert.equal(old.room.members[1].playerId, s.playerId)
+  assert.deepEqual(s.room?.availableCars, ['R7', 'VX', 'GT'])
+  net.act({ type: 'selectCar', car: 'H1' })
+  await until(() => !s.pending)
+  assert.match(s.error, /R7.*VX.*GT/)
+  assert.equal(s.joinOption, undefined)
+  assert.equal(net.me?.car, 'R7')
+  const middle = await legacyDriver(endpoint, '1.2.2-online.2', code)
+  await until(() => s.room?.members.length === 3)
+  assert.match(s.error, /R7.*VX.*GT/)
+  old.leave()
+  await until(() => net.host && s.room?.members.length === 2)
+  assert.deepEqual(s.room?.availableCars, ['R7', 'VX', 'GT', 'RS', 'S9', 'LM'])
+  assert.equal(s.error, '')
+  net.act({ type: 'selectCar', car: 'LM' })
+  await until(() => !s.pending)
+  assert.equal(net.me?.car, 'LM')
+  middle.leave()
+  await until(() => s.room?.members.length === 1)
+  assert.equal(s.room?.availableCars, undefined)
+  net.act({ type: 'selectCar', car: 'H1' })
+  await until(() => !s.pending)
+  assert.equal(net.me?.car, 'H1')
+  net.act({ type: 'leave' })
+  await until(() => !s.room)
+  assert.equal(s.playerId, '')
+  assert.equal(s.joinOption, undefined)
+  assert.equal(s.circuitLaps, undefined)
+  assert.deepEqual([...storage.keys()], ['nightrush.servers.v1'])
+  assert.deepEqual(JSON.parse(storage.get('nightrush.servers.v1')!), [first])
+})
+
+test('the last result survives a fast return to the lobby and clears on leaving', async t => {
+  const { driver, first, endpoint, sockets } = await browser(t)
+  const host = await legacyDriver(endpoint, '1.2.2-online.1')
+  const net = driver()
+  const s = net.state
+  net.connect(first, false, { type: 'join', name: 'Lin', car: 'R7', code: host.room.code })
+  await until(() => !!s.room)
+  const waiting = s.room!
+  // Deliver a final broadcast and a return back to back, before the UI can draw a frame.
+  const result: Room = {
+    ...waiting,
+    phase: 'results',
+    raceId: 'previous',
+    returnAt: net.now + 30_000,
+    standings: waiting.members.map(({ name, playerId, car, seat }, i) => ({
+      name,
+      playerId,
+      car,
+      seat,
+      rank: i + 1,
+      dnf: false,
+      total: 80 + i,
+      lapTimes: [40, 40 + i],
+      rescues: 0,
+    })),
+  }
+  for (const room of [result, waiting]) {
+    const message = JSON.stringify({ type: 'room', room, playerId: s.playerId })
+    sockets[0].emit('message', Buffer.from(message), false)
+  }
+  assert.equal(s.room?.phase, 'waiting')
+  assert.deepEqual(s.lastResult, result)
+  net.act({ type: 'leave' })
+  await until(() => !s.room)
+  assert.equal(s.lastResult, undefined)
+})
+
+test('setup comparison checks the course, mode and laps independently of object identity', () => {
+  const setup = { ...defaultSetup, laps: 3 } as const
+  assert.ok(sameSetup(setup, { ...setup }))
+  assert.ok(!sameSetup(setup, { ...setup, courseId: 'sky' }))
+  assert.ok(!sameSetup(setup, { ...setup, mode: 'dream' }))
+  assert.ok(!sameSetup(setup, defaultSetup))
 })

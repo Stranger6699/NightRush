@@ -34,6 +34,7 @@ export type Settings = {
   fps: boolean
   ghost: boolean
   assist: number
+  touchSteering: 'arrows' | 'stick' | 'swipe'
   steering: number
   stick: number
   coach: boolean
@@ -105,6 +106,7 @@ export function defaultSettings(reduced = false): Settings {
     fps: false,
     ghost: true,
     assist: 1,
+    touchSteering: 'arrows',
     steering: 100,
     stick: 100,
     coach: true,
@@ -164,6 +166,7 @@ export function loadProfile(reduced = false, storage?: LocalData) {
   const s = p.settings
   const cfg = data.settings ?? {}
   if (['auto', 'low', 'medium', 'high', 'ultra'].includes(cfg.quality)) s.quality = cfg.quality
+  if (cfg.touchSteering === 'stick' || cfg.touchSteering === 'swipe') s.touchSteering = cfg.touchSteering
   for (const k of [
     'muted',
     'shake',

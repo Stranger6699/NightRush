@@ -10,6 +10,7 @@ import { parseOptions } from '../server/cli'
 import { startServer } from '../server/host'
 import { lanCertificate } from '../server/lan'
 import { Lobby } from '../server/lobby'
+import { supportedVersions } from '../server/versions'
 import { PROTOCOL, RULES, type ServerMessage, parseServer } from '../src/net/protocol'
 
 const hello = { type: 'hello', protocol: PROTOCOL, rules: RULES }
@@ -103,12 +104,50 @@ test('native proxy socket and opt-in same-origin web client can race in the same
   a.close()
 })
 
-test('rate limits cover repeated room guesses across connections, idle peers and message bursts', () => {
+test('one proxy endpoint serves all supported clients concurrently and accepts a shared car across versions', async t => {
+  const server = await startServer(proxy)
+  t.after(server.stop)
+  const sockets = supportedVersions.map(() => new WebSocket('ws://127.0.0.1:' + server.port + '/ws'))
+  await Promise.all(sockets.map(socket => once(socket, 'open')))
+  const codes = await Promise.all(
+    sockets.map(async (socket, i) => {
+      const { protocol, rules, cars } = supportedVersions[i]
+      const ack = await rpc(socket, { type: 'hello', protocol, rules })
+      assert.ok(ack.type === 'hello')
+      assert.equal(ack.protocol, protocol)
+      assert.equal(ack.rules, rules)
+      const owner = await rpc(socket, { type: 'create', name: 'A', car: cars.at(-1), requestId: '1' })
+      assert.ok(owner.type === 'room')
+      assert.equal(owner.room.members[0].car, cars.at(-1))
+      return owner.room.code
+    })
+  )
+  assert.equal(new Set(codes).size, sockets.length)
+  const latest = sockets.find((_, i) => supportedVersions[i].rules === RULES)!
+  const oldest = supportedVersions.findIndex(version => version.rules === '1.2.2-online.1')
+  assert.equal((await rpc(latest, { type: 'leave', requestId: '2' })).type, 'left')
+  const join = { type: 'join', code: codes[oldest], name: 'B', car: 'H1', requestId: '3' }
+  assert.deepEqual(await rpc(latest, join), {
+    type: 'error',
+    code: 'incompatible',
+    requestId: '3',
+    availableCars: ['R7', 'VX', 'GT'],
+  })
+  const guest = await rpc(latest, { ...join, car: 'VX', requestId: '4' })
+  assert.ok(guest.type === 'room')
+  assert.deepEqual(
+    guest.room.members.map(m => m.car),
+    ['GT', 'VX']
+  )
+  for (const socket of sockets) socket.close()
+})
+
+test('rate limits cover guesses across versions and connections, idle peers and message bursts', () => {
   let now = 0
   const lobby = new Lobby('limits', () => now)
   const replies: ServerMessage[] = []
   let closed = 0
-  const peer = () => {
+  const peer = (rules = RULES) => {
     const client = lobby.connect(
       'example',
       m => replies.push(m),
@@ -116,11 +155,11 @@ test('rate limits cover repeated room guesses across connections, idle peers and
         closed++
       }
     )!
-    client.receive(JSON.stringify(hello))
+    client.receive(JSON.stringify({ ...hello, rules }))
     return client
   }
   for (let i = 0; i < 31; i++) {
-    const c = peer()
+    const c = peer(supportedVersions[i % supportedVersions.length].rules)
     c.receive(JSON.stringify({ type: 'join', code: '000001', name: 'A', car: 'R7', requestId: 'a' }))
     c.disconnect()
   }

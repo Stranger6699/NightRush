@@ -12,11 +12,16 @@ import {
   courseIds,
   type ClientMessage,
   type Action,
+  type CarId,
   type Room,
   type Frame,
   type Setup,
   type ErrorCode,
 } from './protocol'
+
+export function sameSetup(a: Setup, b: Setup) {
+  return a.courseId === b.courseId && a.mode === b.mode && a.laps === b.laps
+}
 
 export function describe(setup: Setup) {
   return [
@@ -25,12 +30,15 @@ export function describe(setup: Setup) {
     lapsText(setup.laps),
   ].join(' · ')
 }
+function carRestriction(cars: CarId[]) {
+  return t('房间共用车型为 ', 'Available to everyone in this room · ') + cars.join(' / ')
+}
 function errorMessage(code: ErrorCode) {
   return {
     invalid: t('联机消息无效', 'Invalid message'),
     incompatible: t(
-      '协议或比赛规则不兼容，请更新游戏或服务器',
-      'Protocol or rules mismatch. Update the game or server.'
+      '联机规则不兼容，请检查游戏、房间和服务器支持的版本。',
+      'Incompatible rules. Check the versions supported by the room and server.'
     ),
     notFound: t('房间不存在，请核对地址和房间码', 'Room not found. Check the server and room code.'),
     full: t('房间已满', 'Room full'),
@@ -80,6 +88,9 @@ export class OnlineClient {
     target: { url: '', alias: '', pin: '' },
     challenge: '',
     room: undefined as Room | undefined,
+    lastResult: undefined as Room | undefined,
+    circuitLaps: undefined as Setup['laps'] | undefined,
+    joinOption: undefined as { code: string; car: CarId } | undefined,
     playerId: '',
     draft: undefined as Setup | undefined,
   })
@@ -210,6 +221,9 @@ export class OnlineClient {
     this.token = ''
     this.retryUntil = 0
     this.state.room = undefined
+    this.state.lastResult = undefined
+    this.state.circuitLaps = undefined
+    this.state.joinOption = undefined
     this.state.playerId = ''
     this.state.reconnecting = false
     this.hooks.room()
@@ -318,9 +332,10 @@ export class OnlineClient {
     }
     const heartbeat = () => {
       if (epoch !== this.epoch) return
-      // Shader compilation can block a mobile WebView until the track is ready.
-      // The server owns the 45 second loading deadline.
-      if (performance.now() - lastReply > (s.room?.phase === 'loading' ? 45000 : 6000)) {
+      // A slow WebView can delay this timer and queue replies while it compiles
+      // a car or track. A late timer alone doesn't mean the connection failed.
+      const timeout = s.room?.phase === 'loading' ? 45000 : 6000
+      if (pendingPings.size >= 2 && performance.now() - lastReply > timeout) {
         lost('timeout')
         return
       }
@@ -350,8 +365,13 @@ export class OnlineClient {
             return
           }
           if (!m.requestId && s.room && ['phase', 'stale'].includes(m.code)) return
-          if (m.requestId === String(this.request)) this.ack(false)
-          s.error = errorMessage(m.code)
+          const action = m.requestId === String(this.request) ? this.current : undefined
+          if (action) this.ack(false)
+          if (m.code === 'incompatible' && m.availableCars?.length) {
+            s.error = carRestriction(m.availableCars)
+            if (action?.type === 'join' && !m.availableCars.includes(action.car))
+              s.joinOption = { code: action.code, car: m.availableCars[0] }
+          } else s.error = errorMessage(m.code)
           return
         }
         if (m.type === 'hello' && !hello) {
@@ -419,10 +439,28 @@ export class OnlineClient {
         const prev = s.room
         s.room = m.room
         s.playerId = m.playerId
-        if (prev && prev.setupVersion !== m.room.setupVersion)
+        if (
+          s.error &&
+          prev?.availableCars &&
+          s.error === carRestriction(prev.availableCars) &&
+          prev.availableCars.join() !== m.room.availableCars?.join()
+        )
+          s.error = ''
+        if (m.room.setup.mode === 'race' && (!prev || prev.setupVersion !== m.room.setupVersion))
+          s.circuitLaps = m.room.setup.laps
+        // Keep one result in room memory so a quick rematch cannot erase a
+        // slower driver's chance to check splits. Never persist it to a save.
+        if (m.room.phase === 'results') s.lastResult = m.room
+        if (prev && prev.hostId !== m.room.hostId && this.host)
+          this.hooks.notice(t('你已接任房主', 'You are now the host'))
+        if (prev && prev.setupVersion !== m.room.setupVersion) {
+          const needsReady = prev.members.some(member => member.playerId === s.playerId && member.ready)
           this.hooks.notice(
-            t('房主已切换为', 'Host selected ') + describe(m.room.setup) + t('，请重新准备', '. Ready up again.')
+            (this.host ? t('本场已更新为', 'Race updated to ') : t('房主已切换为', 'Host selected ')) +
+              describe(m.room.setup) +
+              (needsReady ? t('，请重新准备', '. Ready up again.') : '')
           )
+        }
         if (m.room.cancelled?.length && prev?.phase !== 'waiting')
           this.hooks.notice(
             t('发车取消，未就绪车手 ', 'Start cancelled. Not ready — ') + m.room.cancelled.join(', ')
@@ -461,6 +499,7 @@ export class OnlineClient {
   act(action: Action) {
     if (!this.state.connected || this.current) return
     this.state.error = ''
+    this.state.joinOption = undefined
     this.current = action
     this.state.pending = true
     this.send({ ...action, requestId: String(++this.request) })

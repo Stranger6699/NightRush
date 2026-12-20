@@ -47,6 +47,8 @@ export type Room = {
   setup: Setup
   setupVersion: number
   members: Member[]
+  /** All seats must support each selectable car. Omitted for an unrestricted room. */
+  availableCars?: CarId[]
   phase: 'waiting' | 'loading' | 'countdown' | 'racing' | 'results'
   raceId?: string
   greenAt?: number
@@ -89,7 +91,7 @@ export type ServerMessage =
   | { type: 'pong'; sent: number; now: number }
   | { type: 'room'; room: Room; playerId: string; token?: string; requestId?: string }
   | { type: 'left'; requestId: string }
-  | { type: 'error'; code: ErrorCode; requestId?: string }
+  | { type: 'error'; code: ErrorCode; requestId?: string; availableCars?: CarId[] }
   | Frame
 
 const record = (value: unknown): value is Record<string, unknown> =>
@@ -104,6 +106,8 @@ const code = (v: unknown) => typeof v === 'string' && /^\d{6}$/.test(v)
 const name = (v: unknown, size = 24) =>
   typeof v === 'string' && v.length <= size && !!v.trim() && !/[\p{Cc}\p{Cs}\u202a-\u202e\u2066-\u2069]/u.test(v)
 const car = (v: unknown) => carIds.some(c => v === c)
+const carList = (v: unknown): v is CarId[] =>
+  Array.isArray(v) && v.length > 0 && v.length <= carIds.length && v.every(car) && new Set(v).size === v.length
 export function isSetup(v: unknown): v is Setup {
   return (
     record(v) &&
@@ -203,8 +207,15 @@ function validRoom(r: unknown, playerId: unknown) {
     )
   )
     return false
+  const availableCars = r.availableCars
+  if (
+    availableCars !== undefined &&
+    (!carList(availableCars) || r.members.some(m => !availableCars.includes(m.car)))
+  )
+    return false
   if (
     new Set(r.members.map(m => m.playerId)).size !== r.members.length ||
+    new Set(r.members.map(m => m.seat)).size !== r.members.length ||
     !r.members.some(m => m.playerId === playerId)
   )
     return false
@@ -213,23 +224,29 @@ function validRoom(r: unknown, playerId: unknown) {
     (!Array.isArray(r.cancelled) || r.cancelled.length > 5 || !r.cancelled.every(n => name(n)))
   )
     return false
-  if (
-    r.standings !== undefined &&
-    (!Array.isArray(r.standings) ||
-      r.standings.length > 5 ||
-      !r.standings.every(
-        s =>
-          driver(s) &&
-          int(s.rank, 0, 5) &&
-          bool(s.dnf) &&
-          number(s.total, 0, 601) &&
-          Array.isArray(s.lapTimes) &&
-          s.lapTimes.length <= 3 &&
-          s.lapTimes.every((n: unknown) => number(n, 0, 601)) &&
-          int(s.rescues)
-      ))
-  )
-    return false
+  if (r.standings !== undefined) {
+    // The finish camera and the podium must refer to the same starting grid,
+    // including disconnected drivers whose rows remain until the rematch.
+    const grid = new Map(r.members.map(m => [m.playerId, m]))
+    if (!Array.isArray(r.standings) || r.standings.length !== grid.size) return false
+    for (const s of r.standings) {
+      if (!driver(s)) return false
+      const member = grid.get(s.playerId)
+      if (!member || s.seat !== member.seat || s.car !== member.car) return false
+      if (
+        !int(s.rank, 1, r.members.length) ||
+        !bool(s.dnf) ||
+        !number(s.total, 0, 601) ||
+        (r.phase === 'results' && !s.total && !s.dnf) ||
+        !Array.isArray(s.lapTimes) ||
+        s.lapTimes.length > r.setup.laps ||
+        !s.lapTimes.every((n: unknown) => number(n, 0, 601)) ||
+        !int(s.rescues)
+      )
+        return false
+      grid.delete(s.playerId)
+    }
+  }
   if (r.phase === 'waiting') return true
   if (!id(r.raceId)) return false
   if (r.phase === 'results') return !!r.standings && number(r.returnAt)
@@ -243,6 +260,7 @@ function validServer(m: unknown): m is ServerMessage {
     case 'pong':
       return number(m.now) && number(m.sent)
     case 'error':
+      if (m.availableCars !== undefined && (m.code !== 'incompatible' || !carList(m.availableCars))) return false
       return [
         'invalid',
         'incompatible',

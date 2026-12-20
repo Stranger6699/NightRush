@@ -10,6 +10,7 @@ import {
   Controls,
   type Device,
   acceptFocus,
+  cancelPrompt,
   focusPrimary,
   navigate,
 } from './game/controls'
@@ -19,6 +20,7 @@ import { drivingCamera, finishEvent, personalGhost, loadProfile, type Rewards, s
 import { Race } from './game/race'
 import { OnlineClient } from './net/client'
 import { OnlineDrive } from './net/drive'
+import { carIds, type CarId } from './net/protocol'
 import { RaceClock } from './game/clock'
 import { FinishDrive } from './game/finish'
 import { Miss } from './game/techniques'
@@ -26,12 +28,15 @@ import { RaceTape } from './game/replay'
 import { replayCameras } from './graphics/replayCamera'
 import type { Trigger } from './game/vehicle'
 import { GameRenderer, type View } from './graphics/renderer'
+import type { GarageArea } from './graphics/garageCamera'
 
+export type RecordTab = 'stats' | 'standard' | 'versus' | 'archive'
 export type Screen =
   | 'loading'
   | 'error'
   | 'home'
   | 'online'
+  | 'onlineFinish'
   | 'events'
   | 'cup'
   | 'resetCup'
@@ -63,6 +68,10 @@ type Area = 'notice' | 'pass' | 'fuel' | 'drift' | 'skill'
 type Notice = { text: string; detail: string; until: number; priority: number }
 const nextFrame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
 const inRace = (screen: Screen) => screen === 'playing'
+const inFinish = (screen: Screen) => screen === 'result' || screen === 'onlineFinish'
+// Opaque menu backgrounds need no WebGL frames. Keep polling input and
+// updating audio and online timing, even when the 3D scene is covered.
+const opaqueMenus = new Set<Screen>(['events', 'cup', 'online', 'records', 'guide', 'settings'])
 
 export const sessionKey: InjectionKey<Session> = Symbol('NightRush')
 export const useSession = () => inject(sessionKey)!
@@ -71,6 +80,7 @@ export class Session {
   readonly layouts = reactive(loadLayouts())
   readonly profile = reactive(loadProfile(window.matchMedia('(prefers-reduced-motion: reduce)').matches))
   readonly race = shallowRef<Race | null>(null)
+  readonly previewTarget = shallowRef<HTMLElement | null>(null)
   readonly rewards = shallowRef<Rewards | null>(null)
   readonly pulse = ref(0)
   readonly held = reactive<Record<Button, boolean>>({
@@ -84,6 +94,8 @@ export class Session {
   })
   tape?: RaceTape
   readonly playback = reactive({ moments: false, time: 0, playing: false, rate: 1, camera: 0, ui: true })
+  // Preserve the record the driver opened until they back out or actually start a race.
+  recordOrigin?: { tab: RecordTab; event?: Pick<EventSetup, 'course' | 'mode'> }
   private fromReplay = false
   private beforeDream?: Pick<EventSetup, 'course' | 'laps' | 'difficulty'>
   inCup = false
@@ -93,7 +105,9 @@ export class Session {
     screen: 'loading' as Screen,
     from: 'home' as Screen,
     device: (matchMedia('(pointer:coarse)').matches ? 'touch' : 'keys') as Device,
+    touchAxis: undefined as number | undefined,
     loading: 0,
+    loadingCourse: undefined as number | undefined,
     loadingText: t('启动引擎', 'Starting engine'),
     error: '',
     toast: '',
@@ -123,6 +137,7 @@ export class Session {
   private audio = new GameAudio()
   private controls!: Controls
   private renderer?: GameRenderer
+  private homeYaw = 0
   private raf = 0
   private currentTime = 0
   private frameTime = 0
@@ -216,17 +231,31 @@ export class Session {
       },
       { signal }
     )
-    this.unwatch = watch(
+    // Only a quality change or a new paint job needs to touch the renderer.
+    // In particular, slider drags and race setup should not rebuild the car.
+    const stopQuality = watch(
+      () => this.profile.settings.quality,
+      () => this.renderer?.resize(this.profile.settings)
+    )
+    const stopCar = watch(
+      () => [this.profile.car, this.profile.garage[this.profile.car]],
+      () => this.renderer?.showCar(this.profile),
+      { deep: true }
+    )
+    const stopProfile = watch(
       this.profile,
       () => {
         this.state.saving = saveProfile(this.profile)
         this.audio.configure(this.profile.settings)
-        this.renderer?.resize(this.profile.settings)
-        this.renderer?.showCar(this.profile)
         this.dirty = true
       },
       { deep: true }
     )
+    this.unwatch = () => {
+      stopQuality()
+      stopCar()
+      stopProfile()
+    }
     this.audio.configure(this.profile.settings)
     try {
       await this.loading(0.12, t('载入车库', 'Loading garage'))
@@ -305,6 +334,9 @@ export class Session {
 
   private trigger = (kind: Trigger, value = 0) => {
     const r = this.race.value!
+    // Prediction may reach the line more than once during reconciliation.
+    // Sound the online finish once, with the rank confirmed by the server.
+    if (r.online && (kind === 'finish' || (kind === 'dreamRadio' && value === 4))) return
     // Let the missing note finish on its own, without the victory fanfare.
     if (kind !== 'finish' || !r.dream) this.audio.event(kind, value)
     switch (kind) {
@@ -387,6 +419,7 @@ export class Session {
 
   private open(screen: Screen, effect = true) {
     if (this.state.screen === 'playing' && screen !== 'playing' && !this.race.value?.result) this.clock?.pause()
+    if (screen === 'home' || screen === 'loading') this.recordOrigin = undefined
     this.state.screen = screen
     this.dirty = true
     if (effect) this.sound('select')
@@ -413,6 +446,7 @@ export class Session {
     const now = this.state.screen
     if (now === 'loading' || now === 'error') return
     this.sound('back')
+    if (now !== 'playing' && cancelPrompt()) return
     if (now === 'playing') {
       this.pause()
       return
@@ -421,7 +455,7 @@ export class Session {
       this.resume()
       return
     }
-    if (now === 'online') {
+    if (now === 'online' || now === 'onlineFinish') {
       if (
         this.onlineDrive &&
         this.online.state.room?.greenAt !== undefined &&
@@ -453,6 +487,10 @@ export class Session {
     }
     if (now === 'layout') {
       this.open('settings', false)
+      return
+    }
+    if ((now === 'events' || now === 'cup') && this.recordOrigin) {
+      this.open('records', false)
       return
     }
     if (now === 'resetCup') {
@@ -514,7 +552,10 @@ export class Session {
   }
   get onlineFinished() {
     const s = this.online.state
-    return !!s.room?.standings?.some(row => row.playerId === s.playerId && (row.total > 0 || row.dnf))
+    return (
+      s.room?.phase === 'results' ||
+      !!s.room?.standings?.some(row => row.playerId === s.playerId && (row.total > 0 || row.dnf))
+    )
   }
 
   private syncRoom() {
@@ -523,17 +564,33 @@ export class Session {
     if (reconnecting) {
       this.onlineDrive?.interrupt()
       if (this.state.screen === 'playing') this.pause()
+      else if (this.state.screen !== 'online') this.open('online', false)
       return
     }
     if (this.onlineDrive && this.onlineDrive.id !== room?.raceId) {
       this.onlineDrive = undefined
       this.leave('online')
     }
-    if (!room) return
+    if (!room) {
+      if (this.state.screen === 'online') this.state.toast = ''
+      return
+    }
     if (room.phase === 'loading' && !this.onlineDrive) void this.loadOnline(room.raceId!)
     if (!this.onlineDrive) return
-    if (room.phase === 'results' || this.onlineFinished) {
-      if (this.state.screen !== 'online') this.open('online', false)
+    if (this.onlineFinished) {
+      if (!this.finishDrive) {
+        const race = this.onlineDrive.race
+        const row = room.standings?.find(driver => driver.playerId === this.online.state.playerId)
+        this.finishDrive = new FinishDrive(race)
+        this.renderer?.setRaceView(this.finishDrive.view)
+        this.state.messages = {}
+        this.state.countdown = this.state.go = 0
+        if (row?.total && !row.dnf) {
+          if (race.dream) this.audio.event('dreamRadio', 4)
+          else this.audio.event('finish', row.rank)
+        }
+      }
+      if (this.state.screen !== 'onlineFinish') this.open('onlineFinish', false)
     } else if (this.state.screen === 'loading' && room.greenAt !== undefined) {
       this.state.countdown = 3
       this.resume()
@@ -545,13 +602,15 @@ export class Session {
     const room = this.online.state.room
     if (!room || !this.renderer) return
     this.onlineLoading = true
+    this.state.toast = ''
     this.open('loading', false)
     this.state.messages = {}
     this.state.go = 0
     this.state.skipped = true
     try {
       const drive = (this.onlineDrive = new OnlineDrive(this.online, room))
-      await this.loading(0.03, label(courses.find(c => c.id === room.setup.courseId)?.name))
+      this.state.loadingCourse = drive.race.setup.course
+      await this.loading(0.03, t('正在载入赛道', 'Loading track'))
       if (this.online.state.room?.raceId !== id || this.disposed) return
       const race = drive.race
       race.onEvent = this.trigger
@@ -656,6 +715,7 @@ export class Session {
         : { ...event }
     const model = cup?.model ?? this.profile.car
     const ghost = setup.mode === 'time' ? personalGhost(this.profile, setup.course) : undefined
+    this.state.loadingCourse = setup.course
     this.open('loading', false)
     this.finishDrive = undefined
     this.state.messages = {}
@@ -765,12 +825,39 @@ export class Session {
   hold(e: PointerEvent, key: Button) {
     this.controls.touch(e, key)
   }
+  touchSteer(e: PointerEvent, axis: number) {
+    this.controls.touchSteer(e, axis)
+  }
   orbit(dx: number, dy: number, delta = 0) {
-    this.renderer?.orbitBy(dx, dy, delta)
+    if (this.state.screen === 'home') this.homeYaw -= dx
+    else this.renderer?.orbitBy(dx, dy, delta)
     this.dirty = true
   }
-  resetOrbit() {
-    this.renderer?.resetOrbit()
+  frameGarage(area: GarageArea) {
+    this.renderer?.frameGarage(area)
+    this.dirty = true
+  }
+  previewRoomCar(car: CarId, seat: number, entering: boolean) {
+    if (this.state.screen !== 'online' || this.onlineDrive || !this.previewTarget.value) return
+    this.renderer?.resize(this.profile.settings)
+    this.renderer?.showRoomCar(carIds.indexOf(car), seat, entering)
+    this.dirty = true
+  }
+  endRoomPreview() {
+    this.previewTarget.value = null
+    // Wait for the canvas to be back at its full-screen size. A host may
+    // have started the race while a ready guest was inspecting a car.
+    void nextTick(() => {
+      if (this.disposed || this.previewTarget.value) return
+      this.renderer?.resize(this.profile.settings)
+      if (!this.onlineDrive) this.renderer?.restoreStudio(this.profile)
+      this.dirty = true
+    })
+  }
+  resetOrbit(view?: 'front' | 'side' | 'rear') {
+    if (this.state.screen === 'home') this.homeYaw = 0
+    else this.renderer?.resetOrbit(view ?? (this.previewTarget.value ? 'front' : undefined))
+    this.dirty = true
   }
   async snapshot() {
     if (!this.renderer || this.state.photoPending) return
@@ -826,7 +913,20 @@ export class Session {
       this.back()
       return
     }
-    if (page === 'photo' || (page === 'replay' && this.playback.camera === 4)) {
+    if (page === 'online' && this.previewTarget.value && (action === 'left' || action === 'right')) {
+      const step = action === 'left' ? -1 : 1
+      const button = document.querySelector<HTMLButtonElement>(`[data-page] [data-car-step="${step}"]:enabled`)
+      if (button) {
+        button.click()
+        return
+      }
+    }
+    if ((page === 'home' || this.previewTarget.value) && (action === 'camera' || action === 'reset')) {
+      if (action === 'camera') this.orbit(-Math.PI / 2, 0)
+      else this.resetOrbit()
+      return
+    }
+    if (this.previewTarget.value || page === 'photo' || (page === 'replay' && this.playback.camera === 4)) {
       if (action === 'zoomIn' || action === 'zoomOut') {
         this.orbit(0, 0, action === 'zoomIn' ? -0.065 : 0.065)
         return
@@ -903,7 +1003,7 @@ export class Session {
     }
     if (action === 'pause') {
       if (page === 'pause') this.resume()
-      else if (page === 'online' && this.onlineDrive) this.back()
+      else if ((page === 'online' || page === 'onlineFinish') && this.onlineDrive) this.back()
       else if (page === 'home' || page === 'events') void this.start()
       return
     }
@@ -934,6 +1034,7 @@ export class Session {
     if (this.onlineDrive) this.onlineDrive.sample(input, this.profile.settings.assist)
     else this.clock?.input(time, input)
     // Show the driver's input, independent of automatic throttle and free boosts.
+    this.state.touchAxis = this.controls.touchAxis
     this.held.left = input.steer < 0
     this.held.right = input.steer > 0
     this.held.gas = !!input.manualGas
@@ -976,16 +1077,18 @@ export class Session {
     const { screen, countdown } = this.state
     const r = this.race.value
     const mode: View['mode'] = r
-      ? screen === 'photo' || screen === 'result' || screen === 'replay'
-        ? screen
-        : 'play'
-      : screen === 'garage'
+      ? screen === 'onlineFinish'
+        ? 'result'
+        : screen === 'photo' || screen === 'result' || screen === 'replay'
+          ? screen
+          : 'play'
+      : screen === 'garage' || this.previewTarget.value
         ? 'garage'
         : 'home'
     const replay = screen === 'replay' ? this.playback : undefined
-    const frozen = replay ? !replay.playing : !!r && screen !== 'playing' && screen !== 'result'
+    const frozen = replay ? !replay.playing : !!r && screen !== 'playing' && !inFinish(screen)
     this.renderer?.draw(
-      { mode, countdown, lookBack: this.controls.rear, frozen, replay },
+      { mode, countdown, lookBack: this.controls.rear, frozen, replay, homeYaw: this.homeYaw },
       this.profile.settings,
       dt
     )
@@ -998,7 +1101,7 @@ export class Session {
       this.currentTime += dt
       this.controls.poll(time, inRace(this.state.screen))
       if (this.state.screen !== 'loading' && !document.hidden) {
-        if (this.state.screen === 'result') this.finishDrive?.advance(dt)
+        if (inFinish(this.state.screen)) this.finishDrive?.advance(dt)
         else this.simulate(time)
         const screen = this.state.screen
         if (screen === 'replay') this.advanceReplay(dt)
@@ -1008,7 +1111,7 @@ export class Session {
           ? this.state.countdown > 0
             ? 'countdown'
             : 'race'
-          : screen === 'result'
+          : inFinish(screen)
             ? 'result'
             : this.race.value
               ? 'paused'
@@ -1017,12 +1120,15 @@ export class Session {
         if (this.state.audioReady !== this.audio.ready) this.state.audioReady = this.audio.ready
         const delta = this.currentTime - this.frameTime
         const interval =
-          active || (screen === 'result' && this.finishDrive) || ['garage', 'photo', 'replay'].includes(screen)
+          active || (inFinish(screen) && this.finishDrive) || ['garage', 'photo', 'replay'].includes(screen)
             ? 0
-            : screen === 'home' || screen === 'result'
+            : screen === 'home' || screen === 'result' || this.previewTarget.value
               ? 1 / 39
               : 1 / 12
-        if (this.dirty || delta >= interval) {
+        const visible = this.previewTarget.value
+          ? this.dirty || this.renderer?.roomCarMoving(this.profile.settings)
+          : !opaqueMenus.has(screen)
+        if (visible && (this.dirty || delta >= interval)) {
           this.render(active ? dt : Math.min(0.12, delta))
           this.frameTime = this.currentTime
           this.dirty = false

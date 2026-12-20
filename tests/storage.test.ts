@@ -9,6 +9,7 @@ import {
   ghostKey,
   loadProfile,
   personalGhost,
+  profileKey,
   saveProfile,
   type LocalData,
 } from '../src/game/profile'
@@ -200,6 +201,21 @@ test('the saved cockpit position survives rotation and independent input adjustm
   assert.equal(drivingCamera(s.camera, true), 3)
   assert.equal(defaultProfile().settings.seat, 1)
 })
+test('touch steering persists across restarts and falls back to arrows for older or invalid settings', () => {
+  const disk = memory()
+  const p = defaultProfile()
+  assert.equal(p.settings.touchSteering, 'arrows')
+  Object.assign(p.settings, { steering: 75, stick: 130 })
+  for (const touchSteering of [undefined, 'invalid', ['swipe']]) {
+    disk.setItem(profileKey, JSON.stringify({ settings: { ...p.settings, touchSteering } }))
+    assert.deepEqual(loadProfile(false, disk).settings, p.settings)
+  }
+  for (const mode of ['stick', 'swipe', 'arrows'] as const) {
+    p.settings.touchSteering = mode
+    assert.ok(saveProfile(p, disk))
+    assert.deepEqual(loadProfile(false, disk).settings, p.settings)
+  }
+})
 test('a faster rival finish cannot replace a closer duel, but a win always can', () => {
   const p = defaultProfile(),
     disk = memory()
@@ -265,6 +281,7 @@ test('a V1.1 save keeps its season, paint, XP, records and ghosts separate acros
   assert.equal(p.xp, 3220)
   assert.equal(p.garage[0].paint, 6)
   assert.equal(p.settings.steering, 80)
+  assert.equal(p.settings.touchSteering, 'arrows')
   assert.equal(p.settings.camera, 2)
   assert.deepEqual(p.cup, cup)
   assert.equal(personalGhost(p, 0, disk), undefined)

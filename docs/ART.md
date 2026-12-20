@@ -2,6 +2,14 @@
 
 简体中文 · [English](ART.en.md) · [返回游戏主页](../README.md)
 
+## V1.2.5 · 好友房选车
+
+好友房的「我的座驾」按车型和座位显示车辆缩略图。打开「选择座驾」后，可拖动旋转实时渲染的模型，确认涂装和性能差异。
+
+![好友房里，流火 XR 使用 01 号座位的绯红涂装，房主和队友均已准备](screens/room-ready.png)
+
+在仓库根目录运行 `node scripts/room-cars.mjs`，可在 `.qa/room-cars/covers/` 预览九款车各五种座位配色。核对车身边缘和颜色后，运行 `node scripts/room-cars.mjs --write` 更新 `public/covers/` 下的 45 张 640 × 320 透明 WebP。文件名按车型代码和座位号排列，例如 `car-XR-1.webp`。
+
 ## V1.2.4 · 六款新车
 
 逐影 RS、焰星 S9 和极光 LM 各有独立的车身和仪表。下图依次展示车头、车尾和驾驶舱。

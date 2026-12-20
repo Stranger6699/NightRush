@@ -20,3 +20,12 @@
     <path fill="#f4f6ff" d="M35 43H8L36 34H52L51 43Z" />
   </svg>
 </template>
+
+<style>
+.nightrush {
+  display: block;
+  width: 100%;
+  overflow: visible;
+  color: var(--acid);
+}
+</style>

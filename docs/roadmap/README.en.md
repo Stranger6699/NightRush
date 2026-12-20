@@ -2,7 +2,9 @@
 
 [简体中文](README.md) · English · [Back to NightRush](../../README.en.md) · [V1.2 acceptance checklist](v1.2.en.md)
 
-The current stable release is **[V1.2.4 · Multiplayer and Six New Vehicles](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.4)**. Downloads include a portable Windows x64 build, an Android APK and an optional standalone Windows server. Two to five players can race over LAN or on a self-hosted server. [Multiplayer guide](../MULTIPLAYER.en.md) · [Multiplayer test report in Chinese](../MULTIPLAYER-TESTS.md)
+The current stable release is **[V1.2.5 · Multiplayer Rooms and Touch Steering](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.5)**. Downloads include a portable Windows x64 build, an Android APK and an optional standalone Windows server. Two to five players can race over LAN or on a self-hosted server.
+
+In V1.2.5, drivers can rotate a car in the room, suggest a track to the host and review the last race after returning. Touch steering offers Arrows, Virtual stick and Swipe. [Multiplayer guide](../MULTIPLAYER.en.md) · [Touch controls](../ANDROID.en.md#two-thumb-controls) · [V1.2.5 multiplayer test report in Chinese](../MULTIPLAYER-TESTS.md)
 
 Since V1.2.2, the garage has gained the Kaze RS, Astra S9, Lumen LM, Mira SP, Cinder XR and Pulse H1. All nine vehicles are available from the start. [In-game views of the new vehicles](../ART.en.md) · [V1.2.0 test report](../V1.2-TESTS.en.md)
 

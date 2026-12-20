@@ -13,6 +13,11 @@ import {
   Medal,
   CircleGauge,
   Timer,
+  Swords,
+  Orbit,
+  Zap,
+  TimerOff,
+  Check,
 } from '@lucide/vue'
 import { useSession } from '../session'
 import { dreamStage, label, lapsText, t } from '../i18n'
@@ -28,11 +33,12 @@ import {
 } from '../game/catalog'
 import { intText, timeText, two } from '../game/math'
 import { bestFor, recordKey } from '../game/profile'
-import { cutTimes } from '../game/race'
+import { cutTimes, lastCut } from '../game/race'
 import { trackFor } from '../game/track'
 import TopBar from './TopBar.vue'
 import TrackMap from './TrackMap.vue'
 import Flag from './Flag.vue'
+import DrivingIcon from './DrivingIcon.vue'
 import DreamSurface from './DreamSurface.vue'
 const game = useSession()
 const { profile: p } = game
@@ -42,10 +48,21 @@ const course = computed(() => courses[config.course])
 const mode = computed(() => modes.find(m => m.id === config.mode)!)
 const dream = computed(() => config.mode === 'dream')
 const cover = computed(() => trackCover(config.course))
+const track = computed(() => trackFor(config.course, dream.value))
+const pads = computed(() => track.value.pads.map(({ s, offset }) => track.value.map(track.value.at(s, offset))))
+const raceDistance = computed(() => {
+  if (config.mode === 'elimination')
+    return t(`${cutTimes.length} 轮 · ${lastCut} 秒`, `${cutTimes.length} cuts · ${lastCut}s`)
+  const laps = dream.value ? dreamLaps : competitive(config.mode) ? config.laps : 1
+  return lapsText(laps) + ' · ' + ((track.value.length * laps) / 1000).toFixed(2) + ' km'
+})
+const modeIcons = { race: Flag, time: Timer, elimination: TimerOff, duel: Swords, dream: Orbit }
 const rival = computed(() => opponents[(config.rival ?? 3) - 1])
 const tactic = computed(() => {
   const driver = rival.value
-  return 'specialty' in driver && driver.specialty.track === course.value.id ? driver.specialty.hint : driver.habit
+  const text =
+    'specialty' in driver && driver.specialty.track === course.value.id ? driver.specialty.hint : driver.habit
+  return label(text).replace(label(driver.name) + ' ', '')
 })
 const pb = computed(() => p.records[recordKey(config)])
 const pbText = computed(() => {
@@ -53,7 +70,7 @@ const pbText = computed(() => {
   if (!best) return t('暂无纪录', 'No record')
   if (config.mode === 'duel') {
     if (best.value === 1) return t('胜利', 'Win') + '  /  ' + timeText(best.time)
-    const left = intText(Math.max(0, trackFor(config.course).length * config.laps - (best.distance ?? 0)))
+    const left = intText(Math.max(0, track.value.length * config.laps - (best.distance ?? 0)))
     return t(`惜败  /  距终点 ${left} m`, `Loss  /  ${left} m left`)
   }
   if (config.mode === 'elimination' || config.mode === 'race') {
@@ -67,7 +84,8 @@ const goals = computed(() =>
     ? course.value.targets.map(v => timeText(v, false))
     : course.value.scores.map(v => intText(v))
 )
-const badges = ['', '#cb896a', '#d1e9ff', '#ffdf58']
+const medalLabels = computed(() => ['', t('铜牌', 'Bronze'), t('银牌', 'Silver'), t('金牌', 'Gold')])
+const medals = computed(() => courses.map((_, i) => bestFor(p, i, config.mode)?.medal ?? 0))
 const weather = [CloudRain, Sunset, Factory, Sunrise]
 function choose(i: number) {
   if (i !== config.course) {
@@ -82,10 +100,16 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
 </script>
 <template>
   <main class="page screen event-screen" :class="{ 'dream-event': dream }" data-page>
-    <div class="event-img" :key="cover" :style="{ backgroundImage: 'url(' + cover + ')' }"></div>
+    <div
+      class="event-img"
+      :data-course="config.course"
+      aria-hidden="true"
+      :style="{ backgroundImage: 'url(' + cover + ')' }"
+    ></div>
     <TopBar title="赛事选择" en="Race Setup">
       <button
         class="event-car text-button"
+        :title="t('前往车库', 'Open garage')"
         :aria-label="t('前往车库', 'Open garage') + ' · ' + car.make + ' ' + car.code"
         @click="game.go('garage')"
       >
@@ -95,151 +119,187 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
       </button>
     </TopBar>
     <div class="event-center">
-      <section class="event-summary" :class="{ 'is-duel': config.mode === 'duel' }">
-        <div v-if="dream" class="course-num">
-          <b>06</b>
-          <i></i>
-          {{ mode.title }}
-        </div>
-        <div v-else class="course-num">
-          <b>{{ two(config.course + 1) }}</b>
-          <span>/ 04</span>
-          <i></i>
-          {{ t(course.en, 'TRACK') }}
-        </div>
-        <h2>{{ label(dream ? '醒来之前' : course.name) }}</h2>
-        <div class="event-stats" :aria-live="dream ? 'polite' : undefined">
-          <span>
-            <component :is="weather[config.course]" />
-            {{ label(dream ? course.name : course.label) }}
-          </span>
-          <span>
-            <Route />
-            {{ ((trackFor(config.course).length * (dream ? dreamLaps : 1)) / 1000).toFixed(2) }} km
-          </span>
-          <span v-if="dream">
-            <Flag />
-            {{ t(`六车同场 · 固定 ${dreamLaps} 圈`, `6 cars · ${dreamLaps} laps (fixed)`) }}
-          </span>
-          <span v-else class="heat">
-            <i v-for="n in 4" :key="n" :class="{ on: n <= course.level }"></i>
-            {{
-              [t('入门', 'Rookie'), t('进阶', 'Advanced'), t('挑战', 'Hard'), t('极限', 'Extreme')][
-                course.level - 1
-              ]
-            }}
-          </span>
-        </div>
-        <div class="event-mode">
-          <div class="segment" role="group" :aria-label="t('比赛模式', 'Race mode')">
-            <button
-              v-for="m in modes"
-              :key="m.id"
-              :class="{ selected: config.mode === m.id, 'dream-mode': m.id === 'dream' }"
-              :aria-pressed="config.mode === m.id"
-              :aria-description="m.id === 'dream' ? label(m.desc) : undefined"
-              @click="game.mode(m.id)"
-            >
-              {{ label(m.name) }}
-            </button>
-          </div>
-          <div v-if="config.mode === 'duel'" class="rival-picker">
-            <div class="option-buttons" role="group" :aria-label="t('选择宿敌', 'Choose a rival')">
-              <button
-                v-for="(driver, i) in opponents"
-                :key="driver.name"
-                :aria-pressed="i + 1 === config.rival"
-                :class="{ picked: i + 1 === config.rival }"
-                @click="select('rival', i + 1)"
-              >
-                {{ label(driver.name) }}
-              </button>
+      <div class="event-board">
+        <section class="event-summary" :class="{ 'is-duel': config.mode === 'duel' }">
+          <header class="course-title">
+            <div v-if="dream" class="course-num">
+              <b>06</b>
+              <i></i>
+              {{ mode.title }}
             </div>
-            <p>
-              <strong>{{ label(rival.name) }}</strong>
-              · {{ cars[rival.model].code }}　{{ label(tactic) }}
-            </p>
-          </div>
-          <p v-else>{{ label(dream ? course.dreamHint : mode.desc) }}</p>
-        </div>
-        <div v-if="competitive(config.mode)" class="race-options">
-          <div class="event-option">
-            <span>
-              <CircleGauge />
-              {{ t('对手难度', 'Difficulty') }}
-            </span>
-            <div class="option-buttons" role="group" :aria-label="t('对手难度', 'Difficulty')">
-              <button
-                v-for="(n, i) in difficultyNames"
-                :key="i"
-                :class="{ picked: config.difficulty === i }"
-                :aria-pressed="config.difficulty === i"
-                @click="select('difficulty', i)"
-              >
-                {{ label(n) }}
-              </button>
+            <div v-else class="course-num">
+              <b>{{ two(config.course + 1) }}</b>
+              <span>/ {{ two(courses.length) }}</span>
+              <i></i>
+              {{ t(course.en, 'TRACK') }}
             </div>
-          </div>
-          <div v-if="config.mode === 'elimination'" class="event-option cut-rules">
-            <span>
-              <Flag />
-              {{ t('淘汰时刻', 'Eliminations') }}
-            </span>
-            <b>{{ cutTimes.join(' · ') }} {{ t('秒', 's') }}</b>
-          </div>
-          <div v-else-if="dream" class="goal-options dream-stages">
-            <div v-for="(angle, i) in [0, 90, 180]" :key="angle">
-              <DreamSurface :angle="angle" />
+            <h2 aria-live="polite">{{ label(dream ? '醒来之前' : course.name) }}</h2>
+            <div class="event-stats" :aria-live="dream ? 'polite' : undefined">
               <span>
-                <strong>{{ two(i + 1) }}</strong>
-                {{ dreamStage(i + 1) }}
-                <em>{{ angle }}°</em>
+                <component :is="weather[config.course]" />
+                {{ label(dream ? course.name : course.label) }}
+              </span>
+              <span>
+                <Route />
+                {{ (track.length / 1000).toFixed(2) }} km
+              </span>
+              <span v-if="dream">
+                <Flag />
+                {{ t(`六车同场 · 固定 ${dreamLaps} 圈`, `6 cars · ${dreamLaps} laps (fixed)`) }}
+              </span>
+              <span v-else class="heat">
+                <i v-for="n in 4" :key="n" :class="{ on: n <= course.level }"></i>
+                {{
+                  [t('入门', 'Rookie'), t('进阶', 'Advanced'), t('挑战', 'Hard'), t('极限', 'Extreme')][
+                    course.level - 1
+                  ]
+                }}
               </span>
             </div>
-          </div>
-          <div v-else class="event-option">
-            <span>
-              <Flag />
-              {{ t('比赛圈数', 'Laps') }}
-            </span>
-            <div class="option-buttons">
+          </header>
+          <div class="event-mode">
+            <div class="segment" role="group" :aria-label="t('比赛模式', 'Race mode')">
               <button
-                v-for="n in config.mode === 'duel' ? 2 : 3"
-                :key="n"
-                :class="{ picked: config.laps === n }"
-                :aria-pressed="config.laps === n"
-                @click="select('laps', n)"
+                v-for="m in modes"
+                :key="m.id"
+                :class="{ selected: config.mode === m.id, 'dream-mode': m.id === 'dream' }"
+                :aria-pressed="config.mode === m.id"
+                :aria-description="label(m.desc)"
+                @click="game.mode(m.id)"
               >
-                {{ lapsText(n) }}
+                <DrivingIcon v-if="m.id === 'drift'" name="handbrake" />
+                <component v-else :is="modeIcons[m.id]" aria-hidden="true" />
+                {{ label(m.name) }}
               </button>
             </div>
+            <div v-if="config.mode === 'duel'" class="rival-picker">
+              <p aria-live="polite">
+                <span>
+                  <strong>{{ label(rival.name) }}</strong>
+                  <small>{{ cars[rival.model].code }}</small>
+                  {{ tactic }}
+                </span>
+              </p>
+              <div class="event-option">
+                <div class="option-buttons" role="group" :aria-label="t('选择宿敌', 'Choose a rival')">
+                  <button
+                    v-for="(driver, i) in opponents"
+                    :key="driver.name"
+                    :aria-pressed="i + 1 === config.rival"
+                    :aria-description="cars[driver.model].make + ' ' + cars[driver.model].code"
+                    :class="{ picked: i + 1 === config.rival }"
+                    @click="select('rival', i + 1)"
+                  >
+                    {{ label(driver.name) }}
+                  </button>
+                </div>
+              </div>
+            </div>
+            <p v-else aria-live="polite">
+              <span>{{ label(dream ? course.dreamHint : mode.desc) }}</span>
+            </p>
           </div>
-        </div>
-        <div v-else class="race-options goal-options">
-          <div v-for="(v, i) in goals" :key="i">
+          <div v-if="competitive(config.mode)" class="race-options">
+            <div class="event-option">
+              <span>
+                <CircleGauge />
+                <span>{{ t('对手难度', 'Difficulty') }}</span>
+              </span>
+              <div class="option-buttons" role="group" :aria-label="t('对手难度', 'Difficulty')">
+                <button
+                  v-for="(n, i) in difficultyNames"
+                  :key="i"
+                  :class="{ picked: config.difficulty === i }"
+                  :aria-pressed="config.difficulty === i"
+                  @click="select('difficulty', i)"
+                >
+                  {{ label(n) }}
+                </button>
+              </div>
+            </div>
+            <div v-if="config.mode === 'elimination'" class="event-option cut-rules">
+              <span>
+                <Flag />
+                {{ t('淘汰时刻', 'Eliminations') }}
+              </span>
+              <b>{{ cutTimes.join(' · ') }} {{ t('秒', 's') }}</b>
+            </div>
+            <div v-else-if="dream" class="goal-options dream-stages">
+              <div v-for="(angle, i) in [0, 90, 180]" :key="angle">
+                <DreamSurface :angle="angle" />
+                <span>
+                  <strong>{{ two(i + 1) }}</strong>
+                  {{ dreamStage(i + 1) }}
+                  <em>{{ angle }}°</em>
+                </span>
+              </div>
+            </div>
+            <div v-else class="event-option">
+              <span>
+                <Flag />
+                <span>{{ t('比赛圈数', 'Laps') }}</span>
+              </span>
+              <div class="option-buttons" role="group" :aria-label="t('比赛圈数', 'Laps')">
+                <button
+                  v-for="n in config.mode === 'duel' ? 2 : 3"
+                  :key="n"
+                  :class="{ picked: config.laps === n }"
+                  :aria-pressed="config.laps === n"
+                  @click="select('laps', n)"
+                >
+                  {{ lapsText(n) }}
+                </button>
+              </div>
+            </div>
+          </div>
+          <div v-else class="race-options goal-options">
+            <div v-for="(v, i) in goals" :key="i">
+              <span>
+                <Medal :class="'medal-' + (3 - i)" />
+                {{ medalLabels[3 - i] }}
+              </span>
+              <b>
+                {{ v }}
+                <small v-if="config.mode === 'drift'">{{ t('分', 'pts') }}</small>
+              </b>
+            </div>
+          </div>
+        </section>
+        <div class="course-preview">
+          <div v-if="dream" class="pb-row dream-rules">
             <span>
-              <Medal :style="{ color: badges[3 - i] }" />
-              {{ [t('金牌', 'Gold'), t('银牌', 'Silver'), t('铜牌', 'Bronze')][i] }}
+              <Timer />
+              {{ t('救援时比赛继续', 'Race continues during rescues') }}
             </span>
-            <b>{{ v }}</b>
+            <small>{{ t('仅显示本场成绩', 'Results not saved') }}</small>
           </div>
+          <div v-else class="pb-row" aria-live="polite">
+            <span>
+              <Medal v-if="pb?.medal" :class="'medal-' + pb.medal" :aria-label="medalLabels[pb.medal]" role="img" />
+              <Trophy v-else />
+              {{ t('个人最佳', 'Personal Best') }}
+            </span>
+            <b>{{ pbText }}</b>
+          </div>
+          <aside class="course-map">
+            <div class="course-diagram">
+              <TrackMap :index="config.course" :full="!p.settings.minimalMotion" />
+              <svg class="pad-markers" viewBox="-1 -1 202 202" aria-hidden="true">
+                <path
+                  v-for="(point, i) in pads"
+                  :key="i"
+                  :transform="'translate(' + point.x + ' ' + point.y + ')'"
+                  d="M0 -6 6 0 0 6 -6 0Z"
+                />
+              </svg>
+            </div>
+            <span>
+              <Zap />
+              {{ t('加速带', 'Boost pads') }} × {{ pads.length }}
+            </span>
+          </aside>
         </div>
-        <div v-if="dream" class="pb-row dream-rules">
-          <span>
-            <Timer />
-            {{ t('救援时比赛继续', 'Race continues during rescues') }}
-          </span>
-          <small>{{ t('仅显示本场成绩', 'Results not saved') }}</small>
-        </div>
-        <div v-else class="pb-row">
-          <span>
-            <Trophy />
-            {{ t('个人最佳', 'Personal Best') }}
-          </span>
-          <b>{{ pbText }}</b>
-        </div>
-      </section>
-      <div class="course-map"><TrackMap :index="config.course" :full="!p.settings.minimalMotion" /></div>
+      </div>
     </div>
     <footer class="events-bottom">
       <nav class="track-list" :aria-label="t('选择赛道', 'Choose a track')">
@@ -249,51 +309,62 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
           :class="{ chosen: config.course === i }"
           class="track-button"
           :aria-label="label(c.name)"
+          :aria-description="medals[i] ? medalLabels[medals[i]] : undefined"
           :aria-pressed="config.course === i"
           @click="choose(i)"
         >
           <img :src="trackCover(i)" alt="" draggable="false" />
-          <i>{{ two(i + 1) }}</i>
-          <Medal
-            v-if="!dream && bestFor(p, i, config.mode)?.medal"
-            class="earned"
-            :style="{ color: badges[bestFor(p, i, config.mode)!.medal] }"
-          />
+          <i>
+            <Check v-if="config.course === i" />
+            {{ two(i + 1) }}
+          </i>
+          <Medal v-if="medals[i]" class="earned" :class="'medal-' + medals[i]" />
           <b>{{ label(c.name) }}</b>
         </button>
       </nav>
-      <button class="action primary start-race" data-default @click="game.start()">
-        <span>{{ t('开始比赛', 'Start Race') }}</span>
-        <ChevronsRight />
+      <button
+        class="action primary start-race"
+        data-default
+        :aria-label="t('开始比赛', 'Start Race')"
+        :aria-description="raceDistance"
+        @click="game.start()"
+      >
+        <span>
+          {{ t('开始比赛', 'Start Race') }}
+          <ChevronsRight />
+        </span>
+        <small>{{ raceDistance }}</small>
       </button>
     </footer>
   </main>
 </template>
 <style>
 .event-screen {
-  background: #080b14;
+  background: #060b16;
+  --rail: min(100%, max(502px, 46vw), max(502px, 666 * var(--u)));
+  --accent: var(--acid);
 }
 .event-img {
   position: absolute;
-  inset: 0 0 0 20%;
+  inset: 0 0 0 12%;
   z-index: -3;
-  background-position: 55% 50%;
+  background-position: 56% 50%;
   background-size: cover;
-  animation: appear 0.4s;
 }
-.event-screen:before {
+.event-screen::before {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -2;
   background:
-    linear-gradient(90deg, #070b15 4%, #070b15fe 20%, #070b15de 31%, #070b1542 52%, transparent 69%),
-    linear-gradient(0deg, #070b15 0%, #070b15cc 12%, transparent 38%, transparent 60%, #070b1572 84%, #070b15ba);
+    linear-gradient(90deg, #060b16 6%, #060b16f5 21%, #060b16c9 42%, transparent 67%),
+    linear-gradient(0deg, #060b16 1%, #060b16ad 17%, transparent 41%, transparent 65%, #060b16c7);
 }
 .event-car {
-  font: 900 italic calc(16 * var(--u)) var(--display);
-  text-shadow: 0 2px 12px #000;
-  letter-spacing: 0.04em;
+  font: 900 italic max(13px, calc(17 * var(--u))) var(--display);
+  text-shadow: 0 1px 8px #000;
+  white-space: nowrap;
+  min-height: 44px;
 }
 .event-car svg:first-child {
   color: var(--acid);
@@ -302,20 +373,48 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
   flex: 1;
   min-height: 0;
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  justify-content: safe center;
+  overflow-y: auto;
+  overflow-x: hidden;
   position: relative;
+  container: setup-space / size;
+}
+.event-summary,
+.pb-row {
+  width: var(--rail);
+  flex: none;
+  padding-inline: 5px;
+  font-size: max(13px, calc(16 * var(--u)));
 }
 .event-summary {
-  width: min(57vw, 580 * var(--u));
-  margin-left: calc(15 * var(--u));
+  container: setup-options / inline-size;
+  text-shadow: 0 2px 5px #0008;
 }
-.course-num {
+.event-board {
+  --row: max(54px, 60 * var(--u));
+  --tap: max(44px, 45 * var(--u));
+  --gap: max(5px, 7 * var(--u));
+}
+.course-title {
+  margin-bottom: calc(26 * var(--u));
+}
+.course-num,
+.event-stats,
+.event-stats span,
+.event-option > span,
+.pb-row > span,
+.goal-options span,
+.course-map > span,
+.start-race span {
   display: flex;
   align-items: center;
-  gap: 0.6em;
-  letter-spacing: 0.12em;
-  font: 700 italic calc(16 * var(--u)) var(--display);
-  color: var(--acid);
+  gap: 0.55em;
+}
+.course-num {
+  font: 700 italic 1em var(--display);
+  color: var(--accent);
+  letter-spacing: 0.1em;
 }
 .course-num i {
   width: 2em;
@@ -323,266 +422,291 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
   background: currentColor;
 }
 .course-num span {
-  font-size: 0.84em;
-  margin-left: -0.5em;
-  opacity: 0.6;
+  margin-left: -0.3em;
+  opacity: 0.78;
 }
-.event-summary h2 {
-  font-weight: 950;
+.course-title h2 {
+  width: fit-content;
+  font-size: max(40px, calc(60 * var(--u)));
+  font-weight: 900;
   letter-spacing: 0.04em;
-  font-size: calc(62 * var(--u));
   transform: skewX(-9deg);
-  line-height: 1.4;
+  line-height: 1.36;
+  margin-block: calc(4 * var(--u));
+  padding-inline: 0.07em;
+}
+.course-title h2:lang(en) {
+  font-family: var(--condensed);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
 }
 .event-stats {
-  display: flex;
-  align-items: center;
-  color: #dae2f0;
-  gap: calc(23 * var(--u));
-  margin-top: calc(7 * var(--u));
-  font-size: max(12px, calc(15 * var(--u)));
+  color: #e1e8fa;
+  gap: 1.5em;
+  font-size: 0.95em;
+  white-space: nowrap;
 }
-.event-stats span,
-.event-option > span,
-.pb-row > span,
-.goal-options span {
-  display: flex;
-  align-items: center;
-  gap: 0.55em;
-}
-.event-summary svg {
+.event-stats svg,
+.event-option svg,
+.pb-row svg,
+.goal-options span svg,
+.course-map span svg {
   width: 1.2em;
   height: 1.2em;
-  color: var(--soft);
+}
+:where(.event-stats, .event-option, .pb-row, .goal-options) svg {
+  color: #b9c7e1;
 }
 .event-stats .heat {
   gap: 3px;
 }
 .heat i {
-  background: #64728c;
-  display: block;
-  height: 0.88em;
-  width: 0.29em;
+  background: #667998;
+  height: 0.9em;
+  width: 0.3em;
   transform: skewX(-14deg);
 }
 .heat i:last-child {
-  margin-right: 0.48em;
+  margin-right: 0.4em;
 }
 .heat i.on {
   background: var(--acid);
 }
-.event-mode {
-  margin-top: calc(40 * var(--u));
-  container-type: inline-size;
+.event-mode .segment {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--gap);
+  border: none;
+  padding: 0;
+  background: transparent;
+}
+.event-mode .segment button,
+.option-buttons button {
+  color: #dfe8fb;
+  background: #16213aee;
+  box-shadow: inset 0 0 0 1px #bacdf51e;
+  min-height: var(--tap);
+  font: inherit;
+  font-weight: 650;
+  padding: 0;
 }
 .event-mode .segment button {
-  padding: 0 0.5em;
-}
-.event-mode .segment .dream-mode:not(.selected, :hover) {
-  color: var(--ice);
-  background: #28679438;
-}
-.event-screen.dream-event .course-num,
-.event-summary .dream-stages svg,
-.dream-stages strong,
-.event-summary .dream-rules svg {
-  color: #55ffdb;
-}
-.dream-event .option-buttons button.picked {
-  background: #253120eb;
-}
-.dream-event .dream-stages {
-  height: max(38px, 58 * var(--u));
-}
-.event-summary .dream-stages svg {
-  width: max(24px, 34 * var(--u));
-  height: max(24px, 34 * var(--u));
-}
-.dream-event .dream-stages > div {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   justify-content: center;
-  line-height: 1.35;
-  gap: 0.25em;
+  align-items: center;
+  gap: 0.46em;
+  min-height: max(62px, calc(77 * var(--u)));
+  font-size: max(13px, calc(15 * var(--u)));
 }
-.dream-stages strong,
-.dream-stages em {
-  font: 700 italic 1em var(--display);
+.event-mode .segment button svg {
+  width: 1.5em;
+  height: 1.5em;
 }
-.dream-stages em,
-.dream-rules small {
-  color: #bdc9ea;
+.event-mode .segment .dream-mode {
+  color: #72ffe4;
+  background: #0d3141e6;
 }
-.dream-rules small {
-  font-size: 0.94em;
+.event-mode .segment button.selected {
+  background: var(--acid);
+  color: var(--dark);
+  font-weight: 800;
 }
-.dream-event .event-mode p {
+.event-mode p {
+  min-height: max(53px, calc(61 * var(--u)));
+  display: grid;
+  align-content: center;
+  padding-block: 0.45em;
+  color: #d4e0f5;
+  font-size: max(13px, 0.95em);
+  line-height: 1.45;
   text-wrap: balance;
 }
-.dream-event :is(.event-stats, .event-mode p, .dream-stages, .dream-rules) {
-  text-shadow: 0 1px 5px #03071e;
-}
-.dream-event .event-center {
-  container: dream-setup / size;
-}
-.dream-event .event-summary {
-  container: dream-summary / inline-size;
-}
-@container dream-summary (max-width: 335px) {
-  .dream-event .event-stats {
-    font-size: 11px;
-    gap: 0.75em;
-  }
-  .dream-event .event-stats span:not(:last-child) svg {
-    display: none;
-  }
-}
-@media (max-aspect-ratio: 27/25) {
-  .event-screen.dream-event .course-map {
-    top: 0;
-    right: 4px;
-    width: min(17vw, 8.2vh);
-    height: min(17vw, 8.2vh);
-  }
-}
-@container dream-summary (max-width: 468px) {
-  .dream-stages span {
-    gap: 0.3em;
-  }
-  .dream-stages em {
-    display: none;
-  }
-  .dream-stages:lang(en) {
-    font-family: var(--condensed);
-    font-weight: 700;
-  }
-}
-@container dream-summary (max-width: 345px) {
-  .dream-stages strong {
-    display: none;
-  }
-}
-@media (max-width: 460px) {
-  .dream-rules {
-    font-size: 12px;
-  }
-  .dream-rules:lang(en) {
-    font-family: var(--condensed);
-    font-weight: 700;
-  }
-}
-.rival-picker {
-  margin-top: calc(14 * var(--u));
-}
-.rival-picker .option-buttons button {
-  flex: 1;
-  min-width: 0;
+.rival-picker p strong {
+  margin-right: 0.45em;
+  white-space: nowrap;
 }
 .rival-picker p strong,
 .cut-rules b {
   color: var(--ice);
 }
-.cut-rules b {
-  font-family: var(--mono), var(--ui);
-}
-.event-summary.is-duel .event-mode {
-  margin-top: calc(14 * var(--u));
-}
-.event-mode p {
-  font-size: max(12px, calc(14 * var(--u)));
-  color: #b8c1d7;
-  letter-spacing: 0.035em;
-  margin: calc(13 * var(--u)) 0 calc(19 * var(--u));
+.rival-picker p small {
+  font: 800 italic 0.89em var(--display);
+  color: #cfe1ff;
+  padding-right: 0.45em;
 }
 .event-option,
 .pb-row {
+  min-height: var(--row);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: max(13px, calc(15 * var(--u)));
-  font-weight: 580;
+  gap: var(--gap);
   border-top: 1px solid var(--line);
-  height: calc(53 * var(--u));
+}
+.event-option > span {
+  white-space: nowrap;
 }
 .option-buttons {
-  display: flex;
-  align-items: center;
-  gap: calc(6 * var(--u));
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--gap);
+  width: 55%;
 }
 .option-buttons button {
-  min-width: calc(78 * var(--u));
-  height: calc(34 * var(--u));
-  font-size: max(12px, calc(14 * var(--u)));
-  letter-spacing: 0.04em;
-  color: #d4dbef;
-  background: #192135ce;
-}
-.option-buttons button:is(:hover, :focus) {
-  background: #394262;
+  font-size: 0.95em;
+  white-space: nowrap;
 }
 .option-buttons button.picked {
-  background: #d4ff201a;
   color: var(--acid);
-  box-shadow: inset 0 0 0 1px #d4ff2099;
+  background: #273125f2;
+  box-shadow: inset 0 0 0 1px #d4ff20b8;
+}
+.rival-picker .option-buttons {
+  width: 100%;
+}
+.is-duel .race-options {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: calc(var(--gap) * 3);
+}
+.is-duel .race-options .option-buttons {
+  flex: 1;
 }
 .goal-options {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  height: calc(106 * var(--u));
+  min-height: calc(var(--row) * 2);
   align-items: center;
   border-top: 1px solid var(--line);
 }
 .goal-options > div {
   display: grid;
-  gap: 4px;
+  gap: 0.4em;
   justify-items: center;
-  border-right: 1px solid var(--line);
+  border-inline-end: 1px solid var(--line);
 }
 .goal-options > div:last-child {
-  border: none;
-}
-.goal-options span {
-  font-size: max(12px, calc(14 * var(--u)));
+  border: 0;
 }
 .goal-options b {
-  font: 900 italic calc(24 * var(--u)) var(--display);
+  font: 900 italic 1.55em var(--display);
+}
+.goal-options small {
+  font: 650 0.55em var(--ui);
+}
+.dream-event {
+  --accent: #64ffe3;
+}
+.dream-stages {
+  min-height: var(--row);
+}
+.dream-stages > div {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.dream-stages svg {
+  width: 2.1em;
+  height: 2.1em;
+}
+.dream-stages strong,
+.dream-stages em {
+  font: 700 italic 1em var(--display);
+}
+.dream-stages strong,
+.dream-stages svg,
+.dream-rules svg {
+  color: var(--accent);
+}
+.dream-stages em,
+.dream-rules small {
+  color: #cad9f7;
+}
+.dream-rules small {
+  font-size: 0.93em;
+}
+.pb-row {
+  min-height: max(44px, calc(53 * var(--u)));
+  font-size: max(13px, 15 * var(--u));
+  margin-top: 2px;
+  text-shadow: 0 1px 6px #030812;
+  gap: 0.5em;
+}
+.pb-row b,
+.cut-rules b {
+  font:
+    500 0.96em var(--mono),
+    var(--ui);
 }
 .pb-row b {
-  font: 500 max(12px, calc(14 * var(--u))) var(--mono);
-  color: var(--soft);
+  color: #c8d4ed;
+}
+.course-preview,
+.event-board {
+  display: contents;
 }
 .course-map {
   position: absolute;
-  width: calc(178 * var(--u));
-  height: calc(178 * var(--u));
-  top: calc(5 * var(--u));
+  top: 4px;
   right: 0;
-  transform: rotate(-10deg);
+  width: min(19vw, 38cqh, 224 * var(--u));
+  background:
+    linear-gradient(90deg, #7b96d314 1px, transparent 1px) center / 12.5% 100%,
+    linear-gradient(#7b96d314 1px, transparent 1px) center / 100% 10%,
+    #071123c9;
+  padding: max(4px, 11 * var(--u));
+  border: 1px solid #abcdef36;
+}
+.course-diagram {
+  position: relative;
+  aspect-ratio: 1;
+}
+.course-diagram svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.pad-markers {
+  fill: var(--ice);
+  stroke: #02101e;
+  stroke-width: 1.8;
+}
+.course-map > span {
+  justify-content: center;
+  color: var(--ice);
+  margin-top: 0.45em;
+  font-size: max(12px, 14 * var(--u));
+}
+.course-map > span svg {
+  color: currentColor;
+  fill: currentColor;
 }
 .events-bottom {
+  flex: none;
   display: flex;
-  align-items: stretch;
-  gap: calc(20 * var(--u));
-  height: calc(127 * var(--u));
-  flex-shrink: 0;
+  gap: max(12px, calc(19 * var(--u)));
+  height: max(86px, calc(122 * var(--u)));
 }
 .track-list {
   flex: 1;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: calc(12 * var(--u));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: max(6px, calc(11 * var(--u)));
 }
 .track-button {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  background: #151e36;
+  background: #111a2c;
   text-align: left;
-  opacity: 0.78;
+  color: white;
 }
 .track-button img,
-.track-button:before,
-.track-button:after {
+.track-button::before,
+.track-button::after {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -591,150 +715,735 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
 .track-button img {
   object-fit: cover;
   z-index: -2;
-  transition: transform 0.4s;
+  opacity: 0.65;
+  transition:
+    opacity 0.2s,
+    transform 0.24s var(--ease);
 }
-.track-button:before {
+.track-button::before {
   content: '';
   z-index: -1;
-  background: linear-gradient(0deg, #04070de6, transparent 80%);
+  background: linear-gradient(0deg, #030915f7, transparent 80%);
 }
-.track-button:after {
+.track-button::after {
   content: '';
   box-shadow: inset 0 0 0 1px var(--line);
 }
-.track-button.chosen,
-.track-button:hover,
-.track-button:focus-visible {
-  opacity: 1;
-}
-.track-button.chosen:after {
-  box-shadow: inset 0 0 0 3px var(--acid);
+.track-button.chosen::after {
+  box-shadow: inset 0 0 0 max(2px, calc(3 * var(--u))) var(--acid);
 }
 .track-button.chosen img,
-.track-button:hover img {
-  transform: scale(1.066);
+.track-button:focus-visible img {
+  opacity: 1;
 }
 .track-button i {
   position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
   top: 0;
   left: 0;
-  background: #090e1ccf;
-  font: 900 italic calc(16 * var(--u)) var(--display);
-  padding: 0.31em 0.91em 0.31em 0.6em;
-  clip-path: polygon(0 0, 100% 0, 83% 100%, 0 100%);
+  background: #060b16ed;
+  font: 900 italic max(12px, calc(16 * var(--u))) var(--display);
+  padding: 0.34em 1.25em 0.34em 0.72em;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
+}
+.track-button i svg {
+  width: 1em;
+  height: 1em;
+  stroke-width: 3;
 }
 .track-button.chosen i {
+  color: #080e17;
   background: var(--acid);
-  color: #111;
 }
 .track-button b {
-  font-weight: 790;
   position: absolute;
-  left: 7%;
-  bottom: 10.3%;
+  inset: auto 6% 10%;
   font-size: max(13px, calc(19 * var(--u)));
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   color: white;
+  line-height: 1.2;
+  text-shadow: 0 1px 3px #000;
+}
+.track-button b:lang(en) {
+  letter-spacing: 0;
 }
 .earned {
   position: absolute;
-  top: 10%;
+  top: 9%;
   right: 6%;
-  filter: drop-shadow(0 2px 3px #000);
+  filter: drop-shadow(0 2px 3px #0007);
 }
 .events-bottom .start-race {
   height: auto;
-  width: calc(255 * var(--u));
-  font-size: calc(24 * var(--u));
+  flex-direction: column;
+  width: min(23%, 262 * var(--u));
+  padding-inline: 8px;
+  gap: 0.3em;
+  font-size: max(19px, calc(25 * var(--u)));
+  font-weight: 850;
 }
-.start-race:after {
+.start-race small {
+  font:
+    700 max(12px, calc(15 * var(--u))) var(--mono),
+    var(--ui);
+  letter-spacing: 0;
+  color: #29341a;
+}
+.start-race::after {
   content: '';
   position: absolute;
   inset: 0;
   clip-path: var(--cut);
-  background: repeating-linear-gradient(112deg, transparent 0 4px, #0a112511 4px 6px);
-  mask-image: linear-gradient(-55deg, #000, transparent 74%);
+  background: repeating-linear-gradient(112deg, transparent 0 4px, #0a11251f 4px 5px);
+  mask-image: linear-gradient(-45deg, #000, transparent 60%);
 }
-.event-screen:lang(en) h2 {
-  font-family: var(--condensed);
-  letter-spacing: 0.015em;
-  text-transform: uppercase;
+.keyboard .event-screen .event-center button:focus {
+  outline-offset: 1px;
 }
-.event-screen:lang(en) .track-button b,
-.event-screen:lang(en) .event-mode p {
-  letter-spacing: 0;
-}
-.event-screen:lang(en) .event-mode .segment button {
-  padding-inline: 0.25em;
-}
-@media (max-height: 520px) and (min-aspect-ratio: 27/25) {
-  .event-screen:lang(en) .event-summary.is-duel {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    column-gap: 1em;
+@media (hover: hover) {
+  .event-screen .option-buttons button:not(.picked):hover {
+    background: #2f405f;
   }
-  .event-screen:lang(en) .event-summary.is-duel .event-stats {
-    position: static;
-    margin-top: 0;
+  .track-button:hover img {
+    opacity: 1;
+    transform: scale(1.055);
   }
-  .event-screen:lang(en) .is-duel :is(.event-mode, .race-options, .pb-row) {
+}
+/* Keep the same two option rows when the rival selector appears. */
+@container setup-options (max-width: 505px) {
+  .is-duel .event-option > span > span,
+  .dream-stages em {
+    display: none;
+  }
+  .event-summary .event-mode .segment button:lang(en),
+  .dream-stages:lang(en),
+  .option-buttons:lang(en) button {
+    font-family: var(--condensed);
+    font-weight: 700;
+    font-size: 15px;
+  }
+  .event-stats {
+    gap: 0.85em;
+  }
+  .event-mode p:lang(en) {
+    font: 700 16px/1.18 var(--condensed);
+  }
+  .event-summary .option-buttons {
+    width: 64%;
+  }
+  .event-mode .segment button {
+    font-size: 13px;
+  }
+  .event-summary .rival-picker .option-buttons {
     width: 100%;
   }
 }
-@media (max-width: 620px), (max-height: 565px) {
-  .event-screen:lang(en) .event-mode .segment button,
-  .event-screen:lang(en) .track-button b {
-    font-family: var(--condensed);
-    font-weight: 700;
+@container setup-options (min-width: 386px) and (max-width: 455px) {
+  .event-summary .event-mode .segment button:lang(en) {
     font-size: 14px;
   }
-  .event-screen:lang(en) .event-stats {
-    gap: 0.75em;
-  }
-  .event-screen:lang(en) .start-race {
-    letter-spacing: 0;
-  }
 }
-@media (max-height: 380px) and (min-aspect-ratio: 27/25) {
-  .event-screen:lang(en) .is-duel .race-options {
-    display: flex;
-    justify-content: space-between;
-    gap: 8px;
-  }
-  .event-screen:lang(en) .is-duel .event-option {
-    gap: 5px;
-    font-size: 11px;
-  }
-  .event-screen:lang(en) .is-duel .event-option svg {
+@container setup-options (max-width: 384px) {
+  .event-option > span > svg,
+  .dream-stages strong {
     display: none;
   }
-  .event-screen:lang(en) .is-duel .event-option button {
-    min-width: 0;
-    padding-inline: 5px;
+  .is-duel .race-options .event-option > span {
+    display: none;
   }
-  .event-screen:lang(en) .is-duel .event-mode {
-    margin: 3px 0 0;
+  .is-duel .race-options {
+    gap: 14px;
   }
-  .event-screen:lang(en) .is-duel .rival-picker p {
-    margin: 4px 0;
-    text-shadow: 0 1px 3px black;
+  .event-summary .option-buttons {
+    width: 66%;
   }
-  .event-screen:lang(en) .is-duel .pb-row {
-    height: 24px;
+  .event-stats:lang(en) {
+    font: 700 14px var(--condensed);
+  }
+  .event-stats {
+    gap: 0.68em;
+  }
+  .event-stats span {
+    gap: 0.35em;
+  }
+  .event-stats span:not(:last-child) svg {
+    display: none;
+  }
+  .cut-rules b {
+    font-size: 12px;
+  }
+}
+@container setup-options (max-width: 325px) {
+  .event-mode p:lang(en) {
+    font-size: 14px;
+  }
+  .rival-picker p small {
+    display: none;
+  }
+  .event-stats:lang(en) {
+    font-size: 13px;
+  }
+  .event-stats svg {
+    display: none;
+  }
+  .event-stats:lang(en) .heat i {
+    width: 3px;
+  }
+  .event-summary .event-mode .segment button {
+    font-size: 12px;
+  }
+  .event-screen .event-mode .segment button svg {
+    width: 16px;
+    height: 16px;
+  }
+  .cut-rules b {
+    font-size: 11px;
+  }
+}
+/* Put race modes and setup within reach of opposite thumbs in short landscape. */
+@media (min-aspect-ratio: 27/25) and (max-height: 620px), (min-width: 510px) and (max-height: 559px) {
+  .event-img {
+    inset: 0 26% 10% -4%;
+    background-position: 88% 55%;
+  }
+  .event-img[data-course='2'],
+  .event-img[data-course='3'] {
+    inset-inline: 8% 14%;
+  }
+  .event-screen::before {
+    background:
+      linear-gradient(90deg, #060b16ee 2%, #060b1670 28%, transparent 44%, #060b16ba 59%, #060b16 78%),
+      linear-gradient(0deg, #060b16 3%, transparent 35%, #060b1660 69%, #060b16cd);
+  }
+  .event-center {
+    padding-inline: 4px;
+  }
+  .event-board {
+    --left: min(41cqw, max(256px, 33cqw), 380px);
+    --right: min(56cqw, max(325px, 43cqw), 506px);
+    --row: clamp(54px, 24.2cqh, 79px);
+    --gap: clamp(5px, 2.7cqh, 9px);
+    --tap: max(48px, calc(var(--row) - var(--gap)));
+    --font: clamp(14px, 2.2cqw, 17px);
+    display: grid;
+    grid-template-columns: var(--left) var(--right);
+    grid-template-rows: minmax(44px, 1fr) repeat(3, var(--row));
+    justify-content: space-between;
+    height: min(100%, 340px);
+    min-height: calc(44px + 3 * var(--row));
+    position: relative;
+    font-size: var(--font);
+  }
+  .event-summary,
+  .event-mode,
+  .rival-picker {
+    display: contents;
+    font-size: inherit;
+  }
+  .event-summary {
+    text-shadow:
+      0 1px 4px #000,
+      0 1px 9px #020817;
+  }
+  .event-mode p,
+  .pb-row {
+    text-shadow:
+      0 1px 5px #000,
+      0 1px 8px #020817;
+  }
+  .event-option > span {
+    color: #f3f7ff;
+  }
+  .course-title {
+    grid-area: 1/1;
+    align-self: center;
+    margin: 0;
+  }
+  .course-title h2 {
+    font-size: clamp(22px, min(11.5cqh, 3.9cqw), 40px);
+    line-height: 1.15;
+    margin: 0 0 0.1em;
+  }
+  .course-num {
+    display: none;
+  }
+  .event-stats {
+    width: max-content;
+    font-size: clamp(12px, 1.78cqw, 15px);
+    gap: 0.7em;
+  }
+  .dream-event .event-stats span:nth-child(2),
+  .event-stats .heat i,
+  .dream-stages strong {
+    display: none;
+  }
+  .event-stats .heat {
+    color: var(--acid);
+  }
+  .event-stats span:not(:first-child) svg {
+    display: none;
+  }
+  .event-stats span {
+    gap: 0.4em;
+  }
+  .event-stats:lang(en) {
+    font: 700 0.95em var(--condensed);
+  }
+  .event-mode .segment {
+    grid-area: 2 / 1 / 5;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(3, var(--tap));
+    align-content: center;
+  }
+  .event-mode .segment button {
+    flex-direction: row;
+    min-height: 0;
+    font-size: inherit;
+    letter-spacing: 0;
+    line-height: 1.2;
+  }
+  .event-mode .segment button:lang(en),
+  .option-buttons button:lang(en) {
+    font: 700 1.13em var(--condensed);
+  }
+  .event-mode .segment button svg {
+    width: 1.35em;
+    height: 1.35em;
+  }
+  .event-mode p {
+    grid-area: 1 / 2;
+    line-height: 1.35;
+    min-height: 0;
+    padding: 0;
+    font-size: clamp(14px, 2cqw, 16px);
+    color: #f3f7ff;
+  }
+  .event-mode p:lang(en),
+  .dream-rules:lang(en) {
+    font: 700 clamp(15px, 2.1cqw, 17px) / 1.18 var(--condensed);
+  }
+  .rival-picker .event-option {
+    grid-area: 2 / 2;
+  }
+  .race-options {
+    grid-area: 2 / 2 / 4;
+  }
+  .is-duel .race-options {
+    grid-area: 3 / 2;
+    grid-template-columns: 3fr 2fr;
+  }
+  .is-duel .race-options .event-option > span {
+    display: none;
+  }
+  .event-option {
+    border: 0;
+  }
+  .option-buttons {
+    width: 67%;
+  }
+  .option-buttons button {
+    font-size: inherit;
+    letter-spacing: 0;
+  }
+  .goal-options b {
+    font-size: 1.35em;
+  }
+  .dream-stages em {
+    display: none;
+  }
+  .dream-stages svg {
+    width: 1.85em;
+    height: 1.85em;
+  }
+  .dream-stages:lang(en) {
+    font: 700 1em var(--condensed);
+  }
+  .pb-row {
+    grid-area: 4 / 2;
+    width: auto;
+    min-height: 0;
+    margin-top: calc(0.5 * var(--gap));
+    font-size: clamp(13px, 2cqw, 16px);
+    padding: 0;
+  }
+  .pb-row b {
+    color: #fff;
+  }
+  .course-map {
+    top: 3px;
+    right: calc(100% - var(--left));
+    width: min(9cqw, 22cqh);
+    padding: 2px;
+  }
+  .course-map > span {
+    display: none;
+  }
+  .events-bottom {
+    height: clamp(54px, 16.5vh, 86px);
+    gap: 10px;
+  }
+  .events-bottom .start-race {
+    width: max(21%, 118px);
+    font-size: clamp(16px, 2.3vw, 20px);
+    gap: 2px;
+    letter-spacing: 0.015em;
+  }
+  .track-button i {
+    font-size: 12px;
+    padding: 0.22em 1em 0.22em 0.5em;
+  }
+  .track-button b {
+    font-size: clamp(14px, 1.8vw, 17px);
+    letter-spacing: 0;
+  }
+  .track-button:lang(en) b {
+    font: 700 clamp(15px, 1.9vw, 18px) var(--condensed);
+  }
+  .start-race small {
+    font-size: clamp(11px, 1.6vw, 14px);
+  }
+  .start-race span {
+    gap: 0.27em;
+  }
+  @container setup-space (max-height: 208px) {
+    .event-board {
+      --row: clamp(48px, 25.2cqh, 53px);
+      --gap: 4px;
+      --tap: calc(var(--row) - var(--gap));
+    }
+    .course-title h2 {
+      font-size: 21px;
+      line-height: 1.1;
+    }
+    .event-stats {
+      line-height: 1.1;
+    }
+    .event-mode p {
+      font-size: 13px;
+      line-height: 1.18;
+    }
+    .event-mode p:lang(en) {
+      font-size: 14px;
+      line-height: 1.1;
+    }
+    .rival-picker p small {
+      display: none;
+    }
+  }
+  @container setup-space (max-width: 525px) {
+    .event-board {
+      --gap: 4px;
+    }
+    .event-mode .segment button svg {
+      display: none;
+    }
+    .event-stats span:nth-child(2) {
+      display: none;
+    }
+    .dream-stages svg {
+      width: 1.55em;
+      height: 1.55em;
+    }
+  }
+  @container setup-space (min-width: 690px) {
+    .course-map {
+      right: auto;
+      left: calc((100% + var(--left) - var(--right)) / 2);
+      transform: translateX(-50%);
+      width: min(14cqw, 43cqh, 140px);
+      padding: 5px;
+    }
+  }
+  @container setup-space (max-width: 689px) {
+    .event-stats span svg {
+      display: none;
+    }
+    .course-title h2:lang(en) {
+      font-size: min(4cqw, 11.5cqh);
+    }
+    .event-stats:lang(en) {
+      font-size: 13px;
+    }
+    .event-mode .segment button svg {
+      width: 1.2em;
+      height: 1.2em;
+    }
+
+    .cut-rules b {
+      font-size: 13px;
+    }
+  }
+  @container setup-space (max-width: 574px) {
+    .event-mode .segment button {
+      gap: 0.22em;
+    }
+    .event-mode .segment button svg {
+      width: 1.13em;
+      height: 1.13em;
+      flex: none;
+    }
+    .event-mode .segment button:lang(en) {
+      font-size: 15px;
+    }
+    .event-option > span > svg {
+      display: none;
+    }
+    .goal-options b {
+      font-size: 1.19em;
+    }
+    .dream-rules:lang(en) {
+      font-size: 14px;
+    }
+    .option-buttons button:lang(en) {
+      font-size: 15px;
+    }
+    .cut-rules b {
+      font-size: 12px;
+    }
+    .event-screen .course-map {
+      display: none;
+    }
+  }
+}
+@media (min-aspect-ratio: 27/25) and (max-height: 311px) {
+  .event-screen {
+    --edge: max(5px, env(safe-area-inset-top));
+  }
+}
+@media (min-aspect-ratio: 27/25) and (max-height: 337px) {
+  .screen.event-screen {
+    gap: 4px;
+  }
+  .events-bottom {
+    height: 50px;
+  }
+}
+@media (min-aspect-ratio: 27/25) and (max-width: 655px), (510px <= width <= 655px) and (max-height: 559px) {
+  .start-race small:lang(en) {
+    font: 700 14px var(--condensed);
+  }
+}
+@media (aspect-ratio < 27/25) and ((min-height: 560px) or (width < 510px)) {
+  .event-screen {
+    --rail: min(100%, 640px);
+  }
+  .event-img {
+    inset: 0 0 54%;
+    background-position: 64% 53%;
+  }
+  .event-screen::before {
+    background: linear-gradient(#030916dc, transparent 16%, #050a1698 30%, #060b16 46%);
+  }
+  .event-center {
+    justify-content: safe flex-end;
+    align-items: center;
+  }
+  .event-summary {
+    font-size: clamp(14px, 1.7vh, 18px);
+    --row: max(54px, 6.2vh);
+    --tap: max(48px, 5.2vh);
+    --gap: 5px;
+  }
+  .course-title {
+    margin-bottom: 2.3vh;
+  }
+  .course-title h2 {
+    font-size: clamp(30px, 5.2vh, 58px);
+  }
+  .course-title h2:lang(en) {
+    font-size: clamp(28px, min(10vw, 6.4vh), 58px);
+  }
+  .event-mode .segment {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .event-mode .segment button {
+    flex-direction: row;
+    min-height: var(--tap);
+    gap: 0.3em;
+    font-size: inherit;
+  }
+  .event-mode .option-buttons button,
+  .race-options .option-buttons button {
+    font-size: inherit;
+  }
+  .event-stats,
+  .event-mode p {
+    font-size: inherit;
+  }
+  .pb-row {
+    font-size: clamp(14px, 1.6vh, 18px);
+  }
+  .event-mode .segment button svg {
+    width: 1.29em;
+    height: 1.29em;
+  }
+  .course-map {
+    width: min(24vw, 15cqh);
+    padding: 4px;
+  }
+  .course-map > span {
+    display: none;
+  }
+  .events-bottom {
+    flex-direction: column;
+    gap: max(9px, 1.5vh);
+    align-self: center;
+    width: var(--rail);
+    height: auto;
+  }
+  .track-list {
+    flex: none;
+    height: clamp(64px, 10vh, 123px);
+  }
+  .track-button i {
+    font-size: 12px;
+    padding: 0.24em 1em 0.24em 0.56em;
+  }
+  .track-button b {
+    font-size: clamp(13px, 3.4vw, 18px);
+    text-align: center;
+    letter-spacing: 0;
+  }
+  .track-button:lang(en) b {
+    font: 700 clamp(13px, 3.5vw, 20px) var(--condensed);
+  }
+  .events-bottom .start-race {
+    width: 100%;
+    min-height: clamp(50px, 6.6vh, 80px);
+    flex-direction: row;
+    gap: 1em;
+  }
+  .start-race span {
+    gap: 0.4em;
+  }
+  .earned {
+    width: 16px;
+    height: 16px;
   }
 }
 @media (max-width: 480px) {
-  .event-screen:lang(en) .event-car {
-    white-space: nowrap;
-    gap: 0.35em;
+  .event-car {
+    gap: 0.3em;
+    font-size: 12px;
   }
-  .event-screen:lang(en) .event-car svg:first-child {
+  .event-car svg:first-child {
     display: none;
   }
-  .event-screen:lang(en) .event-stats {
+  .event-car svg:last-child {
+    width: 14px;
+  }
+  .pb-row:lang(en) {
+    font: 700 14px var(--condensed);
+  }
+  .pb-row:lang(en) b {
+    font-size: 12px;
+  }
+  .event-screen .topbar {
+    gap: 8px;
+  }
+  .event-screen .topbar h1:lang(en) {
+    font-size: 18px;
+  }
+}
+@media (max-width: 365px) {
+  .event-summary,
+  .pb-row {
+    padding-inline: 0;
+  }
+  .is-duel .race-options {
+    grid-template-columns: 1.5fr 1fr;
+    gap: 8px;
+  }
+  .track-list {
+    gap: 4px;
+  }
+  .event-summary,
+  .event-stats {
+    font-size: 13px;
+  }
+  .events-bottom .start-race {
+    font-size: 17px;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .event-screen .event-mode .segment button:lang(en) svg {
+    display: none;
+  }
+  .track-button i {
+    padding: 0.22em 0.82em 0.22em 0.3em;
+    gap: 0.15em;
+  }
+  .pb-row {
+    font-size: 12px;
+  }
+  .pb-row:lang(en) {
+    font-size: 13px;
+  }
+  .pb-row:lang(en) b {
     font-size: 11px;
-    gap: 0.65em;
+  }
+  .cut-rules > span {
+    font-size: 12px;
+  }
+  .event-screen .event-center .course-title h2:lang(en) {
+    font-size: 30px;
+  }
+}
+@media (aspect-ratio < 27/25) and ((min-height: 560px) or (width < 510px)) and (max-height: 710px) {
+  .event-screen {
+    gap: 8px;
+  }
+  .event-screen::before {
+    background: linear-gradient(#020617b8, #060b1650 11%, #060b16a6 24%, #060b16 46%);
+  }
+  .event-summary {
+    --row: clamp(50px, 8.4vh, 54px);
+    --tap: clamp(45px, 7.6vh, 48px);
+    --gap: 4px;
+  }
+  .course-title {
+    margin-bottom: 10px;
+  }
+  .course-title h2 {
+    line-height: 1.2;
+  }
+  .event-mode p {
+    min-height: 48px;
+    line-height: 1.3;
+    font-size: 13px;
+  }
+  .event-mode p:lang(en) {
+    font-size: 14px;
+  }
+  .course-num {
+    display: none;
+  }
+  .pb-row {
+    min-height: 34px;
+  }
+  .event-center .course-map {
+    top: 0;
+    width: min(17vw, 12cqh);
+  }
+}
+@media (min-aspect-ratio: 27/25) and (max-width: 525px) {
+  .event-screen .course-map,
+  .start-race small,
+  .start-race svg {
+    display: none;
+  }
+  .track-button i {
+    display: none;
+  }
+  .track-button b {
+    font-size: 12px;
+    inset-inline: 2%;
+    text-align: center;
+  }
+  .track-button:lang(en) b {
+    font-size: 13px;
   }
 }
 </style>

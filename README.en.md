@@ -1,20 +1,26 @@
 # NightRush
 
-[简体中文](README.md) · English · [Download bilingual guides and screenshots](https://github.com/Stranger6699/NightRush/releases/download/v1.2.4/NightRush-Docs.zip)
+[简体中文](README.md) · English · [Download bilingual guides and screenshots](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-Docs.zip)
 
 NightRush is a 3D street racing game. Race against AI drivers, beat your personal best offline or join up to four friends on any of four tracks.
 
-**[Download for Windows x64](https://github.com/Stranger6699/NightRush/releases/download/v1.2.4/NightRush-Windows-x64.zip)** · **[Download for Android](https://github.com/Stranger6699/NightRush/releases/download/v1.2.4/NightRush-1.2.4-android.apk)** · [Release notes, source and checksums](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.4)
+**[Download for Windows x64](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-Windows-x64.zip)** · **[Download for Android](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-1.2.5-android.apk)** · [Release notes, source and checksums](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.5)
 
-## V1.2.4 · Multiplayer and Six New Vehicles
+## V1.2.5 · Multiplayer Rooms and Touch Steering
 
-**Race with friends.** Get 2–5 drivers on V1.2.4 together on the same trusted network. On Windows or Android, open **Multiplayer → LAN**. One player creates the room and shares the six-digit code. Friends enter the code to join. When everyone is ready, the host starts the race. All four tracks support Circuit (1–3 laps) and Dream Race (3 laps). Multiplayer results leave solo saves unchanged.
+**Race with friends.** Get 2–5 drivers on V1.2.5 together on the same trusted network. On Windows or Android, open **Multiplayer → LAN**. One player creates the room and shares the six-digit code. Friends enter the code to join. When everyone is ready, the host starts the race. All four tracks support Circuit (1–3 laps) and Dream Race (3 laps). Multiplayer results leave solo saves unchanged.
 
-**Playing from different networks?** Choose **Online** and connect to the same self-hosted V1.2.4 server. Installed games on the same LAN can host directly. [Multiplayer and hosting guide](docs/MULTIPLAYER.en.md) · [Optional Windows x64 server](https://github.com/Stranger6699/NightRush/releases/download/v1.2.4/NightRush-Server-win32-x64.zip)
+**Private rooms.** Open **Select car** to rotate a vehicle in your seat colors and compare it with your current ride. The host can preview the route under **Race settings**. Other drivers can send a track and mode via **My suggestion**. After the finish, select **View standings** for the whole field or **Last race** back in the room.
+
+![Comparing the Pulse H1 with the current Hayate R7 in the private room's car selector](docs/screens/room-car-en.png)
+
+**Touch steering.** Open **Settings → Controls → Touch steering**. Keep the default **Arrows**, choose **Virtual stick** for a fixed center, or use **Swipe** to steer from where your thumb lands on an empty part of the left half of the screen. With the stick or swipe, drag farther to turn more sharply and lift to recenter. [Touch layout and sensitivity](docs/ANDROID.en.md)
+
+**Remote play and compatibility.** Choose **Online** and connect to the same self-hosted server. V1.2.5 and V1.2.4 share the same multiplayer rules and can host directly on a LAN. For friends on early multiplayer test builds, the V1.2.5 standalone server accepts three rules versions and offers vehicles everyone in the room can drive. [Multiplayer and hosting guide](docs/MULTIPLAYER.en.md) · [Windows x64 server](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-Server-win32-x64.zip)
 
 **Choose from nine vehicles.** Try the Kaze RS, Astra S9 and Lumen LM, take the roof off with the Mira SP or Cinder XR, or lean into corners on the Pulse H1 hoverbike. Press C to switch to the driver's view and hold Q to look back. Each convertible has its own cockpit. The H1 has handlebars, twin mirrors and a digital dash. [Driving tips for all nine vehicles](#garage-and-replays)
 
-![Garage, track and driver views of the Mira SP, Cinder XR and Pulse H1](docs/screens/open-air.webp)
+[See the Mira SP, Cinder XR and Pulse H1 in the garage, on track and from the driver's seat](docs/screens/open-air.webp)
 
 ## V1.2.2 · Dream Race · Before You Wake
 
@@ -58,7 +64,7 @@ If the menus are in Chinese, look for **游戏设置 → 显示与画面**. Use 
 
 Both versions include the tracks, music, fonts and artwork. Once the requirements are met, you can play offline. Players can run the game without installing Rust or Node.js.
 
-To **upgrade on Windows**, close the game, extract the new version into a fresh folder and launch it with the same Windows account. V1.2.4 uses the same saves as earlier stable V1.2 releases. Upgrading from V1.1 keeps your garage, settings and season. Find V1.1 results under **Driver Profile → Archive**. Progress from the V1.2 release candidate stays separate.
+To **upgrade on Windows**, close the game, extract the new version into a fresh folder and launch it with the same Windows account. V1.2.5 uses the same saves as earlier stable V1.2 releases. Upgrading from V1.1 keeps your garage, settings and season. Find V1.1 results under **Driver Profile → Archive**. Progress from the V1.2 release candidate stays separate.
 
 To **upgrade on Android**, install the new APK over the existing app. Uninstalling or clearing app data erases local progress.
 
@@ -74,6 +80,7 @@ To **upgrade on Android**, install the new APK over the existing app. Uninstalli
 
 Open **Settings → Controls** from the main menu or while paused. Touch, desktop and keyboard preferences are saved separately on this device.
 
+- **Touch steering**　With **Arrows** (the default), hold an arrow to steer and slide across to change direction. **Virtual stick** has a fixed center. **Swipe** centers on your first touch, either on the swipe pad or in an empty spot on the left half of the screen. With either option, drag farther left or right for a tighter turn and lift your thumb to recenter. The game remembers your choice.
 - **On-screen controls**　Choose **Touch layout** or **Desktop layout**. Drag a button and adjust its size (70–160%) and opacity (20–100%). Use the four-way arrow for fine positioning or the eye to hide the toolbar. You can reset one button or the whole layout. Select **Save layout** to apply changes. Cancel or press Esc to discard them.
 - **Keyboard controls**　Select a driving action and press a new key. Changes take effect immediately. Reusing a driving key swaps the two actions. Arrow keys and menu shortcuts stay the same.
 
@@ -91,13 +98,14 @@ Open **Settings → Controls** from the main menu or while paused. Touch, deskto
 | Pause or resume | Esc or P | Menu |
 
 - Navigate menus with the arrow keys or WASD. Press Enter to confirm and Esc to go back. On the main menu, press left or right to change cars and H to open the guide. On a gamepad, use the D-pad, A to confirm and B to go back.
+- Drag the car left or right on the home screen with a mouse or finger. It stays at the angle you choose. Press C or gamepad Y to turn it 90° at a time. Double-click the car or press R or gamepad View to reset the angle.
 - On desktop, F, F11 or Alt + Enter toggles fullscreen. Press M to mute or N for the next song. Audio starts with your first input.
-- On a touchscreen, hold a steering arrow with your left thumb and slide to the other arrow to change direction. Use your right thumb for the gas pedal, brake disc, drift and nitro bottle. While holding the throttle, use another finger to change views, reset or pause. A yellow outline around the throttle signals the launch window. A cyan outline around the bottle tells you when to boost during slipstream practice.
+- On a touchscreen, steer with your left thumb and use your right thumb for the gas pedal, brake disc, drift and nitro bottle. While holding the throttle, use another finger to change views, reset or pause. A yellow outline around the throttle signals the launch window. A cyan outline around the bottle tells you when to boost during slipstream practice.
 - On desktop, hold the on-screen controls with the mouse. Keyboard and gamepad inputs also light up the corresponding icons. Click the arrow on the bottom bar to hide or show the driving buttons. Camera, rear view, reset and photo controls remain available separately.
 - The bar under Nitro shows the amount left. When driving the wrong way, the Reset button turns red. You can also tap the warning at the top to get back on course.
 - In landscape, press **C** or gamepad **Y** repeatedly, or tap **View**, to reach Cockpit. You can also select it under **Settings → Driving**. The three cockpit presets are Wide, Balanced and Close. They adjust eye position and field of view while keeping the car body, instruments and mirror mounts the same size. Wide screens show more of the doors, while narrow screens show more of the roof and footwell. Portrait and square displays temporarily use Chase. Switch back to landscape to restore Cockpit.
 - In Cockpit, hold **Q**, gamepad **RB** or **Rear** to look over your right shoulder. Release to return to your seat. The R7's wing, VX's engine cover and GT's rear window louvers partly block the view. Check your interior and side mirrors for cars behind you.
-- Keyboard and touch sensitivity control how quickly you reach full steering lock. Stick sensitivity controls the response to small movements. Both settings default to 100% and range from 60% to 140%.
+- Under **Settings → Driving**, **Button sensitivity** controls how quickly keys, the D-pad and touch arrows reach full steering lock. **Stick sensitivity** controls the response to small movements with a gamepad stick, the virtual stick or a swipe. Both settings default to 100% and range from 60% to 140%.
 
 ### Three techniques to practice
 
@@ -212,6 +220,7 @@ npm run desktop
 | `npm run package` | Generate a runnable desktop folder on Windows |
 | `npm run apk` | Build and sign a landscape Android APK in `release/android/` |
 | `npm run smoke:online` | Check rooms, racing, results and solo saves with two local browser clients in Chinese and English |
+| `node scripts/check-online-compatibility.mjs` | Use a full Git checkout to compare handshakes, room access and simulation steps across three multiplayer rules versions |
 | `npm run package:server` | Build the Windows x64 server ZIP with the web game, runtime, bilingual hosting guides and licenses |
 | `npm run dist` | Generate the desktop folder, portable ZIP, source ZIP and SHA-256 manifest |
 | `node scripts/archive.mjs --verify` | Check each ZIP against the source and release folders |
@@ -234,7 +243,7 @@ Browser tests use local Chrome by default. To run them with Edge installed, set 
 
 ## Testing and roadmap
 
-The [V1.2.4 multiplayer test report (Chinese)](docs/MULTIPLAYER-TESTS.md) covers a two-client race and five-driver latency simulations across all nine vehicles. Tests on one PC cannot establish how different routers, physical phones or public internet connections will perform.
+The [V1.2.5 multiplayer test report (Chinese)](docs/MULTIPLAYER-TESTS.md) covers a two-client race in Chinese and English, car selection with mixed rules and 288 simulation comparisons against historical clients. Tests on one PC cannot establish how different routers, physical phones or public internet connections will perform.
 
 The [V1.2.2 Dream Race test report](docs/DREAM-RACE.en.md) covers all four tracks, three cars and three difficulty levels, including 108 simulated races, rescues and replays. Physical phones, physical gamepads and player comfort during camera rolls still need testing.
 
