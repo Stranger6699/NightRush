@@ -6,6 +6,8 @@ Race with **2–5 drivers** on any of the four tracks. Pick **Circuit** for 1–
 
 **New in the source build.** Aurora Pass adds a 12.00 km lap to Circuit. The track is available when the server and every driver in the room support it. To let a driver on an older build join, switch back to one of the original four tracks first.
 
+The host can enable **Danger Mode** on Aurora Pass in the race settings. Everyone must ready up again after a change. The room shares the same electrical faults, ice, rockfalls and avalanche timing. Each driver can enable **Reduce motion** without changing traction or collisions. The switch stays locked if the server or any driver only supports regular Aurora Pass. To invite a driver on such a build, switch off Danger Mode and apply the settings first.
+
 **Choosing a server.** Temporary LAN rooms hosted in the installed game require matching multiplayer rules. Both V1.2.5 and V1.2.4 use `1.2.4-online.1`, the only rules ID the original V1.2.4 server accepts. If friends use different rules, run the V1.2.5 standalone server on your LAN or in the cloud. Each room offers only vehicles supported by every driver in it.
 
 ## Play on the same network
@@ -111,7 +113,7 @@ See `src/net/protocol.ts` for message validation and `server/versions.ts` for su
 The server simulates each driver independently at 120 Hz, buffers inputs for 100 ms and sends snapshots at 20 Hz. Clients send driving inputs. The server calculates lap times, total times and positions. Clients predict their own movement and replay unacknowledged inputs against the latest server state.
 
 - `npm test` checks the protocol, rooms, timeouts, reconnections and races across all tracks.
-- `npm run smoke:online` builds the game and runs a two-client race in local Chrome. Use `npm run smoke:online -- --aurora` to test Aurora Pass selection and finishes on both clients.
+- `npm run smoke:online` builds the game and runs a two-client race in local Chrome. Use `npm run smoke:online -- --aurora` to test Aurora Pass selection and finishes on both clients. Replace `--aurora` with `--danger` to test Danger Mode.
 - `npm run package:server` on Windows x64 packages the Node runtime, WinForms launcher, web game and licenses. It requires the .NET Framework 4.x compiler and the LICENSE file distributed with Node. Set `$env:NIGHTRUSH_EDITION = 'online'` in PowerShell to put separate builds in `release/online/`.
 
 NightRush's original code uses the MIT license. See `licenses/` in the package for dependency licenses.

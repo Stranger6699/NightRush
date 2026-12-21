@@ -28,7 +28,7 @@ import {
   type Mode,
 } from '../game/catalog'
 import { intText, timeText, two } from '../game/math'
-import { bestFor, level, medals, type Best } from '../game/profile'
+import { bestEntry, level, medals, type Best } from '../game/profile'
 import TopBar from './TopBar.vue'
 import MenuScroll from './MenuScroll.vue'
 import { useCompactMenu } from './useCompactMenu'
@@ -74,8 +74,9 @@ const group = computed(() => {
 })
 const overview = computed(() => group.value === 'stats')
 const fromTitles = computed(() => origin?.tab === group.value && !origin.event)
-function defaultCell(course: number, mode: Mode, column: number) {
-  if (origin?.tab === group.value) return origin.event?.course === course && origin.event.mode === mode
+function defaultCell(course: number, mode: Mode, column: number, danger: boolean) {
+  if (origin?.tab === group.value)
+    return origin.event?.course === course && origin.event.mode === mode && !!origin.event.danger === danger
   return !course && !column
 }
 onMounted(() => {
@@ -144,10 +145,21 @@ const rows = computed(() =>
       name: label(course.name),
       cells: visibleModes.value
         .filter(m => supportsMode(i, m.id))
-        .map(m => {
-          const best = bestFor(p, i, m.id)
-          const key = best && Object.keys(p.records).find(id => p.records[id] === best)
-          const [difficulty, laps, rival] = key?.split('-').slice(2).map(Number) ?? []
+        .flatMap(m =>
+          course.id === 'aurora'
+            ? [
+                { m, danger: false },
+                { m, danger: true },
+              ]
+            : [{ m, danger: false }]
+        )
+        .map(({ m, danger }) => {
+          const [key, best] = bestEntry(p, i, m.id, { danger }) ?? []
+          const [difficulty, laps, rival] =
+            key
+              ?.split('-')
+              .slice(2, m.id === 'duel' ? 5 : 4)
+              .map(Number) ?? []
           const note = best
             ? m.id === 'race'
               ? label(difficultyNames[difficulty]) + ' · ' + lapsText(laps)
@@ -163,7 +175,8 @@ const rows = computed(() =>
             : ''
           return {
             mode: m.id,
-            title: label(m.name),
+            danger,
+            title: label(danger ? '危险模式' : m.name),
             difficulty,
             laps,
             rival,
@@ -171,16 +184,26 @@ const rows = computed(() =>
             best,
             note,
           }
-        }),
+        })
+        .filter(cell => !cell.danger || cell.best),
     }))
     .filter(row => row.cells.length)
 )
-function challenge(course: number, mode: Mode, difficulty?: number, laps?: number, rival?: number) {
+function challenge(
+  course: number,
+  mode: Mode,
+  danger: boolean,
+  difficulty?: number,
+  laps?: number,
+  rival?: number
+) {
   game.selectEvent(mode, course)
+  if (danger) p.event.danger = true
+  else delete p.event.danger
   if (difficulty !== undefined) p.event.difficulty = difficulty
   if (laps !== undefined) p.event.laps = laps
   if (rival !== undefined) p.event.rival = rival
-  game.recordOrigin = { tab: group.value, event: { course, mode } }
+  game.recordOrigin = { tab: group.value, event: { course, mode, danger } }
   game.go('events')
 }
 function titles() {
@@ -333,8 +356,8 @@ function titles() {
           </div>
           <button
             v-for="(cell, n) in row.cells"
-            :key="cell.mode"
-            :data-default="defaultCell(row.index, cell.mode, n) ? true : undefined"
+            :key="cell.danger ? 'danger' : cell.mode"
+            :data-default="defaultCell(row.index, cell.mode, n, cell.danger) ? true : undefined"
             :aria-label="row.name + ' · ' + cell.title + ' · ' + (cell.best ? cell.text : t('未参赛', 'Not raced'))"
             :aria-description="cell.best ? cell.note : t('前往赛事选择', 'Open Race Setup')"
             :title="
@@ -344,14 +367,23 @@ function titles() {
                   timeText(cell.best.time)
                 : t('前往赛事选择', 'Open Race Setup')
             "
-            @click="challenge(row.index, cell.mode, cell.difficulty, cell.laps, cell.rival)"
-            :class="{ 'has-score': !!cell.best }"
+            @click="challenge(row.index, cell.mode, cell.danger, cell.difficulty, cell.laps, cell.rival)"
+            :class="{ 'has-score': !!cell.best, 'pb-danger': cell.danger }"
+            :style="
+              cell.danger
+                ? {
+                    backgroundImage:
+                      'linear-gradient(90deg,#271d16ef,#101729b0),url(' + trackCover(row.index, true) + ')',
+                  }
+                : undefined
+            "
           >
             <small class="cell-mode">{{ cell.title }}</small>
             <template v-if="cell.best">
               <span>
                 <Medal v-if="cell.best.medal" :class="'medal-' + cell.best.medal" />
                 {{ cell.text }}
+                <template v-if="cell.danger">· {{ timeText(cell.best.time) }}</template>
               </span>
               <small>{{ cell.note }}</small>
             </template>
@@ -671,6 +703,16 @@ function titles() {
 }
 .pb-track button.has-score {
   background: linear-gradient(#233452bd, #1b2945b0);
+}
+.pb-track button.pb-danger {
+  grid-column: span 2;
+  background-size: cover;
+  background-position: center;
+}
+.records .pb-track button.pb-danger .cell-mode {
+  display: block;
+  color: var(--amber);
+  font-weight: 800;
 }
 .pb-track button > span {
   display: flex;

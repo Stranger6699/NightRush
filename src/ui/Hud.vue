@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Timer, Trophy, Wind, Siren, AlertTriangle, LifeBuoy } from '@lucide/vue'
+import { Timer, Trophy, Wind, Siren, AlertTriangle, LifeBuoy, ZapOff } from '@lucide/vue'
 import { useSession } from '../session'
 import { isEnglish, label, playerName, t } from '../i18n'
 import { clamp, intText, timeText, two } from '../game/math'
@@ -16,6 +16,7 @@ import DriveControls from './DriveControls.vue'
 import DrivingIcon from './DrivingIcon.vue'
 import DreamCalls from './DreamCalls.vue'
 import DreamSurface from './DreamSurface.vue'
+import HazardCall from './HazardCall.vue'
 import { dreamReadout } from './dreamHud'
 const game = useSession()
 const { profile: p, state, pulse } = game
@@ -64,8 +65,9 @@ const hud = computed(() => {
   const index = race.online ? ranks.indexOf(car) : race.position - 1
   const offset = clamp(index - 1, 0, Math.max(0, ranks.length - 3))
   const danger = race.danger
+  const hazard = race.hazard
   const practice =
-    p.settings.coach && !state.skipped && !race.wrongWay && !(danger && danger.seconds <= 5)
+    p.settings.coach && !state.skipped && !race.wrongWay && !hazard && !(danger && danger.seconds <= 5)
       ? race.practice
       : undefined
   const gap = race.duel ? Math.round(car.s - race.rivals[0].s) : 0
@@ -87,6 +89,7 @@ const hud = computed(() => {
     practice,
     survivors: ranks.length,
     danger,
+    hazard,
     gap,
     align: race.driftExit.correcting
       ? t('回正车头', 'Straighten up')
@@ -142,6 +145,7 @@ function secondaryTap(e: PointerEvent) {
       'look-back': game.held.rear,
       knockout: race.elimination,
       dream: race.dream,
+      storm: race.storm,
     }"
     @contextmenu.prevent
   >
@@ -271,8 +275,16 @@ function secondaryTap(e: PointerEvent) {
           m
         </div>
         <DreamCalls v-if="hud.dream" :frame="hud.dream" />
+        <HazardCall v-if="hud.hazard && !hud.wrong && !count" :warning="hud.hazard" />
         <div
-          v-if="hud.danger && hud.danger.seconds <= 5"
+          v-else-if="race.storm && !count && !hud.wrong && !state.go && race.elapsed < 4.2"
+          class="power-call event-call"
+        >
+          <ZapOff />
+          {{ t('电网故障 · 沿琥珀灯行驶', 'Blackout · Follow the amber lights') }}
+        </div>
+        <div
+          v-else-if="hud.danger && hud.danger.seconds <= 5"
           class="cut-warning"
           :class="{ danger: !hud.danger.driver.id }"
         >
@@ -335,8 +347,9 @@ function secondaryTap(e: PointerEvent) {
       <ElevationProfile v-if="track.course.id === 'aurora'" :track="track" :distance="hud.metres" />
       <TrackMap :index="race.setup.course" :race="race" :pulse="hud.frame" />
       <div class="road-info">
-        <Flag />
-        {{ label(track.course.name) }}
+        <ZapOff v-if="race.storm" />
+        <Flag v-else />
+        {{ label(race.storm ? '危险模式' : track.course.name) }}
         <span v-if="race.elimination">{{ t('第 ' + hud.lap + ' 圈', 'Lap ' + hud.lap) }}</span>
         <span v-else>{{ (hud.distance / 1000).toFixed(2) }} km</span>
       </div>
@@ -962,6 +975,18 @@ function secondaryTap(e: PointerEvent) {
 .cut-warning.danger {
   border-color: #ff4460;
   background: #80172def;
+}
+.power-call {
+  color: var(--amber);
+  border-color: currentColor;
+}
+.power-call svg {
+  height: 1.2em;
+  width: 1.2em;
+}
+.storm .road-info svg {
+  color: var(--amber);
+  fill: none;
 }
 .duel-gap:not(.ahead) {
   border-color: #ff6471;

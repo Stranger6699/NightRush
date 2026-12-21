@@ -79,7 +79,7 @@ function fir(b: Batch, x: number, y: number, z: number, height: number, rand: ()
   }
 }
 
-export function auroraBlocks(track: Track, low: boolean, emit: (batch: Batch) => void) {
+export function auroraBlocks(track: Track, low: boolean, emit: (batch: Batch) => void, danger = false) {
   const ground = new AuroraTerrain(track, low)
   ground.build(emit)
   for (const [start, end] of track.course.tunnels) {
@@ -87,7 +87,7 @@ export function auroraBlocks(track: Track, low: boolean, emit: (batch: Batch) =>
     tunnelRidge(ridge, track, ground, start, end)
     emit(ridge)
   }
-  const { lots, lifts } = mountainStations(track, ground, emit)
+  const { lots, lifts } = mountainStations(track, ground, emit, danger)
   // An inner bank can meet another branch across a hairpin. Bucket samples
   // along X to avoid walking the entire course for each tree in the forest.
   const road = new Map<number, RoadPoint[]>()
@@ -129,10 +129,10 @@ export function auroraBlocks(track: Track, low: boolean, emit: (batch: Batch) =>
 
 export function buildAurora(city: City, track: Track, low: boolean) {
   city.world.uniforms.uCurb.value ??= firAtlas()
-  const lifts = auroraBlocks(track, low, b => city.batch(b))
+  const lifts = auroraBlocks(track, low, b => city.batch(b), !!city.world.uniforms.uDanger.value)
   const cabins = lifts.flatMap(lift =>
     [-1, 1].map(lane => {
-      const mesh = city.batch(gondola())!
+      const mesh = city.batch(gondola(lift.key))!
       mesh.rotation.y = -lift.p.yaw
       return { mesh, lift, lane }
     })

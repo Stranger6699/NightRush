@@ -275,8 +275,8 @@ export type Course = {
   scores: number[]
 }
 
-// One bundled photo per track, shared by every mode and car.
-export const trackCover = (index: number) => `./covers/track-${index}.webp`
+export const trackCover = (index: number, danger = false) =>
+  `./covers/track-${index}${danger && courses[index]?.id === 'aurora' ? '-danger' : ''}.webp`
 
 // Map coordinates in metres. A positive offset is always to the driver's right.
 // The last control point connects back to the first, even on elevated sections.
@@ -501,7 +501,16 @@ export const coursesFor = (mode: Mode) => (mode === 'race' ? courses : standardC
 export const supportsMode = (course: number, mode: Mode) => Number.isInteger(course) && !!coursesFor(mode)[course]
 
 export const difficultyNames = ['轻松', '标准', '专家']
-export type EventSetup = { course: number; mode: Mode; laps: number; difficulty: number; rival?: number }
+export type EventSetup = {
+  course: number
+  mode: Mode
+  laps: number
+  difficulty: number
+  rival?: number
+  danger?: boolean
+}
+export const isDanger = (setup: Pick<EventSetup, 'course' | 'mode' | 'danger'>) =>
+  setup.danger === true && setup.mode === 'race' && courses[setup.course]?.id === 'aurora'
 export const competitive = (mode: Mode) =>
   mode === 'race' || mode === 'elimination' || mode === 'duel' || mode === 'dream'
 // Reality, the wall ride and the broken road are a single three-lap event.

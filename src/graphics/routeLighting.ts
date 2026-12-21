@@ -1,4 +1,5 @@
 import type { Vector4 } from 'three'
+import { fixtureKey } from '../game/auroraPower'
 import { mod, smooth } from '../game/math'
 import type { Track } from '../game/track'
 import { lampOffset, lampStride, roadLamps, tunnelStride } from './roadSurface'
@@ -19,7 +20,7 @@ export function lampAt(i: number, side: number, covered: boolean, distanceToSign
   return covered ? i % tunnelStride === 0 : i % lampStride === (side > 0 ? 0 : lampStride / 2)
 }
 
-type Lamp = { s: number; x: number; y: number; z: number; sign: number }
+type Lamp = { s: number; x: number; y: number; z: number; sign: number; key: number; power: number }
 export function routeLamps(track: Track, sign = Infinity) {
   const banks: Lamp[][] = [[], []]
   for (let i = 0; i < track.count; i++) {
@@ -34,7 +35,15 @@ export function routeLamps(track: Track, sign = Infinity) {
           ? gateLightHeight
           : roadLamps[track.index].height - 0.027
       const [x, y, z] = place(track.nodes[i], side * offset, h)
-      banks[side < 0 ? 0 : 1].push({ s, x, y, z, sign: covered ? -1 : 1 })
+      banks[side < 0 ? 0 : 1].push({
+        s,
+        x,
+        y,
+        z,
+        sign: covered ? -1 : 1,
+        key: fixtureKey(i, side, covered),
+        power: 1,
+      })
     }
   }
   return banks
@@ -60,8 +69,8 @@ export function sampleLamps(banks: Lamp[][], length: number, s: number, target: 
     const prev = lamps[j - 1] ?? lamps[lamps.length - 1]
     const next = lamps[j] ?? lamps[0]
     const mix = smooth(prev.s - (j === 0 ? length : 0), next.s + (j === lamps.length ? length : 0), s)
-    target[k * 2].set(prev.x, prev.y, prev.z, prev.sign * (1 - mix))
-    target[k * 2 + 1].set(next.x, next.y, next.z, next.sign * mix)
+    target[k * 2].set(prev.x, prev.y, prev.z, prev.sign * (1 - mix) * prev.power)
+    target[k * 2 + 1].set(next.x, next.y, next.z, next.sign * mix * next.power)
   }
 }
 

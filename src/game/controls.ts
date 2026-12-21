@@ -341,7 +341,11 @@ export function navigate(action: 'up' | 'down' | 'left' | 'right') {
       const x = r.left - rect.left + (r.width - rect.width) / 2
       const y = r.top - rect.top + (r.height - rect.height) / 2
       const advance = (xAxis ? x : y) * sign
-      const side = Math.abs(xAxis ? y : x)
+      // A full-row switch sits between grids with several columns. Treat
+      // every column it covers as aligned for up/down navigation.
+      const side = xAxis
+        ? Math.abs(y)
+        : Math.max(0, Math.abs(x) - (n.hasAttribute('data-focus-row') ? r.width / 2 : 0))
       if (advance < 6 || (side > advance * 2.15 && side > 65)) continue
       const cost = advance + side * 2.02 + ((side * side) / (advance + 1)) * 0.46
       if (cost < best) {

@@ -6,6 +6,7 @@ import { Cues } from './cues'
 import { type AudioPhase, Mixer, type UIAction } from './graph'
 import { Soundtrack } from './music'
 import { Powertrain } from './powertrain'
+import { StormAudio } from './storm'
 
 export { songs } from './music'
 
@@ -13,6 +14,7 @@ export class GameAudio {
   private context?: AudioContext
   private mixer?: Mixer
   private power?: Powertrain
+  private storm?: StormAudio
   private cues?: Cues
   private music?: Soundtrack
   private active = true
@@ -21,7 +23,7 @@ export class GameAudio {
   private finale = false
   private race: Race | null = null
   private gear = 1
-  private settings = { volume: 68, music: 43, sound: 74, muted: false, song: 0, rain: true }
+  private settings = { volume: 68, music: 43, sound: 74, muted: false, song: 0, rain: true, minimalMotion: false }
   private sleep?: ReturnType<typeof setTimeout>
 
   get ready() {
@@ -47,8 +49,8 @@ export class GameAudio {
   }
 
   configure(settings: Settings): void {
-    const { volume, music, sound, muted, song, rain } = settings
-    this.settings = { volume, music, sound, muted, song, rain }
+    const { volume, music, sound, muted, song, rain, minimalMotion } = settings
+    this.settings = { volume, music, sound, muted, song, rain, minimalMotion }
     this.levels()
   }
 
@@ -59,7 +61,7 @@ export class GameAudio {
     if (this.active && !s.muted && s.volume > 0 && s.music > 0) this.music?.select(s.song, this.finale)
   }
 
-  update(race: Race | null, phase: AudioPhase, dt: number): void {
+  update(race: Race | null, phase: AudioPhase, dt: number, countdown = 0): void {
     const finale = phase === 'paused' ? this.finale : phase === 'race' && !!race?.finalStage
     if (phase !== this.phase || finale !== this.finale) {
       this.finale = finale
@@ -71,6 +73,14 @@ export class GameAudio {
       this.gear = race?.player.gear ?? 1
     }
     if (!this.ready || !this.active) return
+    if (!race?.storm && this.storm) {
+      this.storm.dispose()
+      this.storm = undefined
+    }
+    if (race?.storm && this.mixer && (phase === 'countdown' || phase === 'race')) {
+      this.storm ??= new StormAudio(this.mixer)
+      this.storm.update(race, countdown, this.settings.minimalMotion)
+    }
     if (race && phase === 'race' && this.gear !== race.player.gear) {
       if (race.player.gear < this.gear && !isHoverBike(race.player.model)) this.event('shift', -1)
       this.gear = race.player.gear
@@ -121,6 +131,8 @@ export class GameAudio {
     this.active = false
     clearTimeout(this.sleep)
     this.music?.dispose()
+    this.storm?.dispose()
+    this.storm = undefined
     this.mixer?.disconnect()
     if (this.context && this.context.state !== 'closed') void this.context.close().catch(() => {})
     this.context = undefined

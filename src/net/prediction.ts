@@ -67,10 +67,11 @@ export class Prediction {
   constructor(
     setup: Setup,
     members: Member[],
-    readonly playerId: string
+    readonly playerId: string,
+    powerSeed = 0
   ) {
     const self = members.find(m => m.playerId === playerId)!
-    this.sim = new Simulation(setup, self.car)
+    this.sim = new Simulation(setup, self.car, powerSeed)
     const race = (this.race = this.sim.race)
     for (const member of members) {
       const id = member.playerId

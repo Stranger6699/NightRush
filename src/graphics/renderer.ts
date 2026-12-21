@@ -6,6 +6,7 @@ import { drivingCamera, type Profile, type Settings } from '../game/profile'
 import type { Race } from '../game/race'
 import { seatPaint } from '../game/vehicle'
 import { City } from './architecture'
+import type { AuroraStorm } from './auroraStorm'
 import { disposeModels } from './body'
 import { poseBike } from './bikePose'
 import { garageCamera, orbitElevation, showroomFov, type GarageArea } from './garageCamera'
@@ -51,6 +52,7 @@ export class GameRenderer {
   readonly output: Pipeline
   private city: City
   private circuit?: Circuit
+  private storm?: AuroraStorm
   private cockpit?: Cockpit
   private mirrors?: RearMirrors
   private apex = 0
@@ -123,6 +125,8 @@ export class GameRenderer {
     this.mirrors = undefined
     this.cockpit?.dispose()
     this.cockpit = undefined
+    this.storm?.dispose()
+    this.storm = undefined
     this.effects.setRibbon()
     this.circuit?.dispose()
     this.circuit = undefined
@@ -205,15 +209,19 @@ export class GameRenderer {
   }
 
   async loadRace(race: Race, job: PaintJob, report: (n: number) => Promise<void>) {
-    const restart = this.race?.track === race.track && !!this.race.dream === !!race.dream
+    const restart =
+      this.race?.track === race.track && !!this.race.dream === !!race.dream && this.race.storm === race.storm
     if (!restart) {
       const deck = race.dream ? await import('./dreamDeck') : undefined
+      const weather = race.storm ? await import('./auroraStorm') : undefined
       this.clear()
-      this.world.setWeather(race.track.index)
+      this.world.setWeather(race.track.index, false, race.storm)
+      this.world.uniforms.uPowerSeed.value = race.powerSeed
       this.road = new Road(this.world, race.track, deck)
       this.circuit = new Circuit(this.city, race.track, this.lowPower, !!race.dream)
       await this.circuit.build(report)
       this.circuit.capture(this.output.renderer, this.lowPower)
+      if (weather) this.storm = new weather.AuroraStorm(this.world, race.track)
       if (this.circuit.dream) {
         await this.road.prepareDream()
         this.circuit.dream.bindRoad()
@@ -551,7 +559,14 @@ export class GameRenderer {
     const drop = settings.minimalMotion ? 0 : fall * fall
     this.world.uniforms.uBlackout.value = Number(remaining > 0)
     this.world.uniforms.uReduced.value = Number(settings.minimalMotion)
-    this.world.uniforms.uTime.value = race && dream ? race.elapsed : this.time
+    this.world.uniforms.uPowerSeed.value = race?.powerSeed ?? 0
+    // Use the race timeline for short circuits, falling snow and debris.
+    // A seek or a photo must show the exact same hazards as the live frame.
+    this.world.uniforms.uTime.value = race?.storm
+      ? race.elapsed - view.countdown
+      : race && dream
+        ? race.elapsed
+        : this.time
     this.city.clock.value = settings.minimalMotion ? 0 : (race?.elapsed ?? this.time)
     this.world.uniforms.uWeatherTime.value = this.city.clock.value
     // A portrait window temporarily falls back to chase without overwriting
@@ -562,6 +577,7 @@ export class GameRenderer {
     this.camera.zoom = inside ? cockpitZoom(this.camera.aspect) : 1
     if (race) {
       if (dream) this.road.setDream(lap, metres, settings.minimalMotion, this.lowPower, race.elapsed)
+      if (race.storm) this.circuit?.updatePower()
       this.prepareCars(race, view.mode === 'result' ? this.cinematic : 0)
       // Only displace the rendered chassis. Recordings and the on-road
       // physics pose stay at the exact edge until the rescue cut.
@@ -585,6 +601,7 @@ export class GameRenderer {
     }
     if (race) {
       this.circuit?.update(this.camera.position, race.player.s, this.lowPower, lap, metres, settings.minimalMotion)
+      this.storm?.update(race, this.camera, this.lowPower, settings.minimalMotion)
       // Directional shadows need the same rotated sun as the current frame.
       this.road.update(this.cars, this.powered)
       if (dream) {
@@ -655,9 +672,9 @@ export class GameRenderer {
     if (view.mode === 'play' && view.countdown === 0 && step > 0 && !view.frozen) this.output.meter(step)
   }
 
-  snapshot(settings: Settings, view?: View['replay']) {
+  snapshot(settings: Settings, view?: View['replay'], countdown = 0) {
     this.draw(
-      { mode: view ? 'replay' : 'photo', frozen: true, countdown: 0, lookBack: false, replay: view },
+      { mode: view ? 'replay' : 'photo', frozen: true, countdown, lookBack: false, replay: view },
       settings,
       0
     )

@@ -1,5 +1,6 @@
 import type { EventSetup } from './catalog'
-import { competitive, dreamSetup, grids, isHoverBike, medalFor, opponents, supportsMode } from './catalog'
+import { competitive, dreamSetup, grids, isDanger, isHoverBike, medalFor, opponents, supportsMode } from './catalog'
+import { hazardAhead, slopeHazards, type HazardWarning } from './auroraDanger'
 import {
   type DreamGap,
   type DreamResult,
@@ -42,6 +43,7 @@ export type RaceEvent = {
     | 'elimination'
     | 'impact'
     | 'turn'
+    | HazardWarning['kind']
     | 'dreamWall'
     | 'dreamGap'
     | 'dreamRoute'
@@ -116,6 +118,8 @@ export class Race {
   resetCount = 0
   readonly setup: EventSetup
   readonly dream?: DreamState
+  readonly storm: boolean
+  readonly powerSeed: number
   readonly track: Track
   readonly player: Vehicle
   readonly all: Vehicle[]
@@ -185,6 +189,9 @@ export class Race {
   }
   turn?: Turn & { distance: number }
   private called = -Infinity
+  // A presentation cue, retained across prediction corrections so the
+  // same rock doesn't sound again when a driver brakes or reconnects.
+  private announcedHazard = -Infinity
   result?: RaceResult
   onEvent: Emit = () => {}
   private frame = 0
@@ -208,14 +215,17 @@ export class Race {
       grid,
       showGhost = true,
       online = false,
-    }: { grid?: readonly number[]; showGhost?: boolean; online?: boolean } = {}
+      powerSeed = 0,
+    }: { grid?: readonly number[]; showGhost?: boolean; online?: boolean; powerSeed?: number } = {}
   ) {
     this.online = online
     if (setup.mode === 'dream') setup = dreamSetup(setup.difficulty, setup.course)
     else if (!supportsMode(setup.course, setup.mode)) setup = { ...setup, course: 0 }
     this.setup = setup
+    this.storm = isDanger(setup)
+    this.powerSeed = this.storm ? powerSeed : 0
     const t = (this.track = trackFor(setup.course, setup.mode === 'dream'))
-    this.player = new Vehicle(t, model, 0, '你')
+    this.player = new Vehicle(t, model, 0, '你', this.storm)
     if (t.dream) this.dream = new DreamState(t.dream, this.player)
     this.duel = setup.mode === 'duel'
     this.elimination = setup.mode === 'elimination'
@@ -229,7 +239,7 @@ export class Race {
       for (let i = 1; i <= opponents.length; i++) {
         if (this.duel && chosen !== i) continue
         const { model, name } = opponents[i - 1]
-        const ai = new Rival(t, model, i, name)
+        const ai = new Rival(t, model, i, name, this.storm)
         const slot = this.duel ? 0 : grid.indexOf(i)
         ai.gridSlot = slot
         ai.place(this.duel ? 0 : 9 + (4 - slot) * 6.3, slot % 2 ? -3.15 : 3.15)
@@ -368,6 +378,20 @@ export class Race {
       this.mark('turn', direction)
       this.emit('turn', direction)
     }
+  }
+
+  private callHazard() {
+    const p = this.player
+    if (this.wrongWay || p.s <= this.maxProgress || p.speed < 4) return
+    const warning = this.hazard
+    if (!warning || !warning.distance) return
+    const at = p.s + warning.distance
+    if (at <= this.announcedHazard + 0.5) return
+    this.announcedHazard = at
+    this.emit('hazard')
+    // Jump to the approach. Keep routine half-lane ice out of the
+    // highlights so the moving hazards are easy to find on longer tapes.
+    if (!this.online && (warning.kind !== 'ice' || !warning.side)) this.mark(warning.kind, warning.side)
   }
 
   private driftScore(input: Input) {
@@ -757,13 +781,20 @@ export class Race {
       if (driver.eliminatedAt) continue
       this.before[driver.id] = driver.s
       if (driver.rescueRemaining) continue
-      if (this.dream && driver.s >= 2 * t.length && !driver.finish) {
+      if (this.storm || (this.dream && driver.s >= 2 * t.length && !driver.finish)) {
         this.beforeOffset[driver.id] = driver.offset
-        this.beforeNitro[driver.id] = driver.nitro
+        if (this.dream) this.beforeNitro[driver.id] = driver.nitro
       }
       driver.drive(STEP, this.elapsed, this.active, this.setup.difficulty, this.duel)
     }
     if (this.rivals.length) this.contacts()
+    if (this.storm) {
+      // Online opponents are interpolated poses. Their own simulations
+      // apply the very same hazards, never the local driver's clock.
+      slopeHazards(p, previousS, previousOffset, this.elapsed, STEP, this.emit)
+      for (const r of this.rivals)
+        if (!r.finish) slopeHazards(r, this.before[r.id], this.beforeOffset[r.id], this.elapsed, STEP, silent)
+    }
     if (this.dream) {
       if (recovering) this.advanceRescue(p)
       else {
@@ -790,6 +821,7 @@ export class Race {
     if (this.rivals.length) this.standings(previousS)
     if (p.rescueRemaining) return
     this.callTurn()
+    if (this.storm) this.callHazard()
     this.driftScore(input)
     this.maxProgress = Math.max(p.s, this.maxProgress)
     this.progressSinceRescue = Math.max(p.s, this.progressSinceRescue)
@@ -866,6 +898,10 @@ export class Race {
 
   get nextCut() {
     return cutTimes[this.all.length - this.active.length] ?? lastCut
+  }
+
+  get hazard() {
+    if (this.storm && !this.result) return hazardAhead(this.player, this.elapsed)
   }
 
   get finalStage() {

@@ -4,7 +4,7 @@
 
 NightRush is a 3D street racing game. Race against AI drivers, beat your personal best offline or join up to four friends.
 
-**New in the source build**　Open **Race → Circuit** and select **05 [Aurora Pass](public/covers/track-4.webp)** for a 12.00 km mountain lap. The V1.2.5 downloads below include the original four tracks.
+**New in the source build**　Open **Race → Circuit** and select **05 [Aurora Pass](public/covers/track-4.webp)** for a 12.00 km mountain lap. Switch on [Danger Mode](public/covers/track-4-danger.webp) to race through a blackout and a blizzard. The V1.2.5 downloads below include the original four tracks.
 
 **[Download for Windows x64](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-Windows-x64.zip)** · **[Download for Android](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-1.2.5-android.apk)** · [Release notes, source and checksums](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.5)
 
@@ -133,6 +133,10 @@ Open **Settings → Controls** from the main menu or while paused. Touch, deskto
 
 **Aurora Pass.** Each lap climbs about 393 m in total, with 198 m between the lowest and highest points. Look for two tunnels, 19 boost pads and timing gates at 4 km and 8 km. Brake early on the long descent past the summit observatory and save your boost for the exits. Choose Circuit in solo or [multiplayer](docs/MULTIPLAYER.en.md) to drive the pass. Grand Prix keeps its original four rounds.
 
+**Danger Mode** is off by default. Power failures make street lamps flicker and arc. Tunnel lights and buildings lose power too. Follow your headlights and the amber emergency lights. **Settings → Display → Reduce motion** disables the flicker, arcs and oncoming snowflakes. Road hazards still affect your vehicle.
+
+Two short tones signal a hazard. Check the distance and suggested line at the top of the screen. Each lap has 12 icy stretches and 11 slopes where rocks can fall. Brake early and steer gently on full-width ice. If an avalanche sweeps across the summit, stay right to avoid deep snow. The two variants keep separate personal bests and share the track medal. Open **Replay → Highlights** to find rockfalls, full-width ice and summit avalanches.
+
 **Time Attack.** Chase your personal best ghost over one lap. Set a record to see the time difference on the next run. Green means you're ahead. If you had a best ghost before the race, the results show your time difference in each of the three sectors. Select the sector where you lost the most time to replay it from three seconds before the sector starts. Laps longer than about six minutes still count, but the game cannot save a ghost for them.
 
 **Drift.** Score as many points as you can in one lap. Link drifts through different corners to raise your multiplier to 5×. Reversing and driving over the same stretch again earns no extra points.
@@ -214,18 +218,19 @@ npm run desktop
 | `npm run smoke` | Check the production build, language switching and persistence, key remapping, button layouts, touch and simulated gamepad input in a private browser context |
 | `npm run smoke -- --lap` | Run two time trials, one Knockout and one Duel to check replays, rewards, reloading and ghosts. Add `--car=8` to ride the Pulse H1 in the time trials |
 | `npm run smoke:dream` | Run three Dream Races in the browser to check the six-car grid, positions, routes, independent rescues, controls, sound, replays, retries and saved data. Defaults to Neon Central. Add `-- --course=1` for Ember Bay, 2 for Sector Zero or 3 for Skyline. Use `--car=0` to `--car=8` to select a vehicle or add `--en` for English |
+| `npm run smoke:storm -- --shots` | Drive one lap of Aurora Pass in Danger Mode. Check ambient light, headlights, the blizzard, warnings, audio, replays and the return to clear weather. Screenshots go to `.qa/storm/`. Add `--en` for English |
 | `node scripts/roadtest.mjs` | Check full races, controls and music transitions at three window sizes. Add `--compact` for seven more sizes, `--en` to test English or `--docs` to refresh screenshots for the selected language |
 | `node scripts/open-air.mjs` | Render the garage, track and cockpit views of all three new vehicles to `.qa/open-air/`. Add `--docs` to refresh the gallery above |
 | `node scripts/cockpit.mjs` | Compare camera projection with shader output to check seating, steering, mirrors, wipers and rear-view reset for all nine vehicles. Add `--shots` to capture each aspect ratio |
 | `node scripts/scenes.mjs` | Record frame intervals in fixed rainy-night, tunnel and final-lap scenes. Add `--shots` for screenshots |
 | `node --import tsx scripts/comparison.ts` | Compare second-lap chases with an identical seed, grid order and keyboard script |
 | `npm run smoke:desktop -- --lap` | Use the release EXE and isolated WebView2 data to test desktop features, timing, replays and saves across restarts. Add `--car=7` to select the Cinder XR in the garage |
-| `npm run smoke:desktop -- --aurora --exe src-tauri/target/release/nightrush.exe` | Run `npm run build` and `npm run build:rust` first. Check track selection, the start, the elevation profile and Photo Mode on Aurora Pass. Add `--lap` to follow up with a time trial on an original track |
+| `npm run smoke:desktop -- --aurora --exe src-tauri/target/release/nightrush.exe` | Run `npm run build` and `npm run build:rust` first. Check track selection, the start, the elevation profile and Photo Mode on Aurora Pass. Replace `--aurora` with `--danger` for Danger Mode. Add `--lap` to follow up with a time trial on an original track |
 | `npm run smoke:desktop -- --lap --docs` | Capture the main menu, garage, Grand Prix, race setup, nitro and replay with a fresh test profile |
 | `npm run format:check` | Check source formatting. Run `npm run format` to format the code |
 | `npm run package` | Generate a runnable desktop folder on Windows |
 | `npm run apk` | Build and sign a landscape Android APK in `release/android/` |
-| `npm run smoke:online` | Check rooms, racing, results and solo saves with two local browser clients in Chinese and English. Add `-- --aurora` to race one lap on Aurora Pass |
+| `npm run smoke:online` | Check rooms, racing, results and solo saves with two local browser clients in Chinese and English. Add `-- --aurora` or `-- --danger` for a lap of Aurora Pass in normal or Danger Mode |
 | `node scripts/check-online-compatibility.mjs` | Use a full Git checkout to compare handshakes, room access and simulation steps across three multiplayer rules versions |
 | `npm run package:server` | Build the Windows x64 server ZIP with the web game, runtime, bilingual hosting guides and licenses |
 | `npm run dist` | Generate the desktop folder, portable ZIP, source ZIP and SHA-256 manifest |

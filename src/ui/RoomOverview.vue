@@ -80,7 +80,7 @@ function inspect(m: Member, event: Event) {
       :disabled="s.pending"
       :aria-label="action"
       :aria-description="describe(room.setup)"
-      :style="{ backgroundImage: 'url(' + trackCover(course) + ')' }"
+      :style="{ backgroundImage: 'url(' + trackCover(course, room.setup.danger) + ')' }"
       @click="$emit('open', 'rules')"
     >
       <span class="room-choice-tag">
@@ -90,7 +90,8 @@ function inspect(m: Member, event: Event) {
       <TrackMap :index="course" />
       <span class="room-title">{{ label(courses[course].name) }}</span>
       <span class="room-description">
-        {{ label(room.setup.mode === 'race' ? '街头竞速' : '梦境赛车') }} · {{ lapsText(room.setup.laps) }}
+        {{ label(room.setup.danger ? '危险模式' : room.setup.mode === 'race' ? '街头竞速' : '梦境赛车') }} ·
+        {{ lapsText(room.setup.laps) }}
       </span>
       <span class="room-go">
         {{ action }}

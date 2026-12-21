@@ -1,8 +1,10 @@
 import type { Mesh } from 'three'
 import { angleDiff } from '../game/math'
+import { fixtureKey } from '../game/auroraPower'
 import type { RoadPoint, Track } from '../game/track'
 import type { Batch, Surface, V } from './mesh'
 import { lampOffset, pierStride, roadLamps } from './roadSurface'
+import { wireLamp } from './auroraGrid'
 
 export type AttachFixture = (mesh?: Mesh) => void
 
@@ -60,7 +62,15 @@ export function outsideBend(track: Track, s: number, side: number) {
 
 // Join each profile to the next road sample, including the last-to-first
 // segment. Wall UVs are in metres so the concrete never stretches on a hill.
-export function fence(b: Batch, t: Track, i: number, side: number, covered: boolean, withPavement = true) {
+export function fence(
+  b: Batch,
+  t: Track,
+  i: number,
+  side: number,
+  covered: boolean,
+  withPavement = true,
+  danger = false
+) {
   const p = t.nodes[i]
   const q = t.nodes[(i + 1) % t.count]
   const s = i * t.step
@@ -82,7 +92,21 @@ export function fence(b: Batch, t: Track, i: number, side: number, covered: bool
     const f = (h: number, z: number) => place(p, side * (t.half + 0.519), h, z)
     b.quad(f(0.84, -0.087), f(0.84, 0.087), f(1.05, 0.087), f(1.05, -0.087), rail)
     const marker = (h: number, z: number) => place(p, side * (t.half + 0.483), h, z)
-    b.quad(marker(1.021, -0.13), marker(1.021, 0.13), marker(1.096, 0.13), marker(1.096, -0.13), lamp)
+    if (!danger) b.quad(marker(1.021, -0.13), marker(1.021, 0.13), marker(1.096, 0.13), marker(1.096, -0.13), lamp)
+    else if (i % 4 === 0) {
+      // Battery-powered amber beacons face traffic, including cars passing
+      // tangentially to a bend. Two facets share an inward-facing ridge.
+      const edge = (x: number, y: number, z: number) => place(p, side * (t.half + x), y, z)
+      for (const d of [-1, 1]) {
+        const face = (h: number, top: number, material: Surface) =>
+          b.quad(edge(0.19, h, 0), edge(0.59, h, d * 0.18), edge(0.59, top, d * 0.18), edge(0.19, top, 0), material)
+        face(1.08, 1.18, rubber)
+        face(1.18, 1.4, [0xff760f, 20, 1.55])
+        face(1.4, 1.44, rubber)
+        face(1.44, 1.51, [0xffc463, 20, 1.54])
+        face(1.51, 1.56, steel)
+      }
+    }
   }
   if (outsideBend(t, s, side)) {
     const start = -s / 2.7
@@ -115,7 +139,7 @@ export function pavement(b: Batch, t: Track, i: number, side: number) {
   b.quad(a(11, 0), a(40, 0), c(40, 0), c(11, 0), [0x373449, 27], [11, s, 40, s + t.step])
 }
 
-export function lightPole(b: Batch, p: RoadPoint, t: Track, side: number) {
+export function lightPole(b: Batch, p: RoadPoint, t: Track, side: number, index?: number) {
   const { height: h, color } = roadLamps[t.index]
   const root = 0.95
   const reach = root + lampOffset
@@ -126,12 +150,14 @@ export function lightPole(b: Batch, p: RoadPoint, t: Track, side: number) {
   box(0, 1.064, 0.49, 0.105, 0.54, rubber)
   b.tube(pt(0, 1.09), pt(0, h + 0.13), 0.167, steel, 6, 0.087, false)
   box(0, 1.39, 0.353, 0.57, 0.356, rail)
+  const first = b.count
   box(0, 1.58, 0.362, 0.063, 0.367, [color, 2, 1.03])
   b.beam(pt(0, h - 0.45), pt(1.18, h + 0.157), 0.143, 0.155, steel)
   b.beam(pt(0, h - 1.14), pt(0.98, h + 0.095), 0.078, 0.081, rail)
   box(reach - 0.12, h + 0.143, 2.22, 0.128, 0.367, steel)
   box(reach, h + 0.047, 1.94, 0.095, 0.515, rubber)
   box(reach, h - 0.027, 1.78, 0.063, 0.368, [color, 2, t.index % 2 ? 1.53 : 2.28])
+  if (index !== undefined) wireLamp(b, first, fixtureKey(index, side, false))
 }
 
 // The outer rim stays attached to the guardrail when the deck opens.

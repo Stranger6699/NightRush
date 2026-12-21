@@ -22,7 +22,7 @@ export function airLight(world: World, route: RouteLighting, vents: V[], layout?
   for (const bank of route.lamps) {
     for (const lamp of bank) {
       positions.push(lamp.x, lamp.y - 0.07, lamp.z)
-      parameters.push(lamp.sign, 0, 0, 0)
+      parameters.push(lamp.sign, lamp.key, 0, 0)
     }
   }
   const rand = randomSource(841)

@@ -51,6 +51,9 @@ test('rejects forged player identities and unsupported commands before dispatch'
     { type: 'create', name: 'Lin', car: 'R7', aurora: 'true', requestId: 'p7' },
     { type: 'setSetup', setup: { courseId: 'aurora', mode: 'dream', laps: 3 }, setupVersion: 1, requestId: 'p8' },
     { type: 'setPreference', setup: { courseId: 'aurora', mode: 'dream', laps: 3 }, requestId: 'p9' },
+    { type: 'setPreference', setup: { ...defaultSetup, danger: true }, requestId: 'p10' },
+    { type: 'create', name: 'Lin', car: 'R7', danger: true, requestId: 'p11' },
+    { type: 'setPreference', setup: { courseId: 'aurora', mode: 'race', laps: 1, danger: 1 }, requestId: 'p12' },
     {
       type: 'input',
       raceId: 'race',
@@ -178,6 +181,7 @@ test('no probes on selection, persistent LAN and online choices, handshake, rapi
   const setup = { courseId: 'sunset', mode: 'dream', laps: 3 }
   assert.deepEqual(net.state.room?.setup, setup)
   assert.equal(net.state.room?.aurora, true)
+  assert.equal(net.state.room?.danger, true)
   sockets.at(-1)!.terminate()
   await until(() => net.state.reconnecting)
   await until(() => !net.state.reconnecting)
@@ -316,4 +320,6 @@ test('setup comparison checks the course, mode and laps independently of object 
   assert.ok(!sameSetup(setup, { ...setup, courseId: 'sky' }))
   assert.ok(!sameSetup(setup, { ...setup, mode: 'dream' }))
   assert.ok(!sameSetup(setup, defaultSetup))
+  const pass = { ...defaultSetup, courseId: 'aurora' as const }
+  assert.ok(!sameSetup(pass, { ...pass, danger: true }))
 })

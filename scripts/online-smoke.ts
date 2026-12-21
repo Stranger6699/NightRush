@@ -6,7 +6,8 @@ import { startServer } from '../server/host'
 import { defaultProfile, profileKey } from '../src/game/profile'
 import { carIds, RULES } from '../src/net/protocol'
 
-const aurora = process.argv.includes('--aurora')
+const danger = process.argv.includes('--danger')
+const aurora = danger || process.argv.includes('--aurora')
 const server = await startServer({ host: '127.0.0.1', port: 0, webPort: 0, publicUrl: 'wss://race.example.org/ws' })
 const browser = await chromium.launch({
   channel: process.env.BROWSER_CHANNEL || 'chrome',
@@ -23,11 +24,12 @@ const capture = (p: Page, label: string) =>
     ? p.screenshot({ path: '.qa/online/' + label + '.png', animations: 'disabled' })
     : undefined
 
-async function joinOlderClient(code: string, rules: string) {
+async function joinOlderClient(code: string, rules: string, passOnly = false) {
   const socket = new WebSocket('ws://127.0.0.1:' + server.port + '/ws')
   await once(socket, 'open')
   socket.send(JSON.stringify({ type: 'hello', protocol: 1, rules }))
-  socket.send(JSON.stringify({ type: 'join', requestId: '1', name: 'Guest', car: 'GT', code }))
+  const join = { type: 'join', requestId: '1', name: 'Guest', car: 'GT', code, aurora: passOnly || undefined }
+  socket.send(JSON.stringify(join))
   return () => {
     socket.send(JSON.stringify({ type: 'leave', requestId: '2' }))
     socket.close()
@@ -59,11 +61,24 @@ const waitDriver = async (page: Page, car: string) => {
 }
 const checkFit = async (page: Page) => {
   const clipped = await page.evaluate(() =>
-    Array.from(document.querySelectorAll('.net, .net-content, .room-actions, .room-car-picker, .net-settings'))
+    Array.from(
+      document.querySelectorAll(
+        '.net, .net-content, .room-actions, .room-car-picker, .net-settings, .danger-switch'
+      )
+    )
       .filter(el => el.scrollWidth > el.clientWidth + 2)
       .map(el => el.className)
   )
   assert.deepEqual(clipped, [])
+}
+async function checkDangerPreview(page: Page) {
+  assert.equal(await page.locator('.danger-switch').getAttribute('aria-pressed'), 'true')
+  const source = await page.locator('.setup-preview > img').evaluate(async (img: HTMLImageElement) => {
+    await img.decode()
+    return img.currentSrc
+  })
+  assert.match(source, /covers\/track-4-danger\.webp/)
+  await checkFit(page)
 }
 async function driver(name: string, english = false) {
   const page = await browser.newPage({
@@ -79,7 +94,7 @@ async function driver(name: string, english = false) {
       errors.push(m.text() + ' ' + m.location().url)
   })
   page.on('websocket', () => connections++)
-  const save = defaultProfile(true)
+  const save = defaultProfile(!danger || english)
   save.name = name
   Object.assign(save.settings, { assist: 2, autoGas: true, quality: 'low', fps: true })
   await page.addInitScript(({ key, data }) => localStorage.setItem(key, data), {
@@ -177,6 +192,10 @@ try {
   await click(guest, 'Ember Bay')
   await click(guest, 'Aurora Pass')
   await guest.getByText('Circuit only', { exact: true }).waitFor()
+  if (danger) {
+    await guest.locator('.danger-switch').tap()
+    await checkDangerPreview(guest)
+  }
   await checkFit(guest)
   await capture(guest, 'aurora-portrait')
   await click(guest, 'Dream Race')
@@ -184,6 +203,19 @@ try {
   assert.equal(await guest.locator('.setup-preview h2').innerText(), 'Ember Bay')
   await click(guest, 'Circuit')
   assert.equal(await guest.locator('.setup-preview h2').innerText(), 'Aurora Pass')
+  if (danger) {
+    await checkDangerPreview(guest)
+    // A player who has the original pass can race here, but cannot accept a storm draft.
+    const leaveClear = await joinOlderClient(code, RULES, true)
+    await guest.locator('.setup-preview h2').filter({ hasText: 'Neon Central' }).waitFor()
+    await click(guest, 'Aurora Pass')
+    await guest.locator('.danger-switch:disabled').waitFor()
+    await checkFit(guest)
+    await capture(guest, 'aurora-locked')
+    leaveClear()
+    await guest.locator('.danger-switch:enabled').waitFor()
+    assert.equal(await guest.locator('.danger-switch').getAttribute('aria-pressed'), 'false')
+  }
   // An unmodified guest with the same physics rules has only the original tracks.
   const leaveOld = await joinOlderClient(code, RULES)
   const fifth = guest.getByRole('button', { name: 'Aurora Pass', exact: true })
@@ -249,10 +281,15 @@ try {
     await click(host, '本场设置')
     await click(host, '极光山口')
     await click(host, '1 圈')
+    if (danger) {
+      await click(host, '危险模式')
+      await checkDangerPreview(host)
+    }
     await capture(host, 'aurora')
     await click(host, '应用设置')
     await guest.locator('.room-track').filter({ hasText: 'Aurora Pass' }).waitFor()
-    assert.match(await background(), /covers\/track-4\.webp/)
+    if (danger) await guest.locator('.room-track').filter({ hasText: 'Danger Mode' }).waitFor()
+    assert.match(await background(), danger ? /covers\/track-4-danger\.webp/ : /covers\/track-4\.webp/)
   }
   await click(guest, 'Ready')
   await click(host, '准备')
@@ -273,6 +310,7 @@ try {
   for (const p of pages) {
     const size = await p.locator('canvas').evaluate(el => [el.clientWidth, el.clientHeight])
     assert.deepEqual(size, [1024, 620])
+    assert.equal(await p.locator('.hud.storm').count(), Number(danger))
   }
   await Promise.all(
     pages.map(p =>

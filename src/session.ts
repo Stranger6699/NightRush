@@ -6,6 +6,7 @@ import {
   cars,
   courses,
   dreamSetup,
+  isDanger,
   standardCourses,
   supportsMode,
   type EventSetup,
@@ -103,9 +104,9 @@ export class Session {
   tape?: RaceTape
   readonly playback = reactive({ moments: false, time: 0, playing: false, rate: 1, camera: 0, ui: true })
   // Preserve the record the driver opened until they back out or actually start a race.
-  recordOrigin?: { tab: RecordTab; event?: Pick<EventSetup, 'course' | 'mode'> }
+  recordOrigin?: { tab: RecordTab; event?: Pick<EventSetup, 'course' | 'mode' | 'danger'> }
   private fromReplay = false
-  private beforeDream?: Pick<EventSetup, 'course' | 'laps' | 'difficulty'>
+  private beforeDream?: Pick<EventSetup, 'course' | 'laps' | 'difficulty' | 'danger'>
   private lastStandardCourse = 0
   inCup = false
   cupDifficulty = ref(this.profile.cup?.difficulty ?? this.profile.event.difficulty)
@@ -668,7 +669,7 @@ export class Session {
     const ev = this.profile.event
     if (standardCourses[ev.course]) this.lastStandardCourse = ev.course
     if (mode === 'dream' && ev.mode !== 'dream') {
-      this.beforeDream = { course: ev.course, laps: ev.laps, difficulty: ev.difficulty }
+      this.beforeDream = { course: ev.course, laps: ev.laps, difficulty: ev.difficulty, danger: ev.danger }
       Object.assign(ev, dreamSetup(ev.difficulty, this.lastStandardCourse))
     } else if (ev.mode === 'dream' && mode !== 'dream') {
       if (this.beforeDream) Object.assign(ev, this.beforeDream)
@@ -677,6 +678,7 @@ export class Session {
     ev.mode = mode
     if (course !== undefined && supportsMode(course, mode)) ev.course = course
     if (!supportsMode(ev.course, mode)) ev.course = this.lastStandardCourse
+    if (!isDanger(ev)) delete ev.danger
     if (mode === 'duel') {
       ev.rival ??= 3
       ev.laps = Math.min(2, ev.laps)
@@ -735,8 +737,12 @@ export class Session {
     this.state.skipped = false
     this.rewards.value = null
     try {
-      await this.loading(0.03, label(courses[setup.course].name))
-      const race = new Race(setup, model, ghost, { showGhost: this.profile.settings.ghost })
+      const course = label(courses[setup.course].name)
+      await this.loading(0.03, isDanger(setup) ? course + ' · ' + label('危险模式') : course)
+      const race = new Race(setup, model, ghost, {
+        showGhost: this.profile.settings.ghost,
+        powerSeed: isDanger(setup) ? Math.floor(Math.random() * 65536) : 0,
+      })
       this.tape = new RaceTape(race)
       this.playback.playing = false
       race.onEvent = this.trigger
@@ -878,7 +884,8 @@ export class Session {
     try {
       const data = this.renderer.snapshot(
         this.profile.settings,
-        this.state.screen === 'replay' ? this.playback : undefined
+        this.state.screen === 'replay' ? this.playback : undefined,
+        this.state.countdown
       )
       if (window.nightDesktop || isAndroidApp()) {
         const saved = window.nightDesktop ? await window.nightDesktop.savePhoto(data) : await saveAndroidPhoto(data)
@@ -1129,7 +1136,7 @@ export class Session {
             : this.race.value
               ? 'paused'
               : 'menu'
-        this.audio.update(screen === 'replay' ? this.tape!.view : this.race.value, phase, dt)
+        this.audio.update(screen === 'replay' ? this.tape!.view : this.race.value, phase, dt, this.state.countdown)
         if (this.state.audioReady !== this.audio.ready) this.state.audioReady = this.audio.ready
         const delta = this.currentTime - this.frameTime
         const interval =

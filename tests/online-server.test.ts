@@ -45,7 +45,8 @@ class Pilot {
     lobby: Lobby,
     readonly car: CarId = 'R7',
     readonly rules: string | false = RULES,
-    readonly aurora = rules === RULES
+    readonly aurora = rules === RULES,
+    readonly danger = aurora
   ) {
     this.link = lobby.connect(
       'local',
@@ -85,7 +86,7 @@ class Pilot {
 
   act(action: Action, expected?: ErrorCode, requestId = 'p' + ++this.counter) {
     if (this.aurora && (action.type === 'create' || action.type === 'join' || action.type === 'resume'))
-      action = { ...action, aurora: true }
+      action = { ...action, aurora: true, danger: this.danger || undefined }
     this.send({ ...action, requestId })
     const last = this.last!
     assert.ok('requestId' in last && last.requestId === requestId)
@@ -348,6 +349,47 @@ test('Aurora Pass requires every seat to opt in, including older builds with the
   assert.equal(host.room.members.length, 2)
   const badRoom = { ...host.room, aurora: undefined }
   assert.equal(parseServer(JSON.stringify({ type: 'room', room: badRoom, playerId: host.id })), undefined)
+})
+
+test('Danger Mode needs every seat, resets readiness on a weather change and survives a reconnect', () => {
+  const s = new Session()
+  const [host, guest] = s.pilots
+  const clear: Setup = { courseId: 'aurora', mode: 'race', laps: 1 }
+  const storm: Setup = { ...clear, danger: true }
+  const join = { type: 'join', code: host.room.code, car: 'R7', name: 'Pass only' } as const
+  const pick = { type: 'setPreference', setup: storm } as const
+  const change = { type: 'setSetup', setupVersion: 2, setup: storm } as const
+  host.act({ type: 'setSetup', setupVersion: 1, setup: clear })
+  guest.act(pick)
+  assert.deepEqual(host.room.members[1].preference, storm)
+  const older = new Pilot(s.lobby, 'R7', RULES, true, false)
+  older.act(join)
+  assert.ok(host.room.aurora && !host.room.danger)
+  assert.equal(host.room.members[1].preference, undefined)
+  guest.act(pick, 'incompatible')
+  host.act(change, 'incompatible')
+  older.link.disconnect()
+  new Pilot(s.lobby).act({ type: 'resume', token: older.token }, 'incompatible')
+  s.until(14_999)
+  assert.equal(host.room.danger, undefined)
+  s.until(15_000)
+  assert.equal(host.room.danger, true)
+  host.ready()
+  guest.ready()
+  host.act(change)
+  assert.equal(guest.room.setupVersion, 3)
+  assert.ok(guest.room.members.every(m => !m.ready))
+  new Pilot(s.lobby, 'R7', RULES, true, false).act(join, 'incompatible')
+  const bad = { ...guest.room, danger: undefined }
+  assert.equal(parseServer(JSON.stringify({ type: 'room', room: bad, playerId: guest.id })), undefined)
+  const id = s.start(storm)
+  s.until(18_100)
+  guest.link.disconnect()
+  const reconnect = new Pilot(s.lobby)
+  reconnect.act({ type: 'resume', token: guest.token })
+  assert.equal(reconnect.room.raceId, id)
+  assert.deepEqual(reconnect.room.setup, storm)
+  assert.ok(reconnect.frame)
 })
 
 test('room and error car lists reject empty, duplicate, unknown and contradictory entries', () => {

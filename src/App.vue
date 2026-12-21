@@ -57,7 +57,7 @@ const reload = () => location.reload()
     >
       <img
         v-if="state.screen === 'loading' && state.loadingCourse !== undefined && !online.room"
-        :src="trackCover(state.loadingCourse)"
+        :src="trackCover(state.loadingCourse, profile.event.danger)"
         class="load-cover"
         alt=""
       />

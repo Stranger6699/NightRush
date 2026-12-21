@@ -1,6 +1,7 @@
 import type { Mesh, Vector3, WebGLRenderer } from 'three'
 import { type RoadPoint, type Track } from '../game/track'
 import { randomSource } from '../game/math'
+import { buildingKey } from '../game/auroraPower'
 import { billboard, City, dark, neon, offset, steel, tower, wall } from './architecture'
 import { Batch, fromHex, type Surface, type V } from './mesh'
 import { buildBay, buildSky, buildPlants, buildWater } from './districts'
@@ -14,6 +15,8 @@ import { lampOffset, lampStride } from './roadSurface'
 import { passUV } from './signs'
 import { gateLightHeight, lampAt, onGantry, RouteLighting } from './routeLighting'
 import { airLight } from './airLight'
+import { AuroraGrid, wireLamp } from './auroraGrid'
+import type { AuroraArcs } from './auroraArcs'
 import { tubeSection, tubeFixtures } from './tunnel'
 import { hiddenExterior } from './visibility'
 import { DreamScene } from './dreamScene'
@@ -70,7 +73,7 @@ function passMarkers(b: Batch, t: Track) {
   }
 }
 
-function gate(b: Batch, t: Track, s: number, id: number, accent: number) {
+function gate(b: Batch, t: Track, s: number, id: number, accent: number, danger: boolean) {
   const p = t.at(s),
     w = t.half
   const y = 7.08
@@ -104,7 +107,9 @@ function gate(b: Batch, t: Track, s: number, id: number, accent: number) {
   billboard(b, ...place(p, 0, y, -0.74), 6.61, 1.32, p.yaw + Math.PI, 12, 1.01)
   for (const side of [-1, 1]) {
     box(side * (w - lampOffset), y - 0.807, 0, 2.29, 0.128, 0.79, dark)
+    const lamp = b.count
     box(side * (w - lampOffset), gateLightHeight, 0, 2.07, 0.054, 0.37, neon(0xcbefff, 1.39))
+    if (danger) wireLamp(b, lamp, isStart ? 0 : buildingKey(t, s))
     for (let j = 0; j < 4; j++) box(side * (4.11 + j * 1.15), y, -0.69, 0.096, 1.32, 0.11, steel)
   }
   if (isStart) {
@@ -238,6 +243,8 @@ export class Circuit {
   private rebuildPass?: (low: boolean) => void
   private moveLifts?: (time: number) => void
   private haze?: ReturnType<typeof airLight>
+  private grid?: AuroraGrid
+  private arcs?: AuroraArcs
   readonly lighting: RouteLighting
   private readonly sections: { mesh: Mesh; farCount: number }[] = []
   private exterior: Mesh[] = []
@@ -259,14 +266,21 @@ export class Circuit {
     const city = this.city,
       t = this.track,
       theme = t.index
+    const danger = !!city.world.uniforms.uDanger.value
+    if (danger) {
+      const { AuroraArcs } = await import('./auroraArcs')
+      this.grid = new AuroraGrid(this.lighting)
+      city.world.uniforms.uVoltage.value = this.grid.texture
+      this.arcs = new AuroraArcs(city.world, this.lighting)
+    }
     const rand = randomSource(1709 + t.index)
     const primary = fromHex(t.course.accent),
       secondary = fromHex(t.course.secondary)
     if (theme === 0) city.world.uniforms.uCurb.value = streetAtlas()
     const opening = new Batch()
-    gate(opening, t, 0, 0, primary)
-    gate(opening, t, t.length / 3, 1, primary)
-    gate(opening, t, (t.length * 2) / 3, 2, secondary)
+    gate(opening, t, 0, 0, primary, danger)
+    gate(opening, t, t.length / 3, 1, primary, danger)
+    gate(opening, t, (t.length * 2) / 3, 2, secondary, danger)
     if (t.course.id === 'aurora') passMarkers(opening, t)
     for (const pad of t.pads) {
       const p = t.at(pad.s)
@@ -292,11 +306,11 @@ export class Circuit {
         const s = t.step * i
         const tunnel = t.inTunnel(s + t.step * 0.5)
         for (const d of [-1, 1]) {
-          fence(b, t, i, d, tunnel, !this.dream)
+          fence(b, t, i, d, tunnel, !this.dream, danger)
           if (!tunnel && lampAt(i, d, tunnel, s - this.lighting.sign) && !onGantry(t, s))
-            lightPole(b, t.nodes[i], t, d)
+            lightPole(b, t.nodes[i], t, d, danger ? i : undefined)
         }
-        if (tunnel) tubeSection(b, t, i, primary, secondary)
+        if (tunnel) tubeSection(b, t, i, primary, secondary, danger)
         if (theme !== 0 && i % 38 === 0 && i > 0 && !tunnel && i < t.count - 8) {
           const side = i % 76 === 0 ? 1 : -1
           const lamp = side === 1 ? 0 : lampStride / 2
@@ -321,7 +335,7 @@ export class Circuit {
       // distance we can omit them without a second mesh or a second draw.
       const farCount = b.indexCount
       for (let i = j; i < Math.min(t.count, j + 50); i++) {
-        if (t.inTunnel((i + 0.5) * t.step)) tubeFixtures(b, t, i)
+        if (t.inTunnel((i + 0.5) * t.step)) tubeFixtures(b, t, i, danger)
         else if (theme === 0 && !this.dream) for (const d of [-1, 1]) sidewalk(b, t, i, d)
       }
       const mesh = city.batch(b)
@@ -395,8 +409,13 @@ export class Circuit {
     this.city.clock.value = world.uniforms.uWeatherTime.value = 0
     world.uniforms.uHeadlights.value.set(0, 0, 0, 0)
     world.uniforms.uMouth.value.set(0, 0, 0, 0)
+    this.grid?.update(0, 0, true)
     world.sunlight.bake(renderer, this.track, world.uniforms.uSun.value, this.structures, low)
     world.captureCity(renderer, this.lighting)
+  }
+  updatePower() {
+    const { uTime, uPowerSeed, uReduced } = this.city.world.uniforms
+    this.grid?.update(uTime.value, uPowerSeed.value, !!uReduced.value)
   }
   update(eye: Vector3, progress: number, low: boolean, lap = 0, metres = 0, reduced = false) {
     const enclosed = !(lap === 3 && !reduced) && hiddenExterior(this.track, eye, progress)
@@ -405,10 +424,11 @@ export class Circuit {
       for (const m of this.exterior) m.visible = !enclosed
       if (this.water) this.water.visible = !enclosed
     }
-    const far = enclosed ? 362 : lightRange[this.track.index]
+    const far = enclosed || this.grid ? 362 : lightRange[this.track.index]
     this.dream?.pose(lap, metres, reduced, low, enclosed)
     this.street.update(progress, this.city.clock.value, low)
-    this.moveLifts?.(this.city.clock.value)
+    this.moveLifts?.(this.grid ? 0 : this.city.clock.value)
+    this.arcs?.update(eye, low, reduced)
     for (const section of this.sections) {
       const geo = section.mesh.geometry
       const distance = geo.boundingSphere!.distanceToPoint(eye)
@@ -418,6 +438,9 @@ export class Circuit {
   }
   dispose() {
     this.dream?.dispose()
+    this.arcs?.dispose()
+    this.grid?.dispose()
+    this.city.world.uniforms.uVoltage.value = null
     if (this.haze) {
       this.haze.removeFromParent()
       this.haze.geometry.dispose()

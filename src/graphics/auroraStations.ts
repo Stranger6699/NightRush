@@ -1,9 +1,11 @@
 import type { Mesh } from 'three'
 import { mix, randomSource, TAU } from '../game/math'
+import { buildingKey } from '../game/auroraPower'
 import type { RoadPoint, Track } from '../game/track'
 import type { AuroraTerrain } from './auroraTerrain'
 import { Batch, type Surface, type V } from './mesh'
 import { place } from './trackside'
+import { wireLamp } from './auroraGrid'
 
 const amber: Surface = [0xffaf55, 2, 1.21]
 const mint: Surface = [0x64ffdf, 2, 1.09]
@@ -154,7 +156,7 @@ function cableway(b: Batch, p: RoadPoint, ground: AuroraTerrain, lots: Lot[]) {
   return { p, low, high }
 }
 
-export function gondola() {
+export function gondola(key?: number) {
   const b = new Batch()
   const red: Surface = [0xf84026, 2, 0.86]
   const glass: Surface = [0x334e69, 15]
@@ -193,6 +195,7 @@ export function gondola() {
   for (const side of [-1, 1]) {
     b.beam([0, -0.16, 0], [1.13 * side, -2.1, 0], 0.23, 0.25, alloy)
     b.tube([0.73 * side, 0.09, -0.24], [0.73 * side, 0.09, 0.24], 0.19, alloy, 8)
+    const windows = b.count
     for (const across of [true, false]) {
       const pane = (u: number, v: number): V =>
         across ? [u, -2.48 - v * 1.59, side * (1.69 + v * 0.2)] : [side * (2.7 + v * 0.19), -2.48 - v * 1.59, u]
@@ -207,6 +210,7 @@ export function gondola() {
         ])
       }
     }
+    if (key !== undefined) wireLamp(b, windows, key)
   }
   return b
 }
@@ -278,15 +282,17 @@ function telescope(b: Batch, p: RoadPoint, ground: AuroraTerrain, r: number, til
   b.box(...focus, 0.61, 0.48, 0.54, beacon)
 }
 
-export function mountainStations(t: Track, ground: AuroraTerrain, emit: (batch: Batch) => void) {
+export function mountainStations(t: Track, ground: AuroraTerrain, emit: (batch: Batch) => void, danger = false) {
   const lots: Lot[] = []
-  const lifts: ReturnType<typeof cableway>[] = []
+  const lifts: (ReturnType<typeof cableway> & { key?: number })[] = []
   for (const [s, angle] of [
     [122, -0.29],
     [6270, 0.39],
   ]) {
     const b = new Batch()
-    lifts.push(cableway(b, turn(t.at(s), angle), ground, lots))
+    const key = danger ? buildingKey(t, s) : undefined
+    lifts.push({ ...cableway(b, turn(t.at(s), angle), ground, lots), key })
+    if (key !== undefined) wireLamp(b, 0, key)
     emit(b)
   }
   const observatory = new Batch()
@@ -296,7 +302,9 @@ export function mountainStations(t: Track, ground: AuroraTerrain, emit: (batch: 
     [8020, -47, 13, 0.71],
   ]) {
     const p = t.at(s, side)
+    const first = observatory.count
     telescope(observatory, turn(p, -1.14), ground, r, tilt)
+    if (danger) wireLamp(observatory, first, buildingKey(t, s))
     lots.push({ x: p.x, z: p.z, radius: r + 5 })
   }
   emit(observatory)
@@ -315,12 +323,16 @@ export function mountainStations(t: Track, ground: AuroraTerrain, emit: (batch: 
         if (lots.some(q => (p.x - q.x) ** 2 + (p.z - q.z) ** 2 < (q.radius + 12) ** 2)) continue
         if (ground.height(p.x, p.z) < p.y - 11) continue
         lots.push({ x: p.x, z: p.z, radius: 12 })
+        const first = b.count
         chalet(b, turn(p, side * (0.75 + rand() * 0.95)), ground, rand)
+        if (danger) wireLamp(b, first, buildingKey(t, s))
       }
     }
     if (start < 0) {
       const p = t.at(250, 35)
+      const first = b.count
       clockTower(b, turn(p, 0.48), ground)
+      if (danger) wireLamp(b, first, buildingKey(t, 250))
       lots.push({ x: p.x, z: p.z, radius: 10 })
     }
     emit(b)

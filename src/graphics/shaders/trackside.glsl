@@ -1,6 +1,5 @@
 // Trackside surfaces share the city batches. All distances passed to these
 // functions are in metres, independent of the number of curve samples.
-uniform vec4 uHeadlights;
 uniform sampler2D uCurb;
 uniform samplerCube uGlassCity;
 float stripAA(float d,float halfSize,float pixel) {
@@ -45,8 +44,15 @@ vec3 guardrail(vec3 base,vec3 world,vec3 n,vec2 uv,float dist,vec3 tint) {
   float breaks=smoothstep(.011,.079+px.x,joint);
   breaks=mix(breaks,1.,smoothstep(.3,1.11,px.x));
   c=mix(c,c*.39,shroud);
-  c+=tint*(.18*exp(-abs(uv.y-.633)*6.)+led*breaks*(1.27-.47*day));
-  c+=vec3(.41,.59,.77)*headlightSpill(world)*(.47+.23*fine.r);
+  if(uDanger>.5) {
+    float beacon=abs(mod(uv.x+4.8,9.6)-4.8);
+    vec3 reflected=vec3(.184,.076,.017)*exp(-sq(beacon/1.31)-sq((uv.y-.88)/.51));
+    float beam=auroraBeam(world);
+    c=c*vec3(.14,.17,.25)*passAmbient+reflected+vec3(.49,.63,.78)*beam*(.74+.38*fine.r);
+  } else {
+    c+=tint*(.18*exp(-abs(uv.y-.633)*6.)+led*breaks*(1.27-.47*day));
+    c+=vec3(.41,.59,.77)*headlightSpill(world)*(.47+.23*fine.r);
+  }
   return c;
 }
 
@@ -96,7 +102,11 @@ vec3 tunnelLining(float type,vec3 base,vec3 world,vec2 uv) {
     c+=vec3(.057,.073,.094)*smoothstep(4.74,8.26,abs(uv.y));
   }
   c*=.67+.33*smoothstep(.06,.83,joint);
-  return c+vec3(.38,.49,.63)*foot;
+  if(uDanger>.5) {
+    float beam=auroraBeam(world);
+    c=c*vec3(.11,.13,.18)*passAmbient+vec3(.41,.52,.63)*beam;
+  } else c+=vec3(.38,.49,.63)*foot;
+  return c;
 }
 
 vec3 exitPanel(vec2 uv) {

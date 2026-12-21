@@ -6,9 +6,11 @@ import { profiles } from './carProfile'
 import { emitters } from './body'
 import { CarModel, createMaterial, srgb, type World } from './world'
 import roadFrag from './shaders/road.frag?raw'
+import auroraIce from './shaders/auroraIce.glsl?raw'
 import {
   lampOffset,
   lampStride,
+  mountCarLights,
   pierStride,
   projectCarShadow,
   roadGeometry,
@@ -41,7 +43,8 @@ export class Road {
     const lamp = roadLamps[track?.index ?? 0]
     const tint = srgb(lamp.color)
     const step = track?.step ?? 1
-    this.mat = createMaterial(world, (deck?.dreamSurface ?? '') + roadFrag, {
+    const surface = world.uniforms.uDanger.value ? auroraIce : (deck?.dreamSurface ?? '')
+    this.mat = createMaterial(world, surface + roadFrag, {
       uCars: new Uniform(this.cars),
       uGlow: new Uniform(this.glow),
       uMotion: new Uniform(this.motion),
@@ -64,6 +67,7 @@ export class Road {
       uPads: new Uniform(track?.pads.map(p => new Vector2(p.s, p.offset)) ?? [new Vector2(-100, 0)]),
     })
     this.mat.defines.PAD_COUNT = this.mat.uniforms.uPads.value.length
+    if (world.uniforms.uDanger.value) this.mat.defines.POWER_FAILURE = 1
     if (track) {
       this.mesh = new Mesh(roadGeometry(track, undefined, deck?.dreamColumns), this.mat)
       if (track.course.id === 'night') {
@@ -104,8 +108,9 @@ export class Road {
       const yaw = -root.rotation.y
       const p = profiles[car.model]
       const { front, rear, exhaustX, exhaustZ } = emitters[car.model]
+      const beam = i === 0 && this.world.uniforms.uDanger.value ? this.world.uniforms.uBeamMount.value : undefined
       this.axles[i].set(p.trackHalf, p.tireHalfWidth, p.frontAxle, p.rearAxle)
-      this.lamps[i].set(front[0], front[2], rear[0], rear[2])
+      mountCarLights(this.lamps[i], front, rear, beam)
       this.cars[i].set(root.position.x, root.position.z, Math.cos(yaw), Math.sin(yaw))
       if (this.world.theme === 1 || this.world.theme === 3) {
         const { z: cos, w: sin } = this.cars[i]

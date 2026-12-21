@@ -27,7 +27,8 @@ const menu = computed(() => [
       <h1>{{ t('比赛暂停', 'Paused') }}</h1>
       <p>
         <span>
-          {{ label(race.track.course.name) }} · {{ label(modes.find(m => m.id === race.setup.mode)?.name) }}
+          {{ label(race.track.course.name) }} ·
+          {{ label(race.storm ? '危险模式' : modes.find(m => m.id === race.setup.mode)?.name) }}
         </span>
         <time>{{ timeText(race.elapsed) }}</time>
       </p>

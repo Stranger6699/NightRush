@@ -107,7 +107,7 @@ export class RaceTape {
     // as needed, keeping the usual eight minutes for shorter events.
     this.window = race.setup.mode === 'race' ? clamp(Math.round(race.length / 40), 8 * 60, 15 * 60) : 8 * 60
     this.capacity = Math.round(this.window / INTERVAL) + 1
-    this.view = new Race({ ...race.setup }, race.player.model)
+    this.view = new Race({ ...race.setup }, race.player.model, undefined, { powerSeed: race.powerSeed })
     this.controls = new Uint8Array(race.all.length * INPUTS)
     this.pending = new Float32Array(race.all.length * STRIDE)
     this.damage = new Uint8Array(race.all.length)

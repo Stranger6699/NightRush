@@ -21,6 +21,7 @@ import TopBar from './TopBar.vue'
 import MenuScroll from './MenuScroll.vue'
 import OrbitSurface from './OrbitSurface.vue'
 import DreamCalls from './DreamCalls.vue'
+import HazardCall from './HazardCall.vue'
 import { dreamReadout } from './dreamHud'
 
 const game = useSession()
@@ -32,6 +33,10 @@ const speed = computed(() => {
   return tape.view.player.kmh
 })
 const race = game.race.value!
+const hazard = computed(() => {
+  void play.time
+  return tape.view.hazard
+})
 const dream = computed(() => {
   void play.time
   return dreamReadout(tape.view, game.profile.settings.minimalMotion)
@@ -54,6 +59,9 @@ const moments = computed(() =>
         elimination: who + t(' 淘汰 · P', ' out · P') + e.value,
         drift: t('漂移结算', 'Drift scored'),
         turn: e.value < 0 ? t('左弯', 'Left turn') : t('右弯', 'Right turn'),
+        rock: t('落石', 'Rockfall'),
+        ice: t('全幅结冰', 'Ice across the road'),
+        avalanche: t('山顶雪崩', 'Summit avalanche'),
         dreamWall: label('第一次上墙'),
         dreamGap: label('断口选线') + ' · ' + two(e.value),
         dreamRoute: gap + dreamRoute(e.value < 0 ? 'left' : 'right'),
@@ -153,6 +161,9 @@ function seek(e: Event) {
         <div v-if="dream" class="dream-calls replay-calls">
           <DreamCalls :frame="dream" />
         </div>
+        <div v-else-if="hazard" class="replay-calls">
+          <HazardCall :warning="hazard" />
+        </div>
         <footer class="replay-controls">
           <div class="replay-readout">
             <span>
@@ -162,7 +173,10 @@ function seek(e: Event) {
                 <span class="replay-course">{{ label(tape.view.track.course.name) + ' · ' }}</span>
                 {{ two(tape.view.lap) }} · {{ dream.stage }}
               </template>
-              <template v-else>{{ label(tape.view.track.course.name) }}</template>
+              <template v-else>
+                {{ label(tape.view.track.course.name) }}
+                <span v-if="tape.view.storm">· {{ label('危险模式') }}</span>
+              </template>
               <em>{{ tape.start > 0 ? t('保留最近 ', 'Last ') + timeText(tape.end - tape.start, false) : '' }}</em>
             </span>
             <button v-if="moments.length" class="moment-open" @click="game.showMoments(true)">

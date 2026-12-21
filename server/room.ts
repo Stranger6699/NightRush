@@ -1,6 +1,7 @@
 import {
   carIds,
   defaultSetup,
+  sameSetup,
   type Action,
   type CarId,
   type Command,
@@ -28,7 +29,8 @@ export class Seat {
     readonly room: RaceRoom,
     readonly member: Member,
     readonly version: ClientVersion,
-    readonly aurora?: true
+    readonly aurora?: true,
+    readonly danger?: true
   ) {}
 }
 
@@ -79,11 +81,16 @@ export class RaceRoom {
     return this.seats.every(s => s.aurora)
   }
 
-  add(name: string, car: CarId, version: ClientVersion, aurora?: true): Seat | RoomError {
+  private get hasDanger() {
+    return this.seats.every(s => s.danger)
+  }
+
+  add(name: string, car: CarId, version: ClientVersion, aurora?: true, danger?: true): Seat | RoomError {
     if (this.phase !== 'waiting') return 'started'
     if (this.seats.length === 5) return 'full'
     if (this.seats.some(s => s.version.family !== version.family)) return 'incompatible'
     if (!aurora && this.setup.courseId === 'aurora') return 'incompatible'
+    if (!danger && this.setup.danger) return 'incompatible'
     const availableCars = this.commonCars(version)
     if (!availableCars.length) return 'incompatible'
     if (!availableCars.includes(car) || this.seats.some(s => !availableCars.includes(s.member.car)))
@@ -102,12 +109,15 @@ export class RaceRoom {
         ping: 0,
       },
       version,
-      aurora
+      aurora,
+      danger
     )
     // A new driver may narrow the shared catalog. Never forward a stale
     // suggestion to a legacy client, including after host migration.
-    if (!aurora)
-      for (const s of this.seats) if (s.member.preference?.courseId === 'aurora') delete s.member.preference
+    for (const s of this.seats) {
+      const pick = s.member.preference
+      if ((!aurora && pick?.courseId === 'aurora') || (!danger && pick?.danger)) delete s.member.preference
+    }
     this.seats.push(entry)
     return entry
   }
@@ -188,6 +198,7 @@ export class RaceRoom {
         members,
         availableCars: availableCars.length < carIds.length ? availableCars : undefined,
         aurora: this.hasAurora ? true : undefined,
+        danger: this.hasDanger ? true : undefined,
         raceId: this.raceId,
         greenAt: this.heat?.greenAt,
         returnAt: this.returnAt,
@@ -234,11 +245,11 @@ export class RaceRoom {
     } else {
       if (this.phase !== 'waiting') return 'phase'
       if ('setup' in action && action.setup?.courseId === 'aurora' && !this.hasAurora) return 'incompatible'
+      if ('setup' in action && action.setup?.danger && !this.hasDanger) return 'incompatible'
       switch (action.type) {
         case 'setSetup': {
           if (seat !== this.host) return 'forbidden'
-          const { courseId, mode, laps } = this.setup
-          if (courseId !== action.setup.courseId || mode !== action.setup.mode || laps !== action.setup.laps) {
+          if (!sameSetup(this.setup, action.setup)) {
             this.setup = action.setup
             this.setupVersion++
             for (const s of this.seats) s.member.ready = false

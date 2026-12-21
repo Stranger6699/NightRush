@@ -3,6 +3,8 @@ attribute vec4 params;
 uniform float uWeatherTime;
 uniform vec3 uLampColor;
 uniform float uTheme;
+uniform float uDanger;
+uniform sampler2D uVoltage;
 uniform vec3 uPrimary;
 uniform vec3 uSecondary;
 #ifdef DREAM_RIBBON
@@ -47,6 +49,13 @@ void main(){
     float power=tube?.143:uTheme==0.?.44:uTheme==2.?.32:.137;
     float falloff=(1.-smoothstep(28.,176.,distanceToEye))*smoothstep(.6,4.2,distanceToEye);
     extent=vec2(tube?3.59:3.27,tube?1.67:3.25);
+    if(uDanger>.5) {
+      int key=int(params.y);
+      float voltage=texelFetch(uVoltage,ivec2(key/4,0),0)[key%4];
+      color=tube?vec3(.58,.8,1.):vec3(.49,.75,1.37);
+      power=(tube?.22:.43)*voltage;
+      falloff*=1.-smoothstep(43.,137.,distanceToEye);
+    }
     vTint=vec4(color,power*falloff);
     vSteam=vec2(-1.);
   }

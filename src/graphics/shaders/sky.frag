@@ -82,11 +82,25 @@ void main() {
         ground=mix(ground,below,smoothstep(.015,.26,-d.y)*smoothstep(.0,.24,uGravity.y+1.));
       }
     }
+    if(uDanger>.5) ground*=passAmbient;
     gl_FragColor=vec4(ground,1.);
     return;
   }
   float sun=sat(dot(uSun,d));
   float glow=pow(sun,10.);
+  if(uDanger>.5) {
+    // A torn low cloud layer masks the moon and the bright lower curtains.
+    // The dark horizon is the same colour as the fog beyond the last pole.
+    vec2 drift=vec2(-.0028,.0009)*uWeatherTime;
+    float cloud=cloudField(cloudUV(d,.13)*vec2(.117,.163)+drift);
+    float cover=smoothstep(.29,.66,cloud+.075*uStorm);
+    vec3 sky=mix(horizon,uSky,1.-exp(-v*6.5));
+    sky+=vec3(.026,.038,.052)*cover*smoothstep(.01,.34,v);
+    sky+=northernLights(d)*(.24-.16*cover)*(1.-.29*uStorm);
+    sky+=vec3(.022,.031,.056)*glow*(1.-.73*cover);
+    gl_FragColor=vec4(sky*passAmbient,1.);
+    return;
+  }
   vec3 light=mix(vec3(.65,.78,1.),mix(vec3(1.,.81,.61),vec3(1.,.57,.245),bay),1.-night);
   vec3 middle=mix(uSky,mix(vec3(.395,.39,.665),vec3(.443,.241,.411),bay),1.-night);
   vec3 high=mix(uSky,vec3(.152,.238,.47),dawn*.88);

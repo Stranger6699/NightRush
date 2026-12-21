@@ -14,7 +14,13 @@ export default defineConfig({
     chunkSizeWarningLimit: 600,
     rollupOptions: {
       output: {
-        manualChunks: { three: ['three'], vue: ['vue'], icons: ['@lucide/vue'], simulation: ['src/game/race.ts'] },
+        manualChunks: {
+          three: ['three'],
+          vue: ['vue'],
+          icons: ['@lucide/vue'],
+          simulation: ['src/game/race.ts'],
+          audio: ['src/audio/index.ts'],
+        },
       },
     },
   },

@@ -12,6 +12,7 @@ import {
 } from '../src/game/catalog'
 import {
   bestFor,
+  bestEntry,
   defaultProfile,
   drivingCamera,
   finishEvent,
@@ -21,6 +22,7 @@ import {
   medals,
   personalGhost,
   profileKey,
+  recordKey,
   saveProfile,
   type LocalData,
 } from '../src/game/profile'
@@ -104,6 +106,44 @@ test('Aurora results survive a restart without creating archive, ghost or extra 
   assert.equal(medals(loaded)[0], 20)
   assert.equal(medals(loaded, true)[0], 11)
   assert.equal(loaded.stats.starts, 1)
+})
+
+test('danger has a separate Aurora PB but shares the course medal and never leaks onto other tracks', () => {
+  const disk = memory()
+  const profile = defaultProfile()
+  const setup = { course: 4, mode: 'race', difficulty: 1, laps: 1 } as const
+  const clear = { time: 152, value: 2, car: 1, medal: 2, date: 10 }
+  profile.records[recordKey(setup)] = clear
+  profile.event = { ...setup, danger: true }
+  const race = new Race(profile.event, profile.car)
+  while (!race.result && race.elapsed < 300) race.step(testDriver(race))
+  assert.ok(race.result)
+  const reward = finishEvent(profile, race.result, race.length, disk)
+  assert.ok(reward.saved && reward.record && !reward.prev)
+  const saved = loadProfile(false, disk)
+  assert.deepEqual(saved.event, profile.event)
+  assert.deepEqual(saved.records[recordKey(setup)], clear)
+  assert.equal(saved.records['4-race-1-1-danger'].time, race.result.total)
+  assert.deepEqual(bestEntry(saved, 4, 'race', { danger: false }), ['4-race-1-1', clear])
+  assert.deepEqual(bestEntry(saved, 4, 'race', { danger: true }), [
+    '4-race-1-1-danger',
+    saved.records['4-race-1-1-danger'],
+  ])
+  assert.equal(
+    medals(saved).reduce((a, b) => a + b),
+    21
+  )
+  assert.equal(medals(saved)[0], 20)
+  for (const key of ['0-race-1-1-danger', '4-time-danger', '4-race-1-1-danger-danger']) {
+    saved.records[key] = clear
+  }
+  saved.event.course = 1
+  assert.ok(saveProfile(saved, disk))
+  const other = loadProfile(false, disk)
+  assert.equal(other.event.danger, undefined)
+  assert.deepEqual(other.records, profile.records)
+  disk.setItem(profileKey, JSON.stringify({ ...saved, event: { ...setup, danger: 'true' } }))
+  assert.equal(loadProfile(false, disk).event.danger, undefined)
 })
 
 test('upgrading a three-car garage preserves the old slots and saves each new car separately', () => {

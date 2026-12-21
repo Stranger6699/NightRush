@@ -29,7 +29,7 @@ import {
 import { courses, cars, glows, isHoverBike, paints, stockPaint, type PaintJob } from '../game/catalog'
 import type { Vehicle } from '../game/vehicle'
 import { smooth } from '../game/math'
-import { carGeometry } from './body'
+import { carGeometry, emitters } from './body'
 import { poseBike } from './bikePose'
 import { profiles } from './carProfile'
 import { fallProgress, rivalBank } from './dreamFrame'
@@ -40,6 +40,7 @@ import { asphaltMap, carDecals, lightMap } from './textures'
 import meshVert from './shaders/mesh.vert?raw'
 import dreamRibbon from './shaders/dreamRibbon.glsl?raw'
 import atmosphere from './shaders/atmosphere.glsl?raw'
+import auroraBeam from './shaders/auroraBeam.glsl?raw'
 import carFrag from './shaders/car.frag?raw'
 import skyFrag from './shaders/sky.frag?raw'
 
@@ -49,6 +50,9 @@ const u = <T>(value: T) => new Uniform(value)
 export const wheelColors = ['#56576b', '#c9d1db', '#bd8853', '#272737']
 
 function shared() {
+  // A rival's own tyre contact plane can differ from the player's beam
+  // plane as the two vehicles cross a summit or approach a steep bend.
+  const roadPlane = u(new Vector4(0, 1, 0, 0))
   return {
     uTime: u(0),
     uWeatherTime: u(0),
@@ -64,11 +68,18 @@ function shared() {
     uDreamRoad: u(new Vector4()),
     uDreamRoof: u(0),
     uBlackout: u(0),
+    uDanger: u(0),
+    uPowerSeed: u(0),
+    uVoltage: u<DataTexture | null>(null),
+    uStorm: u(0),
+    uIcePatch: u(new Vector3()),
     uLampColor: u(new Color()),
     uHeadlights: u(new Vector4()),
+    uBeamMount: u(new Vector3()),
+    uBeamPlane: roadPlane,
     uGlassCity: u<CubeTexture | null>(null),
     uCurb: u<Texture | null>(null),
-    uPlane: u(new Vector4(0, 1, 0, 0)),
+    uPlane: roadPlane,
     uSky: u(new Color()),
     uHorizon: u(new Color()),
     uFog: u(new Color()),
@@ -175,8 +186,9 @@ export class World {
       if (water) water.visible = !!visible
     }
   }
-  setWeather(id: number, studio = false) {
+  setWeather(id: number, studio = false, danger = false) {
     const t = courses[id]
+    const storm = danger && !studio && t.id === 'aurora'
     this.theme = id
     const a = this.uniforms
     a.uTheme.value = id
@@ -189,13 +201,17 @@ export class World {
     a.uGravity.value.set(0, -1, 0)
     a.uDreamRoad.value.set(0, 0, 0, 0)
     a.uDreamRoof.value = a.uBlackout.value = 0
+    a.uDanger.value = Number(storm)
+    a.uPowerSeed.value = a.uStorm.value = 0
+    a.uIcePatch.value.set(0, 0, 0)
     this.lens.rainAxis.set(0, 0)
     a.uHeadlights.value.set(0, 0, 0, 0)
+    a.uBeamMount.value.fromArray(emitters[0].front)
     a.uLampColor.value = srgb(roadLamps[id].color)
     a.uPlane.value.set(0, 1, 0, 0)
-    a.uSky.value = srgb(t.sky)
-    a.uHorizon.value = srgb(t.horizon)
-    a.uFog.value = srgb(t.fog)
+    a.uSky.value = srgb(storm ? '#020719' : t.sky)
+    a.uHorizon.value = srgb(storm ? '#102137' : t.horizon)
+    a.uFog.value = srgb(storm ? '#0a182a' : t.fog)
     a.uPrimary.value = srgb(t.accent)
     a.uSecondary.value = srgb(t.secondary)
     if (id === 4) a.uSun.value.set(-0.18, 0.29, -1)
@@ -262,7 +278,7 @@ export class World {
 export function createMaterial(world: World, frag: string, uniforms: Record<string, Uniform> = {}) {
   return new ShaderMaterial({
     vertexShader: vert,
-    fragmentShader: atmosphere + frag,
+    fragmentShader: atmosphere + auroraBeam + frag,
     side: DoubleSide,
     uniforms: { ...world.uniforms, ...uniforms },
   })

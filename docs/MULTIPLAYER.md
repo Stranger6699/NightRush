@@ -6,6 +6,8 @@
 
 **源码新增赛道**　极光山口只在街头竞速中开放，单圈 12.00 公里。服务器和房间内所有车手都支持这条赛道时才可选择。若房主已选中极光山口，请先换回原四条赛道之一，再邀请旧版车手加入。
 
+房主可在「本场设置 → 极光山口」开启「危险模式」。切换后全员需要重新准备。所有车手共用同一场的故障灯光、冰面、落石和雪崩时序。每人可自行开启「减少动态效果」，不会改变抓地力或碰撞判定。若服务器或任一车手仅支持普通极光山口，危险模式开关会锁定。要邀请这样的车手，请先关闭危险模式并应用设置。
+
 **如何选服务器**　安装版直接创建的临时局域网房间要求联机规则一致。V1.2.5 和 V1.2.4 正式版都使用 `1.2.4-online.1`，原版 V1.2.4 服务器也只接受这套规则。若朋友使用不同的联机规则，请在内网或云端部署 V1.2.5 独立服务器，同房仅可选所有车手都支持的车型。
 
 ## 局域网开房
@@ -99,4 +101,6 @@ V1.2.5 独立服务器在同一端口接受以下三版规则，均使用协议 
 
 消息校验见 `src/net/protocol.ts`，版本清单见 `server/versions.ts`。服务端按 120 Hz 为每人推进独立模拟，输入缓冲 100 毫秒，20 Hz 下发车辆快照。玩家只上传操作，服务器计算分圈、用时与名次。客户端即时预测本车并根据服务器状态重演未确认输入。修改物理规则、车型、赛道、梦境布局时同步更新规则版本。在包含完整历史的 Git 仓库运行 `node scripts/check-online-compatibility.mjs`，对照历史客户端的模拟结果。只有经验证的兼容组合才加入清单。
 
-运行 `npm test` 检查协议、房间、超时、重连和各地图比赛。运行 `npm run smoke:online` 构建并用本机 Chrome 跑双客户端浏览器比赛。运行 `npm run smoke:online -- --aurora` 验证极光山口的选图限制和双客户端完赛。Windows x64 上运行 `npm run package:server` 生成带 Node 运行时、WinForms 启动器、网页与许可的独立 ZIP，需要 .NET Framework 4.x 编译器和随 Node 安装的 LICENSE 文件。可设置 PowerShell 环境变量 `$env:NIGHTRUSH_EDITION = 'online'` 将联机版打包目录切换到 `release/online/`，与已有正式版分开。原创代码按 MIT 授权，依赖许可见包内 licenses 目录。
+运行 `npm test` 检查协议、房间、超时、重连和各地图比赛。运行 `npm run smoke:online` 构建并用本机 Chrome 跑双客户端浏览器比赛。运行 `npm run smoke:online -- --aurora` 验证极光山口的选图限制和双客户端完赛，换成 `--danger` 验证危险模式。
+
+Windows x64 上运行 `npm run package:server` 生成带 Node 运行时、WinForms 启动器、网页与许可的独立 ZIP，需要 .NET Framework 4.x 编译器和随 Node 安装的 LICENSE 文件。可设置 PowerShell 环境变量 `$env:NIGHTRUSH_EDITION = 'online'` 将联机版打包目录切换到 `release/online/`，与已有正式版分开。原创代码按 MIT 授权，依赖许可见包内 licenses 目录。

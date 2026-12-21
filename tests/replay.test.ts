@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { angleDiff } from '../src/game/math'
+import { nearbyArc } from '../src/game/auroraPower'
+import { FinishDrive } from '../src/game/finish'
 import { Race, STEP } from '../src/game/race'
 import { RaceTape } from '../src/game/replay'
 import { idleInput } from '../src/game/vehicle'
@@ -38,6 +40,49 @@ test('the first pose is usable immediately and independent of a live time trial 
   assert.equal(copy.player.nitro, 72)
   assert.equal(tape.seek(NaN).elapsed, 0)
   assert.equal(source.history.length, 0)
+})
+
+test('Aurora replay seeks restore the storm, road warnings and original lighting without touching the race', () => {
+  const setup = { mode: 'race', course: 4, difficulty: 1, laps: 1, danger: true } as const
+  const race = new Race(setup, 0, undefined, { powerSeed: 52734 })
+  const tape = new RaceTape(race)
+  const alerts: number[] = []
+  race.onEvent = name => {
+    if (name === 'hazard') alerts.push(race.player.s)
+  }
+  const sample = (r: Race) => ({
+    warning: r.hazard?.kind,
+    side: r.hazard?.side,
+    arc: nearbyArc(r.track, r.player.s, r.elapsed, r.powerSeed),
+  })
+  const poses = new Map<number, ReturnType<typeof sample>>()
+  // Finish the last partial recording packet before seeking to the 20 s mark.
+  for (let tick = 0; tick < 20 * 120 + 5; tick++) {
+    race.step(testDriver(race))
+    tape.capture(race)
+    if (tick % 30 === 29) poses.set(race.elapsed, sample(race))
+  }
+  assert.ok([...poses.values()].some(f => f.warning === 'ice'))
+  assert.ok([...poses.values()].some(f => f.arc !== 0))
+  assert.ok(alerts.some(s => s >= 140 && s < 141))
+  assert.equal(alerts.filter(s => s < 478).length, 1)
+  const rocks = race.events.filter(e => e.type === 'rock')
+  assert.equal(rocks.length, 1)
+  assert.equal(tape.seek(rocks[0].time + STEP).hazard?.kind, 'rock')
+  assert.ok(tape.end >= 20)
+  assert.ok(tape.view.storm)
+  assert.equal(tape.view.powerSeed, race.powerSeed)
+  assert.equal(new FinishDrive(race).view.powerSeed, race.powerSeed)
+  const saved = race.captureDrive()
+  const alertCount = alerts.length
+  for (const [time, expected] of [...poses].reverse()) {
+    const pose = sample(tape.seek(time))
+    assert.equal(pose.warning, expected.warning)
+    assert.equal(pose.side, expected.side)
+    near(pose.arc, expected.arc, 0.005)
+  }
+  assert.deepEqual(race.captureDrive(), saved)
+  assert.equal(alerts.length, alertCount)
 })
 
 test('interpolates all six cars across the lap and yaw seams without reversing the wheels', () => {

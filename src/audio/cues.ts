@@ -179,6 +179,14 @@ export class Cues {
         if (grade === 3) this.pulse(f, f, 0.19, 0.13, 0.128, 'triangle')
         break
       }
+      case 'hazard': {
+        // A short falling pair, centred so it can't be mistaken for the
+        // directional pace note that may play on the same approach.
+        const f = 1174.66 * 2 ** (transpose[this.song] / 12)
+        this.pulse(f, f, 0.136, 0.117, 0, 'sine', 0.005, 0.02)
+        this.pulse(f * 0.75, f * 0.75, 0.177, 0.126, 0.1, 'sine', 0.006, 0.027)
+        break
+      }
       case 'warning': {
         const hz = value <= 2 ? 1175 : 784
         this.pulse(hz, hz, 0.25, 0.191, 0, 'triangle', 0.005, 0.06)

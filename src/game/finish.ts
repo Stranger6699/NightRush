@@ -12,7 +12,10 @@ export class FinishDrive {
   constructor(race: Race) {
     // Online opponents are still controlled by the server. Keep them out
     // of the local finish camera, and never spawn a replacement AI grid.
-    const view = (this.view = new Race({ ...race.setup }, race.player.model, undefined, { online: race.online }))
+    const view = (this.view = new Race({ ...race.setup }, race.player.model, undefined, {
+      online: race.online,
+      powerSeed: race.powerSeed,
+    }))
     view.elapsed = race.elapsed
     if (race.player.online) {
       view.player.online = { ...race.player.online }

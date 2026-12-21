@@ -8,6 +8,7 @@ import { createServer } from 'vite'
 
 const output = '.qa/covers'
 const guide = process.argv.includes('--dream-guide')
+const danger = process.argv.includes('--danger')
 const viewport = { width: 1920, height: 1080 }
 // Metres in the track's coordinates, roll in radians, field of view in degrees.
 const shots = [
@@ -16,6 +17,10 @@ const shots = [
   { at: 96, lane: -1.8, side: 1.33, back: 7.36, height: 1.45, aim: 2, roll: 0.014, fov: 47, pan: -6.7 },
   { at: 112, lane: -1.8, side: 0.9, back: 7.45, height: 1.45, aim: 1.89, roll: 0.012, fov: 47, pan: -6 },
   { at: 65.5, lane: 2.12, side: -0.71, back: 7.38, height: 1.51, aim: 2.24, roll: -0.018, fov: 51, pan: 2.97 },
+]
+// The same electrical fault as in play, frozen on the first discharge.
+const dangerShots = [
+  { ...shots[4], course: 4, at: 63, powerSeed: 5688, height: 1.34, aim: 2.08, back: 6.65, roll: -0.042 },
 ]
 // Final-lap landmarks for the route guide. Keep the two lane choices in
 // the driver's frame, and let the horizon frame the inverted bay bridge.
@@ -71,7 +76,7 @@ try {
   )
   await page.goto(server.resolvedUrls.local[0] + 'covers.html')
   const frames = await page.evaluate(
-    async ({ shots, guide }) => {
+    async ({ shots, guide, danger }) => {
       const { GameRenderer } = await import('/graphics/renderer.ts')
       const { defaultProfile } = await import('/game/profile.ts')
       const { Race } = await import('/game/race.ts')
@@ -98,10 +103,14 @@ try {
               mode: guide ? 'dream' : course < 2 || course === 4 ? 'race' : 'time',
               laps: guide ? 3 : 2,
               difficulty: 1,
+              danger,
             },
-            model
+            model,
+            undefined,
+            { powerSeed: shot.powerSeed }
           )
           const job = { ...profile.garage[model], paint: [0, 2, 5, 1, 0][course], glow: [1, 3, 3, 1, 4][course] }
+          if (danger) job.glow = 1
           await renderer.loadRace(race, job, async () => {})
           const t = race.track
           if (guide) race.lap = 3
@@ -147,7 +156,7 @@ try {
       }
       return frames
     },
-    { shots: guide ? guideShots : shots, guide }
+    { shots: danger ? dangerShots : guide ? guideShots : shots, guide, danger }
   )
   assert.deepEqual(errors, [])
   for (const frame of frames) {
@@ -160,7 +169,7 @@ try {
       'blank frame'
     )
     const name = (guide ? 'dream-guide-' : 'track-') + frame.course
-    const path = output + '/' + name + '.webp'
+    const path = output + '/' + name + (danger ? '-danger' : '') + '.webp'
     await writeFile(path, bytes)
     console.log(path, width, height, bytes.length)
   }

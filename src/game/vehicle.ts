@@ -1,5 +1,6 @@
 import { cars, isHoverBike } from './catalog'
-import { angleDiff, clamp, damp, mix, smooth, wrap, TAU } from './math'
+import { hazardAhead, iceAt } from './auroraDanger'
+import { angleDiff, clamp, damp, mix, mod, smooth, wrap, TAU } from './math'
 import type { Track } from './track'
 import { burstDuration, draftLine, dreamLines, racingLine, strategies, wakeStrength } from './strategy'
 
@@ -73,6 +74,7 @@ export type Trigger =
   | 'miss'
   | 'draft'
   | 'turn'
+  | 'hazard'
   | 'warning'
   | 'elimination'
   | 'pad'
@@ -90,6 +92,11 @@ export type Trigger =
   | 'dreamFall'
 export type Emit = (name: Trigger, value?: number) => void
 const ratios = [0.21, 0.35, 0.5, 0.66, 0.83, 1.1]
+// The assisted player and the route-following AI share traction limits.
+const iceDrive = (ice: number) => 1 - 0.22 * ice
+const iceBraking = (ice: number) => 1 - 0.46 * ice
+const iceGrip = (ice: number) => 1 - 0.43 * ice
+const iceResponse = (ice: number) => 1 - 0.56 * ice
 const paceLevels = [
   { pace: 0.828, duel: 0.89, corner: 58, launch: 1.91, duration: 1.2 },
   { pace: 0.928, duel: 1.02, corner: 60.5, launch: 1.27, duration: 1.72 },
@@ -169,11 +176,16 @@ export class Vehicle {
     const spec = this.spec
     return 'halfWidth' in spec ? spec.halfWidth : 1.03
   }
+  // Retain low-speed control when restarting on a frozen bend.
+  protected get ice() {
+    return this.storm ? iceAt(mod(this.s, this.track.length), this.offset) * smooth(4, 24, Math.abs(this.speed)) : 0
+  }
   constructor(
     readonly track: Track,
     public model: number,
     readonly id: number,
-    public name: string
+    public name: string,
+    protected readonly storm = false
   ) {}
 
   capturePose() {
@@ -254,6 +266,8 @@ export class Vehicle {
     const top = spec.top / 3.6
     const v = Math.abs(this.speed)
     const prev = this.speed
+    const ice = this.ice
+    const braking = iceBraking(ice)
     const pedal = clamp(input.brake) > 0.02 ? clamp(input.brake) : 0
     this.throttle = pedal ? 0 : clamp(input.gas)
     this.brake = Math.max(pedal, input.handbrake ? 0.8 : 0)
@@ -310,13 +324,17 @@ export class Vehicle {
     const drag = spec.thrust * 0.54 * (v / top) ** 2 + coast
     const grade = v > 1 ? 7.5 * Math.sin(road.pitch) * Math.cos(angle) : 0
     this.reverseHold = pedal && !input.gas && this.speed <= 0 ? this.reverseHold + dt : 0
-    if (stopping) this.speed = Math.sign(prev) * Math.max(0, v - (27 + drag) * dt)
+    if (stopping) this.speed = Math.sign(prev) * Math.max(0, v - (27 * braking + drag) * dt)
     else if (pedal && this.speed >= 0 && this.reverseHold < 0.28) {
-      this.speed = Math.max(0, v - (pedal * 31 + drag + grade) * dt)
+      this.speed = Math.max(0, v - (pedal * 31 * braking + drag + grade) * dt)
     } else {
       const traction = drifting ? 7.5 : this.drift * 4
       const acceleration =
-        gas * drive - pedal * 8 - Math.sign(prev) * (drag + traction) + (power ? spec.thrust * 1.35 : 0) - grade
+        gas * drive * iceDrive(ice) -
+        pedal * 8 -
+        Math.sign(prev) * (drag + traction) +
+        (power ? spec.thrust * 1.35 : 0) -
+        grade
       this.speed = clamp(prev + acceleration * dt, -13, top * 1.23)
       if (!power && this.speed > top) this.speed = Math.max(top, this.speed - 11 * dt)
       if (!gas && !pedal && Math.abs(this.speed) < 0.12) this.speed = 0
@@ -324,7 +342,7 @@ export class Vehicle {
 
     // Lateral acceleration falls with speed. Countersteering changes the path
     // before it straightens the body, making a held drift controllable.
-    const turnLimit = Math.min(v * 0.104, 1.39, (58 + 0.13 * v) / Math.max(v, 1)) * this.grip
+    const turnLimit = Math.min(v * 0.104, 1.39, (58 + 0.13 * v) / Math.max(v, 1)) * this.grip * iceGrip(ice)
     let yawRate = this.steering * turnLimit * (1 + this.drift * 0.34) * Math.sign(this.speed)
     const moving = smooth(2, 15, this.speed)
     const forward = Math.max(0, Math.cos(angle))
@@ -342,11 +360,11 @@ export class Vehicle {
     }
     const limit = turnLimit * (1.04 + this.drift * 0.38)
     this.yawRate = this.speed
-      ? damp(this.yawRate, clamp(yawRate, -limit, limit), this.drift > 0.45 ? 9 : 16, dt)
+      ? damp(this.yawRate, clamp(yawRate, -limit, limit), (this.drift > 0.45 ? 9 : 16) * iceResponse(ice), dt)
       : 0
     this.heading = wrap(this.heading + this.yawRate * dt, TAU)
-    const slip = this.steering * (0.046 + this.drift * 0.51 * spec.slide) * moving
-    this.slip = damp(this.slip, slip, hovering ? 8.25 : 6.5, dt)
+    const slip = this.steering * (0.046 + 0.16 * ice + this.drift * 0.51 * spec.slide) * moving
+    this.slip = damp(this.slip, slip, (hovering ? 8.25 : 6.5) * (1 - 0.4 * ice), dt)
     this.lean = damp(this.lean, this.yawRate * v * 0.0009, 8, dt)
     this.suspension = damp(this.suspension, clamp((this.speed - prev) / dt, -25, 20) * 0.0013, 6, dt)
     this.x += Math.sin(this.heading) * this.speed * dt
@@ -430,13 +448,13 @@ export class Vehicle {
     this.pitch = p.pitch
   }
 
-  bump(dx: number, dz: number) {
+  bump(dx: number, dz: number, slipRetention = 0.78) {
     const c = Math.cos(this.heading),
       s = Math.sin(this.heading)
     const yawKick = (dx * c + dz * s) / Math.max(20, Math.abs(this.speed))
     this.speed = clamp(this.speed + dx * s - dz * c, -13, (this.spec.top / 3.6) * 1.23)
     this.heading += clamp(yawKick, -0.097, 0.097)
-    this.slip *= 0.78
+    this.slip *= slipRetention
   }
 }
 
@@ -468,6 +486,7 @@ export class Rival extends Vehicle {
     const wake = this.style.name === 'VEX' ? draftLine(this, drivers) : undefined
     const line = wake ?? racingLine(this.style.name, this, home, curvature, difficulty)
     const approach = t.dream && dreamLines(this.style.name, this, t.dream, line)
+    const hazard = this.storm && hazardAhead(this, time)
     const apex = approach?.apex ?? line
     const lanes = approach?.lanes ?? [this.targetLane, apex, home, 0, -3.42, 3.42, -6.84, 6.84]
     const player = drivers[0]
@@ -477,6 +496,11 @@ export class Rival extends Vehicle {
     for (const lane of lanes) {
       let cost =
         Math.abs(lane - apex) + 0.31 * Math.abs(lane - this.offset) + 0.38 * Math.abs(lane - this.targetLane)
+      // Favour the clear side without forcing a lane change into traffic.
+      if (hazard && hazard.side) {
+        const clearance = hazard.kind === 'avalanche' ? 5.3 : 3
+        cost += Math.max(0, clearance + hazard.side * lane) * (hazard.kind === 'ice' ? 2.1 : 3.1)
+      }
       for (const other of drivers) {
         if (other === this || (t.dream && (other.rescueRemaining || other.finish))) continue
         const gap = t.trafficDelta(this.s, other.s)
@@ -519,6 +543,7 @@ export class Rival extends Vehicle {
     const broken = t.dream && this.s >= 2 * t.length
     const level = paceLevels[difficulty]
     const v = this.speed
+    const ice = this.ice
     const ahead = t.node(this.s + Math.max(v * 0.42, 8))
     const gap = drivers[0].s - this.s
     // In the standard pack, use more of the available grip when trailing.
@@ -535,7 +560,8 @@ export class Rival extends Vehicle {
     let desired = top
     for (let i = 0; i < v * 1.9 + 30; i += 12) {
       const k = Math.abs(t.node(this.s + i).curvature)
-      const speed = Math.sqrt((level.corner * pace * pace) / Math.max(k, 0.0001) + 2 * 18 * i)
+      const sheet = this.storm ? iceAt(mod(this.s + i, t.length), this.targetLane) : 0
+      const speed = Math.sqrt((level.corner * pace * pace * iceGrip(sheet)) / Math.max(k, 0.0001) + 2 * 18 * i)
       desired = Math.min(desired, speed)
     }
     this.passing -= dt
@@ -585,11 +611,16 @@ export class Rival extends Vehicle {
     this.throttle = v < desired ? 1 : 0
     this.speed += clamp(
       desired - v,
-      (reversing ? -8 : -22) * dt,
-      dt * this.spec.thrust * ((1.02 - 0.69 * (v / top) ** 2) * skill + (power ? 1.35 : 0))
+      (reversing ? -8 : -22) * dt * iceBraking(ice),
+      dt * this.spec.thrust * ((1.02 - 0.69 * (v / top) ** 2) * skill * iceDrive(ice) + (power ? 1.35 : 0))
     )
     this.speed = clamp(this.speed, -6, limit * 1.23)
-    this.laneSpeed = damp(this.laneSpeed, clamp((this.targetLane - this.offset) * 2.4, -6.1, 6.1), 5, dt)
+    this.laneSpeed = damp(
+      this.laneSpeed,
+      clamp((this.targetLane - this.offset) * 2.4, -6.1, 6.1) * iceGrip(ice),
+      5 * iceResponse(ice),
+      dt
+    )
     const prevYaw = this.heading
     const direction = this.speed < 0 ? -1 : 1
     this.gear = direction

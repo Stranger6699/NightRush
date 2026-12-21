@@ -8,7 +8,13 @@ export const RULES = '1.2.4-online.1'
 export const courseIds = courses.map(course => course.id)
 export const carIds = cars.map(car => car.code)
 export type CarId = (typeof carIds)[number]
-export type Setup = { courseId: (typeof courseIds)[number]; mode: 'race' | 'dream'; laps: 1 | 2 | 3 }
+// Each extension is independently negotiated. A build that knows the pass
+// but predates the storm can still race it in clear weather.
+type PassSupport = { aurora?: true; danger?: true }
+export type Setup = { courseId: (typeof courseIds)[number]; mode: 'race' | 'dream'; laps: 1 | 2 | 3; danger?: true }
+export function sameSetup(a: Setup, b: Setup) {
+  return a.courseId === b.courseId && a.mode === b.mode && a.laps === b.laps && a.danger === b.danger
+}
 export const defaultSetup: Setup = { courseId: 'night', mode: 'race', laps: 2 }
 export type Member = {
   playerId: string
@@ -41,7 +47,7 @@ export type Standing = {
   lapTimes: number[]
   rescues: number
 }
-export type Room = {
+export type Room = PassSupport & {
   code: string
   hostId: string
   setup: Setup
@@ -49,8 +55,6 @@ export type Room = {
   members: Member[]
   /** All seats must support each selectable car. Omitted for an unrestricted room. */
   availableCars?: CarId[]
-  /** The server and all seats opted into Aurora Pass, including any reserved seats. */
-  aurora?: true
   phase: 'waiting' | 'loading' | 'countdown' | 'racing' | 'results'
   raceId?: string
   greenAt?: number
@@ -59,9 +63,9 @@ export type Room = {
   cancelled?: string[]
 }
 export type Action =
-  | { type: 'create'; name: string; car: CarId; aurora?: true }
-  | { type: 'join'; code: string; name: string; car: CarId; aurora?: true }
-  | { type: 'resume'; token: string; aurora?: true }
+  | (PassSupport & { type: 'create'; name: string; car: CarId })
+  | (PassSupport & { type: 'join'; code: string; name: string; car: CarId })
+  | (PassSupport & { type: 'resume'; token: string })
   | { type: 'leave' }
   | { type: 'setPreference'; setup: Setup | null }
   | { type: 'setSetup'; setup: Setup; setupVersion: number }
@@ -89,7 +93,7 @@ export type ErrorCode =
   | 'phase'
   | 'busy'
 export type ServerMessage =
-  | { type: 'hello'; protocol: number; rules: string; name: string; now: number; aurora?: true }
+  | (PassSupport & { type: 'hello'; protocol: number; rules: string; name: string; now: number })
   | { type: 'pong'; sent: number; now: number }
   | { type: 'room'; room: Room; playerId: string; token?: string; requestId?: string }
   | { type: 'left'; requestId: string }
@@ -110,10 +114,17 @@ const name = (v: unknown, size = 24) =>
 const car = (v: unknown) => carIds.some(c => v === c)
 const carList = (v: unknown): v is CarId[] =>
   Array.isArray(v) && v.length > 0 && v.length <= carIds.length && v.every(car) && new Set(v).size === v.length
-export function isSetup(v: unknown, aurora = true): v is Setup {
-  if (!record(v) || !only(v, 'mode courseId laps') || (v.mode !== 'race' && v.mode !== 'dream')) return false
+function validPassSupport(v: Record<string, unknown>) {
+  return (
+    (v.aurora === undefined || v.aurora === true) &&
+    (v.danger === undefined || (v.aurora === true && v.danger === true))
+  )
+}
+export function isSetup(v: unknown, aurora = true, danger = aurora): v is Setup {
+  if (!record(v) || !only(v, 'mode courseId laps danger') || (v.mode !== 'race' && v.mode !== 'dream')) return false
   return (
     (aurora || v.courseId !== 'aurora') &&
+    (v.danger === undefined || (danger && v.danger === true && v.courseId === 'aurora')) &&
     (v.mode === 'race' ? int(v.laps, 1, 3) : v.laps === 3) &&
     coursesFor(v.mode).some(c => v.courseId === c.id)
   )
@@ -159,14 +170,14 @@ function validClient(m: unknown, setup?: Setup): m is ClientMessage {
   }
   if (!id(m.requestId)) return false
   const fields = (rest = '') => only(m, 'type requestId ' + rest)
-  if (m.aurora !== undefined && m.aurora !== true) return false
+  if (!validPassSupport(m)) return false
   switch (m.type) {
     case 'create':
-      return fields('name car aurora') && name(m.name) && car(m.car)
+      return fields('name car aurora danger') && name(m.name) && car(m.car)
     case 'join':
-      return fields('name car code aurora') && name(m.name) && car(m.car) && code(m.code)
+      return fields('name car code aurora danger') && name(m.name) && car(m.car) && code(m.code)
     case 'resume':
-      return fields('token aurora') && id(m.token)
+      return fields('token aurora danger') && id(m.token)
     case 'leave':
       return fields()
     case 'setPreference':
@@ -195,8 +206,8 @@ function validRoom(r: unknown, playerId: unknown) {
     !record(r) ||
     !code(r.code) ||
     !id(r.hostId) ||
-    (r.aurora !== undefined && r.aurora !== true) ||
-    !isSetup(r.setup, !!r.aurora) ||
+    !validPassSupport(r) ||
+    !isSetup(r.setup, !!r.aurora, !!r.danger) ||
     !int(r.setupVersion) ||
     !Array.isArray(r.members) ||
     r.members.length < 1 ||
@@ -208,7 +219,7 @@ function validRoom(r: unknown, playerId: unknown) {
         bool(m.online) &&
         bool(m.loaded) &&
         number(m.ping, 0, 60000) &&
-        (m.preference == null || isSetup(m.preference, !!r.aurora))
+        (m.preference == null || isSetup(m.preference, !!r.aurora, !!r.danger))
     )
   )
     return false
@@ -262,13 +273,7 @@ function validServer(m: unknown, setup?: Setup): m is ServerMessage {
   if (!record(m) || (m.requestId !== undefined && !id(m.requestId))) return false
   switch (m.type) {
     case 'hello':
-      return (
-        int(m.protocol) &&
-        name(m.rules, 64) &&
-        number(m.now) &&
-        name(m.name, 96) &&
-        (m.aurora === undefined || m.aurora === true)
-      )
+      return int(m.protocol) && name(m.rules, 64) && number(m.now) && name(m.name, 96) && validPassSupport(m)
     case 'pong':
       return number(m.now) && number(m.sent)
     case 'error':

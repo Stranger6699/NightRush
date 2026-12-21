@@ -1,5 +1,6 @@
 uniform float uTheme;
 uniform float uTunnel;
+uniform float uDanger;
 uniform float uWash;
 uniform vec3 uPrimary;
 uniform vec3 uSecondary;
@@ -84,6 +85,7 @@ vec3 trim(float kind,vec3 paint) {
   spec+=rim*edge*edge*.83;
   vec3 color=(diffuse+spec*gloss)*shade;
   color+=rim*(.012+.030*top+.031*edge+.017*uWash)*(1.-.55*uTunnel);
+  if(uDanger>.5) color*=vec3(.38,.43,.53);
   return color;
 }
 

@@ -24,6 +24,8 @@ The Pulse H1 uses two sets of harmonics for its low magnetic hum and rotor sound
 
 An opponent's direction, relative speed and distance determine stereo position, Doppler shift and volume respectively. `cues.ts` synthesizes sounds for menus, countdowns, turn warnings, slipstreams, driving techniques, knockout warnings, shifts, collisions and the finish.
 
+On Aurora Pass in Danger Mode, `storm.ts` uses race time and vehicle position to synthesize gusts, tires on ice, electrical arcs, bouncing rocks and avalanches. The wind fades inside tunnels. Electrical crackles come from the side of the failing lamp. **Reduce motion** disables both the arcs and the crackles. A short descending pair of notes in `cues.ts` warns of hazards in the centre of the stereo field, leaving the direction of corner calls clear.
+
 ## Rebuilding the soundtrack
 
 `score/arrangement.py` defines melodies, chords, sections and rhythms. `score/synth.py` synthesizes instruments and drums. `score/render.py` handles arrangement, spatial effects, mixing, mastering and encoding. All parts are generated locally without external samples.

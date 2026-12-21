@@ -12,7 +12,7 @@ import { useSession } from '../session'
 const props = defineProps<{ room: Room }>()
 const net = useSession().online
 const final = computed(() => props.room.phase === 'results')
-const cover = computed(() => trackCover(courseIds.indexOf(props.room.setup.courseId)))
+const cover = computed(() => trackCover(courseIds.indexOf(props.room.setup.courseId), props.room.setup.danger))
 const showLaps = ref(false)
 const fastest = computed(() =>
   Math.min(...(props.room.standings ?? []).flatMap(r => r.lapTimes).filter(n => n > 0))

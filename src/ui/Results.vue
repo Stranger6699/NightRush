@@ -91,7 +91,7 @@ const delta =
       <div class="result-caption">
         {{ label(track.name) }}
         <span>·</span>
-        {{ label(modes.find(m => m.id === mode)!.name) }}
+        {{ label(race.storm ? '危险模式' : modes.find(m => m.id === mode)!.name) }}
         <template v-if="isRace">
           <span>·</span>
           {{ label(difficultyNames[difficulty]) }}{{ race.elimination ? '' : ' ' + lapsText(laps) }}

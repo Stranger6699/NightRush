@@ -72,7 +72,7 @@ export class Lobby {
       let code = this.hosted?.code ?? randomRoomCode()
       while (this.rooms.has(code)) code = randomRoomCode()
       const room = new RaceRoom(code, now)
-      const owner = room.add(action.name, action.car, version, action.aurora)
+      const owner = room.add(action.name, action.car, version, action.aurora, action.danger)
       if (!(owner instanceof Seat)) return owner
       this.created = true
       this.rooms.set(code, room)
@@ -83,14 +83,16 @@ export class Lobby {
       const room = this.rooms.get(action.code)
       room?.advance(now)
       if (!room || room.empty) return 'notFound'
-      return room.add(action.name, action.car, version, action.aurora)
+      return room.add(action.name, action.car, version, action.aurora, action.danger)
     }
     for (const room of this.rooms.values()) {
       const seat = room.find(action.token)
       if (!seat) continue
       room.advance(now)
       if (seat.token === action.token)
-        return seat.version === version && seat.aurora === action.aurora ? seat : 'incompatible'
+        return seat.version === version && seat.aurora === action.aurora && seat.danger === action.danger
+          ? seat
+          : 'incompatible'
     }
     return 'expired'
   }
@@ -176,7 +178,8 @@ class Connection implements Peer {
       if (!version || (this.version && version !== this.version)) return this.error('incompatible')
       this.version = version
       this.timeout = now + 10_000
-      return this.send({ ...msg, name: this.lobby.name, now, aurora: version.rules === RULES ? true : undefined })
+      const pass = version.rules === RULES ? true : undefined
+      return this.send({ ...msg, name: this.lobby.name, now, aurora: pass, danger: pass })
     }
     if (!this.version) return this.error('incompatible')
     this.timeout = now + 10_000

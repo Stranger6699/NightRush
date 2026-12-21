@@ -1,5 +1,5 @@
 // Exercise the packaged WebView2 app without a test build or fixed debugging port.
-// Usage: node scripts/smoke-desktop.mjs [--exe path/to/NightRush.exe] [--lap] [--car=4] [--aurora]
+// Usage: node scripts/smoke-desktop.mjs [--exe path/to/NightRush.exe] [--lap] [--car=4] [--aurora | --danger]
 // Add --docs to --lap with a fresh profile to refresh the Windows screenshots.
 // Add --legacy-fixture .qa/path/to/synthetic-APPDATA to test migration.
 // Add --previous-exe path/to/V1.1/NightRush.exe to create a real isolated
@@ -20,6 +20,7 @@ const { values } = parseArgs({
     exe: { type: 'string' },
     lap: { type: 'boolean' },
     aurora: { type: 'boolean' },
+    danger: { type: 'boolean' },
     car: { type: 'string' },
     docs: { type: 'boolean' },
     'legacy-fixture': { type: 'string' },
@@ -416,15 +417,17 @@ async function race(page) {
   await click(page, '开始竞速')
   await click(page, '街头竞速')
   await click(page, '1 圈')
-  if (values.aurora) {
+  if (values.aurora || values.danger) {
     await click(page, '极光山口')
+    if (values.danger) await click(page, '危险模式')
     assert.match(await page.locator('.event-stats').innerText(), /12\.00 km/)
     await screenshot(page, 'aurora')
   }
   await click(page, '开始比赛')
   await visible(page, '.hud')
-  if (values.aurora) {
+  if (values.aurora || values.danger) {
     assert.equal((await readSave(page)).event.course, 4)
+    assert.equal(await page.locator('.hud.storm').count(), Number(!!values.danger))
     await visible(page, '.hud-map .elevation')
   }
   const digits = await page.locator('.speed').evaluate(el => ({

@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, type Vector3, type Vector4 } from 'three'
 import { angleDiff, clamp } from '../game/math'
 import type { Track } from '../game/track'
+import type { V } from './mesh'
 import { portalLight, wetRoad } from './weather'
 
 // Circuit fittings and their pools of light share one layout in track space.
@@ -12,9 +13,15 @@ export const roadLamps = [
   { color: 0xffd69b, height: 8.7 },
 ] as const
 export const lampOffset = 1.32
-export const lampStride = 16
-export const tunnelStride = 5
+export { lampStride, tunnelStride } from '../game/roadLighting'
 export const pierStride = 21
+
+// The road needs a pair of 2D offsets per vehicle. The player's lamps also
+// illuminate the 3D scenery and snow from that model's actual mounting height.
+export function mountCarLights(offsets: Vector4, front: V, rear: V, beam?: Vector3) {
+  offsets.set(front[0], front[2], rear[0], rear[2])
+  beam?.fromArray(front)
+}
 
 // A custom deck may split into two strips with the same longitudinal UVs.
 // Subdivide steep hairpins across the width so tires meet the road on both sides.

@@ -2,6 +2,10 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { GameAudio, songs } from '../src/audio'
+import { debrisSound } from '../src/audio/storm'
+import { rockAt, rockBounces, rockfalls, summitSlide } from '../src/game/auroraDanger'
+import { stormStrength } from '../src/game/auroraWeather'
+import { trackFor } from '../src/game/track'
 import { defaultSettings } from '../src/game/profile'
 import { Race } from '../src/game/race'
 
@@ -49,6 +53,25 @@ test('the finale starts on the last lap, last sector or final pair, and stays on
   assert.equal(survival.finalStage, false)
   survival.active.length = 2
   assert.equal(survival.finalStage, true)
+})
+
+test('storm sound follows shelter, rock position and the active summit slide', () => {
+  const track = trackFor(4)
+  for (const [start, end] of track.course.tunnels) {
+    const s = ((start + end) / 2) * track.length
+    assert.equal(stormStrength(track, s, 8), 0)
+    assert.equal(stormStrength(track, s + track.length, 3), 0)
+  }
+  assert.ok(stormStrength(track, 0, 3) > 0.3)
+  const { s, side } = rockfalls[0]
+  const rock = rockAt(rockfalls[0], rockfalls[0].phase + 2)!
+  const contact = rockfalls[0].phase + 2 - rock.age + rockBounces[0] + 0.001
+  const hit = debrisSound(s, contact)!
+  assert.equal(Math.sign(hit.pan), side)
+  assert.ok(hit.bass > 2 * debrisSound(s, contact + 0.6)!.bass)
+  assert.equal(debrisSound(s - 200, contact), undefined)
+  assert.equal(debrisSound(summitSlide.start, 0), undefined)
+  assert.ok(debrisSound(summitSlide.start, 10)!.bass > 0.5)
 })
 
 test('an unavailable audio device allows the full race lifecycle', () => {

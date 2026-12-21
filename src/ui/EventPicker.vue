@@ -43,6 +43,7 @@ import ElevationProfile from './ElevationProfile.vue'
 import Flag from './Flag.vue'
 import DrivingIcon from './DrivingIcon.vue'
 import DreamSurface from './DreamSurface.vue'
+import DangerSwitch from './DangerSwitch.vue'
 const game = useSession()
 const { profile: p } = game
 const config = p.event
@@ -52,7 +53,7 @@ const available = computed(() => coursesFor(config.mode))
 const mountain = computed(() => course.value.id === 'aurora')
 const mode = computed(() => modes.find(m => m.id === config.mode)!)
 const dream = computed(() => config.mode === 'dream')
-const cover = computed(() => trackCover(config.course))
+const cover = computed(() => trackCover(config.course, config.danger))
 const track = computed(() => trackFor(config.course, dream.value))
 const pads = computed(() => track.value.pads.map(({ s, offset }) => track.value.map(track.value.at(s, offset))))
 const raceDistance = computed(() => {
@@ -92,13 +93,18 @@ const goals = computed(() =>
 const medalLabels = computed(() => ['', t('铜牌', 'Bronze'), t('银牌', 'Silver'), t('金牌', 'Gold')])
 const medals = computed(() => available.value.map((_, i) => bestFor(p, i, config.mode)?.medal ?? 0))
 const weather = [CloudRain, Sunset, Factory, Sunrise, MountainSnow]
+function setDanger(enabled: boolean) {
+  if (enabled) config.danger = true
+  else delete config.danger
+  game.sound('change')
+}
 function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
   config[key] = val
   game.sound('change')
 }
 </script>
 <template>
-  <main class="page screen event-screen" :class="{ 'dream-event': dream }" data-page>
+  <main class="page screen event-screen" :class="{ 'dream-event': dream, 'danger-event': config.danger }" data-page>
     <div
       class="event-img"
       :data-course="config.course"
@@ -136,7 +142,11 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
             <div class="event-stats" :class="{ mountain }" :aria-live="dream ? 'polite' : undefined">
               <span>
                 <component :is="weather[config.course]" />
-                {{ label(dream ? course.name : course.label) }}
+                {{
+                  config.danger
+                    ? t('断电 · 暴雪', 'Blackout · Blizzard')
+                    : label(dream ? course.name : course.label)
+                }}
               </span>
               <span>
                 <Route />
@@ -194,20 +204,8 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
                 </div>
               </div>
             </div>
-            <p v-else aria-live="polite">
-              <span v-if="mountain" class="mountain-tip">
-                <span>
-                  {{
-                    t(
-                      `街头竞速专属 · 单圈爬升 ${track.climb} 米。`,
-                      `Circuit only · ${track.climb} m of climbing per lap.`
-                    )
-                  }}
-                </span>
-                <span>{{ t('坡顶收油，出弯再加速。', 'Lift at crests and power out of turns.') }}</span>
-              </span>
-              <span v-else>{{ label(dream ? course.dreamHint : mode.desc) }}</span>
-            </p>
+            <DangerSwitch v-else-if="mountain" :active="config.danger" @change="setDanger" />
+            <p v-else aria-live="polite">{{ label(dream ? course.dreamHint : mode.desc) }}</p>
           </div>
           <div v-if="competitive(config.mode)" class="race-options">
             <div class="event-option">
@@ -287,7 +285,7 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
             <span>
               <Medal v-if="pb?.medal" :class="'medal-' + pb.medal" :aria-label="medalLabels[pb.medal]" role="img" />
               <Trophy v-else />
-              {{ t('个人最佳', 'Personal Best') }}
+              {{ config.danger ? t('危险模式最佳', 'Danger Mode PB') : t('个人最佳', 'Personal Best') }}
             </span>
             <b>{{ pbText }}</b>
           </div>
@@ -304,6 +302,7 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
               </svg>
             </div>
             <ElevationProfile v-if="mountain" :track="track" />
+            <span v-if="mountain" class="pass-climb">{{ t('单圈爬升', 'Climb per lap') }} {{ track.climb }} m</span>
             <span>
               <Zap />
               {{ t('加速带', 'Boost pads') }} × {{ pads.length }}
@@ -324,7 +323,7 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
           :aria-pressed="config.course === i"
           @click="game.selectEvent(config.mode, i)"
         >
-          <img :src="trackCover(i)" alt="" draggable="false" />
+          <img :src="trackCover(i, config.danger)" alt="" draggable="false" />
           <i>
             <Check v-if="config.course === i" />
             {{ two(i + 1) }}
@@ -533,10 +532,15 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
   line-height: 1.45;
   text-wrap: balance;
 }
-.mountain-tip {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: 0.35em;
+.event-mode .danger-switch {
+  margin-block: var(--gap);
+}
+.danger-event {
+  --accent: var(--amber);
+}
+.danger-event .event-stats span:first-child,
+.danger-event .event-stats span:first-child svg {
+  color: var(--amber);
 }
 .rival-picker p strong {
   margin-right: 0.45em;
@@ -1040,6 +1044,14 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
     padding: 0;
     font-size: clamp(14px, 2cqw, 16px);
     color: #f3f7ff;
+  }
+  .event-mode .danger-switch {
+    grid-area: 1/2;
+    align-self: center;
+    margin: 0;
+    min-height: 44px;
+    gap: 6px;
+    padding: 3px 7px;
   }
   .event-mode p:lang(en),
   .dream-rules:lang(en) {

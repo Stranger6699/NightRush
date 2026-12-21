@@ -110,6 +110,33 @@ test('each route, lap count and dream course runs on the stock car without AI', 
   }
 })
 
+test('an Aurora storm stays in sync after recovery across ice, rockfall and the summit', () => {
+  const setup: Setup = { courseId: 'aurora', mode: 'race', laps: 1, danger: true }
+  const host = new Simulation(setup, 'R7')
+  const peer = new Simulation(setup, 'R7', 0xbeef)
+  assert.ok(host.race.storm && peer.race.storm)
+  assert.ok(!isSetup(setup, true, false))
+  assert.ok(isSetup(setup, true, true))
+  host.step(0)
+  const calls = new Set<string>()
+  for (let tick = 1; tick < 36000 && !host.race.player.finish; tick++) {
+    if (tick === 1 || tick % 421 === 0) peer.restore(wire(host.snapshot()))
+    const input = testDriver(host.race)
+    host.input(input, 1)
+    peer.input(input, 1)
+    host.step(tick)
+    peer.step(tick)
+    if (tick % 60) continue
+    assert.deepEqual(peer.snapshot(), host.snapshot())
+    assert.deepEqual(peer.race.hazard, host.race.hazard)
+    assert.ok(isSimulationState(wire(host.snapshot())))
+    if (host.race.hazard) calls.add(host.race.hazard.kind)
+  }
+  assert.ok(calls.has('ice') && calls.has('rock'))
+  assert.ok(host.race.player.finish > 0)
+  assert.equal(peer.race.player.finish, host.race.player.finish)
+})
+
 test('only multi-lap Aurora races accept inputs and recovery frames past the original limits', () => {
   const long: Setup = { courseId: 'aurora', mode: 'race', laps: 3 }
   const sim = new Simulation(long, 'R7')

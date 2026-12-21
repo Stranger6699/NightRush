@@ -4,6 +4,7 @@ import {
   coursesFor,
   dreamSetup,
   glows,
+  isDanger,
   modes,
   opponents,
   paints,
@@ -151,6 +152,7 @@ export function loadProfile(reduced = false, storage?: LocalData) {
   if (ev) {
     p.event.mode = modes.some(m => m.id === ev.mode) ? ev.mode : 'race'
     p.event.course = supportsMode(ev.course, p.event.mode) ? ev.course : 0
+    if (isDanger({ ...p.event, danger: ev.danger })) p.event.danger = true
     p.event.laps = numberIn(ev.laps, 1, p.event.mode === 'duel' ? 2 : 3, 2)
     if (ev.rival !== undefined || p.event.mode === 'duel')
       p.event.rival = numberIn(ev.rival, 1, opponents.length, 3)
@@ -200,11 +202,13 @@ function restoreRecords(data: unknown, archived: boolean) {
   const records: Record<string, Best> = {}
   if (!data || typeof data !== 'object') return records
   for (const [id, item] of Object.entries(data)) {
-    const match = /^(0|[1-9]\d*)-(time|drift|race-[0-2]-[1-3]|elimination-[0-2]|duel-[0-2]-[12]-[1-5])$/.exec(id)
+    const match =
+      /^(0|[1-9]\d*)-(time|drift|race-[0-2]-[1-3](-danger)?|elimination-[0-2]|duel-[0-2]-[12]-[1-5])$/.exec(id)
     if (!match) continue
     const course = Number(match[1])
     const mode = match[2].split('-')[0] as Mode
     if (!supportsMode(course, mode)) continue
+    if (match[3] && !isDanger({ course, mode, danger: true })) continue
     if (archived && (!standardCourses[course] || mode === 'elimination' || mode === 'duel')) continue
     if (!item || typeof item !== 'object') continue
     const info = item as Best
@@ -296,15 +300,29 @@ export function recordKey(event: EventSetup) {
   const difficulty = prefix + '-' + event.difficulty
   if (event.mode === 'elimination') return difficulty
   if (event.mode === 'duel') return difficulty + '-' + Math.min(2, event.laps) + '-' + (event.rival ?? 3)
-  return difficulty + '-' + event.laps
+  // Keep a PB per weather variant while counting one Circuit medal per track.
+  return difficulty + '-' + event.laps + (isDanger(event) ? '-danger' : '')
 }
-export function bestFor(p: Profile, course: number, mode: Mode, archived = false): Best | undefined {
+// The record browser needs the winning setup as well as the time. A medal
+// still uses the best finish across both weather variants of a circuit.
+export function bestEntry(
+  p: Profile,
+  course: number,
+  mode: Mode,
+  { archived = false, danger }: { archived?: boolean; danger?: boolean } = {}
+): [string, Best] | undefined {
   if (mode === 'dream' || !supportsMode(course, mode)) return
   const table = archived ? p.archive : p.records
-  if (!competitive(mode)) return table[course + '-' + mode]
-  const entries = Object.entries(table).filter(([k]) => k.startsWith(course + '-' + mode + '-'))
+  const key = course + '-' + mode
+  if (!competitive(mode)) return table[key] && [key, table[key]]
+  const entries = Object.entries(table).filter(
+    ([k]) => k.startsWith(key + '-') && (danger === undefined || k.endsWith('-danger') === danger)
+  )
   entries.sort(([ka, a], [kb, b]) => a.value - b.value || kb.localeCompare(ka))
-  return entries[0]?.[1]
+  return entries[0]
+}
+export function bestFor(p: Profile, course: number, mode: Mode, archived = false): Best | undefined {
+  return bestEntry(p, course, mode, { archived })?.[1]
 }
 export function medals(p: Profile, archived = false) {
   const count = [0, 0, 0, 0]

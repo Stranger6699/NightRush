@@ -31,6 +31,7 @@ vec3 env(vec3 r, float rough) {
   vec3 lights=pow(strips,vec3(1.6))*1.53;
   if(uStudio>.5) return mix(lights,city,.53) + vec3(.08,.11,.18)*max(0.,r.y);
   if(uLocalLight.z>0.) city=mix(city,textureCube(uCityNext,probeRay,rough*4.).rgb,uLocalLight.z);
+  if(uDanger>.5) return city*.83+passAmbient*(lights*.052+vec3(.012,.021,.043)*max(.0,r.y));
   // The road is deliberately excluded during capture to avoid feedback.
   // Tint downward-facing panels with the dark tarmac directly below them.
   city=mix(city,vec3(.079,.084,.12)+city*.12,1.-smoothstep(-.51,-.085,r.y));
@@ -171,6 +172,10 @@ void main(){
     direct+=mix(vec3(.82,.22,.42),uSecondary,.38)*r*.4;
     direct+=vec3(.41,.265,.16)*sunlight;
     direct*=1.-uLocalLight.w*.24;
+    if(uDanger>.5) {
+      float beam=auroraBeam(vWorld)*sat(dot(n.xz,-uHeadlights.zw));
+      direct=direct*vec3(.23,.27,.32)*passAmbient+beam*vec3(.71,.81,.94);
+    }
     float gleam=pow(sat(dot(refl,uSceneSun)),165.)+.15*pow(sat(dot(refl,uSceneSun)),32.);
     envLight+=vec3(1.56,.97,.51)*incident*gleam;
     if(uStudio<.5 && (type<6. || type==16. || type==17. || type==19.)) {
@@ -192,6 +197,7 @@ void main(){
       coat+=vec3(.115,.16,.242)*pow(f,5.);
       coat+=uStudio*vec3(.269,.024,.103)*pow(sat(dot(refl,normalize(vec3(.91,.23,-.3)))),13.);
       coat+=uStudio*vec3(.247,.036,.093)*pow(sat(dot(n,normalize(vec3(-.28,.09,.93)))),6.);
+      if(uDanger>.5) coat=mix(coat,(.31+.52*rim)*envLight,1.-.26*passAmbient);
       c=base+coat+glitter;
       float peak=max(c.r,max(c.g,c.b));
       float over=max(0.,peak-.58);
@@ -343,6 +349,9 @@ void main(){
   }
   if (uGhost>0.) {
     c=mix(c,vec3(.16,.91,1.6),.37+.45*rim);
+  }
+  if(uDanger>.5 && type!=1. && type!=28. && (type<6. || type>8.)) {
+    c*=.36*passAmbient+.39*auroraBeam(vWorld);
   }
   // Half alpha tags solid bodywork under the windscreen in the main pass.
   if(uDriverView>.5 && opacity==1.) opacity=.5;

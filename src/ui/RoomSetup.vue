@@ -24,11 +24,13 @@ import TrackMap from './TrackMap.vue'
 import ElevationProfile from './ElevationProfile.vue'
 import Flag from './Flag.vue'
 import DreamSurface from './DreamSurface.vue'
+import DangerSwitch from './DangerSwitch.vue'
 
 const props = defineProps<{
   setup: Setup
   disabled: boolean
   aurora?: boolean
+  danger?: boolean
   official?: Setup
   circuitLaps?: Setup['laps']
   suggestions?: { setup: Setup; names: string[] }[]
@@ -52,6 +54,7 @@ const changed = computed(() => props.official && !sameSetup(props.setup, props.o
 let lastShared =
   props.official && props.official.courseId !== 'aurora' ? props.official.courseId : defaultSetup.courseId
 let returnToAurora = false
+let returnToDanger = false
 let lastLaps = props.circuitLaps ?? (props.official?.mode === 'race' ? props.official.laps : defaultSetup.laps)
 watch(
   () => props.setup,
@@ -64,12 +67,21 @@ watch(
 function choose(pick: Setup) {
   if (props.disabled || sameSetup(pick, props.setup)) return
   returnToAurora = pick.mode === 'dream' && pick.courseId === lastShared && props.setup.courseId === 'aurora'
-  emit('change', { ...pick })
+  returnToDanger = returnToAurora && !!props.setup.danger
+  const next = { ...pick }
+  if (next.courseId !== 'aurora' || !props.danger) delete next.danger
+  emit('change', next)
 }
 function switchMode(mode: Setup['mode']) {
   if (mode === props.setup.mode) return
   if (mode === 'dream') choose({ mode, courseId: lastShared, laps: dreamLaps })
-  else choose({ mode, courseId: props.aurora && returnToAurora ? 'aurora' : props.setup.courseId, laps: lastLaps })
+  else
+    choose({
+      mode,
+      courseId: props.aurora && returnToAurora ? 'aurora' : props.setup.courseId,
+      laps: lastLaps,
+      danger: returnToDanger || undefined,
+    })
 }
 function restore() {
   if (!props.official) return
@@ -82,8 +94,8 @@ function restore() {
 <template>
   <div class="net-settings">
     <div class="setup-board">
-      <section class="setup-preview" aria-live="polite">
-        <img :src="trackCover(index)" alt="" draggable="false" />
+      <section class="setup-preview" :class="{ storm: setup.danger }" aria-live="polite">
+        <img :src="trackCover(index, setup.danger)" alt="" draggable="false" />
         <div class="setup-index" aria-hidden="true">
           <b>{{ two(index + 1) }}</b>
           / {{ two(tracks.length) }}
@@ -96,7 +108,7 @@ function restore() {
         <div class="setup-stats">
           <span>
             <component :is="weather[index]" aria-hidden="true" />
-            {{ label(course.label) }}
+            {{ setup.danger ? t('断电 · 暴雪', 'Blackout · Blizzard') : label(course.label) }}
           </span>
           <span>
             <Route aria-hidden="true" />
@@ -120,7 +132,7 @@ function restore() {
           :data-default="setup.courseId === id || undefined"
           @click="choose({ ...setup, courseId: id })"
         >
-          <img :src="trackCover(i)" alt="" draggable="false" />
+          <img :src="trackCover(i, setup.danger)" alt="" draggable="false" />
           <i>
             <Check v-if="setup.courseId === id" />
             {{ two(i + 1) }}
@@ -182,6 +194,13 @@ function restore() {
             </div>
           </div>
           <p v-if="setup.mode === 'dream'" class="net-dream-hint">{{ label(course.dreamHint) }}</p>
+          <DangerSwitch
+            v-else-if="course.id === 'aurora'"
+            :active="setup.danger"
+            :disabled="disabled"
+            :unavailable="!danger"
+            @change="choose({ ...setup, danger: $event || undefined })"
+          />
           <p v-else-if="!aurora" class="setup-hint">
             <LockKeyhole />
             {{
@@ -236,6 +255,9 @@ function restore() {
 }
 .net-settings .setup-board button:focus {
   outline-offset: 1px;
+}
+.setup-preview.storm .setup-stats span:first-child {
+  color: var(--amber);
 }
 .setup-board {
   --space: clamp(8px, 2.1cqh, 24px);

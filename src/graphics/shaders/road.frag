@@ -21,6 +21,9 @@ uniform vec4 uLamps[6];
 uniform vec4 uShadows[6];
 uniform vec2 uPads[PAD_COUNT];
 uniform int uCount;
+#ifdef POWER_FAILURE
+uniform sampler2D uVoltage;
+#endif
 
 float line(float value,float center,float halfW) {
   float aa=clamp(fwidth(value)*.61,.001,.4);
@@ -73,11 +76,33 @@ float poleDistance(float s,float first){
   float nearest=clamp(s-repeatAt(s-first,spacing),first,last);
   return min(abs(s-nearest),uLength-max(last-s,s-first));
 }
+#ifdef POWER_FAILURE
+// Resolve the physical pole, including the short last span of this closed
+// lap. The two staggered rows share R while G/B carry the two tunnel banks.
+float poweredPole(float s,float first){
+  float spacing=uStreetLayout.x;
+  float last=first+spacing*floor((uLength-first-.01)/spacing);
+  float nearest=clamp(s-repeatAt(s-first,spacing),first,last);
+  if(uLength+s-last<abs(s-nearest)) nearest=last;
+  if(uLength+first-s<abs(s-nearest)) nearest=first;
+  return texelFetch(uVoltage,ivec2(int(nearest*2./spacing+.5),0),0).r;
+}
+#endif
 vec3 streetLight(float cover,float daylight){
   float x=vUV.x,s=vUV.y;
   float left=poleDistance(s,uStreetLayout.x*.5);
   float right=poleDistance(s,0.);
   vec2 size=uPole.a*vec2(.85,1.04);
+#ifdef POWER_FAILURE
+  float pool=hotspot(vec2(x+uStreetLayout.z,left),size)*poweredPole(s,uStreetLayout.x*.5);
+  pool+=hotspot(vec2(x-uStreetLayout.z,right),size)*poweredPole(s,0.);
+  if(cover<=.0) return uPole.rgb*.19*pool;
+  float bay=repeatAt(s,uStreetLayout.y);
+  vec2 voltage=texelFetch(uVoltage,ivec2(int((s-bay)/uStreetLayout.y+.5),0),0).gb;
+  float tubes=hotspot(vec2(x+4.18,bay),vec2(4.8,3.75))*voltage.x;
+  tubes+=hotspot(vec2(x-4.18,bay),vec2(4.8,3.75))*voltage.y;
+  return mix(uPole.rgb*.19*pool,vec3(.079,.135,.167)*tubes,cover);
+#else
   float pools=hotspot(vec2(x+uStreetLayout.z,left),size)+hotspot(vec2(x-uStreetLayout.z,right),size);
   vec3 exterior=uPole.rgb*pools*mix(.13,.052,daylight);
   float bay=repeatAt(s,uStreetLayout.y);
@@ -86,6 +111,7 @@ vec3 streetLight(float cover,float daylight){
   vec3 tint=uTheme==0.?uSecondary:uPrimary;
   vec3 interior=(vec3(.043,.042,.057)+tint*.085)*lamps+vec3(.036,.055,.069)*strips;
   return mix(exterior,interior,cover);
+#endif
 }
 
 // A swept box has two more sides perpendicular to the sun's ground ray.
@@ -172,6 +198,9 @@ void main(){
       // Wind carries powder up to the shoulder line on the high passes.
       // The racing surface and both tunnel interiors stay dry.
       float high=smoothstep(65.,158.,vWorld.y+19.*(a.r-.5))*(1.-cover);
+#ifdef POWER_FAILURE
+      high=max(high,.66*(1.-cover));
+#endif
       float snow=high*(1.-smoothstep(.03,.36,edge-.75*(b.r-.35)-.24*grain));
       albedo=mix(vec3(.087,.115,.156),vec3(.45,.62,.76),snow);
       albedo+=high*vec3(.015,.018,.024);
@@ -229,6 +258,12 @@ void main(){
       equipment=max(equipment,frame);
     }
     tar=max(.065,tar);
+#ifdef POWER_FAILURE
+    paint+=studs;
+    float markerDist=abs(repeatAt(s,2.*uMarkerSpacing));
+    float marker=hotspot(vec2(edge-.27,markerDist),vec2(1.36,1.47));
+    radiation=vec3(.181,.078,.018)*marker;
+#else
     float neon=exp(-max(.0,edge)*.61)*(.58+.52*a.r);
     vec3 rail=mix(uPrimary,uSecondary,step(.0,x));
     radiation+=rail*neon*.246;
@@ -237,6 +272,7 @@ void main(){
     float markerDist=min(abs(repeatAt(s,uMarkerSpacing)),uLength-s);
     float marker=hotspot(vec2(edge-.54,markerDist),vec2(.91,.88));
     radiation+=vec3(.084,.068,.042)*marker*(1.-.62*daylight)*detail;
+#endif
     tar*=.68+.32*smoothstep(.0,.29,edge);
     radiation+=streetLight(cover,daylight);
     // Pads are ordered along the lap. Even on long routes only one can
@@ -258,6 +294,9 @@ void main(){
         float fringe=stripe(abs(p.x)-2.84,.066,px.x)*stripe(p.y,5.6,px.y);
         float tick=dash(p.y,.8,.24,px.y)*stripe(abs(p.x)-2.635,.067,px.x)*plate;
         radiation+=vec3(.04,.9,1.24)*((1.+.27*sin(p.y*1.6-uWeatherTime*9.))*arrow+fringe+tick*.52+hotspot(p,vec2(2.6,5.))*.125);
+#ifdef POWER_FAILURE
+        radiation*=.49;
+#endif
         break;
       }
     }
@@ -343,6 +382,11 @@ void main(){
 #endif
     }
   }
+#ifdef POWER_FAILURE
+  vec3 iceReflection=reflection;
+  reflection*=uReflected>.0?.31:.31*passAmbient;
+  float headlights=0.;
+#endif
   if(studio) reflection*=mix(.25,.81,wet)*(.72+.26*fresnel)*(.78+grain*.61);
   else reflection*=(.073+.101*fresnel+.067*cover+wet*(.42+.28*fresnel))*(.91+grain*.67)*(1.-.81*equipment)*(1.-.51*daylight);
 #ifdef DREAM_ROAD
@@ -369,7 +413,11 @@ void main(){
     if(i>=uCount) break;
     vec4 car=uCars[i];vec2 delta=q-car.xy;
     float visible=uMotion[i].y;
+#ifdef POWER_FAILURE
+    if(dot(delta,delta)>(i==0?6500.:1850.) || visible<=.0)continue;
+#else
     if(dot(delta,delta)>970. || visible<=.0)continue;
+#endif
     vec2 t=vec2(dot(delta,car.zw),dot(delta,vec2(-car.w,car.z)));
     vec4 axle=uAxles[i];
     bool hovering=axle.y==0.;
@@ -404,6 +452,11 @@ void main(){
     radiation+=vec3(.14,.65,1.)*hotspot(local-uMotion[i].zw-vec2(0.,.71),vec2(.62,2.54))*uMotion[i].x*.67*visible;
     float z=-local.y;
     float range=z+lamps.y;
+#ifdef POWER_FAILURE
+    float beam=auroraCone(local.x,range,lamps.x)*visible;
+    if(i>0) beam*=.52*(1.-smoothstep(17.,39.,range));
+    headlights+=beam*(1.-min(.87,.68*headlights));
+#else
     float beam=hotspot(vec2(local.x-lamps.x,range-2.76),vec2(.94+max(.0,z)*.22,6.2));
     if(!studio){
       float farLobe=hotspot(vec2(local.x-lamps.x,range-9.),vec2(1.46+max(0.,range)*.17,8.61));
@@ -411,7 +464,12 @@ void main(){
     }
     float light=beam*smoothstep(-.4,1.22,range);
     radiation+=vec3(.575,.768,1.)*light*(.38+.49*markings+.42*grain)*visible;
+#endif
   }
+#ifdef POWER_FAILURE
+  diffuse*=vec3(.112,.147,.197)*passAmbient+vec3(1.37,1.39,1.41)*headlights;
+  radiation+=vec3(.097,.138,.174)*headlights*(.9+.48*grain);
+#endif
   if(daylight>0.){
     vec3 sunTint=uTheme==1.?vec3(1.,.69,.42):vec3(1.,.83,.94);
     float glint=pow(sat(dot(reflect(-eye,normal),uSceneSun)),57.);
@@ -427,6 +485,9 @@ void main(){
     vec3 guide=dreamGuide(vUV,px,dist,signPad.y);
     color=color*(1.-.69*sat(guide.g+guide.r))+guide*(.92+grain*.21);
   }
+#endif
+#ifdef POWER_FAILURE
+  color=auroraIce(color,vWorld,vUV,headlights,iceReflection);
 #endif
   color*=.31+.69*occlusion;
   color*=tyreShade;

@@ -1,15 +1,17 @@
 import type { RoadPoint, Track } from '../game/track'
 import { TAU } from '../game/math'
+import { fixtureKey } from '../game/auroraPower'
 import type { Batch, Surface } from './mesh'
 import { tunnelStride } from './roadSurface'
 import { tubeLight } from './routeLighting'
 import { passUV, signalUV } from './signs'
 import { place } from './trackside'
+import { wireLamp } from './auroraGrid'
 
 const steel: Surface = [0x596278, 15]
 const black = 0x111524
 const cool: Surface = [0xc4eeff, 2, 1.69]
-const emergency: Surface = [0x3cffa7, 2, 1.69]
+const emergency: Surface = [0x3cffa7, 20, 1.69]
 
 // The fan is built along the road tangent. A dark recessed grille and two
 // steel collars leave a readable intake even from a shallow driving angle.
@@ -108,7 +110,7 @@ function portal(b: Batch, t: Track, i: number, face: number, accent: number) {
   }
 }
 
-export function tubeSection(b: Batch, t: Track, i: number, primary: number, secondary: number) {
+export function tubeSection(b: Batch, t: Track, i: number, primary: number, secondary: number, danger = false) {
   const p = t.nodes[i]
   const q = t.nodes[(i + 1) % t.count]
   const half = t.half + 1.53
@@ -125,8 +127,16 @@ export function tubeSection(b: Batch, t: Track, i: number, primary: number, seco
       roof ? x1 : h1,
     ])
   }
-  if (!t.inTunnel((i - 0.5) * t.step)) portal(b, t, i, 1, accent)
-  if (!t.inTunnel((i + 1.5) * t.step)) portal(b, t, i + 1, -1, accent)
+  if (!t.inTunnel((i - 0.5) * t.step)) {
+    const start = b.count
+    portal(b, t, i, 1, accent)
+    if (danger) wireLamp(b, start, fixtureKey(i + tunnelStride - 1, 1, true))
+  }
+  if (!t.inTunnel((i + 1.5) * t.step)) {
+    const start = b.count
+    portal(b, t, i + 1, -1, accent)
+    if (danger) wireLamp(b, start, fixtureKey(i, -1, true))
+  }
   const arch: Surface = [accent, 2, 1.29]
   const faceColor = t.index === 2 ? 0x98988e : t.index === 3 ? 0xaba6bf : 0x85829e
   ribbon(-half + 3.29, 8.76, half - 3.29, 8.76, [0x626578, 19], true)
@@ -137,6 +147,7 @@ export function tubeSection(b: Batch, t: Track, i: number, primary: number, seco
     ribbon(d * (half - 1.14), 7.06, d * (half - 3.29), 8.76, [0x737785, 18])
     // Service trunking, cable trays and the linear lights below the haunch.
     ribbon(d * (half - 0.092), 4.86, d * (half - 0.092), 5.17, steel)
+    const first = b.count
     ribbon(d * (half - 0.05), 4.68, d * (half - 0.05), 4.745, [secondary, 2, 1.18])
     ribbon(d * (half - 3.42), 8.58, d * (half - 3.99), 8.58, black)
     if (bay !== 0) ribbon(d * (half - 3.57), 8.548, d * (half - 3.84), 8.548, cool)
@@ -153,14 +164,25 @@ export function tubeSection(b: Batch, t: Track, i: number, primary: number, seco
       b.box(...pt(tubeLight.offset, tubeLight.height + 0.093), 4.81, 0.146, 0.337, black, p.yaw)
       b.box(...pt(tubeLight.offset, tubeLight.height), 4.56, 0.054, 0.21, arch, p.yaw)
     }
+    if (danger) wireLamp(b, first, fixtureKey(i, d, true))
   }
 }
 
-export function tubeFixtures(b: Batch, t: Track, i: number) {
+export function tubeFixtures(b: Batch, t: Track, i: number, danger = false) {
   const p = t.nodes[i]
-  for (const d of [-1, 1]) if (i % (tunnelStride * 6) === (d === 1 ? 2 : 17)) serviceDoor(b, p, d, t.half + 1.53)
+  for (const d of [-1, 1]) {
+    if (i % (tunnelStride * 6) !== (d === 1 ? 2 : 17)) continue
+    const first = b.count
+    serviceDoor(b, p, d, t.half + 1.53)
+    if (danger) wireLamp(b, first, fixtureKey(i, d, true))
+  }
   if (i % (tunnelStride * 8) === 12) {
     const nearGate = Math.abs(t.delta(i * t.step, (Math.round((3 * i) / t.count) * t.length) / 3)) < 9
-    if (!nearGate) for (const d of [-1, 1]) jetFan(b, p, d * 2.72)
+    if (!nearGate)
+      for (const d of [-1, 1]) {
+        const first = b.count
+        jetFan(b, p, d * 2.72)
+        if (danger) wireLamp(b, first, fixtureKey(i, d, true))
+      }
   }
 }

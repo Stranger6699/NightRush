@@ -65,3 +65,31 @@ test('scrubbing to a replay time restores the same lens and composition', () => 
   assert.notDeepEqual(shot(7.2), a)
   assert.deepEqual(shot(21.43), a)
 })
+
+test('Aurora auto shots face downhill hazards across laps and keep the manual camera available', () => {
+  const race = new Race({ mode: 'race', course: 4, laps: 2, difficulty: 1, danger: true }, 0)
+  const camera = new PerspectiveCamera(51, 1, 0.06, 1500)
+  const forward = new Vector3()
+  for (const aspect of [16 / 9, 390 / 844]) {
+    camera.aspect = aspect
+    for (const at of [812, 1790, 7604]) {
+      for (const lap of [0, 1]) {
+        const s = lap * race.track.length + at
+        race.player.place(s - 32, 0)
+        race.player.speed = 75
+        const projected = (mode: number, reduced: boolean) => {
+          positionReplayCamera(camera, race, mode, 2, reduced)
+          camera.updateProjectionMatrix()
+          camera.updateMatrixWorld()
+          const target = race.track.at(s)
+          return forward.set(target.x, target.y + 1.2, target.z).project(camera)
+        }
+        for (const reduced of [false, true]) {
+          const v = projected(0, reduced)
+          assert.ok(Math.abs(v.x) < 0.91 && Math.abs(v.y) < 0.79 && Math.abs(v.z) < 1)
+        }
+        assert.ok(projected(2, false).z > 1)
+      }
+    }
+  }
+})

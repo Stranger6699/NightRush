@@ -44,9 +44,11 @@ export class Batch {
     for (let i = 3 * start; i < this.pos.length; i++) this.pos[i] *= scale
   }
 
-  // Untextured moving parts can store a constant hinge point in the UVs.
-  setUVFrom(start: number, u: number, v: number) {
+  // Untextured parts can store a constant hinge point or lamp address.
+  // Limit a write by surface type when a batch also contains textured faces.
+  setUVFrom(start: number, u: number, v: number, type?: number) {
     for (let i = 2 * start; i < this.uv.length; i += 2) {
+      if (type !== undefined && this.surface[2 * i + 3] !== type) continue
       this.uv[i] = u
       this.uv[i + 1] = v
     }

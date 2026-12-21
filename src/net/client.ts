@@ -19,14 +19,12 @@ import {
   type ErrorCode,
 } from './protocol'
 
-export function sameSetup(a: Setup, b: Setup) {
-  return a.courseId === b.courseId && a.mode === b.mode && a.laps === b.laps
-}
+export { sameSetup } from './protocol'
 
 export function describe(setup: Setup) {
   return [
     label(courses[courseIds.indexOf(setup.courseId)].name),
-    label(setup.mode === 'dream' ? '梦境赛车' : '街头竞速'),
+    label(setup.danger ? '危险模式' : setup.mode === 'dream' ? '梦境赛车' : '街头竞速'),
     lapsText(setup.laps),
   ].join(' · ')
 }
@@ -100,6 +98,7 @@ export class OnlineClient {
   private timer = 0
   private token = ''
   private aurora?: true
+  private danger?: true
   private retryUntil = 0
   private request = 0
   private offset = 0
@@ -216,6 +215,7 @@ export class OnlineClient {
     this.socket?.close()
     this.socket = undefined
     this.aurora = undefined
+    this.danger = undefined
     this.current = this.queued = undefined
     Object.assign(this.state, { pending: false, busy: false, connected: false, draft: undefined })
   }
@@ -383,6 +383,7 @@ export class OnlineClient {
           }
           hello = true
           this.aurora = m.aurora
+          this.danger = m.danger
           s.server = m.name
           // Back-to-back probes avoid three WebView round trips on low-frame-rate devices.
           for (let sample = 0; sample < 3; sample++) ping()
@@ -506,7 +507,7 @@ export class OnlineClient {
     // Servers predating Aurora Pass reject extra request fields. Wait for
     // their greeting before advertising support on a seat request.
     if (this.aurora && (action.type === 'create' || action.type === 'join' || action.type === 'resume'))
-      action = { ...action, aurora: true }
+      action = { ...action, aurora: true, danger: this.danger }
     this.current = action
     this.state.pending = true
     this.send({ ...action, requestId: String(++this.request) })

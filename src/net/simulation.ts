@@ -25,12 +25,15 @@ export class Simulation {
   private pressed = false
   private miss = Miss.None
 
-  constructor(setup: Setup, carId: CarId) {
+  constructor(setup: Setup, carId: CarId, powerSeed = 0) {
     const course = courses.findIndex(track => track.id === setup.courseId)
     const model = cars.findIndex(car => car.code === carId)
-    this.race = new Race({ course, mode: setup.mode, laps: setup.laps, difficulty: 1 }, model, undefined, {
-      online: true,
-    })
+    this.race = new Race(
+      { course, mode: setup.mode, laps: setup.laps, difficulty: 1, ...(setup.danger && { danger: true }) },
+      model,
+      undefined,
+      { online: true, powerSeed }
+    )
   }
 
   get signal(): 'wait' | 'press' | 'held' | 'normal' {

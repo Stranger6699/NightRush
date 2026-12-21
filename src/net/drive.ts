@@ -22,7 +22,9 @@ export class OnlineDrive {
   ) {
     this.id = room.raceId!
     this.tickLimit = raceLimits(room.setup).ticks
-    this.prediction = new Prediction(room.setup, room.members, net.state.playerId)
+    // Use the server's race UUID to give every driver the same failing lamps, even after reconnecting.
+    const powerSeed = parseInt(this.id.slice(0, 4), 16) || 0
+    this.prediction = new Prediction(room.setup, room.members, net.state.playerId, powerSeed)
   }
   get race() {
     return this.prediction.race

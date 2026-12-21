@@ -4,7 +4,7 @@
 
 极夜狂飙是一款 3D 街头赛车游戏。可以离线挑战 AI 和自己的最佳纪录，也可以和朋友一起比赛，最多五人同场。
 
-**源码新增「[极光山口](public/covers/track-4.webp)」**　进入「开始竞速 → 街头竞速」选择 05 号赛道，单圈 12.00 公里。下方 V1.2.5 下载包仍为原四条赛道。
+**源码新增「[极光山口](public/covers/track-4.webp)」**　进入「开始竞速 → 街头竞速」选择 05 号赛道，单圈 12.00 公里。选中后可开启「[危险模式](public/covers/track-4-danger.webp)」，在停电的山路上穿越暴风雪。下方 V1.2.5 下载包仍为原四条赛道。
 
 **[下载 Windows x64 免安装版](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-Windows-x64.zip)**　·　**[下载 Android 安装包](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-1.2.5-android.apk)**　·　[正式版说明、源码与校验文件](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.5)
 
@@ -133,6 +133,10 @@
 
 **极光山口**　单圈累计爬升约 393 米，最高处与最低处相差约 198 米。沿途有两段隧道和 19 条加速带，4 公里和 8 公里处分段计时。经过山顶观测站后是连续下坡，提前刹车，留好出弯加速的空间。单机和[好友联机](docs/MULTIPLAYER.md)的街头竞速都可选这条赛道，巡回锦标赛仍为原四站。
 
+**危险模式**　默认关闭。电网故障时，路灯会间歇闪烁并放电，隧道灯和山间建筑也会断电。跟着车灯和琥珀色应急灯认路。开启「游戏设置 → 显示与画面 → 减少动态效果」可关闭故障闪烁、电弧和迎面飞雪，路面危险仍然生效。
+
+听到两声短音时，查看上方的距离和避让方向。每圈有 12 段冰面和 11 处可能发生落石的斜坡。遇到整幅结冰要提前减速、轻打方向。山顶偶有雪崩，靠右绕过深雪。普通和危险模式分别保留个人纪录，共用赛道奖牌。可从「赛事回放 → 关键时刻」回看落石、整幅结冰和山顶雪崩。
+
 **计时挑战**　单圈计时，追赶自己的最佳幽灵车。刷新纪录后可在下一场看到对比时间。绿字表示领先。有赛前最佳幽灵时，结算会显示三个分段的快慢差。点选失时最多的一段，可从该段起点前 3 秒回看。单圈超过约六分钟时仍记录成绩，无法生成完整幽灵。
 
 **漂移挑战**　单圈按分数结算。在不同弯道间衔接漂移能把倍率提升到五倍。倒车后重复跑同一段路无法重复得分。
@@ -214,18 +218,19 @@ npm run desktop
 | `npm run smoke` | 在独立浏览器环境中检查正式构建、中英文切换与保存、键盘改键、屏幕按键布局、触控与模拟手柄 |
 | `npm run smoke -- --lap` | 跑两场计时、一次淘汰和一次对决，检查回放、奖励、重载和幽灵。可加 `--car=8` 让脉冲 H1 跑计时赛 |
 | `npm run smoke:dream` | 在浏览器中跑三场梦境赛车，检查六车发车、排名、断口、独立救援、输入、声音、回放、重试与档案。默认霓虹中环，加 `-- --course=1` 指定赤霞湾，2 为零号禁区，3 为天穹之巅。可加 `--car=0` 到 `--car=8` 选车，或加 `--en` 切换英文 |
+| `npm run smoke:storm -- --shots` | 在极光山口跑完一圈危险模式，检查环境亮度、灯光、暴雪、路况提示、声音、回放和切回普通模式。截图写入 `.qa/storm/`，加 `--en` 检查英文 |
 | `node scripts/roadtest.mjs` | 在三种窗口尺寸检查整场比赛、操作界面与音乐切换。加 `--compact` 覆盖另外七种尺寸，加 `--en` 检查英文界面，加 `--docs` 更新对应语言的文档截图 |
 | `node scripts/open-air.mjs` | 从游戏渲染三款新车的车库、赛道与驾驶视角到 `.qa/open-air/`，加 `--docs` 更新上方实拍图 |
 | `node scripts/cockpit.mjs` | 对照相机投影和实际着色器输出，检查九款车的坐姿、转向、镜面、雨刷与回头复位，加 `--shots` 保存各画幅截图 |
 | `node scripts/scenes.mjs` | 采集固定雨夜、隧道、末圈场景的帧间隔，加 `--shots` 记录截图 |
 | `node --import tsx scripts/comparison.ts` | 用相同种子、出发顺序和键盘脚本对照第二圈的追逐情况 |
 | `npm run smoke:desktop -- --lap` | 在独立的 WebView2 数据目录内用正式 EXE 检查桌面功能、计时、回放和存档重启。可加 `--car=7` 在车库选择流火 XR |
-| `npm run smoke:desktop -- --aurora --exe src-tauri/target/release/nightrush.exe` | 先运行 `npm run build` 和 `npm run build:rust`。用本地构建检查极光山口的选图、起步、坡度图和拍照。加 `--lap` 还会切回原赛道完成计时挑战 |
+| `npm run smoke:desktop -- --aurora --exe src-tauri/target/release/nightrush.exe` | 先运行 `npm run build` 和 `npm run build:rust`。用本地构建检查极光山口的选图、起步、坡度图和拍照。把 `--aurora` 换成 `--danger` 验证危险模式。加 `--lap` 还会切回原赛道完成计时挑战 |
 | `npm run smoke:desktop -- --lap --docs` | 使用全新测试档重新截取主菜单、车库、锦标赛、赛事选择、氮气加速和回放 |
 | `npm run format:check` | 检查源码格式，`npm run format` 可统一格式 |
 | `npm run package` | 在 Windows 上生成可直接运行的桌面目录 |
 | `npm run apk` | 构建并签名 Android 横屏安装包，输出至 `release/android/` |
-| `npm run smoke:online` | 在同一台电脑上用中英文双客户端检查建房、加入、比赛、结算与单机存档隔离。加 `-- --aurora` 在极光山口跑一圈 |
+| `npm run smoke:online` | 在同一台电脑上用中英文双客户端检查建房、加入、比赛、结算与单机存档隔离。加 `-- --aurora` 或 `-- --danger` 在极光山口跑一圈普通或危险模式 |
 | `node scripts/check-online-compatibility.mjs` | 在含完整 Git 历史的仓库中检查三版联机规则的握手、同房和逐步模拟结果 |
 | `npm run package:server` | 生成 Windows x64 独立服务器 ZIP，含网页、运行时、中英文开服指南和许可 |
 | `npm run dist` | 生成桌面目录、免安装 ZIP、源码 ZIP 和 SHA-256 清单 |

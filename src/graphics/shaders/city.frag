@@ -7,6 +7,32 @@ uniform sampler2D uSigns;
 uniform sampler2D uAds;
 uniform sampler2D uStores;
 uniform float uDreamRoof;
+uniform sampler2D uVoltage;
+
+// The warm battery lamps and green exit signs have an independent supply.
+// Everything else either shares the local breaker or needs a car to light it.
+vec3 failedGrid(float type,vec3 color,vec3 n,vec3 eye) {
+  if(type==20. || type==22.) return color;
+  if(type==9.) return color*.58;
+  if(type==5.) return color*vec3(.87,.62,.24);
+  if(type==2.) {
+    if(vUV.y>-.5) return color*(.052*passAmbient);
+    int key=int(vUV.x+.5);
+    float power=texelFetch(uVoltage,ivec2(key/4,0),0)[key%4];
+    // The overhead tubes feed a whole bay. Keep their brightness below a
+    // bare lamp's so a brief reconnection cannot flash the whole tunnel.
+    float energy=key%4==0?.83:key%4==3?.73:.33;
+    return color*(.014*passAmbient+energy*power);
+  }
+  float beam=auroraBeam(vWorld);
+  float incidence=.35+.65*abs(dot(n,eye));
+  if(type==24.) return color*(.44+.56*beam);
+  if(type==4. || type==3.) return color*(.036*passAmbient+.41*beam);
+  if(type==16. || type==17. || type==18. || type==19.) return color;
+  vec3 ambient=vec3(.115,.139,.177)*passAmbient;
+  if(type==28. || type==30.) ambient*=.72;
+  return color*(ambient+vec3(.84,.94,1.08)*beam*incidence);
+}
 // A staggered, soft scan across the four existing billboard designs. Do
 // not animate the track signs, storefronts or directional graphics this way.
 vec3 billboard() {
@@ -124,7 +150,7 @@ void main() {
   }else if(type==5.) {
     float pattern=fract(vUV.x-abs(vUV.y-.5)*.64);
     float lit=1.-smoothstep(.103,.16,abs(pattern-.5));
-    float a=fract(vUV.x*.089-uTime*.6);
+    float a=uDanger>.5?.22:fract(vUV.x*.089-uTime*.6);
     c=mix(vec3(.046,.058,.105),c*(1.03+.61*smoothstep(.45,.9,a)),lit);
   }else if(type==11.) {
     // Three rotor blades on each of the aerial camera's four motors.
@@ -161,5 +187,6 @@ void main() {
       c+=mix(uPrimary,uSecondary,vUV.y)*illumination*.59;
     }
   }
+  if(uDanger>.5) c=failedGrid(type,c,n,eye/max(dist,.001));
   gl_FragColor=vec4(fogged(c,vWorld),1.);
 }

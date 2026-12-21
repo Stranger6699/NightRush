@@ -1,7 +1,8 @@
 import { Euler, Quaternion, Vector3, type PerspectiveCamera } from 'three'
+import { icePatches, rockfalls, summitSlide } from '../game/auroraDanger'
 import { dreamMetres } from '../game/dream'
 import type { Vehicle } from '../game/vehicle'
-import { clamp, mix, smooth } from '../game/math'
+import { clamp, mix, mod, smooth } from '../game/math'
 import type { Race } from '../game/race'
 import { cityAngle } from './dreamFrame'
 
@@ -78,6 +79,15 @@ export function aboveTraffic(race: Race, at: { x: number; z: number }, rise: num
   return rise
 }
 
+// Hold the shot through the pass even if a rock disintegrates or a warning
+// ends mid-corner. Route coordinates keep the same framing on reverse seeks.
+function frameSlope(race: Race) {
+  const s = mod(race.player.s, race.track.length)
+  if (s >= summitSlide.start - 218 && s <= summitSlide.end + 34) return summitSlide.side
+  for (const rock of rockfalls) if (s >= rock.s - 218 && s <= rock.s + 34) return rock.side
+  for (const patch of icePatches) if (s >= patch.start - 218 && s <= patch.end + 32) return patch.side
+}
+
 // Position cameras in track coordinates. Every shot is a pure function of
 // race time and pose, so scrubbing back lands on exactly the same framing.
 export function positionReplayCamera(
@@ -91,6 +101,9 @@ export function positionReplayCamera(
   const track = race.track
   const cycle = seconds % 24
   let shot = mode || (cycle < 4.5 ? 2 : cycle < 9 ? 5 : cycle < 14 ? 3 : cycle < 19 ? 1 : 6)
+  const slope = !mode && race.storm ? frameSlope(race) : undefined
+  if (!mode && race.storm && reduced) shot = 1
+  else if (slope !== undefined) shot = 8
   const s = race.dream ? dreamMetres(race) : 0
   let rollPhase = 0
   if (!mode && race.dream) {
@@ -122,7 +135,16 @@ export function positionReplayCamera(
   let fov = 53 + speed * 4,
     bank = 0,
     aimY = 0.59
-  if (shot === 7) {
+  if (shot === 8) {
+    // Look past the car on the exposed side, with room for the boulder
+    // or snow front in the headlight beams and the open lane beside it.
+    distance = -9.1
+    rise = 4.16
+    offset = p.offset * 0.72 + (slope ?? 0) * (2.62 - 1.93 * tall)
+    aim = 6.4
+    aimY = 0.66
+    fov = 52
+  } else if (shot === 7) {
     distance = -8.95 + rollPhase * 1.68
     offset = p.offset * 0.96 + (race.lap === 2 ? -2.5 : 2.65) * Math.cos(rollPhase * Math.PI)
     aim = 1.19
