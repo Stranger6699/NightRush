@@ -3,11 +3,13 @@ import { idleInput, type Input } from '../game/vehicle'
 import type { OnlineClient } from './client'
 import { Prediction } from './prediction'
 import type { Frame, Room } from './protocol'
+import { raceLimits } from './simulation'
 
 const period = 1000 * STEP
 export class OnlineDrive {
   readonly prediction: Prediction
   readonly id: string
+  private readonly tickLimit: number
   private sequence = 0
   private sent = -Infinity
   private last?: Input
@@ -19,6 +21,7 @@ export class OnlineDrive {
     room: Room
   ) {
     this.id = room.raceId!
+    this.tickLimit = raceLimits(room.setup).ticks
     this.prediction = new Prediction(room.setup, room.members, net.state.playerId)
   }
   get race() {
@@ -27,7 +30,7 @@ export class OnlineDrive {
   private tick() {
     const green = this.net.state.room?.greenAt
     if (green === undefined) return -360
-    return Math.max(-360, Math.min(72000, Math.floor((this.net.now - green) / period)))
+    return Math.max(-360, Math.min(this.tickLimit, Math.floor((this.net.now - green) / period)))
   }
   sample(input: Input, assist: number, reset = false) {
     const room = this.net.state.room

@@ -2,7 +2,9 @@
 
 [简体中文](README.md) · English · [Download bilingual guides and screenshots](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-Docs.zip)
 
-NightRush is a 3D street racing game. Race against AI drivers, beat your personal best offline or join up to four friends on any of four tracks.
+NightRush is a 3D street racing game. Race against AI drivers, beat your personal best offline or join up to four friends.
+
+**New in the source build**　Open **Race → Circuit** and select **05 [Aurora Pass](public/covers/track-4.webp)** for a 12.00 km mountain lap. The V1.2.5 downloads below include the original four tracks.
 
 **[Download for Windows x64](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-Windows-x64.zip)** · **[Download for Android](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-1.2.5-android.apk)** · [Release notes, source and checksums](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.5)
 
@@ -125,8 +127,11 @@ Open **Settings → Controls** from the main menu or while paused. Touch, deskto
 | Ember Bay | Sea bridge at sunset | 3.75 km | 53 s | 23,000 pts |
 | Sector Zero | Industrial tunnel at midnight | 3.19 km | 50 s | 34,000 pts |
 | Skyline | Elevated highway at dawn | 4.65 km | 74 s | 40,000 pts |
+| Aurora Pass | Snowy mountain road at night, Circuit only | 12.00 km | — | — |
 
 **Circuit.** Race five local AI drivers over one to three laps. Choose Easy, Normal or Expert. If you match your best finishing position, a faster time sets a new record. Each difficulty and lap count has its own records.
+
+**Aurora Pass.** Each lap climbs about 393 m in total, with 198 m between the lowest and highest points. Look for two tunnels, 19 boost pads and timing gates at 4 km and 8 km. Brake early on the long descent past the summit observatory and save your boost for the exits. Choose Circuit in solo or [multiplayer](docs/MULTIPLAYER.en.md) to drive the pass. Grand Prix keeps its original four rounds.
 
 **Time Attack.** Chase your personal best ghost over one lap. Set a record to see the time difference on the next run. Green means you're ahead. If you had a best ghost before the race, the results show your time difference in each of the three sectors. Select the sector where you lost the most time to replay it from three seconds before the sector starts. Laps longer than about six minutes still count, but the game cannot save a ghost for them.
 
@@ -164,7 +169,7 @@ All nine vehicles are available from the start. The garage saves paint, underglo
 
 The H1's thrusters brighten under throttle and boost. Guardrails, gaps and rescues work the same way for all nine vehicles. **Reduce motion** limits the lean angle and turns off the vertical hover movement.
 
-The cars coast on the results screen, but your result and replay end at the finish line. Select **Replay** to watch at 0.25× to 2× speed. Press Space to play or pause, left or right to jump five seconds, R to start over and C to cycle through Auto, Chase, Front, Overhead and Orbit cameras. Drag the timeline for precise seeking. Use **Highlights** to jump to starts, slipstreams, overtakes, corner exits and eliminations. The game holds up to about eight minutes of replay in memory for the current race. Leaving the results or starting a new race clears it.
+The cars coast on the results screen, but your result and replay end at the finish line. Select **Replay** to watch at 0.25× to 2× speed. Press Space to play or pause, left or right to jump five seconds, R to start over and C to cycle through Auto, Chase, Front, Overhead and Orbit cameras. Drag the timeline for precise seeking. Use **Highlights** to jump to starts, slipstreams, overtakes, corner exits and eliminations. The game keeps the last eight minutes of the current race in memory. On Aurora Pass, that window extends to ten minutes for two laps and fifteen minutes for three laps. Leaving the results or starting a new race clears it.
 
 Press V during a race or replay to enter Photo Mode. Drag to orbit, zoom with the mouse wheel, +/− keys or a pinch gesture, and press R to reset. Press U to hide the interface and U again or tap the screen to restore it. Press X to save a clean PNG. In a replay, X also captures the current shot directly.
 
@@ -203,7 +208,7 @@ npm run desktop
 | `npm start` | Embed the previous frontend build in a Tauri debug build and launch it |
 | `npm test` | Test physics, race rules, saves, migration, seasons, replays and music |
 | `npm run test:rust` | After building the frontend, test windows, navigation, photo writes and legacy database reads |
-| `npm run balance` | Simulate 648 runs across nine vehicles and four tracks |
+| `npm run balance` | Simulate 783 runs across nine vehicles and five tracks |
 | `npm run balance -- --formats` | Simulate 1,440 Duels against five rivals and 144 Knockout races |
 | `npm run balance -- --dream` | Compare finishing positions, passes and rescues in 324 Dream Races with a right-side line, two deliberate falls or an expert run on the left boost pad |
 | `npm run smoke` | Check the production build, language switching and persistence, key remapping, button layouts, touch and simulated gamepad input in a private browser context |
@@ -215,11 +220,12 @@ npm run desktop
 | `node scripts/scenes.mjs` | Record frame intervals in fixed rainy-night, tunnel and final-lap scenes. Add `--shots` for screenshots |
 | `node --import tsx scripts/comparison.ts` | Compare second-lap chases with an identical seed, grid order and keyboard script |
 | `npm run smoke:desktop -- --lap` | Use the release EXE and isolated WebView2 data to test desktop features, timing, replays and saves across restarts. Add `--car=7` to select the Cinder XR in the garage |
+| `npm run smoke:desktop -- --aurora --exe src-tauri/target/release/nightrush.exe` | Run `npm run build` and `npm run build:rust` first. Check track selection, the start, the elevation profile and Photo Mode on Aurora Pass. Add `--lap` to follow up with a time trial on an original track |
 | `npm run smoke:desktop -- --lap --docs` | Capture the main menu, garage, Grand Prix, race setup, nitro and replay with a fresh test profile |
 | `npm run format:check` | Check source formatting. Run `npm run format` to format the code |
 | `npm run package` | Generate a runnable desktop folder on Windows |
 | `npm run apk` | Build and sign a landscape Android APK in `release/android/` |
-| `npm run smoke:online` | Check rooms, racing, results and solo saves with two local browser clients in Chinese and English |
+| `npm run smoke:online` | Check rooms, racing, results and solo saves with two local browser clients in Chinese and English. Add `-- --aurora` to race one lap on Aurora Pass |
 | `node scripts/check-online-compatibility.mjs` | Use a full Git checkout to compare handshakes, room access and simulation steps across three multiplayer rules versions |
 | `npm run package:server` | Build the Windows x64 server ZIP with the web game, runtime, bilingual hosting guides and licenses |
 | `npm run dist` | Generate the desktop folder, portable ZIP, source ZIP and SHA-256 manifest |

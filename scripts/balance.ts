@@ -1,4 +1,13 @@
-import { cars, competitive, courses, difficultyNames, dreamLaps, opponents, type Mode } from '../src/game/catalog'
+import {
+  cars,
+  competitive,
+  courses,
+  coursesFor,
+  difficultyNames,
+  dreamLaps,
+  opponents,
+  type Mode,
+} from '../src/game/catalog'
 import { Race, STEP } from '../src/game/race'
 import { idleInput } from '../src/game/vehicle'
 import { dreamDriver, expertDriver, keyboardDriver, testDriver } from '../tests/driver'
@@ -41,7 +50,7 @@ function simulate(
   const drive = driver(style, seed)
   const assist = style === '无人转向' ? 2 : 1
   let nearby = 0
-  while (!race.result && race.elapsed < 130 * laps) {
+  while (!race.result && race.elapsed < Math.max(130, race.track.length / 35) * laps) {
     race.step(drive(race), assist)
     if (
       !race.player.rescueRemaining &&
@@ -114,7 +123,7 @@ function simulate(
 function summary(mode: Mode, difficulty: number, laps: number, style: Style) {
   type Row = ReturnType<typeof simulate>
   const rows: Row[] = []
-  for (const course of courses.keys())
+  for (const course of coursesFor(mode).keys())
     for (const model of cars.keys()) {
       if (mode === 'duel')
         for (const i of opponents.keys()) rows.push(simulate(mode, course, model, difficulty, laps, style, i + 1))

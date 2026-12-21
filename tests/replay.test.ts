@@ -291,3 +291,25 @@ test('the eight-minute ring allocates incrementally, wraps and respects the six-
   assert.equal(tape.seek(1).elapsed, tape.start)
   assert.equal(tape.seek(999).elapsed, tape.end)
 })
+
+test('long Circuit recordings cover the intended distance and stay bounded when the driver waits', () => {
+  for (const [laps, seconds] of [
+    [1, 480],
+    [2, 600],
+    [3, 900],
+  ]) {
+    const race = new Race({ mode: 'race', course: 4, laps, difficulty: 1 }, 0)
+    const tape = new RaceTape(race)
+    assert.ok(recordingBytes(tape) < 100_000)
+    for (let tick = 1; tick <= (seconds + 2) * 120; tick++) {
+      race.elapsed = tick * STEP
+      race.player.s = race.elapsed * 20
+      tape.capture(race)
+      if (tick === seconds * 120) assert.equal(tape.start, 0)
+    }
+    near(tape.start, 2)
+    near(tape.end, seconds + 2)
+    near(tape.seek(seconds + 1.25).player.s, (seconds + 1.25) * 20, 0.001)
+    assert.ok(recordingBytes(tape) < 15_000_000)
+  }
+})

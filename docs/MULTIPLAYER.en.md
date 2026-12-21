@@ -4,6 +4,8 @@
 
 Race with **2–5 drivers** on any of the four tracks. Pick **Circuit** for 1–3 laps or **Dream Race** for three laps. The current version offers nine vehicles (R7, VX, GT, RS, S9, LM, SP, XR and H1). Friends can pick the same one. Your seat determines your multiplayer paint scheme. Your garage keeps your solo customizations. There are no AI drivers, collisions between vehicles or slipstream boosts. Watch out for guardrails on every track and gaps in Dream Race.
 
+**New in the source build.** Aurora Pass adds a 12.00 km lap to Circuit. The track is available when the server and every driver in the room support it. To let a driver on an older build join, switch back to one of the original four tracks first.
+
 **Choosing a server.** Temporary LAN rooms hosted in the installed game require matching multiplayer rules. Both V1.2.5 and V1.2.4 use `1.2.4-online.1`, the only rules ID the original V1.2.4 server accepts. If friends use different rules, run the V1.2.5 standalone server on your LAN or in the cloud. Each room offers only vehicles supported by every driver in it.
 
 ## Play on the same network
@@ -33,7 +35,7 @@ Use room codes only on a trusted LAN. The game checks the room code and a random
 
 - **During the race**, press Esc or Back to open your local menu. The clock keeps running. After a dropped connection, the game tries to reconnect automatically and holds your seat for 15 seconds. Leaving voluntarily releases it immediately. Leaving before the finish counts as a DNF.
 - **On a standalone server**, if the host leaves, the driver who has been in the room longest and is still online takes over. Restarting the server closes every room.
-- **At the finish**, you see your position, total time and best lap first. Select **View standings** for live or final results. On a small screen, select **Lap times** for individual splits. Other drivers have up to 90 seconds after the winner crosses the line. Each race has a 10-minute limit. When the race ends, the host can choose **Return to room** immediately. Everyone returns automatically after 30 seconds. **Last race** keeps the latest final standings available until you leave the room.
+- **At the finish**, you see your position, total time and best lap first. Select **View standings** for live or final results. On a small screen, select **Lap times** for individual splits. Other drivers have up to 90 seconds after the winner crosses the line. The four original tracks have a 10-minute race limit. On Aurora Pass, the limit is 10 minutes for one lap, 20 minutes for two laps and 30 minutes for three laps. When the race ends, the host can choose **Return to room** immediately. Everyone returns automatically after 30 seconds. **Last race** keeps the latest final standings available until you leave the room.
 
 ## Privacy and progress
 
@@ -109,7 +111,7 @@ See `src/net/protocol.ts` for message validation and `server/versions.ts` for su
 The server simulates each driver independently at 120 Hz, buffers inputs for 100 ms and sends snapshots at 20 Hz. Clients send driving inputs. The server calculates lap times, total times and positions. Clients predict their own movement and replay unacknowledged inputs against the latest server state.
 
 - `npm test` checks the protocol, rooms, timeouts, reconnections and races across all tracks.
-- `npm run smoke:online` builds the game and runs a two-client race in local Chrome.
+- `npm run smoke:online` builds the game and runs a two-client race in local Chrome. Use `npm run smoke:online -- --aurora` to test Aurora Pass selection and finishes on both clients.
 - `npm run package:server` on Windows x64 packages the Node runtime, WinForms launcher, web game and licenses. It requires the .NET Framework 4.x compiler and the LICENSE file distributed with Node. Set `$env:NIGHTRUSH_EDITION = 'online'` in PowerShell to put separate builds in `release/online/`.
 
 NightRush's original code uses the MIT license. See `licenses/` in the package for dependency licenses.

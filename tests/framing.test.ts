@@ -18,7 +18,7 @@ test('replay cameras keep the car in frame and clear of the timeline near either
     }
   }
   for (const course of courses.keys()) {
-    const race = new Race({ mode: 'time', course, laps: 1, difficulty: 0 }, 1)
+    const race = new Race({ mode: 'race', course, laps: 1, difficulty: 0 }, 1)
     const p = race.player
     for (const aspect of [16 / 9, 4 / 3, 390 / 844]) {
       camera.aspect = aspect

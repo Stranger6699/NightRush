@@ -95,3 +95,13 @@ export function signalUV(index: number): [number, number, number, number] {
     v = index < 8 ? 0.5 : 0.375 - Math.floor((index - 8) / 4) * 0.125
   return [u + 0.0018, v + 0.0018, u + (index < 8 ? 0.125 : 0.25) - 0.0018, v + (index < 8 ? 0.5 : 0.125) - 0.0018]
 }
+
+// Kilometres 1–11, then the start, two tunnels and two grade warnings.
+export function passUV(
+  sign: number | 'start' | 'ridge' | 'valley' | 'climb' | 'descent'
+): [number, number, number, number] {
+  const i = typeof sign === 'number' ? sign - 1 : { start: 11, ridge: 12, valley: 13, climb: 14, descent: 15 }[sign]
+  const u = (i % 4) / 4
+  const v = 0.375 - Math.floor(i / 4) / 8
+  return [u + 0.003, v + 0.003, u + 0.247, v + 0.122]
+}

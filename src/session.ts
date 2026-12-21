@@ -2,7 +2,15 @@ import { computed, inject, type InjectionKey, nextTick, reactive, ref, shallowRe
 import { label, setLanguage, t, type Language } from './i18n'
 import { GameAudio } from './audio'
 import { isAndroidApp, saveAndroidPhoto } from './android'
-import { cars, courses, dreamSetup, type EventSetup, type Mode } from './game/catalog'
+import {
+  cars,
+  courses,
+  dreamSetup,
+  standardCourses,
+  supportsMode,
+  type EventSetup,
+  type Mode,
+} from './game/catalog'
 import { completeRound, newSeason } from './game/championship'
 import {
   type Action,
@@ -98,6 +106,7 @@ export class Session {
   recordOrigin?: { tab: RecordTab; event?: Pick<EventSetup, 'course' | 'mode'> }
   private fromReplay = false
   private beforeDream?: Pick<EventSetup, 'course' | 'laps' | 'difficulty'>
+  private lastStandardCourse = 0
   inCup = false
   cupDifficulty = ref(this.profile.cup?.difficulty ?? this.profile.event.difficulty)
   readonly desktop = !!window.nightDesktop
@@ -655,16 +664,19 @@ export class Session {
     this.profile.car = i
     this.sound('change')
   }
-  mode(mode: Mode) {
+  selectEvent(mode: Mode, course?: number) {
     const ev = this.profile.event
+    if (standardCourses[ev.course]) this.lastStandardCourse = ev.course
     if (mode === 'dream' && ev.mode !== 'dream') {
       this.beforeDream = { course: ev.course, laps: ev.laps, difficulty: ev.difficulty }
-      Object.assign(ev, dreamSetup(ev.difficulty, ev.course))
+      Object.assign(ev, dreamSetup(ev.difficulty, this.lastStandardCourse))
     } else if (ev.mode === 'dream' && mode !== 'dream') {
       if (this.beforeDream) Object.assign(ev, this.beforeDream)
       this.beforeDream = undefined
     }
     ev.mode = mode
+    if (course !== undefined && supportsMode(course, mode)) ev.course = course
+    if (!supportsMode(ev.course, mode)) ev.course = this.lastStandardCourse
     if (mode === 'duel') {
       ev.rival ??= 3
       ev.laps = Math.min(2, ev.laps)
@@ -697,7 +709,8 @@ export class Session {
   }
   startCup(difficulty: number) {
     const cup = this.profile.cup
-    if (!cup || cup.rounds.length === courses.length) this.profile.cup = newSeason(difficulty, this.profile.car)
+    if (!cup || cup.rounds.length === standardCourses.length)
+      this.profile.cup = newSeason(difficulty, this.profile.car)
     void this.start(true)
   }
   async start(championship = this.inCup) {
@@ -705,7 +718,7 @@ export class Session {
     this.unlock()
     this.sound('start')
     const cup = championship ? this.profile.cup : null
-    if (cup && cup.rounds.length >= courses.length) return
+    if (cup && cup.rounds.length >= standardCourses.length) return
     this.inCup = !!cup
     const event = this.profile.event
     const setup: EventSetup = cup

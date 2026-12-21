@@ -9,6 +9,7 @@ import {
   carIds,
   courseIds,
   defaultSetup,
+  isSetup,
   parseClient,
   parseServer,
   type Command,
@@ -16,7 +17,7 @@ import {
   type Member,
   type Setup,
 } from '../src/net/protocol'
-import { isPose, isSimulationState, Simulation } from '../src/net/simulation'
+import { isPose, isSimulationState, raceLimits, Simulation } from '../src/net/simulation'
 import { dreamDriver, testDriver } from './driver'
 
 const roster: Member[] = ['a', 'b', 'c', 'd', 'e'].map((playerId, i) => ({
@@ -77,18 +78,24 @@ test('each route, lap count and dream course runs on the stock car without AI', 
   for (const courseId of courseIds) {
     for (const laps of [1, 2, 3, 0] as const) {
       const setup: Setup = { courseId, mode: laps ? 'race' : 'dream', laps: laps || 3 }
+      if (courseId === 'aurora' && !laps) {
+        assert.equal(isSetup(setup), false)
+        continue
+      }
+      assert.ok(isSetup(setup))
+      const limit = raceLimits(setup)
       const sim = new Simulation(setup, 'R7')
       const { race } = sim
       assert.equal(race.all.length, 1)
       assert.equal(race.rivals.length, 0)
       sim.step(0)
       const drive = laps ? testDriver : dreamDriver({ falls: true, left: true })
-      for (let tick = 1; tick <= 72000 && !race.player.finish; tick++) {
+      for (let tick = 1; tick <= limit.ticks && !race.player.finish; tick++) {
         sim.input(drive(race), 1)
         sim.step(tick)
         if (tick % 240 === 0) {
-          assert.ok(isPose(wire(sim.pose())))
-          assert.ok(isSimulationState(wire(sim.snapshot())))
+          assert.ok(isPose(wire(sim.pose()), limit))
+          assert.ok(isSimulationState(wire(sim.snapshot()), limit))
         }
       }
       assert.equal(race.sectors.length, 3 * setup.laps, JSON.stringify(setup))
@@ -100,6 +107,26 @@ test('each route, lap count and dream course runs on the stock car without AI', 
         assert.deepEqual(race.dream?.routes, ['right', 'left'])
       }
     }
+  }
+})
+
+test('only multi-lap Aurora races accept inputs and recovery frames past the original limits', () => {
+  const long: Setup = { courseId: 'aurora', mode: 'race', laps: 3 }
+  const sim = new Simulation(long, 'R7')
+  sim.step(120 * 650)
+  sim.race.player.place(30_000)
+  const snapshot = JSON.stringify(frame(sim))
+  const input = JSON.stringify({
+    type: 'input',
+    raceId: 'race',
+    commands: [{ seq: 1, step: sim.tick, input: down, assist: 1 }],
+  })
+  assert.equal(parseClient(input, long)?.type, 'input')
+  assert.equal(parseServer(snapshot, long)?.type, 'snapshot')
+  assert.equal(parseServer(snapshot, { ...long, laps: 2 }), undefined)
+  for (const setup of [undefined, defaultSetup, { ...long, laps: 1 } as const]) {
+    assert.equal(parseClient(input, setup), undefined)
+    assert.equal(parseServer(snapshot, setup), undefined)
   }
 })
 

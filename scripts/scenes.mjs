@@ -67,6 +67,14 @@ try {
       { name: 'bay', course: 1, model: 1, camera: 3, start: 0.03, speed: 77 },
       { name: 'sky', course: 3, model: 2, camera: 3, start: 0.11, speed: 70 }
     )
+  // Keep the three comparative timings unchanged. Check the cable crossing,
+  // summit crest and downhill tunnel approach in the screenshot pass.
+  if (shots && !baseline)
+    scenes.push(
+      { name: 'aurora-village', course: 4, model: 0, camera: 3, start: 0, speed: 40 },
+      { name: 'aurora-summit', course: 4, model: 8, camera: 0, start: 0.645, speed: 72 },
+      { name: 'aurora-descent', course: 4, model: 5, camera: 0, start: 0.749, speed: 78 }
+    )
   const results = []
   for (const scene of scenes) {
     const result = await page.evaluate(

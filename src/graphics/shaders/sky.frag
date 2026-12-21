@@ -13,6 +13,31 @@ float cloudField(vec2 p) {
   return .59*a+.28*b+.13*c;
 }
 
+// Fold the luminous curtains around the horizon in world space. Keeping the
+// horizontal direction as a vector avoids a seam at the back of the sky.
+vec3 northernLights(vec3 ray) {
+  vec2 bearing=ray.xz/max(.001,length(ray.xz));
+  float t=uWeatherTime*.033;
+  vec2 uv=bearing*.29+vec2(.018*t,.12);
+  vec2 field=texture2D(uNoise,uv).rg-.5;
+  float fold=.084*sin(dot(bearing,vec2(4.,2.9))+t+.91*field.x)
+            +.026*sin(dot(bearing,vec2(-12.,7.))-.6*t)+.19*field.x;
+  float h=ray.y-(.245+fold);
+  vec2 arc=bearing+vec2(.026,-.048)*h;
+  float fine=texture2D(uNoise,arc*2.52+vec2(t*.052,0.)).r;
+  float rays=texture2D(uNoise,arc*.83+vec2(-t*.017,.32)).g;
+  float light=.44+.48*fine+1.17*smoothstep(.37,.86,rays);
+  float fade=.32+.68*smoothstep(-.98,.95,sin(7.*bearing.x+2.*bearing.y+.45*t));
+  float base=smoothstep(-.047,.006,h)*exp(-max(0.,h)*9.6);
+  float core=exp(-abs(h+.008)*48.);
+  vec3 tint=mix(vec3(.035,.76,.47),vec3(.157,.27,.74),smoothstep(.015,.23,h));
+  vec3 glow=tint*(.54*base+.16*core)*light*fade;
+  float upper=h-.11+.077*sin(dot(bearing,vec2(5.2,-1.8))-t*.37);
+  float behind=smoothstep(-.069,.017,upper)*exp(-max(0.,upper)*8.1);
+  glow+=mix(vec3(.018,.31,.42),vec3(.27,.13,.55),smoothstep(.01,.19,upper))*behind*(.31+.61*fine);
+  return glow*smoothstep(.044,.15,ray.y)*(1.-smoothstep(.62,.95,ray.y));
+}
+
 // The far side of a wall ride looks *down*. Project the distant street
 // grid onto the ground, never onto the screen. Keep traffic small enough
 // to read as depth, with no directional marks resembling route arrows.
@@ -40,7 +65,7 @@ vec3 lowerCity(vec3 ray,vec3 sky) {
 void main() {
   vec3 d=normalize(vDirection*uCityFrame);
   float v=max(.0,d.y);
-  float night=float(uTheme==0. || uTheme==2.);
+  float night=float(uTheme==0. || uTheme==2. || uTheme==4.);
   float bay=float(uTheme==1.);
   float dawn=float(uTheme==3.);
   vec3 horizon=horizonLight(d);
@@ -85,6 +110,10 @@ void main() {
   float rim=sat(.39+(field-shade)*4.7+(1.-field)*.32);
   float threshold=.491-.061*float(uTheme==0.)+.016*dawn;
   float cover=smoothstep(threshold-.064,threshold+.092,field)*smoothstep(.007,.112,v);
+  if(uTheme==4.) {
+    cover*=.24*(1.-smoothstep(.073,.27,v));
+    color=mix(horizon,uSky,1.-exp(-v*8.1))+light*glow*.072;
+  }
   vec3 low=mix(vec3(.193,.191,.38),vec3(.337,.22,.34),bay);
   low=mix(low,vec3(.51,.47,.715),dawn);
   low=mix(low,uSky*.66+uFog*.19,night);
@@ -96,14 +125,17 @@ void main() {
   float peak=max(color.r,max(color.g,color.b));
   color*=min(1.,(.74+.05*glow)/max(.01,peak));
   float angle=length(d-uSun);
-  float radius=mix(.032,.017,night)+bay*.006;
+  float radius=uTheme==4.?.024:mix(.032,.017,night)+bay*.006;
   float core=1.-smoothstep(radius-.0013,radius+.0013,angle);
   float gap=1.-cover*.93;
   if(night>.5) {
+    if(uTheme==4.) color+=northernLights(d)*gap;
     vec2 sky=d.xz/(.38+d.y)*353.;
     float star=hash21(floor(sky));
     float point=1.-smoothstep(.0,.39,length(fract(sky)-.5));
-    color+=point*smoothstep(.996,.9997,star)*smoothstep(.17,.63,v)*.62*gap;
+    float scatter=uTheme==4.?smoothstep(.979,.999,star)*smoothstep(.1,.38,v)
+                             :smoothstep(.996,.9997,star)*smoothstep(.17,.63,v);
+    color+=point*scatter*.62*gap;
     vec2 disc=(d.xy-uSun.xy)/radius;
     float maria=smoothstep(.304,.65,texture2D(uNoise,.31*disc).r);
     color+=vec3(.88,.953,1.13)*core*(.65+.35*maria)*gap;

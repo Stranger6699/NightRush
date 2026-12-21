@@ -37,7 +37,7 @@ export function nearStructure(track: Track, s: number, clearance: number) {
   if (track.course.tunnels.some(([a, b]) => near(a * length) || near(b * length))) return true
   if ((index === 0 || index === 2) && overpassFractions.some(f => near(f * length) && !track.inTunnel(f * length)))
     return true
-  const runs = [[], bridgeSpans, serviceArches, suspensionRings][index]
+  const runs = [[], bridgeSpans, serviceArches, suspensionRings][index] ?? []
   for (const [start, count, pitch] of runs) for (let i = 0; i < count; i++) if (near(start + i * pitch)) return true
   return false
 }

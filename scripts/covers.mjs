@@ -15,6 +15,7 @@ const shots = [
   { at: 147, lane: 2.4, side: -0.62, back: 7.39, height: 1.47, aim: 1.88, roll: -0.019, fov: 46, pan: 4.1 },
   { at: 96, lane: -1.8, side: 1.33, back: 7.36, height: 1.45, aim: 2, roll: 0.014, fov: 47, pan: -6.7 },
   { at: 112, lane: -1.8, side: 0.9, back: 7.45, height: 1.45, aim: 1.89, roll: 0.012, fov: 47, pan: -6 },
+  { at: 65.5, lane: 2.12, side: -0.71, back: 7.38, height: 1.51, aim: 2.24, roll: -0.018, fov: 51, pan: 2.97 },
 ]
 // Final-lap landmarks for the route guide. Keep the two lane choices in
 // the driver's frame, and let the horizon frame the inverted bay bridge.
@@ -90,12 +91,17 @@ try {
       try {
         for (const [index, shot] of shots.entries()) {
           const { course = index, at, lane, side, back, height, aim, roll, fov, pan } = shot
-          const model = [0, 1, 2, 0][course]
+          const model = [0, 1, 2, 0, 5][course]
           const race = new Race(
-            { course, mode: guide ? 'dream' : course < 2 ? 'race' : 'time', laps: guide ? 3 : 2, difficulty: 1 },
+            {
+              course,
+              mode: guide ? 'dream' : course < 2 || course === 4 ? 'race' : 'time',
+              laps: guide ? 3 : 2,
+              difficulty: 1,
+            },
             model
           )
-          const job = { ...profile.garage[model], paint: [0, 2, 5, 1][course], glow: [1, 3, 3, 1][course] }
+          const job = { ...profile.garage[model], paint: [0, 2, 5, 1, 0][course], glow: [1, 3, 3, 1, 4][course] }
           await renderer.loadRace(race, job, async () => {})
           const t = race.track
           if (guide) race.lap = 3

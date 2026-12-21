@@ -9,6 +9,7 @@ import { cutTimes, lastCut } from '../game/race'
 import { bestFor } from '../game/profile'
 import { keyLabel } from '../game/keyBindings'
 import TrackMap from './TrackMap.vue'
+import ElevationProfile from './ElevationProfile.vue'
 import Tacho from './Tacho.vue'
 import Flag from './Flag.vue'
 import DriveControls from './DriveControls.vue'
@@ -70,6 +71,7 @@ const hud = computed(() => {
   const gap = race.duel ? Math.round(car.s - race.rivals[0].s) : 0
   return {
     frame,
+    metres: car.s,
     dream: dreamReadout(race, p.settings.minimalMotion),
     signal: game.launchSignal,
     weak: race.onlineWeak,
@@ -330,6 +332,7 @@ function secondaryTap(e: PointerEvent) {
       </button>
     </section>
     <div v-if="game.drivingCamera !== 3" class="hud-map">
+      <ElevationProfile v-if="track.course.id === 'aurora'" :track="track" :distance="hud.metres" />
       <TrackMap :index="race.setup.course" :race="race" :pulse="hud.frame" />
       <div class="road-info">
         <Flag />
@@ -645,6 +648,23 @@ function secondaryTap(e: PointerEvent) {
   inset: -30%;
   background: radial-gradient(closest-side, #02051188, transparent);
   z-index: -1;
+}
+.hud-map .elevation {
+  position: absolute;
+  bottom: 100%;
+  width: 100%;
+  filter: drop-shadow(0 1px 3px #010810);
+}
+@media (max-height: 620px), (max-aspect-ratio: 27/25) {
+  .hud:not(.touch) .hud-map .elevation,
+  .hud-map .elevation .road-grade {
+    display: none;
+  }
+}
+@media (max-height: 375px) {
+  .hud-map .elevation {
+    display: none;
+  }
 }
 .road-info {
   display: flex;

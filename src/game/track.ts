@@ -1,5 +1,5 @@
 import { CatmullRomCurve3, Vector3 } from 'three'
-import { courses, type Course } from './catalog'
+import { courses, supportsMode, type Course } from './catalog'
 import { dreamLayout, type DreamLayout } from './dream'
 import { angleDiff, clamp, mix, mod, wrap } from './math'
 
@@ -20,6 +20,7 @@ export class Track {
   readonly turns: Turn[] = []
   readonly course: Course
   readonly length: number
+  readonly climb: number
   readonly count: number
   readonly step: number
   readonly half: number
@@ -61,10 +62,13 @@ export class Track {
         curvature: 0,
       }
     }))
+    let climb = 0
     for (let i = 0; i < nodes.length; i++) {
+      climb += Math.max(0, nodes[(i + 1) % nodes.length].y - nodes[i].y)
       nodes[i].curvature =
         angleDiff(nodes[mod(i - 2, nodes.length)].yaw, nodes[(i + 2) % nodes.length].yaw) / (4 * this.step)
     }
+    this.climb = Math.round(climb)
     this.pads = c.pads.map(([s, o]) => ({ s: s * length, offset: o * this.half }))
     if (dream) {
       this.dream = dreamLayout(this)
@@ -180,6 +184,7 @@ export class Track {
 const standardTracks = new Map<number, Track>()
 const dreamTracks = new Map<number, Track>()
 export function trackFor(index: number, dream = false) {
+  if (dream && !supportsMode(index, 'dream')) index = 0
   const cache = dream ? dreamTracks : standardTracks
   if (!cache.has(index)) cache.set(index, new Track(index, dream))
   return cache.get(index)!

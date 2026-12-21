@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { ArrowUpRight, Check, Clapperboard, Flag, House, Medal, RotateCcw, Trophy } from '@lucide/vue'
 import { useSession } from '../session'
 import { isEnglish, label, lapsText, t } from '../i18n'
-import { cars, competitive, courses, difficultyNames, modes } from '../game/catalog'
+import { cars, competitive, courses, difficultyNames, modes, standardCourses } from '../game/catalog'
 import { points, standings } from '../game/championship'
 import { intText, timeText, two } from '../game/math'
 import { level } from '../game/profile'
@@ -15,7 +15,7 @@ const reward = game.rewards.value!
 const { mode, course, difficulty, laps } = r.setup
 const p = game.profile
 const season = game.inCup ? p.cup : null
-const ended = season?.rounds.length === courses.length
+const ended = season?.rounds.length === standardCourses.length
 const rank = season ? standings(season).findIndex(d => d.id === 0) + 1 : 0
 const isRace = competitive(mode),
   isTime = mode === 'time'

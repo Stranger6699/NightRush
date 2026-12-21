@@ -1,20 +1,34 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
-import { Check, CloudRain, Factory, LockKeyhole, Orbit, Route, Sunrise, Sunset, Undo2, Zap } from '@lucide/vue'
+import { computed, nextTick, watch } from 'vue'
+import {
+  Check,
+  CloudRain,
+  Factory,
+  LockKeyhole,
+  MountainSnow,
+  Orbit,
+  Route,
+  Sunrise,
+  Sunset,
+  Undo2,
+  Zap,
+} from '@lucide/vue'
 import { label, lapsText, t } from '../i18n'
 import { describe, sameSetup } from '../net/client'
 import { courseIds, defaultSetup, type Setup } from '../net/protocol'
-import { courses, dreamLaps, trackCover } from '../game/catalog'
+import { courses, coursesFor, dreamLaps, standardCourses, trackCover } from '../game/catalog'
 import { focusPrimary } from '../game/controls'
 import { trackFor } from '../game/track'
 import { two } from '../game/math'
 import TrackMap from './TrackMap.vue'
+import ElevationProfile from './ElevationProfile.vue'
 import Flag from './Flag.vue'
 import DreamSurface from './DreamSurface.vue'
 
 const props = defineProps<{
   setup: Setup
   disabled: boolean
+  aurora?: boolean
   official?: Setup
   circuitLaps?: Setup['laps']
   suggestions?: { setup: Setup; names: string[] }[]
@@ -22,7 +36,8 @@ const props = defineProps<{
 const emit = defineEmits<{ change: [setup: Setup] }>()
 const modes = ['race', 'dream'] as const
 const laps = [1, 2, 3] as const
-const weather = [CloudRain, Sunset, Factory, Sunrise]
+const weather = [CloudRain, Sunset, Factory, Sunrise, MountainSnow]
+const tracks = computed(() => (props.aurora ? coursesFor(props.setup.mode) : standardCourses))
 const index = computed(() => courseIds.indexOf(props.setup.courseId))
 const course = computed(() => courses[index.value])
 const track = computed(() => trackFor(index.value, props.setup.mode === 'dream'))
@@ -32,19 +47,29 @@ const level = computed(
 )
 const changed = computed(() => props.official && !sameSetup(props.setup, props.official))
 
-// Dream fixes the lap count. Switching back should restore the driver's most recent circuit choice.
-const lastLaps = ref<Setup['laps']>(
-  props.circuitLaps ?? (props.official?.mode === 'race' ? props.official.laps : defaultSetup.laps)
-)
+// Visiting Dream and switching straight back preserves a circuit-only pick.
+// A deliberate change to a different shared track supersedes that pick.
+let lastShared =
+  props.official && props.official.courseId !== 'aurora' ? props.official.courseId : defaultSetup.courseId
+let returnToAurora = false
+let lastLaps = props.circuitLaps ?? (props.official?.mode === 'race' ? props.official.laps : defaultSetup.laps)
 watch(
-  () => props.setup.mode === 'race' && props.setup.laps,
-  n => {
-    if (n) lastLaps.value = n
+  () => props.setup,
+  setup => {
+    if (setup.mode === 'race') lastLaps = setup.laps
+    if (setup.courseId !== 'aurora') lastShared = setup.courseId
   },
   { immediate: true }
 )
 function choose(pick: Setup) {
-  if (!props.disabled && !sameSetup(pick, props.setup)) emit('change', { ...pick })
+  if (props.disabled || sameSetup(pick, props.setup)) return
+  returnToAurora = pick.mode === 'dream' && pick.courseId === lastShared && props.setup.courseId === 'aurora'
+  emit('change', { ...pick })
+}
+function switchMode(mode: Setup['mode']) {
+  if (mode === props.setup.mode) return
+  if (mode === 'dream') choose({ mode, courseId: lastShared, laps: dreamLaps })
+  else choose({ mode, courseId: props.aurora && returnToAurora ? 'aurora' : props.setup.courseId, laps: lastLaps })
 }
 function restore() {
   if (!props.official) return
@@ -61,11 +86,12 @@ function restore() {
         <img :src="trackCover(index)" alt="" draggable="false" />
         <div class="setup-index" aria-hidden="true">
           <b>{{ two(index + 1) }}</b>
-          / {{ two(courseIds.length) }}
+          / {{ two(tracks.length) }}
           <i></i>
           {{ t(course.en, 'TRACK') }}
         </div>
         <TrackMap :index="index" />
+        <ElevationProfile v-if="course.id === 'aurora'" :track="track" />
         <h2>{{ label(course.name) }}</h2>
         <div class="setup-stats">
           <span>
@@ -80,15 +106,16 @@ function restore() {
             <i v-for="n in 4" :key="n" :class="{ lit: n <= course.level }"></i>
             {{ level }}
           </span>
+          <span v-if="course.id === 'aurora'" class="setup-exclusive">{{ t('仅街头竞速', 'Circuit only') }}</span>
         </div>
       </section>
 
       <div class="net-tracks" role="group" :aria-label="t('地图', 'Track')">
         <button
-          v-for="(id, i) in courseIds"
+          v-for="({ id, name }, i) in tracks"
           :key="id"
           :disabled="disabled"
-          :aria-label="label(courses[i].name)"
+          :aria-label="label(name)"
           :aria-pressed="setup.courseId === id"
           :data-default="setup.courseId === id || undefined"
           @click="choose({ ...setup, courseId: id })"
@@ -98,7 +125,7 @@ function restore() {
             <Check v-if="setup.courseId === id" />
             {{ two(i + 1) }}
           </i>
-          <span>{{ label(courses[i].name) }}</span>
+          <span>{{ label(name) }}</span>
         </button>
       </div>
 
@@ -125,7 +152,7 @@ function restore() {
                 :key="mode"
                 :disabled="disabled"
                 :aria-pressed="setup.mode === mode"
-                @click="choose({ ...setup, mode, laps: mode === 'dream' ? dreamLaps : lastLaps })"
+                @click="switchMode(mode)"
               >
                 <component :is="mode === 'race' ? Flag : Orbit" aria-hidden="true" />
                 {{ label(mode === 'race' ? '街头竞速' : '梦境赛车') }}
@@ -155,6 +182,15 @@ function restore() {
             </div>
           </div>
           <p v-if="setup.mode === 'dream'" class="net-dream-hint">{{ label(course.dreamHint) }}</p>
+          <p v-else-if="!aurora" class="setup-hint">
+            <LockKeyhole />
+            {{
+              t(
+                '极光山口需要服务器和所有车手支持。',
+                'Aurora Pass requires support from the server and all drivers.'
+              )
+            }}
+          </p>
           <p v-else class="setup-hint">
             <Zap />
             {{ t('加速带', 'Boost pads') }} × {{ track.pads.length }} ·
@@ -285,6 +321,22 @@ function restore() {
   height: 65%;
   filter: drop-shadow(0 3px 9px #060914c2);
 }
+.setup-preview .elevation {
+  display: none;
+}
+@container room-setup (min-width: 860px) and (min-height: 435px) {
+  .setup-preview:has(.elevation) .track-map {
+    height: 56%;
+  }
+  .setup-preview .elevation {
+    display: block;
+    position: absolute;
+    right: var(--space);
+    bottom: max(54px, 18%);
+    width: min(33%, 34cqh);
+    filter: drop-shadow(0 1px 3px #030818);
+  }
+}
 .setup-board .setup-preview h2 {
   font-size: clamp(28px, 4.4cqw, 86px);
   line-height: 1.13;
@@ -312,6 +364,9 @@ function restore() {
 .setup-stats .setup-level {
   gap: 3px;
 }
+.setup-exclusive {
+  color: var(--ice);
+}
 .setup-level i {
   height: 1em;
   width: 0.28em;
@@ -327,7 +382,8 @@ function restore() {
 .net-tracks {
   grid-area: tracks;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: var(--space);
 }
 .net-tracks button {
@@ -533,7 +589,7 @@ function restore() {
     font: 700 16px/1.15 var(--condensed);
   }
 }
-/* Stacked on portrait screens. Keep all four tracks and the official race in view. */
+/* Keep all tracks in two rows below the preview on portrait screens. */
 @container room-setup ((max-width: 695px) and (min-height: 415px)) or (max-width: 435px) {
   .setup-board {
     --space: clamp(6px, 1.5cqh, 16px);
@@ -545,8 +601,18 @@ function restore() {
     padding: 4px;
   }
   .net-tracks {
+    grid-auto-flow: row;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 7px;
+  }
+  .net-tracks:has(> :nth-child(5)) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .net-tracks:has(> :nth-child(5)) button {
+    grid-column: span 2;
+  }
+  .net-tracks:has(> :nth-child(5)) button:nth-child(n + 4) {
+    grid-column: span 3;
   }
 }
 @container room-setup (max-width: 490px) or (max-height: 414px) {
@@ -558,6 +624,7 @@ function restore() {
     font-size: 13px;
   }
   .setup-stats > span:first-child,
+  .setup-stats:has(.setup-exclusive) .setup-level,
   .setup-group h3 {
     display: none;
   }
@@ -607,8 +674,11 @@ function restore() {
 }
 @container room-setup (max-width: 695px) or (max-height: 358px) {
   .net-tracks button {
-    padding: 5px 9px;
+    padding: 5px 6px;
     font-size: 15px;
+  }
+  .net-tracks button:lang(en) {
+    font: 700 16px/1 var(--condensed);
   }
   .net-tracks i {
     font-size: 12px;
@@ -677,6 +747,13 @@ function restore() {
 /* A short landscape phone can fit the picks below the title within the
    preview, keeping the track buttons accessible without scrolling down. */
 @container room-setup (max-height: 239px) and (min-width: 436px) {
+  .net-tracks button {
+    padding: 3px 5px;
+  }
+  .net-tracks i {
+    line-height: 1.1;
+    padding-block: 2px;
+  }
   .setup-board:has(.net-suggestions) {
     grid-template-rows: minmax(132px, 1fr) 46px;
   }
@@ -686,7 +763,7 @@ function restore() {
   }
   .setup-board:has(.net-suggestions) h2:lang(en),
   .setup-board:has(.net-suggestions) h2 {
-    font-size: 20px;
+    font-size: 18px;
   }
   .setup-board:has(.net-suggestions) .track-map {
     height: calc(100% - 88px);
@@ -709,7 +786,10 @@ function restore() {
   .setup-options button svg {
     display: none;
   }
-  .net-tracks button:lang(en),
+  .net-tracks button:lang(en) {
+    font-size: 15px;
+    padding-inline: 4px;
+  }
   .setup-options button:lang(en) {
     font: 700 16px/1 var(--condensed);
   }
@@ -739,12 +819,21 @@ function restore() {
     align-items: center;
     justify-content: start;
     gap: 5px;
-    padding: 44px 5px;
+    padding: 44px 16% 44px 5px;
   }
   .setup-board:has(.net-suggestions) h2:lang(en),
   .setup-board:has(.net-suggestions) h2 {
     font-size: 16px;
+    flex-shrink: 0;
   }
+  .setup-board:has(.net-suggestions) .setup-stats {
+    font-size: 12px;
+    line-height: 1.15;
+    flex-direction: column;
+    align-items: start;
+    gap: 0;
+  }
+  .setup-board:has(.net-suggestions) .setup-stats svg,
   .setup-board:has(.net-suggestions) .setup-level {
     display: none;
   }

@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { cars, courses, difficultyNames, glows, modes, opponents, paints } from '../src/game/catalog'
+import {
+  cars,
+  courses,
+  standardCourses,
+  difficultyNames,
+  glows,
+  modes,
+  opponents,
+  paints,
+} from '../src/game/catalog'
 import { replayCameras } from '../src/graphics/replayCamera'
 import { label, lapsText, playerName, resolveLanguage, setLanguage, t } from '../src/i18n'
 
@@ -15,7 +24,8 @@ test('explicit language overrides the system and invalid preferences fall back s
 test('all catalog entries and replay cameras translate without changing the source values', () => {
   const entries = [
     ...cars.flatMap(c => [c.name, c.style]),
-    ...courses.flatMap(c => [c.name, c.label, c.dreamHint]),
+    ...courses.flatMap(c => [c.name, c.label]),
+    ...standardCourses.map(c => c.dreamHint),
     ...opponents.flatMap(d => [d.name, d.habit, ...('specialty' in d ? [d.specialty.hint] : [])]),
     ...modes.flatMap(m => [m.name, m.desc]),
     ...paints.map(c => c.name),

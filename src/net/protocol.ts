@@ -1,11 +1,11 @@
-import { cars } from '../game/catalog'
+import { cars, courses, coursesFor } from '../game/catalog'
 import type { Input } from '../game/vehicle'
-import { type Pose, type SimulationState, isPose, isSimulationState } from './simulation'
+import { type Pose, type SimulationState, isPose, isSimulationState, raceLimits } from './simulation'
 
 export const PROTOCOL = 1
 // Bump when vehicle tuning, track sampling, dream layout or integration changes.
 export const RULES = '1.2.4-online.1'
-export const courseIds = ['night', 'sunset', 'underground', 'sky'] as const
+export const courseIds = courses.map(course => course.id)
 export const carIds = cars.map(car => car.code)
 export type CarId = (typeof carIds)[number]
 export type Setup = { courseId: (typeof courseIds)[number]; mode: 'race' | 'dream'; laps: 1 | 2 | 3 }
@@ -49,6 +49,8 @@ export type Room = {
   members: Member[]
   /** All seats must support each selectable car. Omitted for an unrestricted room. */
   availableCars?: CarId[]
+  /** The server and all seats opted into Aurora Pass, including any reserved seats. */
+  aurora?: true
   phase: 'waiting' | 'loading' | 'countdown' | 'racing' | 'results'
   raceId?: string
   greenAt?: number
@@ -57,9 +59,9 @@ export type Room = {
   cancelled?: string[]
 }
 export type Action =
-  | { type: 'create'; name: string; car: CarId }
-  | { type: 'join'; code: string; name: string; car: CarId }
-  | { type: 'resume'; token: string }
+  | { type: 'create'; name: string; car: CarId; aurora?: true }
+  | { type: 'join'; code: string; name: string; car: CarId; aurora?: true }
+  | { type: 'resume'; token: string; aurora?: true }
   | { type: 'leave' }
   | { type: 'setPreference'; setup: Setup | null }
   | { type: 'setSetup'; setup: Setup; setupVersion: number }
@@ -87,7 +89,7 @@ export type ErrorCode =
   | 'phase'
   | 'busy'
 export type ServerMessage =
-  | { type: 'hello'; protocol: number; rules: string; name: string; now: number }
+  | { type: 'hello'; protocol: number; rules: string; name: string; now: number; aurora?: true }
   | { type: 'pong'; sent: number; now: number }
   | { type: 'room'; room: Room; playerId: string; token?: string; requestId?: string }
   | { type: 'left'; requestId: string }
@@ -108,20 +110,20 @@ const name = (v: unknown, size = 24) =>
 const car = (v: unknown) => carIds.some(c => v === c)
 const carList = (v: unknown): v is CarId[] =>
   Array.isArray(v) && v.length > 0 && v.length <= carIds.length && v.every(car) && new Set(v).size === v.length
-export function isSetup(v: unknown): v is Setup {
+export function isSetup(v: unknown, aurora = true): v is Setup {
+  if (!record(v) || !only(v, 'mode courseId laps') || (v.mode !== 'race' && v.mode !== 'dream')) return false
   return (
-    record(v) &&
-    only(v, 'mode courseId laps') &&
-    courseIds.some(c => v.courseId === c) &&
-    (v.mode === 'race' ? int(v.laps, 1, 3) : v.mode === 'dream' && v.laps === 3)
+    (aurora || v.courseId !== 'aurora') &&
+    (v.mode === 'race' ? int(v.laps, 1, 3) : v.laps === 3) &&
+    coursesFor(v.mode).some(c => v.courseId === c.id)
   )
 }
-function validCommand(v: unknown, reset: boolean) {
+function validCommand(v: unknown, reset: boolean, ticks: number) {
   if (
     !record(v) ||
     !only(v, 'input seq step assist reset') ||
     !int(v.seq, 1) ||
-    !int(v.step, -360, 72060) ||
+    !int(v.step, -360, ticks + 60) ||
     !int(v.assist, 0, 2) ||
     (reset ? v.reset !== true : v.reset !== undefined && v.reset !== false)
   )
@@ -139,30 +141,32 @@ function validCommand(v: unknown, reset: boolean) {
     bool(i.nitro)
   )
 }
-function validClient(m: unknown): m is ClientMessage {
+function validClient(m: unknown, setup?: Setup): m is ClientMessage {
   if (!record(m)) return false
   if (m.type === 'hello') return only(m, 'type protocol rules') && int(m.protocol) && name(m.rules, 64)
   if (m.type === 'ping') return only(m, 'type sent ping') && number(m.sent) && number(m.ping, 0, 60000)
   if (m.type === 'input' || m.type === 'reset') {
     const reset = m.type === 'reset'
+    const { ticks } = raceLimits(setup)
     return (
       only(m, 'type commands raceId') &&
       id(m.raceId) &&
       Array.isArray(m.commands) &&
       m.commands.length >= 1 &&
       m.commands.length <= (reset ? 1 : 8) &&
-      m.commands.every(c => validCommand(c, reset))
+      m.commands.every(c => validCommand(c, reset, ticks))
     )
   }
   if (!id(m.requestId)) return false
   const fields = (rest = '') => only(m, 'type requestId ' + rest)
+  if (m.aurora !== undefined && m.aurora !== true) return false
   switch (m.type) {
     case 'create':
-      return fields('name car') && name(m.name) && car(m.car)
+      return fields('name car aurora') && name(m.name) && car(m.car)
     case 'join':
-      return fields('name car code') && name(m.name) && car(m.car) && code(m.code)
+      return fields('name car code aurora') && name(m.name) && car(m.car) && code(m.code)
     case 'resume':
-      return fields('token') && id(m.token)
+      return fields('token aurora') && id(m.token)
     case 'leave':
       return fields()
     case 'setPreference':
@@ -191,7 +195,8 @@ function validRoom(r: unknown, playerId: unknown) {
     !record(r) ||
     !code(r.code) ||
     !id(r.hostId) ||
-    !isSetup(r.setup) ||
+    (r.aurora !== undefined && r.aurora !== true) ||
+    !isSetup(r.setup, !!r.aurora) ||
     !int(r.setupVersion) ||
     !Array.isArray(r.members) ||
     r.members.length < 1 ||
@@ -203,7 +208,7 @@ function validRoom(r: unknown, playerId: unknown) {
         bool(m.online) &&
         bool(m.loaded) &&
         number(m.ping, 0, 60000) &&
-        (m.preference == null || isSetup(m.preference))
+        (m.preference == null || isSetup(m.preference, !!r.aurora))
     )
   )
     return false
@@ -228,6 +233,7 @@ function validRoom(r: unknown, playerId: unknown) {
     // The finish camera and the podium must refer to the same starting grid,
     // including disconnected drivers whose rows remain until the rematch.
     const grid = new Map(r.members.map(m => [m.playerId, m]))
+    const maxTime = raceLimits(r.setup).seconds + 1
     if (!Array.isArray(r.standings) || r.standings.length !== grid.size) return false
     for (const s of r.standings) {
       if (!driver(s)) return false
@@ -236,11 +242,11 @@ function validRoom(r: unknown, playerId: unknown) {
       if (
         !int(s.rank, 1, r.members.length) ||
         !bool(s.dnf) ||
-        !number(s.total, 0, 601) ||
+        !number(s.total, 0, maxTime) ||
         (r.phase === 'results' && !s.total && !s.dnf) ||
         !Array.isArray(s.lapTimes) ||
         s.lapTimes.length > r.setup.laps ||
-        !s.lapTimes.every((n: unknown) => number(n, 0, 601)) ||
+        !s.lapTimes.every((n: unknown) => number(n, 0, maxTime)) ||
         !int(s.rescues)
       )
         return false
@@ -252,11 +258,17 @@ function validRoom(r: unknown, playerId: unknown) {
   if (r.phase === 'results') return !!r.standings && number(r.returnAt)
   return r.phase === 'loading' || ((r.phase === 'countdown' || r.phase === 'racing') && number(r.greenAt))
 }
-function validServer(m: unknown): m is ServerMessage {
+function validServer(m: unknown, setup?: Setup): m is ServerMessage {
   if (!record(m) || (m.requestId !== undefined && !id(m.requestId))) return false
   switch (m.type) {
     case 'hello':
-      return int(m.protocol) && name(m.rules, 64) && number(m.now) && name(m.name, 96)
+      return (
+        int(m.protocol) &&
+        name(m.rules, 64) &&
+        number(m.now) &&
+        name(m.name, 96) &&
+        (m.aurora === undefined || m.aurora === true)
+      )
     case 'pong':
       return number(m.now) && number(m.sent)
     case 'error':
@@ -279,32 +291,34 @@ function validServer(m: unknown): m is ServerMessage {
       return id(m.playerId) && (m.token === undefined || id(m.token)) && validRoom(m.room, m.playerId)
     case 'left':
       return id(m.requestId)
-    case 'snapshot':
+    case 'snapshot': {
+      const limit = raceLimits(setup)
       return (
         id(m.raceId) &&
-        int(m.step, -360, 72060) &&
+        int(m.step, -360, limit.ticks + 60) &&
         int(m.ack) &&
         Array.isArray(m.cars) &&
         m.cars.length >= 1 &&
         m.cars.length <= 5 &&
-        m.cars.every(p => record(p) && id(p.playerId) && bool(p.dnf) && int(p.rank, 0, 5) && isPose(p)) &&
-        isSimulationState(m.self)
+        m.cars.every(p => record(p) && id(p.playerId) && bool(p.dnf) && int(p.rank, 0, 5) && isPose(p, limit)) &&
+        isSimulationState(m.self, limit)
       )
+    }
     default:
       return false
   }
 }
-function parse<T>(raw: string, limit: number, valid: (value: unknown) => value is T) {
+function parse<T>(raw: string, limit: number, valid: (value: unknown, setup?: Setup) => value is T, setup?: Setup) {
   if (typeof raw !== 'string' || raw.length > limit) return
   try {
     const value: unknown = JSON.parse(raw)
-    if (valid(value)) return value
+    if (valid(value, setup)) return value
   } catch {
     /* A malformed peer never reaches the simulation. */
   }
 }
-export const parseClient = (raw: string) => parse(raw, 4096, validClient)
-export const parseServer = (raw: string) => parse(raw, 65536, validServer)
+export const parseClient = (raw: string, setup?: Setup) => parse(raw, 4096, validClient, setup)
+export const parseServer = (raw: string, setup?: Setup) => parse(raw, 65536, validServer, setup)
 
 type Announcement = { port: number; protocol: number; rules: string; pin: string; proof: string }
 export const parseAnnouncement = (raw: string) =>

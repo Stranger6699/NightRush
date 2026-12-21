@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { trackFor } from '../src/game/track'
 import { Race, SAMPLE_RATE, STEP } from '../src/game/race'
-import { cars, courses, type Mode } from '../src/game/catalog'
+import { cars, courses, coursesFor, type Mode } from '../src/game/catalog'
 import { idleInput } from '../src/game/vehicle'
 import { testDriver } from './driver'
 import { timeText } from '../src/game/math'
@@ -29,7 +29,7 @@ test('every car finishes every course using only input actions', () => {
   for (const i of courses.keys())
     for (const j of cars.keys()) {
       const r = new Race(setup('race', i, 2), j)
-      while (!r.result && r.elapsed < 180) r.step(testDriver(r))
+      while (!r.result && r.elapsed < Math.max(180, r.length / 50)) r.step(testDriver(r))
       assert.ok(r.result)
       assert.equal(r.sectors.length, 6)
       assert.equal(r.result.lapTimes.length, 2)
@@ -42,7 +42,7 @@ test('every car finishes every course using only input actions', () => {
 
 test('cannot earn a gold medal by just holding the throttle', () => {
   const input = { ...idleInput(), gas: 1 }
-  for (const i of courses.keys()) {
+  for (const i of coursesFor('time').keys()) {
     const r = new Race(setup('time', i), 0)
     while (!r.result && r.elapsed < 120) r.step(input)
     assert.ok(!r.result || r.result.medal < 3)

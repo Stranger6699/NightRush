@@ -6,8 +6,6 @@ import { Race, STEP } from './race'
 // shorter than one pose can still light the brake lamps or fire the exhaust.
 const TICKS = 5
 const INTERVAL = TICKS * STEP
-const WINDOW = 8 * 60
-const CAPACITY = Math.round(WINDOW / INTERVAL) + 1
 const PAGE = 96 // Allocate four seconds at a time.
 const BOOST = 1,
   PAD = 2,
@@ -53,7 +51,7 @@ const SPEED = linear.indexOf('speed'),
 // recoveries. Independent end times let overlapping falls play at any rate.
 type DreamPose = DreamResult & { rescueEnds: number[]; lastRescueAt: number; distance: number }
 
-// A full six-car recording uses 11,521 × (34 + 6 × (23 × 4 + 16)) bytes.
+// Each frame uses 34 + cars × (23 × 4 + 16) bytes outside Dream Race.
 function page(cars: number, frames: number, dream: boolean) {
   return {
     time: new Float64Array(frames),
@@ -96,6 +94,8 @@ export class RaceTape {
   // Exact timing survives Float32 pose quantisation and the shortened
   // final tick. Even two cars crossing in the same tick have a stable order.
   private readonly timing: { splits: number[]; finish: number; out: number }[] = []
+  private readonly window: number
+  private readonly capacity: number
   private first = 0
   private size = 0
   private ticks = 0
@@ -103,6 +103,10 @@ export class RaceTape {
   private latest = 0
 
   constructor(race: Race) {
+    // At 40 m/s a 36 km race takes fifteen minutes. Allocate pages only
+    // as needed, keeping the usual eight minutes for shorter events.
+    this.window = race.setup.mode === 'race' ? clamp(Math.round(race.length / 40), 8 * 60, 15 * 60) : 8 * 60
+    this.capacity = Math.round(this.window / INTERVAL) + 1
     this.view = new Race({ ...race.setup }, race.player.model)
     this.controls = new Uint8Array(race.all.length * INPUTS)
     this.pending = new Float32Array(race.all.length * STRIDE)
@@ -125,7 +129,7 @@ export class RaceTape {
   }
 
   private timeAt(index: number) {
-    const slot = (this.first + index) % CAPACITY
+    const slot = (this.first + index) % this.capacity
     return this.pages[Math.floor(slot / PAGE)].time[slot % PAGE]
   }
 
@@ -233,16 +237,16 @@ export class RaceTape {
   }
 
   private commit(time: number, cuts: number) {
-    while (this.size && (this.size === CAPACITY || time - this.start > WINDOW + 1e-8)) {
-      this.first = (this.first + 1) % CAPACITY
+    while (this.size && (this.size === this.capacity || time - this.start > this.window + 1e-8)) {
+      this.first = (this.first + 1) % this.capacity
       this.size--
     }
-    const slot = (this.first + this.size) % CAPACITY
+    const slot = (this.first + this.size) % this.capacity
     const block = Math.floor(slot / PAGE),
       frame = slot % PAGE
     const data = (this.pages[block] ??= page(
       this.view.all.length,
-      Math.min(PAGE, CAPACITY - block * PAGE),
+      Math.min(PAGE, this.capacity - block * PAGE),
       !!this.view.dream
     ))
     data.time[frame] = time
@@ -270,8 +274,8 @@ export class RaceTape {
       if (this.timeAt(mid) <= time) lo = mid
       else hi = mid - 1
     }
-    const left = (this.first + lo) % CAPACITY
-    const right = lo === this.size - 1 ? left : (left + 1) % CAPACITY
+    const left = (this.first + lo) % this.capacity
+    const right = lo === this.size - 1 ? left : (left + 1) % this.capacity
     const a = this.pages[Math.floor(left / PAGE)],
       b = this.pages[Math.floor(right / PAGE)]
     const ia = left % PAGE,

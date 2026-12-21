@@ -99,6 +99,7 @@ export class OnlineClient {
   private epoch = 0
   private timer = 0
   private token = ''
+  private aurora?: true
   private retryUntil = 0
   private request = 0
   private offset = 0
@@ -214,6 +215,7 @@ export class OnlineClient {
     clearTimeout(this.timer)
     this.socket?.close()
     this.socket = undefined
+    this.aurora = undefined
     this.current = this.queued = undefined
     Object.assign(this.state, { pending: false, busy: false, connected: false, draft: undefined })
   }
@@ -349,7 +351,7 @@ export class OnlineClient {
       close: lost,
       message: (raw: string) => {
         if (epoch !== this.epoch) return
-        const m = parseServer(raw)
+        const m = parseServer(raw, s.room?.setup)
         if (!m) {
           lost('invalid')
           return
@@ -380,6 +382,7 @@ export class OnlineClient {
             return
           }
           hello = true
+          this.aurora = m.aurora
           s.server = m.name
           // Back-to-back probes avoid three WebView round trips on low-frame-rate devices.
           for (let sample = 0; sample < 3; sample++) ping()
@@ -500,6 +503,10 @@ export class OnlineClient {
     if (!this.state.connected || this.current) return
     this.state.error = ''
     this.state.joinOption = undefined
+    // Servers predating Aurora Pass reject extra request fields. Wait for
+    // their greeting before advertising support on a seat request.
+    if (this.aurora && (action.type === 'create' || action.type === 'join' || action.type === 'resume'))
+      action = { ...action, aurora: true }
     this.current = action
     this.state.pending = true
     this.send({ ...action, requestId: String(++this.request) })

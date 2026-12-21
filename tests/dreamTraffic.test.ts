@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Quaternion, Vector3, Vector4 } from 'three'
-import { courses, dreamSetup } from '../src/game/catalog'
+import { standardCourses, dreamSetup } from '../src/game/catalog'
 import { dreamLayout, dreamRoll } from '../src/game/dream'
 import { mod, smooth } from '../src/game/math'
 import { Race } from '../src/game/race'
@@ -25,7 +25,7 @@ function deck(track: Track, frame: Vector4, s: number, lane: number) {
     .addScaledVector(up, lane * side.length() * Math.sin(angle))
 }
 
-for (const [course, map] of courses.entries())
+for (const [course, map] of standardCourses.entries())
   test(map.en + ' · all five rivals follow their own part of the twisting road ahead and behind', () => {
     const race = new Race(dreamSetup(1, course), 0)
     const track = race.track

@@ -9,6 +9,7 @@ export const roadLamps = [
   { color: 0xffcb86, height: 9.34 },
   { color: 0xff8663, height: 7.28 },
   { color: 0xe2ceff, height: 8.95 },
+  { color: 0xffd69b, height: 8.7 },
 ] as const
 export const lampOffset = 1.32
 export const lampStride = 16
@@ -16,9 +17,13 @@ export const tunnelStride = 5
 export const pierStride = 21
 
 // A custom deck may split into two strips with the same longitudinal UVs.
-// The ordinary course keeps the original pair of vertices per track node.
+// Subdivide steep hairpins across the width so tires meet the road on both sides.
 export type RoadSlice = { s: number; left: number; right: number; detached?: boolean }
-export function roadGeometry(track: Track, slices?: readonly RoadSlice[], across = 1) {
+export function roadGeometry(
+  track: Track,
+  slices?: readonly RoadSlice[],
+  across = track.course.id === 'aurora' ? 4 : 1
+) {
   const count = track.count
   const width = track.half + 0.8
   const rows = slices?.length ?? count + 1

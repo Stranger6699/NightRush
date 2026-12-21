@@ -27,7 +27,8 @@ export class Seat {
   constructor(
     readonly room: RaceRoom,
     readonly member: Member,
-    readonly version: ClientVersion
+    readonly version: ClientVersion,
+    readonly aurora?: true
   ) {}
 }
 
@@ -58,6 +59,10 @@ export class RaceRoom {
     return this.phase === 'loading'
   }
 
+  get activeSetup() {
+    return this.heat && this.setup
+  }
+
   find(token: string) {
     return this.seats.find(s => s.token === token)
   }
@@ -70,10 +75,15 @@ export class RaceRoom {
     )
   }
 
-  add(name: string, car: CarId, version: ClientVersion): Seat | RoomError {
+  private get hasAurora() {
+    return this.seats.every(s => s.aurora)
+  }
+
+  add(name: string, car: CarId, version: ClientVersion, aurora?: true): Seat | RoomError {
     if (this.phase !== 'waiting') return 'started'
     if (this.seats.length === 5) return 'full'
     if (this.seats.some(s => s.version.family !== version.family)) return 'incompatible'
+    if (!aurora && this.setup.courseId === 'aurora') return 'incompatible'
     const availableCars = this.commonCars(version)
     if (!availableCars.length) return 'incompatible'
     if (!availableCars.includes(car) || this.seats.some(s => !availableCars.includes(s.member.car)))
@@ -91,8 +101,13 @@ export class RaceRoom {
         online: true,
         ping: 0,
       },
-      version
+      version,
+      aurora
     )
+    // A new driver may narrow the shared catalog. Never forward a stale
+    // suggestion to a legacy client, including after host migration.
+    if (!aurora)
+      for (const s of this.seats) if (s.member.preference?.courseId === 'aurora') delete s.member.preference
     this.seats.push(entry)
     return entry
   }
@@ -172,6 +187,7 @@ export class RaceRoom {
         phase: this.phase,
         members,
         availableCars: availableCars.length < carIds.length ? availableCars : undefined,
+        aurora: this.hasAurora ? true : undefined,
         raceId: this.raceId,
         greenAt: this.heat?.greenAt,
         returnAt: this.returnAt,
@@ -217,6 +233,7 @@ export class RaceRoom {
       this.wait()
     } else {
       if (this.phase !== 'waiting') return 'phase'
+      if ('setup' in action && action.setup?.courseId === 'aurora' && !this.hasAurora) return 'incompatible'
       switch (action.type) {
         case 'setSetup': {
           if (seat !== this.host) return 'forbidden'

@@ -1,5 +1,5 @@
 import type { EventSetup } from './catalog'
-import { competitive, dreamSetup, grids, isHoverBike, medalFor, opponents } from './catalog'
+import { competitive, dreamSetup, grids, isHoverBike, medalFor, opponents, supportsMode } from './catalog'
 import {
   type DreamGap,
   type DreamResult,
@@ -212,6 +212,7 @@ export class Race {
   ) {
     this.online = online
     if (setup.mode === 'dream') setup = dreamSetup(setup.difficulty, setup.course)
+    else if (!supportsMode(setup.course, setup.mode)) setup = { ...setup, course: 0 }
     this.setup = setup
     const t = (this.track = trackFor(setup.course, setup.mode === 'dream'))
     this.player = new Vehicle(t, model, 0, '你')

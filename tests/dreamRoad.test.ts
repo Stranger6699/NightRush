@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three'
-import { courses } from '../src/game/catalog'
+import { standardCourses } from '../src/game/catalog'
 import { dreamLayout, dreamRoll } from '../src/game/dream'
 import { trackFor } from '../src/game/track'
 import { Vehicle } from '../src/game/vehicle'
@@ -9,7 +9,7 @@ import { ribbonCoordinates } from '../src/graphics/dreamFrame'
 import { buildDreamRoad, dreamCameraCeiling, dreamColumns, dreamSignPose } from '../src/graphics/dreamRoad'
 import { roadGeometry } from '../src/graphics/roadSurface'
 
-for (const [course, map] of courses.entries())
+for (const [course, map] of standardCourses.entries())
   test(map.en + ' · both openings have tyre room at the legal boundaries', () => {
     const track = trackFor(course, true)
     const { gaps, signPad } = dreamLayout(track)
@@ -47,7 +47,7 @@ for (const [course, map] of courses.entries())
     material.dispose()
   })
 
-for (const [course, map] of courses.entries())
+for (const [course, map] of standardCourses.entries())
   test(map.en + ' · fixtures clear driving cameras and shards stay below the deck', () => {
     const track = trackFor(course, true)
     const { gaps, signPad } = dreamLayout(track)
@@ -100,7 +100,7 @@ for (const [course, map] of courses.entries())
     deck.dispose()
   })
 
-for (const [course, map] of courses.entries())
+for (const [course, map] of standardCourses.entries())
   test(map.en + ' · arrows point right at the first warning and outwards at the second', () => {
     const track = trackFor(course, true)
     const { pieces, deck } = buildDreamRoad(track)

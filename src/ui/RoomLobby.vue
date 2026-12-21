@@ -160,6 +160,15 @@ watch(
     game.toast(t('有旧版车手加入，已恢复当前座驾。', 'An older version joined. Showing your equipped car.'))
   }
 )
+watch(
+  () => props.room.aurora,
+  available => {
+    if (panel.value !== 'rules' || available || draft.value.courseId !== 'aurora') return
+    draft.value = props.room.setup
+    game.toast(t('有旧版车手加入，已恢复本场赛道。', 'An older version joined. Showing the current track.'))
+    void nextTick(focusPrimary)
+  }
+)
 watch([panel, copied], () => content.value?.scrollTo(0, 0), { flush: 'post' })
 watch(ready, canStart => {
   if (!host.value || panel.value || !game.state.keyboard) return
@@ -240,6 +249,7 @@ function closeInvite() {
     <RoomSetup
       v-else-if="panel === 'rules'"
       :setup="draft"
+      :aurora="room.aurora"
       :official="room.setup"
       :circuit-laps="s.circuitLaps"
       :disabled="s.pending"

@@ -48,6 +48,9 @@ test('rejects forged player identities and unsupported commands before dispatch'
     { type: 'create', name: '\n', car: 'R7', requestId: 'p4' },
     { type: 'join', name: 'Lin', car: 'R7', code: 123456, requestId: 'p5' },
     { type: 'setSetup', setup: { ...defaultSetup, mode: 'dream' }, setupVersion: 1, requestId: 'p6' },
+    { type: 'create', name: 'Lin', car: 'R7', aurora: 'true', requestId: 'p7' },
+    { type: 'setSetup', setup: { courseId: 'aurora', mode: 'dream', laps: 3 }, setupVersion: 1, requestId: 'p8' },
+    { type: 'setPreference', setup: { courseId: 'aurora', mode: 'dream', laps: 3 }, requestId: 'p9' },
     {
       type: 'input',
       raceId: 'race',
@@ -174,10 +177,12 @@ test('no probes on selection, persistent LAN and online choices, handshake, rapi
   await until(() => !net.state.pending)
   const setup = { courseId: 'sunset', mode: 'dream', laps: 3 }
   assert.deepEqual(net.state.room?.setup, setup)
+  assert.equal(net.state.room?.aurora, true)
   sockets.at(-1)!.terminate()
   await until(() => net.state.reconnecting)
   await until(() => !net.state.reconnecting)
   assert.equal(net.me!.playerId, me)
+  assert.equal(net.state.room?.aurora, true)
   assert.deepEqual(net.state.room?.setup, setup)
   assert.deepEqual([...storage.keys()], ['nightrush.servers.v1'])
   assert.ok(!storage.get('nightrush.servers.v1')!.includes(me))
@@ -236,6 +241,7 @@ test('a rejected H1 join offers an explicit retry, then the catalog follows the 
   assert.equal(net.me?.car, 'R7')
   assert.equal(old.room.members[1].playerId, s.playerId)
   assert.deepEqual(s.room?.availableCars, ['R7', 'VX', 'GT'])
+  assert.equal(s.room?.aurora, undefined)
   net.act({ type: 'selectCar', car: 'H1' })
   await until(() => !s.pending)
   assert.match(s.error, /R7.*VX.*GT/)
@@ -254,6 +260,7 @@ test('a rejected H1 join offers an explicit retry, then the catalog follows the 
   middle.leave()
   await until(() => s.room?.members.length === 1)
   assert.equal(s.room?.availableCars, undefined)
+  assert.equal(s.room?.aurora, true)
   net.act({ type: 'selectCar', car: 'H1' })
   await until(() => !s.pending)
   assert.equal(net.me?.car, 'H1')

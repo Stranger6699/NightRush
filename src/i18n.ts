@@ -63,6 +63,7 @@ const english = new Map<string, string>([
   ['落日 · 跨海', 'Sunset · Bridge'],
   ['午夜 · 隧道', 'Midnight · Tunnel'],
   ['黎明 · 高架', 'Dawn · Overpass'],
+  ['极光 · 雪山', 'Aurora · Peaks'],
   [
     '第二圈贴墙穿过雨幕，末圈倒挂入隧道。沿实线避开断口。',
     'Ride the wall in the rain, then take the tunnel upside down. Follow the solid lines.',

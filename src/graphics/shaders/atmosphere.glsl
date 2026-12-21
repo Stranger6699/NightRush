@@ -64,6 +64,7 @@ vec3 fogged(vec3 rgb, vec3 world) {
     if(uTheme!=0.) city=(world-uCityShift)*uCityFrame;
   }
   float density=uTheme==0.?.00465:uTheme==1.?.00275:uTheme==2.?.0039:.00324;
+  if(uTheme==4.) density=.00148;
   float lift=smoothstep(9.,153.,city.y);
   float depth=max(0.,d-5.)*mix(density*(1.-.19*lift),.00725,uStudio);
   float f=1.-exp(-pow(depth,1.3));

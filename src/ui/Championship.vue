@@ -14,7 +14,7 @@ import {
 } from '@lucide/vue'
 import { useSession } from '../session'
 import { isEnglish, label, lapsText, playerName, t } from '../i18n'
-import { cars, courses, difficultyNames, opponents, trackCover } from '../game/catalog'
+import { cars, standardCourses as courses, difficultyNames, opponents, trackCover } from '../game/catalog'
 import { newSeason, points, standings } from '../game/championship'
 import { two } from '../game/math'
 import { trackFor } from '../game/track'

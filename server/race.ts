@@ -1,7 +1,7 @@
 import { STEP } from '../src/game/race'
 import { idleInput } from '../src/game/vehicle'
 import type { Command, ErrorCode, Frame, Member, Setup, Standing } from '../src/net/protocol'
-import { Simulation } from '../src/net/simulation'
+import { raceLimits, Simulation } from '../src/net/simulation'
 
 const tickMs = STEP * 1000
 const bufferMs = 100
@@ -80,7 +80,7 @@ function order(a: Driver, b: Driver) {
 // samples may be skipped when the event loop has to catch up.
 export class Heat {
   private readonly drivers: Driver[]
-  private deadline = 600
+  private deadline: number
   private tick = -3 / STEP
   private lastSnapshot = this.tick
 
@@ -90,6 +90,7 @@ export class Heat {
     setup: Setup,
     members: Member[]
   ) {
+    this.deadline = raceLimits(setup).seconds
     this.drivers = members.map(member => new Driver(member, setup))
   }
 

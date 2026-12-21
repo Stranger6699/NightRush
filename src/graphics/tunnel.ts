@@ -3,7 +3,7 @@ import { TAU } from '../game/math'
 import type { Batch, Surface } from './mesh'
 import { tunnelStride } from './roadSurface'
 import { tubeLight } from './routeLighting'
-import { signalUV } from './signs'
+import { passUV, signalUV } from './signs'
 import { place } from './trackside'
 
 const steel: Surface = [0x596278, 15]
@@ -58,7 +58,8 @@ function serviceDoor(b: Batch, p: RoadPoint, side: number, half: number) {
 
 // Both portals get a full lintel, weather flashing and a reinforced outer
 // rim. The bottom of the lane signals is above the highest replay camera.
-function portal(b: Batch, t: Track, p: RoadPoint, face: number, accent: number) {
+function portal(b: Batch, t: Track, i: number, face: number, accent: number) {
+  const p = t.nodes[i % t.count]
   const half = t.half + 1.53
   const pt = (x: number, y: number, depth: number) => place(p, x * face, y, depth * face)
   const box = (x: number, y: number, z: number, w: number, h: number, d: number, material: Surface) =>
@@ -70,13 +71,14 @@ function portal(b: Batch, t: Track, p: RoadPoint, face: number, accent: number) 
   box(0, 8.56, 1.68, (half - 3.16) * 2, 0.14, 0.22, rim)
   box(0, 9.33, 1.74, 7.11, 1.57, 0.27, black)
   const id = t.index === 2 ? 14 : t.index === 3 ? 18 : 19
+  const mountain = t.course.id === 'aurora'
   b.quad(
     pt(-3.45, 8.66, 1.91),
     pt(3.45, 8.66, 1.91),
     pt(3.45, 10, 1.91),
     pt(-3.45, 10, 1.91),
-    [0xffffff, 4, 1.11],
-    signalUV(id)
+    [0xffffff, mountain ? 24 : 4, 1.11],
+    mountain ? passUV(i < t.count / 2 ? 'ridge' : 'valley') : signalUV(id)
   )
   for (const d of [-1, 1]) {
     box(d * (half + 0.49), 4.27, 0, 1.64, 8.91, 3.35, frame)
@@ -123,8 +125,8 @@ export function tubeSection(b: Batch, t: Track, i: number, primary: number, seco
       roof ? x1 : h1,
     ])
   }
-  if (!t.inTunnel((i - 0.5) * t.step)) portal(b, t, p, 1, accent)
-  if (!t.inTunnel((i + 1.5) * t.step)) portal(b, t, q, -1, accent)
+  if (!t.inTunnel((i - 0.5) * t.step)) portal(b, t, i, 1, accent)
+  if (!t.inTunnel((i + 1.5) * t.step)) portal(b, t, i + 1, -1, accent)
   const arch: Surface = [accent, 2, 1.29]
   const faceColor = t.index === 2 ? 0x98988e : t.index === 3 ? 0xaba6bf : 0x85829e
   ribbon(-half + 3.29, 8.76, half - 3.29, 8.76, [0x626578, 19], true)

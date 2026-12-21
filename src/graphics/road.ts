@@ -1,4 +1,4 @@
-import { Matrix4, Mesh, type Texture, Uniform, Vector4 } from 'three'
+import { Matrix4, Mesh, type Texture, Uniform, Vector2, Vector4 } from 'three'
 import { glows } from '../game/catalog'
 import { type Track } from '../game/track'
 import { Batch } from './mesh'
@@ -61,13 +61,9 @@ export class Road {
       uWidth: new Uniform(track?.half || 10),
       uLength: new Uniform(track?.length || 0),
       uCount: new Uniform(0),
-      uPads: new Uniform(
-        Array.from({ length: 7 }, (_, i) => {
-          const pad = track?.pads[i]
-          return new Vector4(pad?.s ?? -100, pad?.offset ?? 0, 0, 0)
-        })
-      ),
+      uPads: new Uniform(track?.pads.map(p => new Vector2(p.s, p.offset)) ?? [new Vector2(-100, 0)]),
     })
+    this.mat.defines.PAD_COUNT = this.mat.uniforms.uPads.value.length
     if (track) {
       this.mesh = new Mesh(roadGeometry(track, undefined, deck?.dreamColumns), this.mat)
       if (track.course.id === 'night') {

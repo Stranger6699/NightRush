@@ -17,7 +17,16 @@ import {
 } from '@lucide/vue'
 import { type RecordTab, useSession } from '../session'
 import { label, lapsText, playerName, t } from '../i18n'
-import { cars, courses, rankedModes, difficultyNames, opponents, trackCover, type Mode } from '../game/catalog'
+import {
+  cars,
+  courses,
+  rankedModes,
+  difficultyNames,
+  opponents,
+  supportsMode,
+  trackCover,
+  type Mode,
+} from '../game/catalog'
 import { intText, timeText, two } from '../game/math'
 import { bestFor, level, medals, type Best } from '../game/profile'
 import TopBar from './TopBar.vue'
@@ -75,7 +84,7 @@ onMounted(() => {
 const archived = computed(() => group.value === 'archive')
 const counts = computed(() => medals(p, archived.value))
 const visibleModes = computed(() => (group.value === 'versus' ? rankedModes.slice(3) : rankedModes.slice(0, 3)))
-const maxMedals = computed(() => courses.length * (archived.value ? 3 : rankedModes.length))
+const maxMedals = computed(() => counts.value.reduce((a, b) => a + b, 0))
 const totalMedals = computed(() => maxMedals.value - counts.value[0])
 const history = computed(() =>
   Object.entries(p.archive)
@@ -129,28 +138,45 @@ function display(mode: Mode, best: Best | undefined) {
   return t(`第 ${best.value} 名`, `P${best.value}`)
 }
 const rows = computed(() =>
-  courses.map((course, i) => ({
-    name: label(course.name),
-    cells: visibleModes.value.map(m => {
-      const best = bestFor(p, i, m.id)
-      const key = best && Object.keys(p.records).find(id => p.records[id] === best)
-      const [difficulty, laps, rival] = key?.split('-').slice(2).map(Number) ?? []
-      const note = best
-        ? m.id === 'race'
-          ? label(difficultyNames[difficulty]) + ' · ' + lapsText(laps)
-          : m.id === 'duel'
-            ? label(opponents[rival - 1].name) + ' · ' + label(difficultyNames[difficulty]) + ' · ' + lapsText(laps)
-            : m.id === 'elimination'
-              ? label(difficultyNames[difficulty]) + ' · ' + intText(best.distance ?? 0) + ' m'
-              : cars[best.car].make + ' ' + cars[best.car].code
-        : ''
-      return { mode: m.id, title: label(m.name), difficulty, laps, rival, text: display(m.id, best), best, note }
-    }),
-  }))
+  courses
+    .map((course, i) => ({
+      index: i,
+      name: label(course.name),
+      cells: visibleModes.value
+        .filter(m => supportsMode(i, m.id))
+        .map(m => {
+          const best = bestFor(p, i, m.id)
+          const key = best && Object.keys(p.records).find(id => p.records[id] === best)
+          const [difficulty, laps, rival] = key?.split('-').slice(2).map(Number) ?? []
+          const note = best
+            ? m.id === 'race'
+              ? label(difficultyNames[difficulty]) + ' · ' + lapsText(laps)
+              : m.id === 'duel'
+                ? label(opponents[rival - 1].name) +
+                  ' · ' +
+                  label(difficultyNames[difficulty]) +
+                  ' · ' +
+                  lapsText(laps)
+                : m.id === 'elimination'
+                  ? label(difficultyNames[difficulty]) + ' · ' + intText(best.distance ?? 0) + ' m'
+                  : cars[best.car].make + ' ' + cars[best.car].code
+            : ''
+          return {
+            mode: m.id,
+            title: label(m.name),
+            difficulty,
+            laps,
+            rival,
+            text: display(m.id, best),
+            best,
+            note,
+          }
+        }),
+    }))
+    .filter(row => row.cells.length)
 )
 function challenge(course: number, mode: Mode, difficulty?: number, laps?: number, rival?: number) {
-  game.mode(mode)
-  p.event.course = course
+  game.selectEvent(mode, course)
   if (difficulty !== undefined) p.event.difficulty = difficulty
   if (laps !== undefined) p.event.laps = laps
   if (rival !== undefined) p.event.rival = rival
@@ -295,20 +321,20 @@ function titles() {
           <span>{{ t('赛道', 'Track') }}</span>
           <span v-for="mode in visibleModes" :key="mode.id">{{ label(mode.name) }}</span>
         </div>
-        <div v-for="(row, i) in rows" :key="i" class="pb-track record-grid">
+        <div v-for="row in rows" :key="row.index" class="pb-track record-grid">
           <div
             class="pb-cover"
             :style="{
-              backgroundImage: 'linear-gradient(90deg,#060a14cd,#0b102738),url(' + trackCover(i) + ')',
+              backgroundImage: 'linear-gradient(90deg,#060a14cd,#0b102738),url(' + trackCover(row.index) + ')',
             }"
           >
-            <i>{{ two(i + 1) }}</i>
+            <i>{{ two(row.index + 1) }}</i>
             <b>{{ row.name }}</b>
           </div>
           <button
             v-for="(cell, n) in row.cells"
             :key="cell.mode"
-            :data-default="defaultCell(i, cell.mode, n) ? true : undefined"
+            :data-default="defaultCell(row.index, cell.mode, n) ? true : undefined"
             :aria-label="row.name + ' · ' + cell.title + ' · ' + (cell.best ? cell.text : t('未参赛', 'Not raced'))"
             :aria-description="cell.best ? cell.note : t('前往赛事选择', 'Open Race Setup')"
             :title="
@@ -318,7 +344,7 @@ function titles() {
                   timeText(cell.best.time)
                 : t('前往赛事选择', 'Open Race Setup')
             "
-            @click="challenge(i, cell.mode, cell.difficulty, cell.laps, cell.rival)"
+            @click="challenge(row.index, cell.mode, cell.difficulty, cell.laps, cell.rival)"
             :class="{ 'has-score': !!cell.best }"
           >
             <small class="cell-mode">{{ cell.title }}</small>
@@ -334,6 +360,9 @@ function titles() {
               <ArrowUpRight />
             </span>
           </button>
+          <span v-if="row.cells.length === 1" class="exclusive-event">
+            {{ t('仅限街头竞速', 'Circuit only') }}
+          </span>
         </div>
       </MenuScroll>
       <div class="pb-foot">
@@ -618,6 +647,14 @@ function titles() {
 .pb-track {
   min-height: max(44px, 92 * var(--u));
   flex: 1 0 auto;
+}
+.exclusive-event {
+  display: grid;
+  place-items: center;
+  grid-column: span 2;
+  font-size: max(13px, 15 * var(--u));
+  background: #111d3266;
+  color: #aab8d3;
 }
 .pb-track button {
   min-width: 0;

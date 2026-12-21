@@ -299,7 +299,7 @@ test('even strong steering assistance plus constant nitro cannot win by riding t
   for (const course of courses.keys())
     for (const model of cars.keys()) {
       const r = start('race', course, model, 0)
-      while (!r.result && r.elapsed < 125) r.step(boost, 2)
+      while (!r.result && r.elapsed < Math.max(125, r.length / 35)) r.step(boost, 2)
       assert.ok(!r.result || r.position > 3, `unsteered course ${course}, car ${model}`)
     }
 })
@@ -308,7 +308,7 @@ test('a delayed binary keyboard driver can podium on standard difficulty', () =>
   for (const course of courses.keys()) {
     const r = start('race', course)
     const drive = keyboardDriver(32415 + 93 * course)
-    while (!r.result && r.elapsed < 120) r.step(drive(r))
+    while (!r.result && r.elapsed < Math.max(120, r.length / 45)) r.step(drive(r))
     assert.ok(r.result && r.position <= 3, `keyboard course ${course} in position ${r.position}`)
   }
 })
@@ -318,7 +318,7 @@ test('all cars can win an expert race on each course with analog inputs alone', 
     for (const model of cars.keys()) {
       const r = start('race', course, model, 2)
       const drive = expertDriver()
-      while (!r.result && r.elapsed < 120) r.step(drive(r))
+      while (!r.result && r.elapsed < Math.max(120, r.length / 45)) r.step(drive(r))
       assert.ok(r.result && r.position === 1, `expert course ${course}, car ${model} in position ${r.position}`)
     }
 })

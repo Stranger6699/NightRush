@@ -24,7 +24,7 @@ import { t, isEnglish, label, playerName } from '../i18n'
 import { useSession } from '../session'
 import { isAndroidApp } from '../android'
 import { level } from '../game/profile'
-import { cars, courses, modes } from '../game/catalog'
+import { cars, courses, modes, standardCourses } from '../game/catalog'
 import { two } from '../game/math'
 import { songs } from '../audio'
 import MenuList from './MenuList.vue'
@@ -45,7 +45,7 @@ const menu = computed(() =>
       zh: '巡回锦标赛',
       en: 'Grand Prix',
       run: () => game.go('cup'),
-      sub: p.cup && p.cup.rounds.length < courses.length ? 'R' + two(p.cup.rounds.length + 1) : '',
+      sub: p.cup && p.cup.rounds.length < standardCourses.length ? 'R' + two(p.cup.rounds.length + 1) : '',
     },
     { icon: CarFront, zh: '我的车库', en: 'Garage', run: () => game.go('garage') },
     { icon: Users, zh: '多人联机', en: 'Multiplayer', run: () => game.go('online') },

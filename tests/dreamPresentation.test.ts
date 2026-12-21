@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { BufferGeometry, Float32BufferAttribute, Matrix3, PerspectiveCamera, Vector3 } from 'three'
 import { dreamPhrase } from '../src/audio/cues'
-import { courses, dreamSetup } from '../src/game/catalog'
+import { standardCourses, dreamSetup } from '../src/game/catalog'
 import { newSeason } from '../src/game/championship'
 import { dreamLayout, dreamRoll } from '../src/game/dream'
 import {
@@ -32,7 +32,7 @@ function near(a: number, b: number, tolerance = 1e-8) {
   assert.ok(Math.abs(a - b) <= tolerance, String(a) + ' vs ' + b)
 }
 
-for (const [course, map] of courses.entries())
+for (const [course, map] of standardCourses.entries())
   test(map.en + ' · city and gravity rotate around the graded road tangent', () => {
     const track = trackFor(course, true)
     const layout = dreamLayout(track)
@@ -73,7 +73,7 @@ for (const [course, map] of courses.entries())
     near(fallProgress(0), 0)
   })
 
-for (const [course, map] of courses.entries())
+for (const [course, map] of standardCourses.entries())
   test(
     map.en + ' · deck, rail and tyre marks follow the same slope and bank across the start seam and every turn',
     () => {
@@ -129,7 +129,7 @@ for (const [course, map] of courses.entries())
     }
   )
 
-for (const [course, map] of courses.entries())
+for (const [course, map] of standardCourses.entries())
   test(map.en + ' · live camera shows the car on the right wall, overhead and back on the ground', () => {
     const layout = dreamLayout(trackFor(course, true))
     const { wall, ceiling, descent, home } = layout
@@ -169,7 +169,7 @@ test('the cockpit framing offset rotates with the seat without changing the aspe
   }
 })
 
-for (const [course, map] of courses.entries())
+for (const [course, map] of standardCourses.entries())
   test(map.en + ' · automatic replay rolls at landmarks and keeps both gaps driver-relative', () => {
     const race = new Race(dreamSetup(1, course), 1)
     const { signPad, splitPad, ceiling, descent } = race.dream!.layout
@@ -246,7 +246,7 @@ test('dream runs cannot alter XP, cup, medals, garage or a personal ghost even t
   const reward = finishEvent(p, race.result, race.length, storage, 5000)
   assert.deepEqual(reward, { record: false, xp: 0, bonus: 0, prev: undefined, levelUp: false, saved: true })
   assert.deepEqual({ p, data }, before)
-  assert.deepEqual(medals(p), [19, 0, 0, 1])
+  assert.deepEqual(medals(p), [20, 0, 0, 1])
   assert.deepEqual(medals(p, true), [11, 0, 0, 1])
   assert.equal(bestFor(p, 0, 'dream'), undefined)
   const malformed = {

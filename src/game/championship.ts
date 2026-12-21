@@ -1,4 +1,4 @@
-import { cars, courses, difficultyNames, opponents } from './catalog'
+import { cars, standardCourses, difficultyNames, opponents } from './catalog'
 import type { Race } from './race'
 
 export const points = [10, 7, 5, 3, 2, 1]
@@ -18,7 +18,7 @@ export function restoreSeason(data: unknown): Championship | null {
     !Number.isInteger(c.difficulty) ||
     !difficultyNames[c.difficulty] ||
     !Array.isArray(c.rounds) ||
-    c.rounds.length > courses.length
+    c.rounds.length > standardCourses.length
   )
     return null
   for (const order of c.rounds) {
@@ -59,7 +59,7 @@ export function completeRound(p: ChampionshipProfile, race: Race) {
   if (
     !c ||
     !r ||
-    c.rounds.length >= courses.length ||
+    c.rounds.length >= standardCourses.length ||
     r.setup.course !== c.rounds.length ||
     r.setup.difficulty !== c.difficulty ||
     r.model !== c.model ||
@@ -75,7 +75,7 @@ export function completeRound(p: ChampionshipProfile, race: Race) {
     .map(r => r.id)
   order.splice(r.position - 1, 0, 0)
   c.rounds.push(order)
-  if (c.rounds.length !== courses.length) return 0
+  if (c.rounds.length !== standardCourses.length) return 0
   const table = standings(c)
   const place = table.findIndex(d => d.id === 0)
   if (place === 0) p.championships[c.difficulty]++

@@ -5,6 +5,7 @@ import {
   ChevronRight,
   ChevronsRight,
   CloudRain,
+  MountainSnow,
   Sunrise,
   Sunset,
   Factory,
@@ -25,6 +26,7 @@ import {
   cars,
   competitive,
   courses,
+  coursesFor,
   difficultyNames,
   dreamLaps,
   modes,
@@ -37,6 +39,7 @@ import { cutTimes, lastCut } from '../game/race'
 import { trackFor } from '../game/track'
 import TopBar from './TopBar.vue'
 import TrackMap from './TrackMap.vue'
+import ElevationProfile from './ElevationProfile.vue'
 import Flag from './Flag.vue'
 import DrivingIcon from './DrivingIcon.vue'
 import DreamSurface from './DreamSurface.vue'
@@ -45,6 +48,8 @@ const { profile: p } = game
 const config = p.event
 const car = computed(() => cars[p.car])
 const course = computed(() => courses[config.course])
+const available = computed(() => coursesFor(config.mode))
+const mountain = computed(() => course.value.id === 'aurora')
 const mode = computed(() => modes.find(m => m.id === config.mode)!)
 const dream = computed(() => config.mode === 'dream')
 const cover = computed(() => trackCover(config.course))
@@ -85,14 +90,8 @@ const goals = computed(() =>
     : course.value.scores.map(v => intText(v))
 )
 const medalLabels = computed(() => ['', t('铜牌', 'Bronze'), t('银牌', 'Silver'), t('金牌', 'Gold')])
-const medals = computed(() => courses.map((_, i) => bestFor(p, i, config.mode)?.medal ?? 0))
-const weather = [CloudRain, Sunset, Factory, Sunrise]
-function choose(i: number) {
-  if (i !== config.course) {
-    config.course = i
-    game.sound('change')
-  }
-}
+const medals = computed(() => available.value.map((_, i) => bestFor(p, i, config.mode)?.medal ?? 0))
+const weather = [CloudRain, Sunset, Factory, Sunrise, MountainSnow]
 function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
   config[key] = val
   game.sound('change')
@@ -129,12 +128,12 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
             </div>
             <div v-else class="course-num">
               <b>{{ two(config.course + 1) }}</b>
-              <span>/ {{ two(courses.length) }}</span>
+              <span>/ {{ two(available.length) }}</span>
               <i></i>
               {{ t(course.en, 'TRACK') }}
             </div>
             <h2 aria-live="polite">{{ label(dream ? '醒来之前' : course.name) }}</h2>
-            <div class="event-stats" :aria-live="dream ? 'polite' : undefined">
+            <div class="event-stats" :class="{ mountain }" :aria-live="dream ? 'polite' : undefined">
               <span>
                 <component :is="weather[config.course]" />
                 {{ label(dream ? course.name : course.label) }}
@@ -165,7 +164,7 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
                 :class="{ selected: config.mode === m.id, 'dream-mode': m.id === 'dream' }"
                 :aria-pressed="config.mode === m.id"
                 :aria-description="label(m.desc)"
-                @click="game.mode(m.id)"
+                @click="game.selectEvent(m.id)"
               >
                 <DrivingIcon v-if="m.id === 'drift'" name="handbrake" />
                 <component v-else :is="modeIcons[m.id]" aria-hidden="true" />
@@ -196,7 +195,18 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
               </div>
             </div>
             <p v-else aria-live="polite">
-              <span>{{ label(dream ? course.dreamHint : mode.desc) }}</span>
+              <span v-if="mountain" class="mountain-tip">
+                <span>
+                  {{
+                    t(
+                      `街头竞速专属 · 单圈爬升 ${track.climb} 米。`,
+                      `Circuit only · ${track.climb} m of climbing per lap.`
+                    )
+                  }}
+                </span>
+                <span>{{ t('坡顶收油，出弯再加速。', 'Lift at crests and power out of turns.') }}</span>
+              </span>
+              <span v-else>{{ label(dream ? course.dreamHint : mode.desc) }}</span>
             </p>
           </div>
           <div v-if="competitive(config.mode)" class="race-options">
@@ -289,10 +299,11 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
                   v-for="(point, i) in pads"
                   :key="i"
                   :transform="'translate(' + point.x + ' ' + point.y + ')'"
-                  d="M0 -6 6 0 0 6 -6 0Z"
+                  :d="mountain ? 'M0 -4 4 0 0 4 -4 0Z' : 'M0 -6 6 0 0 6 -6 0Z'"
                 />
               </svg>
             </div>
+            <ElevationProfile v-if="mountain" :track="track" />
             <span>
               <Zap />
               {{ t('加速带', 'Boost pads') }} × {{ pads.length }}
@@ -304,14 +315,14 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
     <footer class="events-bottom">
       <nav class="track-list" :aria-label="t('选择赛道', 'Choose a track')">
         <button
-          v-for="(c, i) in courses"
+          v-for="(c, i) in available"
           :key="c.id"
           :class="{ chosen: config.course === i }"
           class="track-button"
           :aria-label="label(c.name)"
           :aria-description="medals[i] ? medalLabels[medals[i]] : undefined"
           :aria-pressed="config.course === i"
-          @click="choose(i)"
+          @click="game.selectEvent(config.mode, i)"
         >
           <img :src="trackCover(i)" alt="" draggable="false" />
           <i>
@@ -522,6 +533,11 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
   line-height: 1.45;
   text-wrap: balance;
 }
+.mountain-tip {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.35em;
+}
 .rival-picker p strong {
   margin-right: 0.45em;
   white-space: nowrap;
@@ -684,6 +700,9 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
   color: currentColor;
   fill: currentColor;
 }
+.course-map .elevation {
+  margin-top: 0.4em;
+}
 .events-bottom {
   flex: none;
   display: flex;
@@ -693,7 +712,8 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
 .track-list {
   flex: 1;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: max(6px, calc(11 * var(--u)));
 }
 .track-button {
@@ -764,6 +784,7 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
   letter-spacing: 0.04em;
   color: white;
   line-height: 1.2;
+  text-wrap: balance;
   text-shadow: 0 1px 3px #000;
 }
 .track-button b:lang(en) {
@@ -1077,7 +1098,8 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
     width: min(9cqw, 22cqh);
     padding: 2px;
   }
-  .course-map > span {
+  .course-map > span,
+  .course-map .elevation {
     display: none;
   }
   .events-bottom {
@@ -1139,7 +1161,8 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
     .event-mode .segment button svg {
       display: none;
     }
-    .event-stats span:nth-child(2) {
+    .event-stats:not(.mountain) span:nth-child(2),
+    .event-stats.mountain .heat {
       display: none;
     }
     .dream-stages svg {
@@ -1154,6 +1177,13 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
       transform: translateX(-50%);
       width: min(14cqw, 43cqh, 140px);
       padding: 5px;
+    }
+    .course-map .elevation {
+      display: block;
+      margin-top: 1px;
+    }
+    .course-map .elevation span {
+      display: none;
     }
   }
   @container setup-space (max-width: 689px) {
@@ -1221,6 +1251,10 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
   }
 }
 @media (min-aspect-ratio: 27/25) and (max-width: 655px), (510px <= width <= 655px) and (max-height: 559px) {
+  .track-button:lang(en) b {
+    font-size: 13px;
+    inset-inline: 3%;
+  }
   .start-race small:lang(en) {
     font: 700 14px var(--condensed);
   }
@@ -1283,8 +1317,18 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
     width: min(24vw, 15cqh);
     padding: 4px;
   }
-  .course-map > span {
+  .course-map > span,
+  .course-map .elevation {
     display: none;
+  }
+  @media (min-height: 780px) {
+    .course-map .elevation {
+      display: block;
+      margin-top: 1px;
+    }
+    .course-map .elevation span {
+      display: none;
+    }
   }
   .events-bottom {
     flex-direction: column;
@@ -1324,6 +1368,9 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
   }
 }
 @media (max-width: 480px) {
+  .track-button:has(.earned) i svg {
+    display: none;
+  }
   .event-car {
     gap: 0.3em;
     font-size: 12px;
@@ -1348,6 +1395,10 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
   }
 }
 @media (max-width: 365px) {
+  .track-button:lang(zh) b {
+    inset-inline: 2px;
+    font-size: max(12px, 3.5vw);
+  }
   .event-summary,
   .pb-row {
     padding-inline: 0;

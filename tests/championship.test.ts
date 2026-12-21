@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { courses } from '../src/game/catalog'
+import { standardCourses } from '../src/game/catalog'
 import { completeRound, newSeason, restoreSeason, standings } from '../src/game/championship'
 import { defaultProfile, finishEvent, loadProfile } from '../src/game/profile'
 import { Race } from '../src/game/race'
@@ -17,7 +17,7 @@ test('a full season survives restarts and registers the title and bonus exactly 
   }
   p.cup = newSeason(0, 1)
   const standalone = structuredClone(p.event)
-  for (const course of courses.keys()) {
+  for (const course of standardCourses.keys()) {
     const race = new Race({ course, difficulty: 0, mode: 'race', laps: 1 }, 1)
     assert.equal(completeRound(p, race), 0)
     const driver = expertDriver()

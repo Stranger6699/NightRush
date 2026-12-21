@@ -1,14 +1,16 @@
 import {
   cars,
   competitive,
-  courses,
+  coursesFor,
   dreamSetup,
   glows,
   modes,
   opponents,
   paints,
   rankedModes,
+  standardCourses,
   stockPaint,
+  supportsMode,
   type EventSetup,
   type Mode,
   type PaintJob,
@@ -147,8 +149,8 @@ export function loadProfile(reduced = false, storage?: LocalData) {
   }
   const ev = data.event
   if (ev) {
-    p.event.course = numberIn(ev.course, 0, courses.length - 1, 0)
     p.event.mode = modes.some(m => m.id === ev.mode) ? ev.mode : 'race'
+    p.event.course = supportsMode(ev.course, p.event.mode) ? ev.course : 0
     p.event.laps = numberIn(ev.laps, 1, p.event.mode === 'duel' ? 2 : 3, 2)
     if (ev.rival !== undefined || p.event.mode === 'duel')
       p.event.rival = numberIn(ev.rival, 1, opponents.length, 3)
@@ -198,8 +200,12 @@ function restoreRecords(data: unknown, archived: boolean) {
   const records: Record<string, Best> = {}
   if (!data || typeof data !== 'object') return records
   for (const [id, item] of Object.entries(data)) {
-    const original = /^[0-3]-(time|drift|race-[0-2]-[1-3])$/.test(id)
-    if (!original && (archived || !/^[0-3]-(elimination-[0-2]|duel-[0-2]-[12]-[1-5])$/.test(id))) continue
+    const match = /^(0|[1-9]\d*)-(time|drift|race-[0-2]-[1-3]|elimination-[0-2]|duel-[0-2]-[12]-[1-5])$/.exec(id)
+    if (!match) continue
+    const course = Number(match[1])
+    const mode = match[2].split('-')[0] as Mode
+    if (!supportsMode(course, mode)) continue
+    if (archived && (!standardCourses[course] || mode === 'elimination' || mode === 'duel')) continue
     if (!item || typeof item !== 'object') continue
     const info = item as Best
     if (!isNum(info.value) || !isNum(info.time)) continue
@@ -227,7 +233,7 @@ export function saveProfile(profile: Profile, storage?: LocalData) {
 // V1.2 records the grid, each 15 Hz sample, and the exact finish. A truncated
 // lap would otherwise report the full lap time for every missing split.
 function completeLap(course: number, { time, model, samples }: GhostData) {
-  if (!courses[course] || carId(model) !== model || !time) return false
+  if (carId(model) !== model || !time) return false
   const intervals = samples.length / FIELDS - 1
   const ticks = time * SAMPLE_RATE
   if (ticks > intervals + 1e-6 || ticks < intervals - 1 - 1e-6) return false
@@ -245,6 +251,7 @@ function completeLap(course: number, { time, model, samples }: GhostData) {
 }
 
 export function getGhost(course: number, storage?: LocalData, archived = false): GhostData | undefined {
+  if (!supportsMode(course, 'time')) return
   const g = read(ghostKey(course, archived), storage)
   if (
     !g ||
@@ -292,7 +299,7 @@ export function recordKey(event: EventSetup) {
   return difficulty + '-' + event.laps
 }
 export function bestFor(p: Profile, course: number, mode: Mode, archived = false): Best | undefined {
-  if (mode === 'dream') return
+  if (mode === 'dream' || !supportsMode(course, mode)) return
   const table = archived ? p.archive : p.records
   if (!competitive(mode)) return table[course + '-' + mode]
   const entries = Object.entries(table).filter(([k]) => k.startsWith(course + '-' + mode + '-'))
@@ -302,7 +309,10 @@ export function bestFor(p: Profile, course: number, mode: Mode, archived = false
 export function medals(p: Profile, archived = false) {
   const count = [0, 0, 0, 0]
   const events = archived ? rankedModes.slice(0, 3) : rankedModes
-  for (const i of courses.keys()) for (const m of events) count[bestFor(p, i, m.id, archived)?.medal ?? 0]++
+  for (const m of events) {
+    const tracks = archived ? standardCourses : coursesFor(m.id)
+    for (const i of tracks.keys()) count[bestFor(p, i, m.id, archived)?.medal ?? 0]++
+  }
   return count
 }
 export const level = (p: Profile) => Math.floor(p.xp / 1000) + 1
@@ -310,7 +320,7 @@ export const level = (p: Profile) => Math.floor(p.xp / 1000) + 1
 export function finishEvent(p: Profile, r: RaceResult, distance: number, storage?: LocalData, bonus = 0) {
   // Dream runs live entirely on the results screen and its tape. Guard this
   // boundary as well as the session so a future caller cannot award XP.
-  if (r.setup.mode === 'dream')
+  if (r.setup.mode === 'dream' || !supportsMode(r.setup.course, r.setup.mode))
     return { record: false, xp: 0, bonus: 0, prev: undefined, levelUp: false, saved: true }
   // In a lost duel the clock belongs to the winner. Reward a closer finish,
   // not a quicker opponent. An actual win still ranks above every loss.

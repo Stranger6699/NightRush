@@ -4,6 +4,17 @@ import { Miss } from '../game/techniques'
 import { idleInput, type Input, physicsFields, poseFields } from '../game/vehicle'
 import type { CarId, Setup } from './protocol'
 
+// One 12 km lap fits the original ten-minute race budget. Longer circuits
+// need the same allowance per lap, on the host and in client prediction.
+const limits = [1, 2, 3].map(laps => ({
+  seconds: 600 * laps,
+  ticks: (600 * laps) / STEP,
+  metres: Math.max(16_000, 13_000 * laps),
+}))
+// Only a confirmed long circuit may exceed the limits of older clients.
+export const raceLimits = (setup?: Setup) =>
+  limits[setup?.courseId === 'aurora' && setup.mode === 'race' ? setup.laps - 1 : 0]
+
 /** Countdown and driving share one timeline. Feed every edge in receive order
  * before stepping the tick that consumes it, including edges at green. */
 export class Simulation {
@@ -88,15 +99,15 @@ const between = (n: number, min: number, max: number) => Number.isFinite(n) && n
 const integer = (n: number, lo: number, hi: number) => Number.isInteger(n) && between(n, lo, hi)
 const bounded = (n: number) => between(n, -1e7, 1e7)
 const bit = (flag: unknown) => typeof flag === 'boolean'
-const times = (list: number[], max: number) =>
-  Array.isArray(list) && list.length <= max && list.every(time => between(time, 0, 601))
+const times = (list: number[], max: number, seconds: number) =>
+  Array.isArray(list) && list.length <= max && list.every(time => between(time, 0, seconds + 1))
 
-function validPose(pose: ReturnType<Race['player']['capturePose']>) {
+function validPose(pose: ReturnType<Race['player']['capturePose']>, limit: ReturnType<typeof raceLimits>) {
   return (
     !!pose &&
     poseFields.every(key => bounded(pose[key])) &&
     bit(pose.boosting) &&
-    between(pose.s, -200, 16000) &&
+    between(pose.s, -200, limit.metres) &&
     between(pose.offset, -26, 26) &&
     between(pose.x, -5000, 5000) &&
     between(pose.y, -500, 500) &&
@@ -109,22 +120,24 @@ function validPose(pose: ReturnType<Race['player']['capturePose']>) {
     between(pose.rpm, 0, 1) &&
     between(pose.speed, -14, 115) &&
     between(pose.rescueRemaining, 0, 0.6) &&
-    between(pose.finish, 0, 601)
+    between(pose.finish, 0, limit.seconds + 1)
   )
 }
 
-export function isPose(x: unknown): x is Pose {
+export function isPose(x: unknown, limit = raceLimits()): x is Pose {
   const p = x as Pose
-  return validPose(p) && integer(p.lap, 1, 3) && integer(p.resets, 0, 100000) && integer(p.rescues, 0, p.resets)
+  return (
+    validPose(p, limit) && integer(p.lap, 1, 3) && integer(p.resets, 0, 100000) && integer(p.rescues, 0, p.resets)
+  )
 }
 
-export function isSimulationState(x: unknown): x is SimulationState {
+export function isSimulationState(x: unknown, limit = raceLimits()): x is SimulationState {
   const s = x as SimulationState
   if (
     !s ||
     !s.input ||
     !s.drive ||
-    !integer(s.tick, -360, 72000) ||
+    !integer(s.tick, -360, limit.ticks) ||
     !bit(s.pressed) ||
     !integer(s.miss, Miss.None, Miss.Released) ||
     !integer(s.assist, 0, 2)
@@ -144,11 +157,11 @@ export function isSimulationState(x: unknown): x is SimulationState {
     return false
   if (
     !raceFields.every(key => bounded(d[key])) ||
-    !integer(d.frame, 0, 72000) ||
+    !integer(d.frame, 0, limit.ticks) ||
     !integer(d.lap, 1, 3) ||
-    !between(d.elapsed, 0, 601) ||
-    !between(d.progressSinceRescue, 0, 16000) ||
-    !between(d.maxProgress, 0, 16000) ||
+    !between(d.elapsed, 0, limit.seconds + 1) ||
+    !between(d.progressSinceRescue, 0, limit.metres) ||
+    !between(d.maxProgress, 0, limit.metres) ||
     !bit(d.started) ||
     !bit(d.wrongWay) ||
     (d.called !== null && !bounded(d.called)) ||
@@ -159,13 +172,13 @@ export function isSimulationState(x: unknown): x is SimulationState {
   )
     return false
   if (
-    !validPose(car) ||
+    !validPose(car, limit) ||
     !physicsFields.every(key => bounded(car[key])) ||
     !bit(car.depleted) ||
     !integer(car.gear, -1, 6) ||
     !between(car.nitro, 0, 100) ||
-    !times(car.splits, 9) ||
-    !times(car.lapTimes, 3)
+    !times(car.splits, 9, limit.seconds) ||
+    !times(car.lapTimes, 3, limit.seconds)
   )
     return false
   if (dream === undefined) return car.rescueRemaining === 0

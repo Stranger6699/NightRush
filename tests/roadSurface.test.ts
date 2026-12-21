@@ -16,23 +16,26 @@ test('each road closes at the stripe with continuous distances, headings and slo
     const t = trackFor(course)
     const road = roadGeometry(t)
     const { position, normal, uv, surface } = road.attributes
-    assert.equal(position.count, (t.count + 1) * 2)
-    assert.equal(road.index!.count, t.count * 6)
+    const columns = t.course.id === 'aurora' ? 4 : 1
+    const stride = columns + 1
+    assert.equal(position.count, (t.count + 1) * stride)
+    assert.equal(road.index!.count, t.count * columns * 6)
     for (let i = 0; i <= t.count; i++) {
       const n = t.nodes[i % t.count]
-      const j = 2 * i
+      const j = stride * i
       const s = i * t.step
-      for (const k of [j, j + 1]) {
+      for (let k = j; k < j + stride; k++) {
         const x = uv.getX(k)
-        close(x, (k === j ? -1 : 1) * (t.half + 0.8))
-        close(uv.getY(k), s, 0.0003)
+        close(x, ((2 * (k - j)) / columns - 1) * (t.half + 0.8))
+        // A 12 km route crosses 8192 m, where the Float32 ULP doubles.
+        assert.equal(uv.getY(k), Math.fround(s))
         close(position.getX(k), n.x + n.rx * x, 0.0001)
         close(position.getY(k), n.y, 0.00001)
         close(position.getZ(k), n.z + n.rz * x, 0.0001)
         const heading = surface.getW(k)
         close(Math.cos(heading), n.rx)
         close(Math.sin(heading), n.rz)
-        if (i) assert.ok(Math.abs(heading - surface.getW(k - 2)) < Math.PI)
+        if (i) assert.ok(Math.abs(heading - surface.getW(k - stride)) < Math.PI)
         assert.equal(surface.getX(k), Number(wetRoad(t, s)))
         close(surface.getY(k), portalLight(t, s, false).cover)
         assert.ok(Math.abs(surface.getZ(k)) <= 1)

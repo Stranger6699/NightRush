@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { courses, difficultyNames, dreamSetup, opponents } from '../src/game/catalog'
+import { standardCourses, difficultyNames, dreamSetup, opponents } from '../src/game/catalog'
 import { dreamSide, type DreamRoute } from '../src/game/dream'
 import { Race, STEP } from '../src/game/race'
 import { idleInput } from '../src/game/vehicle'
 
 // Park on the grid so that even the last rival runs all three laps. The
 // player's world still has an intact road when they reach the broken sign.
-for (const [course, map] of courses.entries())
+for (const [course, map] of standardCourses.entries())
   test(map.en + ' · all five dream rivals finish cleanly, take both routes and respect difficulty', () => {
     let previous = Infinity
     for (const difficulty of difficultyNames.keys()) {
@@ -57,7 +57,7 @@ for (const [course, map] of courses.entries())
   })
 
 test('a rival can pass on the same side even when pinned behind a parked car in an opening', () => {
-  for (const course of courses.keys())
+  for (const course of standardCourses.keys())
     for (const index of [0, 1])
       for (const pinned of [false, true]) {
         const race = new Race(dreamSetup(1, course), 0)
@@ -89,7 +89,7 @@ test('a rival can pass on the same side even when pinned behind a parked car in 
 })
 
 test('a five-wide pack can merge past a stationary car blocking the middle of a surviving lane', () => {
-  for (const course of courses.keys())
+  for (const course of standardCourses.keys())
     for (const index of [0, 1]) {
       const race = new Race(dreamSetup(1, course), 0)
       const gap = race.dream!.layout.gaps[index]

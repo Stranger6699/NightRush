@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { cars, opponents, courses, difficultyNames } from '../src/game/catalog'
+import { cars, opponents, standardCourses, difficultyNames } from '../src/game/catalog'
 import { completeRound, newSeason } from '../src/game/championship'
 import { RaceClock } from '../src/game/clock'
 import { defaultProfile, finishEvent, loadProfile, recordKey } from '../src/game/profile'
@@ -47,7 +47,7 @@ test('duels keep all five driver identities on a level grid and stop on the firs
 })
 
 test('leaving the side-by-side grid cannot produce a duel pass or a HUD cue', () => {
-  for (const course of courses.keys())
+  for (const course of standardCourses.keys())
     for (const model of cars.keys())
       for (const i of opponents.keys())
         for (const start of ['idle', 'normal', 'perfect']) {
@@ -256,7 +256,7 @@ test('all five eliminations, skills and running order match at 30, 60 and 120 Hz
 
 test('equal progress uses the previous timing gate before the course-specific grid', () => {
   const tables = new Set<string>()
-  for (const course of courses.keys()) {
+  for (const course of standardCourses.keys()) {
     const r = new Race({ ...elimination, course }, 0)
     tables.add(r.order.map(d => d.id).join())
     const [front, second] = r.order
@@ -301,7 +301,7 @@ test('scrubbing restores side-specific damage and eliminated cars without changi
 
 // Circuit races and the four-round season run in race.test and championship.test.
 test('every car records a timed lap and banks a drift score on every course', () => {
-  for (const course of courses.keys())
+  for (const course of standardCourses.keys())
     for (const model of cars.keys()) {
       for (const mode of ['time', 'drift'] as const) {
         const r = new Race({ course, mode, laps: 1, difficulty: 1 }, model)
@@ -332,7 +332,7 @@ test('every car finishes both new formats on every course without changing the c
       saved = value
     },
   }
-  for (const course of courses.keys())
+  for (const course of standardCourses.keys())
     for (const model of cars.keys()) {
       // Each group of three cars contests the same records.
       const variant = model % difficultyNames.length
@@ -381,8 +381,8 @@ test('every car finishes both new formats on every course without changing the c
       }
     }
   const reloaded = loadProfile(false, storage)
-  assert.equal(reloaded.stats.starts, cars.length * courses.length * 2)
-  assert.equal(Object.keys(reloaded.records).length, difficultyNames.length * courses.length * 2)
+  assert.equal(reloaded.stats.starts, cars.length * standardCourses.length * 2)
+  assert.equal(Object.keys(reloaded.records).length, difficultyNames.length * standardCourses.length * 2)
   assert.deepEqual(reloaded.records, profile.records)
   assert.deepEqual(reloaded.archive, {})
   assert.deepEqual(reloaded.cup, season)

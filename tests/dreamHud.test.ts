@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { courses, dreamSetup } from '../src/game/catalog'
+import { standardCourses, dreamSetup } from '../src/game/catalog'
 import { dreamRescueOffset, dreamRescueSeconds } from '../src/game/dream'
 import { Race } from '../src/game/race'
 import { RaceTape } from '../src/game/replay'
@@ -77,7 +77,7 @@ test('safe lane meter switches on the exact boundary, including on a backward se
   assert.equal(reverse.turn, undefined)
 })
 
-for (const [course, map] of courses.entries())
+for (const [course, map] of standardCourses.entries())
   test(map.en + ' · warning, rescue and recovery use local distances', () => {
     const race = new Race(dreamSetup(1, course), 0)
     const { gaps, wall, ceiling, descent, home } = race.dream!.layout

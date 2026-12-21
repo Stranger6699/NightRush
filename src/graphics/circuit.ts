@@ -11,16 +11,18 @@ import { streets } from './storefronts'
 import { sidewalk, streetAtlas } from './streetlife'
 import { elevatedDeck, fence, lightPole, outsideBend, overpassFractions, place } from './trackside'
 import { lampOffset, lampStride } from './roadSurface'
+import { passUV } from './signs'
 import { gateLightHeight, lampAt, onGantry, RouteLighting } from './routeLighting'
 import { airLight } from './airLight'
 import { tubeSection, tubeFixtures } from './tunnel'
 import { hiddenExterior } from './visibility'
 import { DreamScene } from './dreamScene'
 
-const lightRange = [625, 1120, 756, 940]
+const lightRange = [625, 1120, 756, 940, 1150]
 
-function roadsideSign(b: Batch, p: RoadPoint, t: Track, side: number, i: number) {
-  const designs = [[], [16, 8, 9, 17], [14, 10, 17, 12], [18, 9, 13, 23]][t.index]
+const designs = [[], [16, 8, 9, 17], [14, 10, 17, 12], [18, 9, 13, 23], [17, 13, 9, 12]]
+
+function roadsideSign(b: Batch, p: RoadPoint, t: Track, side: number, sign: number | ReturnType<typeof passUV>) {
   const r = p.yaw + side * 0.67
   const root = place(p, side * (t.half + 3.24), 0)
   const pt = (x: number, y: number, z: number) => offset(...root, r, x, y, z)
@@ -28,7 +30,44 @@ function roadsideSign(b: Batch, p: RoadPoint, t: Track, side: number, i: number)
   b.box(...pt(0, 1.83, -0.36), 0.43, 4.48, 0.44, steel, r)
   b.box(...pt(0, 3.69, -0.41), 4.14, 0.19, 0.21, wall, r)
   for (const d of [-1, 1]) b.beam(pt(0, 2.42, -0.38), pt(1.83 * d, 3.67, -0.38), 0.16, 0.17, steel)
-  billboard(b, ...pt(0, 4.13, 0), 4.96, 2.48, r, designs[i % designs.length], 1.04)
+  billboard(b, ...pt(0, 4.13, 0), 4.96, 2.48, r, sign, 1.04)
+}
+
+// The gates carry the 4 and 8 km boards. Choose the other markers' sides
+// for a clear approach past the light poles and the inside of each bend.
+const passBoards = [
+  [91, 'start', -1],
+  [1000, 1, -1],
+  [2000, 2, -1],
+  [2510, 'climb', -1],
+  [3000, 3, 1],
+  [3210, 'descent', 1],
+  [5000, 5, -1],
+  [6000, 6, -1],
+  [6190, 'climb', -1],
+  [7000, 7, 1],
+  [7320, 'climb', 1],
+  [7900, 'descent', 1],
+  [8850, 'descent', 1],
+  [9000, 9, 1],
+  [10000, 10, -1],
+  [11000, 11, 1],
+] as const
+
+function passMarkers(b: Batch, t: Track) {
+  for (const [s, sign, side] of passBoards) {
+    const p = t.at(s)
+    if (t.inTunnel(s)) {
+      // Bolt the distance marker to the arch, clear of the safety rail.
+      const face = place(p, t.half - 0.32, 4.48)
+      const yaw = p.yaw + 0.42
+      for (const dy of [-0.55, 0.55])
+        b.beam(offset(...face, yaw, -1.28, dy, -0.28), place(p, t.half + 1.32, 4.48 + dy), 0.12, 0.12, steel)
+      billboard(b, ...face, 3.36, 1.68, yaw, passUV(sign))
+    } else {
+      roadsideSign(b, p, t, side, passUV(sign))
+    }
+  }
 }
 
 function gate(b: Batch, t: Track, s: number, id: number, accent: number) {
@@ -69,7 +108,8 @@ function gate(b: Batch, t: Track, s: number, id: number, accent: number) {
     for (let j = 0; j < 4; j++) box(side * (4.11 + j * 1.15), y, -0.69, 0.096, 1.32, 0.11, steel)
   }
   if (isStart) {
-    billboard(b, ...place(p, 0, y, 0.59), 8.31, 1.88, p.yaw, 12, 1.13)
+    const start = t.course.id === 'aurora' ? passUV('start') : 12
+    billboard(b, ...place(p, 0, y, 0.59), 8.31, 1.88, p.yaw, start, 1.13)
     for (const d of [-1, 1])
       for (let i = 0; i < 6; i++)
         for (let j = 0; j < 3; j++) {
@@ -84,7 +124,7 @@ function gate(b: Batch, t: Track, s: number, id: number, accent: number) {
           )
         }
   } else {
-    const label = id === 1 ? [19, 16, 14, 18][t.index] : 13
+    const label = t.course.id === 'aurora' ? passUV(id * 4) : id === 1 ? [19, 16, 14, 18][t.index] : 13
     billboard(b, ...place(p, 0, y, 0.547), 6.71, 1.498, p.yaw, label, 1.12)
   }
 }
@@ -195,6 +235,8 @@ function districts(city: City, t: Track, dream?: DreamScene) {
 
 export class Circuit {
   private water?: Mesh
+  private rebuildPass?: (low: boolean) => void
+  private moveLifts?: (time: number) => void
   private haze?: ReturnType<typeof airLight>
   readonly lighting: RouteLighting
   private readonly sections: { mesh: Mesh; farCount: number }[] = []
@@ -225,6 +267,7 @@ export class Circuit {
     gate(opening, t, 0, 0, primary)
     gate(opening, t, t.length / 3, 1, primary)
     gate(opening, t, (t.length * 2) / 3, 2, secondary)
+    if (t.course.id === 'aurora') passMarkers(opening, t)
     for (const pad of t.pads) {
       const p = t.at(pad.s)
       for (const d of [-1, 1]) {
@@ -259,7 +302,11 @@ export class Circuit {
           const lamp = side === 1 ? 0 : lampStride / 2
           const shadowed = i % lampStride === lamp || (theme === 1 && inBridgeSpan(t, s))
           const sign = this.dream && Math.abs(s - this.dream.sign) < 6
-          if (!shadowed && !sign && !outsideBend(t, s, side)) roadsideSign(b, t.nodes[i], t, side, i / 38)
+          const clear = theme !== 4 || (i % 3 === 0 && !passBoards.some(([at]) => Math.abs(s - at) < 55))
+          if (clear && !shadowed && !sign && !outsideBend(t, s, side)) {
+            const ads = designs[theme]
+            roadsideSign(b, t.nodes[i], t, side, ads[(i / 38) % ads.length])
+          }
         }
         if (theme === 0 && i % 14 === 0)
           for (const d of [-1, 1]) {
@@ -308,8 +355,20 @@ export class Circuit {
     await report(0.82)
     // StreetScene keeps movable meshes hidden until the first simulation frame.
     if (theme === 1 || theme === 3) this.structures = city.meshes.filter(m => m.visible)
-    districts(city, t, this.dream)
-    this.exterior = city.meshes.slice(firstExterior).filter(m => m.visible)
+    if (t.course.id === 'aurora') {
+      const { buildAurora } = await import('./aurora')
+      // Trees, pylons and buildings sit on the same sampled terrain. Swap
+      // them together when crossing the low-detail boundary in Settings.
+      this.rebuildPass = low => {
+        city.clear(firstExterior)
+        this.moveLifts = buildAurora(city, t, low)
+        this.exterior = city.meshes.slice(firstExterior)
+      }
+      this.rebuildPass(this.lighting.low)
+    } else {
+      districts(city, t, this.dream)
+      this.exterior = city.meshes.slice(firstExterior).filter(m => m.visible)
+    }
     if (theme === 1 || theme === 3) {
       this.water = buildWater(city, t)
       this.water.renderOrder = 2
@@ -321,6 +380,7 @@ export class Circuit {
   // The next draw restores traffic, culling and the current race clock.
   capture(renderer: WebGLRenderer, low: boolean) {
     const world = this.city.world
+    if (low !== this.lighting.low) this.rebuildPass?.(low)
     this.lighting.setQuality(low)
     this.enclosed = false
     for (const m of this.exterior) m.visible = true
@@ -331,6 +391,7 @@ export class Circuit {
     }
     if (this.water) this.water.visible = true
     this.street.hide()
+    this.moveLifts?.(0)
     this.city.clock.value = world.uniforms.uWeatherTime.value = 0
     world.uniforms.uHeadlights.value.set(0, 0, 0, 0)
     world.uniforms.uMouth.value.set(0, 0, 0, 0)
@@ -347,6 +408,7 @@ export class Circuit {
     const far = enclosed ? 362 : lightRange[this.track.index]
     this.dream?.pose(lap, metres, reduced, low, enclosed)
     this.street.update(progress, this.city.clock.value, low)
+    this.moveLifts?.(this.city.clock.value)
     for (const section of this.sections) {
       const geo = section.mesh.geometry
       const distance = geo.boundingSphere!.distanceToPoint(eye)

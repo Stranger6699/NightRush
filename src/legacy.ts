@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
-import { courses } from './game/catalog'
+import { standardCourses } from './game/catalog'
 import {
   ghostKey,
   legacyKey,
@@ -47,7 +47,7 @@ export async function importLegacy(
     const source: LocalData = { getItem: id => saved[id] ?? null, setItem: () => {} }
     const profile = loadProfile(false, source)
     if (!saveProfile(profile, target)) return
-    for (const i of courses.keys()) {
+    for (const i of standardCourses.keys()) {
       const id = ghostKey(i, true)
       const ghost = personalGhost(profile, i, source, true)
       try {

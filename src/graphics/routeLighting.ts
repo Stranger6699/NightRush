@@ -69,6 +69,9 @@ export function sampleLamps(banks: Lamp[][], length: number, s: number, target: 
 // interior over a few metres instead of reflecting the sky deep underground.
 export function reflectionLayout(track: Track, low: boolean) {
   const { length } = track
+  // Stretch the spacing on long passes. Keep the portals at their exact
+  // stations without allocating a new six-face capture every 460 metres.
+  const spacing = length > 5000 ? length / 8 : 460
   const sources = [0]
   const stops = [{ s: 0, source: 0, cover: 0 }]
   const capture = (s: number) => sources.push(s) - 1
@@ -77,7 +80,7 @@ export function reflectionLayout(track: Track, low: boolean) {
   const outdoor = (end: number) => {
     const samples = low
       ? 0
-      : Math.max(0, Math.ceil((end - start) / 460) - Number(start === 0) - Number(end === length))
+      : Math.max(0, Math.ceil((end - start) / spacing) - Number(start === 0) - Number(end === length))
     let source = 0
     for (let i = 0; i < samples; i++) {
       const s = start + ((end - start) * (i + 0.5)) / samples

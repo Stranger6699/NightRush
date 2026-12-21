@@ -63,6 +63,7 @@ export class Lobby {
     address: string,
     now: number
   ): Seat | RoomError {
+    if (action.aurora && version.rules !== RULES) return 'incompatible'
     const quota = this.quota(address, now)
     if (action.type === 'create') {
       if (this.hosted && (this.created || address !== this.hosted.owner)) return 'forbidden'
@@ -71,7 +72,7 @@ export class Lobby {
       let code = this.hosted?.code ?? randomRoomCode()
       while (this.rooms.has(code)) code = randomRoomCode()
       const room = new RaceRoom(code, now)
-      const owner = room.add(action.name, action.car, version)
+      const owner = room.add(action.name, action.car, version, action.aurora)
       if (!(owner instanceof Seat)) return owner
       this.created = true
       this.rooms.set(code, room)
@@ -82,13 +83,14 @@ export class Lobby {
       const room = this.rooms.get(action.code)
       room?.advance(now)
       if (!room || room.empty) return 'notFound'
-      return room.add(action.name, action.car, version)
+      return room.add(action.name, action.car, version, action.aurora)
     }
     for (const room of this.rooms.values()) {
       const seat = room.find(action.token)
       if (!seat) continue
       room.advance(now)
-      if (seat.token === action.token) return seat.version === version ? seat : 'incompatible'
+      if (seat.token === action.token)
+        return seat.version === version && seat.aurora === action.aurora ? seat : 'incompatible'
     }
     return 'expired'
   }
@@ -167,14 +169,14 @@ class Connection implements Peer {
       this.windowEnd = now + 1000
     }
     if (++this.messages > 120) return this.disconnect(true)
-    const msg = parseClient(raw)
+    const msg = parseClient(raw, this.seat?.room.activeSetup)
     if (!msg) return this.error('invalid')
     if (msg.type === 'hello') {
       const version = this.lobby.negotiate(msg.protocol, msg.rules)
       if (!version || (this.version && version !== this.version)) return this.error('incompatible')
       this.version = version
       this.timeout = now + 10_000
-      return this.send({ ...msg, name: this.lobby.name, now })
+      return this.send({ ...msg, name: this.lobby.name, now, aurora: version.rules === RULES ? true : undefined })
     }
     if (!this.version) return this.error('incompatible')
     this.timeout = now + 10_000

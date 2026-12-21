@@ -4,8 +4,9 @@ import { chromium, type Page } from 'playwright-core'
 import { WebSocket } from 'ws'
 import { startServer } from '../server/host'
 import { defaultProfile, profileKey } from '../src/game/profile'
-import { carIds } from '../src/net/protocol'
+import { carIds, RULES } from '../src/net/protocol'
 
+const aurora = process.argv.includes('--aurora')
 const server = await startServer({ host: '127.0.0.1', port: 0, webPort: 0, publicUrl: 'wss://race.example.org/ws' })
 const browser = await chromium.launch({
   channel: process.env.BROWSER_CHANNEL || 'chrome',
@@ -174,6 +175,23 @@ try {
   await click(guest, 'Ready')
   await click(guest, 'My suggestion')
   await click(guest, 'Ember Bay')
+  await click(guest, 'Aurora Pass')
+  await guest.getByText('Circuit only', { exact: true }).waitFor()
+  await checkFit(guest)
+  await capture(guest, 'aurora-portrait')
+  await click(guest, 'Dream Race')
+  assert.equal(await guest.locator('.net-tracks button').count(), 4)
+  assert.equal(await guest.locator('.setup-preview h2').innerText(), 'Ember Bay')
+  await click(guest, 'Circuit')
+  assert.equal(await guest.locator('.setup-preview h2').innerText(), 'Aurora Pass')
+  // An unmodified guest with the same physics rules has only the original tracks.
+  const leaveOld = await joinOlderClient(code, RULES)
+  const fifth = guest.getByRole('button', { name: 'Aurora Pass', exact: true })
+  await fifth.waitFor({ state: 'hidden' })
+  assert.equal(await guest.locator('.setup-preview h2').innerText(), 'Neon Central')
+  leaveOld()
+  await fifth.waitFor()
+  await click(guest, 'Ember Bay')
   await click(guest, 'Dream Race')
   assert.equal(await guest.getByRole('button', { name: 'Dream Race' }).getAttribute('aria-pressed'), 'true')
   await checkFit(guest)
@@ -227,6 +245,15 @@ try {
   await click(host, '应用设置')
   await guest.locator('.room-track').filter({ hasText: '2 laps' }).waitFor()
   assert.equal(await background(), circuit)
+  if (aurora) {
+    await click(host, '本场设置')
+    await click(host, '极光山口')
+    await click(host, '1 圈')
+    await capture(host, 'aurora')
+    await click(host, '应用设置')
+    await guest.locator('.room-track').filter({ hasText: 'Aurora Pass' }).waitFor()
+    assert.match(await background(), /covers\/track-4\.webp/)
+  }
   await click(guest, 'Ready')
   await click(host, '准备')
   await capture(host, 'ready')
@@ -263,7 +290,7 @@ try {
     'PASS server switching, invite code, single-car previews, mixed inputs, settings, ready reset, synchronized start and local menu'
   )
   const finish = pages.map(async p => {
-    await p.locator('.online-finish').waitFor({ timeout: 195000 })
+    await p.locator('.online-finish').waitFor({ timeout: aurora ? 360000 : 195000 })
     return p
   })
   const first = await Promise.race(finish)
@@ -290,7 +317,7 @@ try {
   const standings = await host.locator('.net-standing').allTextContents()
   assert.deepEqual(standings, await guest.locator('.net-standing').allTextContents())
   assert.equal(standings.length, 2)
-  for (const text of standings) assert.equal(text.match(/\d+:\d+\.\d{3}/g)?.length, 3)
+  for (const text of standings) assert.equal(text.match(/\d+:\d+\.\d{3}/g)?.length, aurora ? 2 : 3)
   console.log('PASS finish camera before matching standings', standings)
   await guest.keyboard.press('Escape')
   await guest.locator('.online-finish').waitFor()

@@ -19,7 +19,7 @@ uniform vec4 uMotion[6];
 uniform vec4 uAxles[6];
 uniform vec4 uLamps[6];
 uniform vec4 uShadows[6];
-uniform vec4 uPads[7];
+uniform vec2 uPads[PAD_COUNT];
 uniform int uCount;
 
 float line(float value,float center,float halfW) {
@@ -168,6 +168,14 @@ void main(){
   }else{
     vec3 dry=uTheme==1.?vec3(.263,.238,.248):vec3(.218,.193,.248);
     albedo=mix(albedo,dry,daylight);
+    if(uTheme==4.) {
+      // Wind carries powder up to the shoulder line on the high passes.
+      // The racing surface and both tunnel interiors stay dry.
+      float high=smoothstep(65.,158.,vWorld.y+19.*(a.r-.5))*(1.-cover);
+      float snow=high*(1.-smoothstep(.03,.36,edge-.75*(b.r-.35)-.24*grain));
+      albedo=mix(vec3(.087,.115,.156),vec3(.45,.62,.76),snow);
+      albedo+=high*vec3(.015,.018,.024);
+    }
     float laneWidth=(uWidth-.94)*.5;
     float lane=min(ax,abs(ax-laneWidth));
     float bend=vData.b;
@@ -231,8 +239,11 @@ void main(){
     radiation+=vec3(.084,.068,.042)*marker*(1.-.62*daylight)*detail;
     tar*=.68+.32*smoothstep(.0,.29,edge);
     radiation+=streetLight(cover,daylight);
-    for(int i=0;i<7;i++){
-      vec2 p=vec2(x-uPads[i].y,s-uPads[i].x);
+    // Pads are ordered along the lap. Even on long routes only one can
+    // overlap this fragment, and no subsequent pad can appear behind it.
+    for(int i=0;i<PAD_COUNT;i++){
+      vec2 p=vUV-uPads[i].yx;
+      if(p.y < -9.) break;
       if(abs(p.y)<9. && abs(p.x)<4.8) {
 #ifdef DREAM_ROAD
         if(lap>2.5 && (i==uDreamPads.x || (i==uDreamPads.y && x>uDreamGaps[1].z))) continue;
@@ -247,6 +258,7 @@ void main(){
         float fringe=stripe(abs(p.x)-2.84,.066,px.x)*stripe(p.y,5.6,px.y);
         float tick=dash(p.y,.8,.24,px.y)*stripe(abs(p.x)-2.635,.067,px.x)*plate;
         radiation+=vec3(.04,.9,1.24)*((1.+.27*sin(p.y*1.6-uWeatherTime*9.))*arrow+fringe+tick*.52+hotspot(p,vec2(2.6,5.))*.125);
+        break;
       }
     }
   }

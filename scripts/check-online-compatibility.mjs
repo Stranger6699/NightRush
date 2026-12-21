@@ -11,7 +11,9 @@ import { tsImport } from 'tsx/esm/api'
 const { supportedVersions } = await tsImport('../server/versions.ts', import.meta.url)
 const { Lobby } = await tsImport('../server/lobby.ts', import.meta.url)
 const { Simulation } = await tsImport('../src/net/simulation.ts', import.meta.url)
-const { PROTOCOL, RULES, courseIds, carIds } = await tsImport('../src/net/protocol.ts', import.meta.url)
+const { PROTOCOL, RULES, carIds } = await tsImport('../src/net/protocol.ts', import.meta.url)
+const { standardCourses } = await tsImport('../src/game/catalog.ts', import.meta.url)
+const courseIds = standardCourses.map(course => course.id)
 const root = fileURLToPath(new URL('../', import.meta.url))
 const three = JSON.parse(await readFile(new URL('../node_modules/three/package.json', import.meta.url))).version
 const revisions = new Map([
@@ -80,8 +82,11 @@ function handshake(client) {
   assert.equal(reply?.type, 'room')
   const latest = lobby.connect('current', () => {}, assert.fail)
   latest.receive(JSON.stringify({ type: 'hello', protocol: PROTOCOL, rules: RULES }))
-  latest.receive(JSON.stringify({ type: 'join', code: reply.room.code, name: 'B', car: 'R7', requestId: '1' }))
+  latest.receive(
+    JSON.stringify({ type: 'join', code: reply.room.code, name: 'B', car: 'R7', aurora: true, requestId: '1' })
+  )
   assert.equal(reply?.room?.members.length, 2)
+  assert.equal(reply.room.aurora, undefined)
 }
 
 function compare(client, car, setup) {

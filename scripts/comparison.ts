@@ -27,7 +27,7 @@ function run(model: number, course: number, round: number, novice: boolean) {
     near = 0,
     second = 0,
     changes = 0
-  while (!race.result && race.elapsed < 260) {
+  while (!race.result && race.elapsed < Math.max(260, race.length / 35)) {
     if (replay) {
       if (stream[index]?.[0] === tick) input = stream[index++][1]
     } else {

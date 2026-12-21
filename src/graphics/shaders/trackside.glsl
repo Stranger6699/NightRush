@@ -151,6 +151,28 @@ vec3 trackSurface(float type,vec3 base,vec3 world,vec3 normal,vec2 uv,float dist
     float wet=smoothstep(.43,.67,grit.r+.16*(grit.g-.5));
     vec3 reflected=textureLod(uGlassCity,reflect(normalize(world-cameraPosition),vec3(0.,1.,0.)),3.9).rgb;
     c=base*(.46+.31*grit.g-.33*joint)+reflected*wet*.37+vec3(.51,.312,.101)*edge;
+  } else if(type==28. || type==30.) {
+    // Interpolated terrain normals can turn away from the eye at a crest.
+    // Snow stays on the upper face. The cut tunnel walls remain two-sided.
+    if(type==28. && normal.y<0.) normal=-normal;
+    // Wind-scoured rock on the steep faces, with snow packed into the
+    // gullies. Both scales of the grain stay fixed across terrain blocks.
+    vec3 p=world*.0036;
+    vec3 w=normal*normal;
+    vec2 strata=w.x*texture2D(uNoise,p.zy).rg+w.y*texture2D(uNoise,p.xz).rg
+               +w.z*texture2D(uNoise,p.xy).rg-.5;
+    vec2 chips=texture2D(uNoise,5.7*(p.xz+vec2(.55,-.31)*p.y)+.14*strata).rg-.5;
+    float ridge=strata.x+.62*chips.x+.31*chips.y;
+    float face=sat(dot(normal,vec3(-.61,.49,-.62))+.88*ridge);
+    float altitude=world.y+145.*strata.x+73.*strata.y;
+    float snow=smoothstep(83.,147.,altitude)*smoothstep(.39,.81,normal.y+.81*ridge);
+    vec3 rock=base*(.23+.25*face+.43*ridge);
+    vec3 ice=mix(vec3(.14,.23,.35),vec3(.52,.69,.8),face);
+    c=mix(rock,ice,snow);
+  } else if(type==29.) {
+    vec4 fir=texture2D(uCurb,uv);
+    if(fir.a<.33) discard;
+    c=base*fir.rgb;
   } else if(type==21.) {
     // Fine mesh below the top rail fades away as soon as the individual
     // wires are too thin to resolve, avoiding a flickering horizon.

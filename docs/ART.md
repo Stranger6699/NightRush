@@ -30,7 +30,7 @@
 
 | 命令 | 输出到 `.qa/covers/` 的预览 | 使用位置 |
 | --- | --- | --- |
-| `node scripts/covers.mjs` | `track-0.webp` 至 `track-3.webp` | `public/covers/` 的赛道背景和缩略图 |
+| `node scripts/covers.mjs` | `track-0.webp` 至 `track-4.webp` | `public/covers/` 的赛道背景和缩略图 |
 | `node scripts/covers.mjs --dream-guide` | `dream-guide-1.webp` 至 `dream-guide-3.webp` | `docs/screens/` 的末圈路标 |
 
 ## V1.2.0 赛道实景
@@ -47,9 +47,9 @@
 
 ## 场景与赛道封面
 
-四张[赛道封面](../public/covers/)来自游戏渲染器。运行 `node scripts/covers.mjs` 会启动本地 Chrome，用固定的车辆编队和机位生成 `1920 × 1080` 的 WebP 预览。照片保存在 `.qa/covers/`，不会改动游戏资源。需要使用 Edge 时，可先在 PowerShell 中设置 `$env:BROWSER_CHANNEL = 'msedge'`。
+五张[赛道封面](../public/covers/)来自游戏渲染器。运行 `node scripts/covers.mjs` 会启动本地 Chrome，用固定的车辆编队和机位生成 `1920 × 1080` 的 WebP 预览。照片保存在 `.qa/covers/`，不会改动游戏资源。需要使用 Edge 时，可先在 PowerShell 中设置 `$env:BROWSER_CHANNEL = 'msedge'`。
 
-确认赛事页的背景和缩略图都能看清主车后，按同名文件更新 `public/covers/`。保留 `track-0` 至 `track-3` 与[赛道目录](../src/game/catalog.ts)的对应关系。为避免画面上出现镜头雨滴，拍封面时关闭了雨滴特效，霓虹中环仍保留湿地反射。
+确认赛事页的背景和缩略图都能看清主车后，按同名文件更新 `public/covers/`。保留 `track-0` 至 `track-4` 与[赛道目录](../src/game/catalog.ts)的对应关系。为避免画面上出现镜头雨滴，拍封面时关闭了雨滴特效，霓虹中环仍保留湿地反射。
 
 | 场景 | 主要入口 | 检查重点 |
 | --- | --- | --- |

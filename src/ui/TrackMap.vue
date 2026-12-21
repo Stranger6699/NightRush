@@ -6,6 +6,7 @@ import { trackFor } from '../game/track'
 import type { Race } from '../game/race'
 const props = defineProps<{ index: number; race?: Race; pulse?: number; full?: boolean }>()
 const track = computed(() => props.race?.track ?? trackFor(props.index))
+const mountain = computed(() => track.value.course.id === 'aurora')
 const start = computed(() => track.value.map(track.value.nodes[0]))
 // A top-down SVG path is shorter than the road over crests and dips.
 // Project the actual start and end of each cut, once for the loaded track.
@@ -48,8 +49,12 @@ const drivers = computed(() => {
     :aria-label="label(track.course.name) + t(' 路线图', ' track map')"
   >
     <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-      <path :d="track.path" stroke="#05091bd9" :stroke-width="race ? 11 : 8" />
-      <path :d="track.path" :stroke="race ? '#c6cdecbb' : '#f3f7ff'" :stroke-width="race ? 5.5 : 4" />
+      <path :d="track.path" stroke="#05091bd9" :stroke-width="mountain ? 7 : race ? 11 : 8" />
+      <path
+        :d="track.path"
+        :stroke="race ? '#c6cdecbb' : '#f3f7ff'"
+        :stroke-width="mountain ? 3 : race ? 5.5 : 4"
+      />
       <template v-if="race?.dream && race.lap === 3">
         <polyline
           v-for="gap in gaps"
@@ -64,7 +69,7 @@ const drivers = computed(() => {
         v-if="full"
         :d="track.path"
         stroke="var(--acid)"
-        stroke-width="5"
+        :stroke-width="mountain ? 3.8 : 5"
         pathLength="100"
         stroke-dasharray="8 92"
       >

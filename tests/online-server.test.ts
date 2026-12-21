@@ -9,6 +9,7 @@ import {
   carIds,
   courseIds,
   defaultSetup,
+  isSetup,
   parseServer,
   type Action,
   type CarId,
@@ -18,7 +19,7 @@ import {
   type ServerMessage,
   type Setup,
 } from '../src/net/protocol'
-import { Simulation } from '../src/net/simulation'
+import { raceLimits, Simulation } from '../src/net/simulation'
 import { dreamDriver, testDriver } from './driver'
 
 const hello = { type: 'hello', protocol: PROTOCOL, rules: RULES }
@@ -43,7 +44,8 @@ class Pilot {
   constructor(
     lobby: Lobby,
     readonly car: CarId = 'R7',
-    readonly rules: string | false = RULES
+    readonly rules: string | false = RULES,
+    readonly aurora = rules === RULES
   ) {
     this.link = lobby.connect(
       'local',
@@ -63,7 +65,7 @@ class Pilot {
     // Always exercise the wire format on transitions, and sample one full
     // recovery state per second on long runs.
     if (m.type !== 'snapshot' || !this.frame || m.step % 120 === 0) {
-      const parsed = parseServer(JSON.stringify(m))
+      const parsed = parseServer(JSON.stringify(m), this.room?.setup)
       assert.ok(parsed, JSON.stringify(m))
       m = parsed
     }
@@ -82,6 +84,8 @@ class Pilot {
   }
 
   act(action: Action, expected?: ErrorCode, requestId = 'p' + ++this.counter) {
+    if (this.aurora && (action.type === 'create' || action.type === 'join' || action.type === 'resume'))
+      action = { ...action, aurora: true }
     this.send({ ...action, requestId })
     const last = this.last!
     assert.ok('requestId' in last && last.requestId === requestId)
@@ -314,6 +318,38 @@ test('a retired seat keeps the mixed catalog through standings and releases it o
   host.act({ type: 'selectCar', car: 'H1' })
 })
 
+test('Aurora Pass requires every seat to opt in, including older builds with the same rules', () => {
+  const s = new Session()
+  const [host, guest] = s.pilots
+  const setup: Setup = { courseId: 'aurora', mode: 'race', laps: 3 }
+  const choose = { type: 'setSetup', setupVersion: 1, setup } as const
+  const pick = { type: 'setPreference', setup } as const
+  assert.equal(host.room.aurora, true)
+  guest.act(pick)
+  assert.deepEqual(host.room.members[1].preference, setup)
+  const join = { type: 'join', code: host.room.code, car: 'R7', name: 'Guest' } as const
+  const old = new Pilot(s.lobby, 'R7', RULES, false)
+  old.act(join)
+  assert.equal(host.room.aurora, undefined)
+  assert.equal(host.room.members[1].preference, undefined)
+  host.act(choose, 'incompatible')
+  guest.act(pick, 'incompatible')
+  assert.deepEqual(old.room.setup, defaultSetup)
+  old.link.disconnect()
+  new Pilot(s.lobby).act({ type: 'resume', token: old.token }, 'incompatible')
+  s.until(14_999)
+  assert.equal(host.room.aurora, undefined)
+  s.until(15_000)
+  assert.equal(host.room.aurora, true)
+  host.act(choose)
+  assert.deepEqual(guest.room.setup, setup)
+  new Pilot(s.lobby, 'R7', RULES, false).act(join, 'incompatible')
+  new Pilot(s.lobby, 'R7', three, true).act(join, 'incompatible')
+  assert.equal(host.room.members.length, 2)
+  const badRoom = { ...host.room, aurora: undefined }
+  assert.equal(parseServer(JSON.stringify({ type: 'room', room: badRoom, playerId: host.id })), undefined)
+})
+
 test('room and error car lists reject empty, duplicate, unknown and contradictory entries', () => {
   const [host] = new Session(1).pilots
   const room = (availableCars: unknown) =>
@@ -516,7 +552,10 @@ function drive(s: Session, setup: Setup, rtt = 100, idle = false) {
     const driver = setup.mode === 'dream' ? dreamDriver({ falls: i === 2, left: i === 3 }) : testDriver
     return { p, sim, driver }
   })
-  for (let tick = 0; tick < 72_000 && host.room.phase !== 'results'; tick += 4) {
+  // A delayed start forces real inputs, snapshots and a finish beyond the old 10 min limit.
+  const slowStart = setup.courseId === 'aurora' && setup.laps === 3
+  const limit = raceLimits(setup)
+  for (let tick = 0; tick < limit.ticks && host.room.phase !== 'results'; tick += 4) {
     s.now = green + (tick * 1000) / 120 + rtt / 2
     s.lobby.tick()
     const rescue = clients[2]?.p.frame?.self.drive.dream?.recovery
@@ -536,7 +575,7 @@ function drive(s: Session, setup: Setup, rtt = 100, idle = false) {
         if (tick % 240 === 0) p.ping()
         continue
       }
-      const input = driver(sim.race)
+      const input = slowStart && tick < 180 * 120 ? idleInput() : driver(sim.race)
       const commands = [{ seq: tick / 4 + 1, step: tick + 1, input, assist: 1 }]
       p.send({ type: 'input', raceId, commands })
       sim.input(input, 1)
@@ -555,6 +594,7 @@ function drive(s: Session, setup: Setup, rtt = 100, idle = false) {
       continue
     }
     assert.ok(!row.dnf)
+    if (slowStart) assert.ok(row.total > 600)
     assert.equal(row.total, sim.race.player.finish)
     assert.deepEqual(row.lapTimes, sim.race.player.lapTimes)
     assert.equal(row.lapTimes.length, setup.laps)
@@ -579,12 +619,13 @@ test('three compatible versions can race, resume during a rescue and play a rema
   for (const p of s.pilots) assert.deepEqual(p.room.availableCars, classic)
 })
 
-test('all 16 legal courses, modes and lap counts, 2–5 drivers, same-room rematches', () => {
+test('all 19 legal courses, modes and lap counts, 2–5 drivers, same-room rematches', () => {
   for (const [index, courseId] of courseIds.entries()) {
-    const session = new Session(index + 2)
+    const session = new Session(2 + (index % 4))
     for (const laps of [2, 3, 1] as const) {
       drive(session, { courseId, mode: 'race', laps })
-      if (laps === 2) drive(session, { courseId, mode: 'dream', laps: 3 })
+      const dreamSetup = { courseId, mode: 'dream', laps: 3 } as const
+      if (laps === 2 && isSetup(dreamSetup)) drive(session, dreamSetup)
     }
   }
 })

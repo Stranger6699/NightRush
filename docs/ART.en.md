@@ -30,7 +30,7 @@ Each track has one cover across all modes. Changing cars leaves the cover in pla
 
 | Command | Previews in `.qa/covers/` | Destination |
 | --- | --- | --- |
-| `node scripts/covers.mjs` | `track-0.webp` through `track-3.webp` | Track backgrounds and thumbnails in `public/covers/` |
+| `node scripts/covers.mjs` | `track-0.webp` through `track-4.webp` | Track backgrounds and thumbnails in `public/covers/` |
 | `node scripts/covers.mjs --dream-guide` | `dream-guide-1.webp` through `dream-guide-3.webp` | Final-lap landmarks in `docs/screens/` |
 
 ## In-game tracks in V1.2.1
@@ -47,9 +47,9 @@ Run `node scripts/roadtest.mjs --docs` for Chinese screenshots or `node scripts/
 
 ## Scenery and track covers
 
-The game renderer produces all four [track covers](../public/covers/). Run `node scripts/covers.mjs` to start local Chrome and generate `1920 × 1080` WebP previews with fixed car formations and camera positions. The script writes images to `.qa/covers/`, leaving the game assets untouched. To use Edge, first set `$env:BROWSER_CHANNEL = 'msedge'` in PowerShell.
+The game renderer produces all five [track covers](../public/covers/). Run `node scripts/covers.mjs` to start local Chrome and generate `1920 × 1080` WebP previews with fixed car formations and camera positions. The script writes images to `.qa/covers/`, leaving the game assets untouched. To use Edge, first set `$env:BROWSER_CHANNEL = 'msedge'` in PowerShell.
 
-Check that the player's car is easy to see in both the race setup background and thumbnails. Then replace the same-named files in `public/covers/`. Keep `track-0` through `track-3` in sync with the [track catalog](../src/game/catalog.ts). Cover shots disable raindrops to keep the lens clear while retaining wet-road reflections in Neon Central.
+Check that the player's car is easy to see in both the race setup background and thumbnails. Then replace the same-named files in `public/covers/`. Keep `track-0` through `track-4` in sync with the [track catalog](../src/game/catalog.ts). Cover shots disable raindrops to keep the lens clear while retaining wet-road reflections in Neon Central.
 
 | Scene | Main files | What to check |
 | --- | --- | --- |

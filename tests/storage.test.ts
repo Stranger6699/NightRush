@@ -1,19 +1,31 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cars } from '../src/game/catalog'
 import {
+  cars,
+  courses,
+  coursesFor,
+  dreamSetup,
+  medalFor,
+  modes,
+  standardCourses,
+  supportsMode,
+} from '../src/game/catalog'
+import {
+  bestFor,
   defaultProfile,
   drivingCamera,
   finishEvent,
   getGhost,
   ghostKey,
   loadProfile,
+  medals,
   personalGhost,
   profileKey,
   saveProfile,
   type LocalData,
 } from '../src/game/profile'
 import { FIELDS, Race } from '../src/game/race'
+import { trackFor } from '../src/game/track'
 import { idleInput } from '../src/game/vehicle'
 import { testDriver } from './driver'
 
@@ -26,6 +38,74 @@ function memory(): LocalData {
     },
   }
 }
+
+test('the fifth track is confined to Circuit, including restored and directly supplied events', () => {
+  assert.deepEqual(
+    standardCourses.map(c => c.id),
+    ['night', 'sunset', 'underground', 'sky']
+  )
+  assert.equal(courses[4].id, 'aurora')
+  const disk = memory()
+  for (const { id } of modes) {
+    const circuit = id === 'race'
+    assert.equal(coursesFor(id).length, circuit ? 5 : 4)
+    assert.equal(supportsMode(4, id), circuit)
+    const setup = { course: 4, mode: id, difficulty: 1, laps: 2 }
+    const profile = defaultProfile()
+    profile.event = setup
+    assert.ok(saveProfile(profile, disk))
+    const saved = loadProfile(false, disk)
+    assert.equal(saved.event.mode, id)
+    assert.equal(saved.event.course, circuit ? 4 : 0)
+    const direct = new Race(setup, 0)
+    assert.equal(direct.setup.course, saved.event.course)
+    assert.equal(direct.track.index, saved.event.course)
+    assert.equal(medalFor(setup, 1), circuit ? 3 : 0)
+  }
+  assert.equal(dreamSetup(1, 4).course, 0)
+  assert.equal(trackFor(4, true), trackFor(0, true))
+})
+
+test('Aurora results survive a restart without creating archive, ghost or extra medal slots', () => {
+  const disk = memory()
+  const p = defaultProfile()
+  p.event = { course: 4, mode: 'race', difficulty: 1, laps: 1 }
+  const race = new Race(p.event, p.car)
+  while (!race.result && race.elapsed < 300) race.step(testDriver(race))
+  assert.ok(race.result)
+  assert.equal(race.result.ghost, undefined)
+  const reward = finishEvent(p, race.result, race.length, disk)
+  assert.ok(reward.saved && reward.record && reward.xp > 0)
+  const record = p.records['4-race-1-1']
+  assert.equal(record.time, race.result.total)
+  assert.equal(disk.getItem(ghostKey(4)), null)
+  const before = JSON.stringify(p)
+  const setup = { ...p.event, mode: 'time' as const }
+  assert.equal(finishEvent(p, { ...race.result, setup }, race.length, disk).xp, 0)
+  assert.equal(JSON.stringify(p), before)
+  for (const id of [
+    '4-time',
+    '4-drift',
+    '4-duel-1-1-2',
+    '4-elimination-0',
+    '4-dream',
+    '04-race-1-1',
+    '5-race-1-1',
+  ]) {
+    p.records[id] = record
+  }
+  p.archive = { '3-race-1-1': record, '4-race-1-1': record }
+  assert.ok(saveProfile(p, disk))
+  const loaded = loadProfile(false, disk)
+  assert.deepEqual(loaded.records, { '4-race-1-1': record })
+  assert.deepEqual(loaded.archive, { '3-race-1-1': record })
+  assert.deepEqual(bestFor(loaded, 4, 'race'), record)
+  assert.equal(bestFor(loaded, 4, 'time'), undefined)
+  assert.equal(medals(loaded)[0], 20)
+  assert.equal(medals(loaded, true)[0], 11)
+  assert.equal(loaded.stats.starts, 1)
+})
+
 test('upgrading a three-car garage preserves the old slots and saves each new car separately', () => {
   const disk = memory()
   const old = defaultProfile()

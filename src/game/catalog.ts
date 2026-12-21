@@ -1,3 +1,5 @@
+import { aurora } from './aurora'
+
 // Append only. Saves use the array index, online races use the stable code.
 // halfLength is the collision envelope in metres, excluding aero overhangs.
 export const cars = [
@@ -201,6 +203,7 @@ export const grids = [
   [3, 5, 1, 2, 4],
   [2, 4, 5, 1, 3],
   [5, 1, 4, 3, 2],
+  [1, 3, 2, 5, 4],
 ] as const
 
 export const paints = [
@@ -245,7 +248,7 @@ export const modes = [
 ] as const
 export const rankedModes = modes.filter(m => m.id !== 'dream')
 export type Mode = (typeof modes)[number]['id']
-export type Theme = 'night' | 'sunset' | 'underground' | 'sky'
+export type Theme = 'night' | 'sunset' | 'underground' | 'sky' | 'aurora'
 export type PaintJob = { paint: number; glow: number; decals: number; wheels: number }
 export function stockPaint({ paint, glow, wheels }: (typeof cars)[number]): PaintJob {
   return { paint, glow, wheels, decals: 1 }
@@ -277,7 +280,7 @@ export const trackCover = (index: number) => `./covers/track-${index}.webp`
 
 // Map coordinates in metres. A positive offset is always to the driver's right.
 // The last control point connects back to the first, even on elevated sections.
-export const courses: Course[] = [
+export const standardCourses: Course[] = [
   {
     id: 'night',
     name: '霓虹中环',
@@ -491,6 +494,12 @@ export const courses: Course[] = [
     scores: [40000, 23000, 11000],
   },
 ]
+// Shared tracks keep their save indices, championship order and archive slots.
+// Circuit-only tracks follow them so picker indices always match trackFor().
+export const courses = [...standardCourses, aurora]
+export const coursesFor = (mode: Mode) => (mode === 'race' ? courses : standardCourses)
+export const supportsMode = (course: number, mode: Mode) => Number.isInteger(course) && !!coursesFor(mode)[course]
+
 export const difficultyNames = ['轻松', '标准', '专家']
 export type EventSetup = { course: number; mode: Mode; laps: number; difficulty: number; rival?: number }
 export const competitive = (mode: Mode) =>
@@ -499,13 +508,13 @@ export const competitive = (mode: Mode) =>
 export const dreamLaps = 3
 export const dreamSetup = (difficulty = 1, course = 0): EventSetup => ({
   mode: 'dream',
-  course: Number.isInteger(course) && courses[course] ? course : 0,
+  course: supportsMode(course, 'dream') ? course : 0,
   laps: dreamLaps,
   difficulty: Number.isInteger(difficulty) && difficultyNames[difficulty] ? difficulty : 1,
 })
 
 export function medalFor(setup: EventSetup, value: number) {
-  if (setup.mode === 'dream') return 0
+  if (setup.mode === 'dream' || !supportsMode(setup.course, setup.mode)) return 0
   const c = courses[setup.course]
   if (setup.mode === 'duel') return value === 1 ? 3 : 0
   const limits = competitive(setup.mode) ? [1, 2, 3] : setup.mode === 'time' ? c.targets : c.scores

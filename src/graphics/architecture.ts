@@ -40,20 +40,24 @@ export function billboard(
   w: number,
   h: number,
   yaw: number,
-  index: number,
+  index: number | [number, number, number, number],
   emission = 1.12,
   frame = true
 ) {
-  const art = index < 0
-  const j = Math.abs(index) - 1
-  const box = art
-    ? ([j * 0.25 + 0.002, 0.005, (j + 1) * 0.25 - 0.002, 0.995] as [number, number, number, number])
-    : signalUV(index)
+  // Custom route graphics reuse the scenery atlas alongside the standard signs.
+  const custom = Array.isArray(index)
+  const art = !custom && index < 0
+  const j = art ? -index - 1 : 0
+  const box: [number, number, number, number] = custom
+    ? index
+    : art
+      ? [j * 0.25 + 0.002, 0.005, (j + 1) * 0.25 - 0.002, 0.995]
+      : signalUV(index)
   if (frame) {
-    b.box(...offset(x, y, z, yaw, 0, 0, -0.17), w + 0.31, h + 0.31, 0.27, dark, yaw)
+    b.box(...offset(x, y, z, yaw, 0, 0, custom ? -0.24 : -0.17), w + 0.31, h + 0.31, 0.27, dark, yaw)
     b.box(...offset(x, y, z, yaw, 0, h * 0.5 + 0.13, -0.13), w + 0.32, 0.079, 0.37, steel, yaw)
   }
-  panel(b, x, y, z, w, h, yaw, [0xffffff, art ? 3 : 4, emission], box)
+  panel(b, x, y, z, w, h, yaw, [0xffffff, custom ? 24 : art ? 3 : 4, emission], box)
 }
 
 export function tower(
@@ -216,13 +220,13 @@ export class City {
       this.batch(b)
     }
   }
-  clear() {
+  // A detail change can replace the landscape while keeping the road meshes.
+  clear(from = 0) {
     this.clock.value = 0
-    for (const m of this.meshes) {
+    for (const m of this.meshes.splice(from)) {
       m.removeFromParent()
       m.geometry.dispose()
     }
-    this.meshes.length = 0
   }
   dispose() {
     this.clear()

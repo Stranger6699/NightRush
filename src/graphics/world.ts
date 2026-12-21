@@ -198,9 +198,9 @@ export class World {
     a.uFog.value = srgb(t.fog)
     a.uPrimary.value = srgb(t.accent)
     a.uSecondary.value = srgb(t.secondary)
-    a.uSun.value
-      .set(id === 1 ? 0.317 : id === 3 ? 0.39 : 0.13, id === 1 ? 0.19 : id === 3 ? 0.28 : 0.34, -1)
-      .normalize()
+    if (id === 4) a.uSun.value.set(-0.18, 0.29, -1)
+    else a.uSun.value.set(id === 1 ? 0.317 : id === 3 ? 0.39 : 0.13, id === 1 ? 0.19 : id === 3 ? 0.28 : 0.34, -1)
+    a.uSun.value.normalize()
     a.uSceneSun.value.copy(a.uSun.value)
   }
   captureCity(renderer: WebGLRenderer, route?: RouteLighting) {

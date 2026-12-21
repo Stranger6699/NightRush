@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { courses } from '../src/game/catalog'
+import { standardCourses } from '../src/game/catalog'
 import { FinishDrive } from '../src/game/finish'
 import { angleDiff } from '../src/game/math'
 import { Race, STEP } from '../src/game/race'
@@ -83,7 +83,7 @@ test('results keep rolling without extending the race, ghost or replay', () => {
 })
 
 test('the field follows bends after the finish at the same pace across frame rates', () => {
-  for (const course of courses.keys()) {
+  for (const course of standardCourses.keys()) {
     const race = new Race({ mode: 'duel', course, difficulty: 1, laps: 1 }, 2)
     for (const car of race.all) {
       car.place(race.length - (car.id ? 0.35 : 0.1), car.offset)

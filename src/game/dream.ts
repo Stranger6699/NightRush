@@ -56,7 +56,7 @@ export type DreamLayout = ReturnType<typeof layout>
 // All stations are metres along the actual 3D centre line. Choose the
 // openings on readable stretches clear of portals, gantries and sharp turns.
 // The two marked pads occupy the same positions on all three laps.
-const layouts: Record<Theme, DreamLayout> = {
+const layouts: Partial<Record<Theme, DreamLayout>> = {
   night: layout({
     wall: [450, 650],
     ceiling: [1370, 1640],
@@ -100,7 +100,9 @@ const layouts: Record<Theme, DreamLayout> = {
 }
 
 export function dreamLayout(track: Track) {
-  return layouts[track.course.id]
+  const plan = layouts[track.course.id]
+  if (!plan) throw new RangeError(`No Dream Race layout for ${track.course.id}`)
+  return plan
 }
 
 export type DreamResult = {

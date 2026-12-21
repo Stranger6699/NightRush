@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { cars, courses, dreamSetup, grids, opponents, rankedModes } from '../src/game/catalog'
+import { cars, standardCourses, dreamSetup, grids, opponents, rankedModes } from '../src/game/catalog'
 import { RaceClock } from '../src/game/clock'
 import {
   dreamLayout,
@@ -46,7 +46,7 @@ function drive(r: Race, left: boolean, fall: boolean, tape?: RaceTape) {
 }
 
 test('dream uses the Circuit grid for three laps and leaves ordinary tracks untouched', () => {
-  for (const course of courses.keys()) {
+  for (const course of standardCourses.keys()) {
     const normal = trackFor(course)
     const original = structuredClone(normal.pads)
     const setup = { ...dreamSetup(2), course, laps: 1, rival: 2 }
@@ -83,7 +83,7 @@ test('dream uses the Circuit grid for three laps and leaves ordinary tracks unto
     assert.deepEqual(trackFor(course).pads, original)
     assert.deepEqual(
       normal.pads,
-      courses[course].pads.map(([s, o]) => ({ s: s * normal.length, offset: o * normal.half }))
+      standardCourses[course].pads.map(([s, o]) => ({ s: s * normal.length, offset: o * normal.half }))
     )
   }
   near(new Race(dreamSetup(), 0).length, 8270.13, 0.01)
@@ -99,7 +99,7 @@ test('dream uses the Circuit grid for three laps and leaves ordinary tracks unto
 })
 
 test('all Dream tracks and difficulties keep the home car and force three laps even in stale saves', () => {
-  for (const course of courses.keys()) {
+  for (const course of standardCourses.keys()) {
     for (const difficulty of [0, 1, 2]) {
       for (const laps of [0, 1, 2, 4, 99]) {
         const car = (course + difficulty) % cars.length
@@ -150,7 +150,7 @@ test('the original Neon Central rolls still follow its six authored transitions'
 })
 
 test('all routes leave room for warnings, the two left pads and a safe rescue approach', () => {
-  for (const course of courses.keys()) {
+  for (const course of standardCourses.keys()) {
     const track = trackFor(course, true)
     const layout = dreamLayout(track)
     const { wall, ceiling, descent, home, signPad, splitPad, gaps, radio } = layout
@@ -389,7 +389,7 @@ test('a six-car dream win persists the setup but cannot award XP, records or a g
 })
 
 test('a rival falls on its own last lap, keeps fuel and rejoins without affecting player rescue stats', () => {
-  for (const course of courses.keys()) {
+  for (const course of standardCourses.keys()) {
     const r = new Race(dreamSetup(1, course), 0)
     const { signPad, gaps } = r.dream!.layout
     const pad = r.track.pads[signPad]
@@ -598,7 +598,7 @@ test('a manual reset marker seeks to the first new pose and leaves the rescue fa
   assert.equal(view.dream!.lastRescueAt, -Infinity)
 })
 
-for (const [course, map] of courses.entries())
+for (const [course, map] of standardCourses.entries())
   test(map.en + ' · all cars can finish clean or with two rescues and one radio ending', () => {
     for (const model of cars.keys()) {
       for (const fall of [false, true]) {
@@ -642,7 +642,7 @@ for (const [course, map] of courses.entries())
     }
   })
 
-for (const [course, map] of courses.entries())
+for (const [course, map] of standardCourses.entries())
   test(map.en + ' · seeking cuts both rescues and restores the route without touching the live race', () => {
     const r = new Race(dreamSetup(1, course), 0)
     const tape = new RaceTape(r)
