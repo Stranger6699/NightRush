@@ -1,16 +1,24 @@
 # 极夜狂飙 · NIGHTRUSH
 
-简体中文 · [English](README.en.md) · [下载中英文文档与截图](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-Docs.zip)
+简体中文 · [English](README.en.md) · [下载中英文文档与截图](https://github.com/Stranger6699/NightRush/releases/download/v1.2.6/NightRush-Docs.zip)
 
 极夜狂飙是一款 3D 街头赛车游戏。可以离线挑战 AI 和自己的最佳纪录，也可以和朋友一起比赛，最多五人同场。
 
-**源码新增「[极光山口](public/covers/track-4.webp)」**　进入「开始竞速 → 街头竞速」选择 05 号赛道，单圈 12.00 公里。选中后可开启「[危险模式](public/covers/track-4-danger.webp)」，在停电的山路上穿越暴风雪。下方 V1.2.5 下载包仍为原四条赛道。
+**V1.2.6 正式版已发布**　进入「开始竞速 → 街头竞速」，选择 05 号赛道「[极光山口](public/covers/track-4.webp)」。先跑一圈 12.00 公里的晴夜山路，熟悉下坡弯，再开启「[危险模式](public/covers/track-4-danger.webp)」挑战暴风雪。
 
-**[下载 Windows x64 免安装版](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-Windows-x64.zip)**　·　**[下载 Android 安装包](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-1.2.5-android.apk)**　·　[正式版说明、源码与校验文件](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.5)
+**[下载 Windows x64 免安装版](https://github.com/Stranger6699/NightRush/releases/download/v1.2.6/NightRush-Windows-x64.zip)**　·　**[下载 Android 安装包](https://github.com/Stranger6699/NightRush/releases/download/v1.2.6/NightRush-1.2.6-android.apk)**　·　[正式版说明、源码与校验文件](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.6)
 
-## V1.2.5 正式版 · 联机房间与触屏转向
+## V1.2.6 正式版 · 极光山口与危险模式
 
-**和朋友跑第一场**　2～5 位车手都更新到 V1.2.5 后，将 Windows 电脑或安卓设备接入同一可信局域网，打开「多人联机 → 局域网联机」。一人创建房间，其他人输入六位房间号加入。全员准备后，房主就能开赛。四条赛道均可选街头竞速（1～3 圈）或梦境赛车（3 圈）。联机成绩独立于单机存档。
+**听到两声短音，抬头看路况。** 屏幕上方会提示距离和避让方向。整幅结冰时提前收油、轻打方向。山顶发生雪崩时靠右绕开深雪。单机普通与危险模式分别记录最佳成绩，共用赛道奖牌。
+
+**出弯时按住 Shift 加速。** 气流从车头掠过车顶，尾焰随车漆变色，路面也会映出喷射的光。开启「游戏设置 → 显示与画面 → 减少动态效果」可关闭气浪、速度线与故障闪烁，路况提示和危险判定仍然保留。
+
+![极光山口氮气加速，前方 30 米路面结冰，提示靠左](docs/screens/aurora-ice.png)
+
+## 好友联机与触屏转向
+
+**和朋友跑第一场**　2～5 位车手都更新到 V1.2.6 后，将 Windows 电脑或安卓设备接入同一可信局域网，打开「多人联机 → 局域网联机」。一人创建房间，其他人输入六位房间号加入。全员准备后，房主就能开赛。街头竞速可选五条赛道（1～3 圈），梦境赛车沿用原四条赛道（固定 3 圈）。联机成绩独立于单机存档。
 
 **好友房**　在「选择座驾」里左右切车，拖动模型查看座位涂装，还能对比新车和当前座驾的性能。房主可在「本场设置」预览路线，队友可用「我的预选」推荐赛道和玩法。冲线后点「查看成绩」展开全场排名，回房后仍可查「上场成绩」。
 
@@ -18,7 +26,7 @@
 
 **触屏转向**　打开「游戏设置 → 按键设置 → 触屏转向」。习惯点按就保留默认的「方向按键」。想细调弯度，可以选中心固定的「虚拟摇杆」，或选「滑动转向」，从左半屏空白处落指开始转向。两种方式都是拖得越远转弯越急，松手回正。[触屏布局与灵敏度](docs/ANDROID.md#双手触控)
 
-**异地联机与版本兼容**　异地好友在「非局域网联机」中连接同一台自建服务器。V1.2.5 和 V1.2.4 使用相同的联机规则，在同一局域网可直接开房。若朋友使用早期联机测试版，请用支持三版规则的 V1.2.5 独立服务器，选择所有人都支持的车型。[联机与开服指南](docs/MULTIPLAYER.md) · [Windows x64 独立服务器](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-Server-win32-x64.zip)
+**异地联机与版本兼容**　异地好友在「非局域网联机」中连接同一台自建服务器。V1.2.4、V1.2.5 和 V1.2.6 使用相同的联机规则，在同一局域网可直接开房。联机跑极光山口时，房主、车手和独立服务器都请使用 V1.2.6。邀请 V1.2.4 或 V1.2.5 车手前，先切回原四条赛道之一。若朋友使用早期联机测试版，请用支持三版规则的 V1.2.6 独立服务器，选择所有人都支持的车型。[联机与开服指南](docs/MULTIPLAYER.md) · [Windows x64 独立服务器](https://github.com/Stranger6699/NightRush/releases/download/v1.2.6/NightRush-Server-win32-x64.zip)
 
 **九款车任选**　在「我的车库」试试逐影 RS、焰星 S9 和极光 LM，或换上晴岚 SP、流火 XR 两款敞篷车和脉冲 H1 悬浮摩托。按 C 切到驾驶视角，按住 Q 回头看。两款敞篷车各有独立座舱，H1 配有车把、双侧后视镜和电子仪表。[查看九款车的驾驶特点](#车库和回放)
 
@@ -66,7 +74,7 @@
 
 两个平台均内置赛道、音轨、字体和美术资源，满足运行要求后可离线游玩。玩家无需安装 Rust 或 Node.js。
 
-**Windows 升级**　先关闭游戏，将新版解压到新文件夹，再用原 Windows 账户启动。V1.2.5 沿用此前 V1.2 系列的正式版存档。从 V1.1 升级时保留车库、设置和赛季，旧成绩在「车手档案 → 旧版纪录」中查看。V1.2 候选版的独立试玩进度不会自动合并。
+**Windows 升级**　先关闭游戏，将新版解压到新文件夹，再用原 Windows 账户启动。V1.2.6 沿用此前 V1.2 系列的正式版存档。从 V1.1 升级时保留车库、设置和赛季，旧成绩在「车手档案 → 旧版纪录」中查看。V1.2 候选版的独立试玩进度不会自动合并。
 
 **Android 升级**　使用新版 APK 直接覆盖安装。卸载或清除应用数据会删除本机存档。
 
@@ -253,6 +261,8 @@ npm run desktop
 - [Android 入口](android/src/main/java/com/nightrush/game/MainActivity.java) 负责离线资源、横屏和系统返回键。[前端接口](src/android.ts) 负责照片导出，[渲染预算](src/graphics/renderBudget.ts) 控制分辨率和抗锯齿。
 
 ## 测试与路线图
+
+[V1.2.6 联机测试记录](docs/MULTIPLAYER-TESTS.md)包含极光山口危险模式双客户端完赛、旧版车手入房时的选图限制和三套联机规则对照。中英文单机各跑完一圈危险模式，检查了冰面、落石、雪崩预警和关键时刻回放。
 
 [V1.2.5 联机测试记录](docs/MULTIPLAYER-TESTS.md)涵盖中英文双客户端比赛、混合规则下的选车和 288 场历史版本对照模拟。同机测试无法覆盖不同路由器的广播限制、实体手机与电脑互联或真实公网环境。
 

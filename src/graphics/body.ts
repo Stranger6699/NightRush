@@ -12,7 +12,31 @@ import { wheel, brakes } from './carWheels'
 import { Batch } from './mesh'
 
 type Geometry = { body: BufferGeometry; glass: BufferGeometry; wheel: BufferGeometry | null }
-const models = new Map<number, { near: Geometry; far: Geometry; bonnet: BufferGeometry }>()
+const models = new Map<
+  number,
+  { near: Geometry; far: Geometry; bonnet: BufferGeometry; air: ReturnType<typeof airBounds> }
+>()
+
+// Measure once on the detailed model. Splitters and mirrors extend past
+// the design dimensions, and some rear wings sit higher than the roof.
+function airBounds(model: number, { body, glass }: Geometry) {
+  const p = profiles[model]
+  let length: number = p.length
+  let width = p.trackHalf + p.tireHalfWidth
+  let crown: number = p.height
+  let exit: number = p.deck
+  for (const part of [body, glass]) {
+    const pos = part.getAttribute('position')
+    for (let i = 0; i < pos.count; i++) {
+      const z = pos.getZ(i)
+      length = Math.max(length, Math.abs(z))
+      width = Math.max(width, Math.abs(pos.getX(i)))
+      if (z > p.rearAxle) exit = Math.max(exit, pos.getY(i))
+      else crown = Math.max(crown, pos.getY(i))
+    }
+  }
+  return { length, width, crown, exit }
+}
 
 function indexed(source: BufferGeometry, index: number[]) {
   const result = new BufferGeometry().setIndex(index)
@@ -43,13 +67,13 @@ function frontDeck(body: BufferGeometry, model: number, details: number, end: nu
   return indexed(body, index)
 }
 
-// The point sprites and road illumination use the same lamp positions.
-// Each bank of exhaust pipes casts a single diffuse pool on the tarmac.
+// One bank of exhaust pipes casts a single pool on the tarmac. Preserve
+// the mounting height for the reflection of a high or low diffuser.
 export const emitters = profiles.map((_, m) => {
   const lamps = isHoverBike(m) ? hoverEmitters : { front: headlight(m), rear: taillight(m), outlets: exhausts(m) }
   const { outlets } = lamps
   const center = (axis: number) => outlets.reduce((sum, p) => sum + p[axis], 0) / outlets.length
-  return { ...lamps, exhaustX: center(0), exhaustZ: center(2) }
+  return { ...lamps, exhaustX: center(0), exhaustY: center(1), exhaustZ: center(2) }
 })
 
 // The distant mesh uses a sparser index into the same vertex buffers. The
@@ -136,7 +160,7 @@ export function carGeometry(model: number, distant = false) {
     glass: windows.distant(near.glass),
     wheel: distantWheel,
   }
-  const geometry = { near, far, bonnet: frontDeck(near.body, model, details, end) }
+  const geometry = { near, far, bonnet: frontDeck(near.body, model, details, end), air: airBounds(model, near) }
   models.set(model, geometry)
   return geometry[level]
 }
@@ -144,6 +168,11 @@ export function carGeometry(model: number, distant = false) {
 export function bonnetGeometry(model: number) {
   carGeometry(model)
   return models.get(model)!.bonnet
+}
+
+export function airProfile(model: number) {
+  carGeometry(model)
+  return models.get(model)!.air
 }
 
 export function disposeModels() {

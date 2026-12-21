@@ -833,7 +833,11 @@ export class Session {
         if (event.type === 'dreamRadio' || event.type === 'dreamFall') this.audio.event(event.type, event.value)
       }
     }
+    // Cross a recorded reset just like a live one. Clear the old jets,
+    // tyre contact points and light paths before drawing the new pose.
+    const immunity = this.tape.view.player.immunity
     this.tape.seek(time)
+    if (this.tape.view.player.immunity > immunity + 0.0001) this.renderer?.resetCamera()
     this.playback.time = time
     if (time >= this.tape.end) {
       this.playback.playing = false

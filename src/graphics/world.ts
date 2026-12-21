@@ -29,8 +29,10 @@ import {
 import { courses, cars, glows, isHoverBike, paints, stockPaint, type PaintJob } from '../game/catalog'
 import type { Vehicle } from '../game/vehicle'
 import { smooth } from '../game/math'
-import { carGeometry, emitters } from './body'
+import { airProfile, carGeometry, emitters } from './body'
 import { poseBike } from './bikePose'
+import { BoostEnvelope, boostTints } from './boost'
+import { jetMount, windSlope } from './vehicleAir'
 import { profiles } from './carProfile'
 import { fallProgress, rivalBank } from './dreamFrame'
 import type { RouteLighting } from './routeLighting'
@@ -298,6 +300,12 @@ export class CarModel {
   private glass: Mesh
   private distant = false
   readonly hovering: boolean
+  readonly boost = new BoostEnvelope()
+  readonly air: ReturnType<typeof airProfile>
+  readonly wind: Vector4
+  readonly exhaust: Vector4
+  readonly leftJet = new Vector4()
+  readonly rightJet = new Vector4()
   private readonly blend = new Vector4()
   private readonly lamps = Array.from({ length: 4 }, () => new Vector4())
   private readonly flatPose?: Matrix4
@@ -306,12 +314,16 @@ export class CarModel {
     public world: World,
     readonly model: number,
     job?: PaintJob,
-    role?: 'ghost' | 'dreamRival'
+    role?: 'player' | 'ghost' | 'dreamRival'
   ) {
     const ghost = role === 'ghost'
     this.hovering = isHoverBike(model)
+    const { exhaustX, exhaustY, exhaustZ } = emitters[model]
+    this.exhaust = new Vector4(exhaustX, exhaustY, exhaustZ, 0)
     const profile = profiles[model]
     const g = carGeometry(model)
+    this.air = airProfile(model)
+    this.wind = new Vector4(this.air.length, this.air.width, 0, 0)
     this.paintJob = job ?? stockPaint(cars[model])
     this.material = createMaterial(world, carFrag, {
       uDesign: u(carDecals(model)),
@@ -319,6 +331,7 @@ export class CarModel {
       uBrake: u(0),
       uReverse: u(0),
       uGhost: u(ghost ? 1 : 0),
+      uPlayer: u(Number(role === 'player')),
       uBodyFade: u(1),
       uBlackout: u(0),
       uDriverView: u(0),
@@ -329,6 +342,10 @@ export class CarModel {
       uWheels: u(new Color()),
       uGlow: u(new Color()),
       uThrust: u(0),
+      uBoostTint: u(this.boostTint),
+      uBarrier: u(this.boost.barrier),
+      uExhaust: u(this.exhaust),
+      uSweep: u(this.boost.front),
       uSoftbox: world.carLights.uSoftbox,
       uCity: u(world.carLights.uCity.value),
       uCityNext: u(world.carLights.uCity.value),
@@ -395,9 +412,13 @@ export class CarModel {
     this.paintJob = job
     const mat = this.material.uniforms
     mat.uPaint.value = srgb(paints[job.paint].hex)
+    mat.uBoostTint.value = this.boostTint
     mat.uWheels.value = srgb(wheelColors[job.wheels])
     mat.uGlow.value = srgb(job.glow ? glows[job.glow].hex : '#185c78')
     mat.uDecals.value = job.decals
+  }
+  get boostTint() {
+    return boostTints[this.paintJob.paint]
   }
   get visibility() {
     return this.material.uniforms.uBodyFade.value as number
@@ -408,6 +429,10 @@ export class CarModel {
     return this.flatPose ?? this.root.matrixWorld
   }
   update(driver: Vehicle, elapsed = 0, opacity = 1) {
+    this.exhaust.w = this.boost.light
+    this.wind.z = windSlope(driver.slip)
+    this.wind.w = this.boost.light
+    this.material.uniforms.uSweep.value = this.boost.front
     this.root.position.set(driver.x, driver.y + 0.003, driver.z)
     this.root.rotation.set(driver.pitch, -driver.yaw, 0, 'YXZ')
     if (this.root.visible && this.world.lighting) {
@@ -430,6 +455,10 @@ export class CarModel {
     } else {
       this.frame.rotation.z = 0.041 * Math.tanh(driver.lean / 0.053)
       this.frame.rotation.x = 0.6 * driver.suspension
+    }
+    if (this.boost.light) {
+      jetMount(this.leftJet, point, this.frame, this.exhaust, driver, -1)
+      jetMount(this.rightJet, point, this.frame, this.exhaust, driver, 1)
     }
     this.material.uniforms.uBrake.value = driver.brake
     // Remote poses carry signed speed, but only the local car owns a gearbox.

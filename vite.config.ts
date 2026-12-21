@@ -20,6 +20,7 @@ export default defineConfig({
           icons: ['@lucide/vue'],
           simulation: ['src/game/race.ts'],
           audio: ['src/audio/index.ts'],
+          effects: ['src/graphics/effects.ts'],
         },
       },
     },

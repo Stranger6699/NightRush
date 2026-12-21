@@ -1,11 +1,21 @@
 NIGHTRUSH
-V1.2.5  ·  Multiplayer Rooms and Touch Steering  ·  Windows x64 stable release
+V1.2.6  ·  Aurora Pass and Danger Mode  ·  Windows x64 stable release
 中文版见「游玩说明.txt」。
 
+Aurora Pass (12.00 km per lap)
+  Choose Race > Circuit > 05 Aurora Pass. Learn the descent after the
+  observatory in clear weather. Press Shift out of a bend to see the
+  airflow and exhaust glow as you accelerate.
+  In Danger Mode, two beeps signal a hazard. Check the distance and which
+  side to take. Slow down before full-width ice and steer gently. Keep
+  right to avoid deep snow during a summit avalanche.
+  Settings > Display > Reduce motion disables flickering lights, electrical
+  arcs and blowing snow. Hazards stay active. Each mode has its own records.
+
 Friends multiplayer (2–5 drivers)
-  Temporary LAN rooms require matching multiplayer rules. V1.2.5 and V1.2.4
-  use the same rules. If friends use different rules, connect to the same
-  V1.2.5 standalone server and choose cars everyone supports. R7, VX and GT
+  Temporary LAN rooms require matching multiplayer rules. V1.2.4 through
+  V1.2.6 use the same rules. If friends use different rules, connect to the same
+  V1.2.6 standalone server and choose cars everyone supports. R7, VX and GT
   work across all three sets of rules.
   On Windows or Android, join the same trusted network and open Multiplayer
   → LAN. One player selects Create room. Friends enter the six-digit code
@@ -13,15 +23,18 @@ Friends multiplayer (2–5 drivers)
   If discovery fails, check the code, firewall and Wi-Fi client isolation.
   You can also copy an invite and choose Connect manually.
   Remote players choose Online and share a reachable WSS server. Solo play
-  works offline. Choose Circuit (1–3 laps) or Dream Race (3 laps) on any
-  of the four tracks. In Select car, use the arrows and drag to inspect a
+  works offline. Circuit offers five tracks (1–3 laps). Dream Race uses
+  the original four (3 laps). Aurora Pass requires support from the server
+  and every driver. The host can enable Danger Mode under Race settings.
+  Choose an original track before inviting someone on an older version.
+  In Select car, use the arrows and drag to inspect a
   vehicle. Switching cars clears only your ready status. The host can preview
   tracks and suggestions. Applying new settings clears every ready status.
   When everyone is ready, the host starts the race. Choose View standings
   after finishing or Last race in the room. Multiplayer has no AI drivers, contact
   between vehicles or slipstream charging. The clock keeps running in
   menus and in the background. Results stay out of your solo profile.
-  https://github.com/Stranger6699/NightRush/blob/v1.2.5/docs/MULTIPLAYER.en.md
+  https://github.com/Stranger6699/NightRush/blob/v1.2.6/docs/MULTIPLAYER.en.md
 
 Getting started
   Extract the entire ZIP. Open NightRush-win32-x64 and run NightRush.exe.
@@ -49,7 +62,7 @@ Choosing a car
   Both have open cockpits. The Pulse H1 hoverbike leans into turns and
   coasts further when you lift. D means forward and R means reverse.
   Steer around gaps in Dream Race, even on the H1.
-  Each track uses the same cover in every mode. Your car appears at the start.
+  Changing cars keeps the track cover. Your car appears at the start.
 
 Solo events
   Circuit      Race five rivals over one to three laps. Choose a difficulty.
@@ -126,8 +139,9 @@ Driving (default keys)
 Solo replays and photos
   Choose Replay after a finish. Space plays or pauses, Left and Right skip
   five seconds, R rewinds to the start, C cycles cameras and X saves a frame.
-  The replay lasts up to about eight minutes and is only available while
-  you are reviewing this race. Select Highlights to revisit moves and passes.
+  Replays normally keep the last eight minutes. Two and three laps of
+  Aurora Pass keep the last ten and fifteen minutes respectively. Watch
+  before leaving the results. Select Highlights to revisit moves and passes.
   With a previous ghost in Time Attack, choose the sector where you lost
   the most time to start watching three seconds before that sector.
 
@@ -138,7 +152,7 @@ Solo replays and photos
 Local data
   Look for photos in Pictures\NightRush.
   Close the old version, extract the ZIP into a fresh folder and run the
-  game under the same Windows account. V1.2.5 uses the same saves as earlier
+  game under the same Windows account. V1.2.6 uses the same saves as earlier
   stable V1.2 releases in %LOCALAPPDATA%\com.nightrush.game. Upgrading from V1.1
   keeps your garage, season and settings. Find V1.1 results under Driver
   Profile > Archive. V1.1 records and ghosts stay separate from new ones.

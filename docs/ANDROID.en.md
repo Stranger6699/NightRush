@@ -1,8 +1,8 @@
-# NightRush V1.2.5 · Android installation and touch controls
+# NightRush V1.2.6 · Android installation and touch controls
 
 [简体中文](ANDROID.md) · English · [Back to NightRush](../README.en.md)
 
-**[Download the Android APK](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-1.2.5-android.apk)** · [SHA-256 checksum](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-1.2.5-android.apk.sha256)
+**[Download the Android APK](https://github.com/Stranger6699/NightRush/releases/download/v1.2.6/NightRush-1.2.6-android.apk)** · [SHA-256 checksum](https://github.com/Stranger6699/NightRush/releases/download/v1.2.6/NightRush-1.2.6-android.apk.sha256)
 
 You'll need Android 10 or later, Android System WebView 105 or later and graphics hardware that supports WebGL 2. You can race solo offline. All nine vehicles are available immediately, including [two convertibles and the Pulse H1 hoverbike](ART.en.md).
 
@@ -12,7 +12,7 @@ The main menu is from V1.2.4, the Dream Race setup screen from V1.2.2 and the co
 
 ## Installation and your first race
 
-1. Open `NightRush-1.2.5-android.apk` on your phone and follow the installation prompts. If the previous version was signed with the same key, select **Update** to keep your progress. **Uninstalling the app or clearing its data deletes your local save.**
+1. Open `NightRush-1.2.6-android.apk` on your phone and follow the installation prompts. If the previous version was signed with the same key, select **Update** to keep your progress. **Uninstalling the app or clearing its data deletes your local save.**
 2. Launch NightRush and turn your phone to landscape in either direction. Choose English or 简体中文 on the main menu or under **Settings → Display** (游戏设置 → 显示与画面). The game remembers your choice. Tap the arrows on either side of the car name to switch cars. Tap **Quick Race** at the bottom left to start immediately or **Race** to choose a track and mode.
 3. When the last countdown light turns yellow, press and hold **Throttle** at the bottom right. Time it right for a **Perfect Start** and a free boost.
 
@@ -22,11 +22,21 @@ To try **Before You Wake**, pick a car and tap **Race → Dream Race**. All four
 
 ![V1.2.2 Dream Race setup with the Raiden GT at Ember Bay on Normal. Start Race is at the bottom right.](screens/android-dream-en.png)
 
+## Aurora Pass
+
+Open **Race → Circuit** and choose **05 · Aurora Pass**. Try a lap in clear weather first, then enable **Danger Mode**. Watch for ice, falling rocks and a possible avalanche near the summit. Enable **Settings → Display → Reduce motion** to suppress flickering lights, electrical arcs and blowing snow. Road hazards stay active.
+
+![Velora VX cockpit and touch controls on the Aurora Pass starting grid in Danger Mode, Android 16 emulator](screens/android-aurora.png)
+
+On an Android 16 emulator, we installed V1.2.6 over the V1.2.5 GitHub release, selected Aurora Pass, enabled Danger Mode and accelerated from the cockpit using touch controls. Frame rates and heat on physical phones remain untested.
+
 ## Racing with friends
+
+For Aurora Pass, use V1.2.6 for the host, all drivers and any standalone server. Switch to an original track before inviting a V1.2.4 or V1.2.5 driver.
 
 Two to five drivers on Windows and Android can race together in Circuit or Dream Race. If everyone uses the same multiplayer rules, join the same trusted network and open **Multiplayer → LAN**. One player taps **Create room**. Friends enter the six-digit code and tap **Join room**. The host should keep the game in the foreground.
 
-For remote play, connect to the same standalone server. If friends use different rules, use the V1.2.5 standalone server and choose vehicles supported by everyone in the room. See the [multiplayer guide](MULTIPLAYER.en.md) for supported rules and hosting instructions.
+For remote play, connect to the same standalone server. If friends use different rules, use the V1.2.6 standalone server and choose vehicles supported by everyone in the room. See the [multiplayer guide](MULTIPLAYER.en.md) for supported rules and hosting instructions.
 
 ## Two-thumb controls
 
@@ -74,7 +84,7 @@ The script builds the Vue and Three.js frontend, then runs the Gradle Wrapper to
 Run these commands on a Windows development machine with `ANDROID_HOME` set and one test device connected.
 
 ```powershell
-$apk = 'release/android/NightRush-1.2.5-android.apk'
+$apk = 'release/android/NightRush-1.2.6-android.apk'
 if ((Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash -ne ((Get-Content -LiteralPath "$apk.sha256") -split '\s+')[0]) {
     throw 'APK checksum mismatch'
 }

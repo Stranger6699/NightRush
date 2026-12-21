@@ -14,11 +14,16 @@ uniform vec3 uPaint;
 uniform vec3 uWheels;
 uniform vec3 uGlow;
 uniform float uThrust;
+uniform vec3 uBoostTint;
+uniform vec3 uBarrier;
+uniform vec4 uExhaust;
+uniform float uSweep;
 uniform float uModel;
 uniform float uDecals;
 uniform float uBrake;
 uniform float uReverse;
 uniform float uGhost;
+uniform float uPlayer;
 uniform vec2 uDamage;
 uniform float uBodyFade;
 uniform float uDriverView;
@@ -147,7 +152,7 @@ void main(){
   }
   if (type==28.) {
     // The low-power core stays visible with the optional ground lights off.
-    float flux=1.+.09*sin(5.*uWeatherTime-6.*vLocal.z)+.7*uThrust;
+    float flux=1.+.09*sin(5.*uWeatherTime-6.*vLocal.z)+.42*uThrust;
     c*=mix(uGlow,vec3(.77,.95,1.),.23*uThrust)*flux*(1.-.975*uBlackout);
   } else if (type>=5.9 && type<8.5) {
     if (type==7.) c *= .84+.7*uBrake;
@@ -347,13 +352,37 @@ void main(){
     } else c*=.42+.35*sky;
     c*=mix(1.,ao, type==1. ? .88 : .45);
   }
+  if(uExhaust.w!=0. && type<6.){
+    // A hot rim around the actual tips, falling off across the diffuser.
+    // The exhaust bank is in body coordinates, so it follows suspension.
+    vec3 delta=(vec3(abs(vLocal.x),vLocal.yz)-uExhaust.xyz)*vec3(3.54,4.45,3.19);
+    float rimLight=exp(-dot(delta,delta))*(.36+.41*f+.47*float(type==5.));
+    vec3 flame=uExhaust.w>0.?mix(vec3(.078,.52,1.15),uBoostTint,.58):vec3(1.5,.37,.059);
+    c+=flame*rimLight*abs(uExhaust.w)*(uModel==8.?.61:1.);
+  }
+  if(dot(uBarrier,vec3(1.))>.005 && (type==1. || type==2. || type==4. || type==5. || type==16. || type==17.)){
+    // Sweep from bonnet to tail across actual panel edges. A second narrow
+    // return follows the leading white line. Do not recolour lamps or decals.
+    float path=vLocal.z-.54*vLocal.y+.39*abs(vLocal.x);
+    float gap=path-uSweep;
+    float arc=exp(-sq(9.*gap))+.46*exp(-sq(19.*(gap+.30)));
+    float front=arc+.29*exp(-sq(2.7*gap));
+    float field=.68+.32*cos(5.9*path-uWeatherTime*11.);
+    vec3 neon=mix(uBoostTint,uBoostTint*uBoostTint,.57*smoothstep(.1,2.6,path));
+    float strength=uPlayer>.5?mix(.32,1.,smoothstep(1.1,2.5,distance(cameraPosition,vWorld))):1.;
+    float pressure=mix(uBarrier.x,uBarrier.y,smoothstep(-2.75,.4,vLocal.z));
+    pressure=mix(pressure,uBarrier.z,smoothstep(.4,4.2,vLocal.z));
+    float contact=smoothstep(-2.38,-.52,vLocal.z);
+    c+=pressure*strength*(neon*(.051+(.24+.31*contact)*rim+.10*f)*field
+                 +(.19+uBoostTint*.87)*front*(.32+.73*f));
+  }
   if (uGhost>0.) {
     c=mix(c,vec3(.16,.91,1.6),.37+.45*rim);
   }
   if(uDanger>.5 && type!=1. && type!=28. && (type<6. || type>8.)) {
     c*=.36*passAmbient+.39*auroraBeam(vWorld);
   }
-  // Half alpha tags solid bodywork under the windscreen in the main pass.
-  if(uDriverView>.5 && opacity==1.) opacity=.5;
+  // Bodywork stays sharp in the on-board views and in both chase shots.
+  if(uPlayer>.5 && opacity==1.) opacity=.5;
   gl_FragColor=vec4(fogged(c,vWorld),uGhost>0. ? .28+rim*.42:opacity);
 }

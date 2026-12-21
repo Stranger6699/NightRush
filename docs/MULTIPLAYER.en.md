@@ -2,13 +2,13 @@
 
 [简体中文](MULTIPLAYER.md) · English · [Home](../README.en.md)
 
-Race with **2–5 drivers** on any of the four tracks. Pick **Circuit** for 1–3 laps or **Dream Race** for three laps. The current version offers nine vehicles (R7, VX, GT, RS, S9, LM, SP, XR and H1). Friends can pick the same one. Your seat determines your multiplayer paint scheme. Your garage keeps your solo customizations. There are no AI drivers, collisions between vehicles or slipstream boosts. Watch out for guardrails on every track and gaps in Dream Race.
+Race with **2–5 drivers** in **Circuit** on five tracks (1–3 laps) or **Dream Race** on the original four (3 laps). The current version offers nine vehicles (R7, VX, GT, RS, S9, LM, SP, XR and H1). Friends can pick the same one. Your seat determines your multiplayer paint scheme. Your garage keeps your solo customizations. There are no AI drivers, collisions between vehicles or slipstream boosts. Watch out for guardrails on every track and gaps in Dream Race.
 
-**New in the source build.** Aurora Pass adds a 12.00 km lap to Circuit. The track is available when the server and every driver in the room support it. To let a driver on an older build join, switch back to one of the original four tracks first.
+**New in V1.2.6.** Aurora Pass adds a 12.00 km lap to Circuit. The track is available when the server and every driver in the room support it.
 
 The host can enable **Danger Mode** on Aurora Pass in the race settings. Everyone must ready up again after a change. The room shares the same electrical faults, ice, rockfalls and avalanche timing. Each driver can enable **Reduce motion** without changing traction or collisions. The switch stays locked if the server or any driver only supports regular Aurora Pass. To invite a driver on such a build, switch off Danger Mode and apply the settings first.
 
-**Choosing a server.** Temporary LAN rooms hosted in the installed game require matching multiplayer rules. Both V1.2.5 and V1.2.4 use `1.2.4-online.1`, the only rules ID the original V1.2.4 server accepts. If friends use different rules, run the V1.2.5 standalone server on your LAN or in the cloud. Each room offers only vehicles supported by every driver in it.
+**Choosing a server.** Temporary LAN rooms hosted in the installed game require matching multiplayer rules. V1.2.4, V1.2.5 and V1.2.6 use `1.2.4-online.1`, the only rules ID the original V1.2.4 server accepts. For Aurora Pass, use V1.2.6 for the host, all drivers and any standalone server. Switch to an original track before inviting a V1.2.4 or V1.2.5 driver. If friends use different rules, run the V1.2.6 standalone server on your LAN or in the cloud. Each room offers only vehicles supported by every driver in it.
 
 ## Play on the same network
 
@@ -47,7 +47,7 @@ Multiplayer results stay in memory. They award no solo rewards and leave your ga
 
 ## Run the Windows LAN server
 
-Use the [optional Windows x64 server ZIP](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-Server-win32-x64.zip) to include browser players or keep the room open when the host leaves. The launcher uses Chinese labels.
+Use the [optional Windows x64 server ZIP](https://github.com/Stranger6699/NightRush/releases/download/v1.2.6/NightRush-Server-win32-x64.zip) to include browser players or keep the room open when the host leaves. The launcher uses Chinese labels.
 
 1. Extract the entire ZIP into a writable folder and run `NightRush-Server.exe`.
 2. Choose the network adapter your friends can reach. The default race port is TCP 8787. If it is busy, pick a free port. Allow access only on trusted private networks.
@@ -98,7 +98,7 @@ location = /ws {
 
 ## Protocol and verification
 
-The V1.2.5 standalone server accepts three rules versions on one port. All use protocol **1**. The game sends its rules ID when connecting. The two IDs starting with `1.2.2-online` come from early multiplayer test builds. The stable V1.2.2 release supports solo play only.
+The V1.2.6 standalone server accepts three rules versions on one port. All use protocol **1**. The game sends its rules ID when connecting. The two IDs starting with `1.2.2-online` come from early multiplayer test builds. The stable V1.2.2 release supports solo play only.
 
 | Rules ID | Supported vehicles |
 | --- | --- |

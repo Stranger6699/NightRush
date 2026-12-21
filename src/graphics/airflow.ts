@@ -1,5 +1,4 @@
 import {
-  AdditiveBlending,
   BufferAttribute,
   BufferGeometry,
   DoubleSide,
@@ -32,7 +31,7 @@ const sweep = Array.from({ length: steps + 1 }, (_, i) => {
 // A nearby car makes a faint wake. Only real fuel transfer lights it up.
 export class Airflow {
   private readonly positions = new BufferAttribute(new Float32Array(points * 3), 3).setUsage(DynamicDrawUsage)
-  private readonly coordinates = new BufferAttribute(new Float32Array(points * 3), 3).setUsage(DynamicDrawUsage)
+  private readonly coordinates = new BufferAttribute(new Float32Array(points * 4), 4).setUsage(DynamicDrawUsage)
   private readonly mesh: Mesh<BufferGeometry, ShaderMaterial>
   private readonly axis = new Vector3()
   private readonly point = new Vector3()
@@ -52,28 +51,35 @@ export class Airflow {
       geometry,
       new ShaderMaterial({
         transparent: true,
-        blending: AdditiveBlending,
+        premultipliedAlpha: true,
         depthWrite: false,
         side: DoubleSide,
         forceSinglePass: true,
-        uniforms: { uTime: world.uniforms.uTime, uReduced: world.uniforms.uReduced },
-        vertexShader: `attribute vec3 ribbon;
-        varying vec3 vRibbon;
+        uniforms: { uTime: world.uniforms.uWeatherTime, uReduced: world.uniforms.uReduced },
+        vertexShader: `attribute vec4 ribbon;
+        varying vec4 vRibbon;
         void main() {
           vRibbon=ribbon;
           gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
         }`,
-        fragmentShader: `varying vec3 vRibbon;
+        fragmentShader: `varying vec4 vRibbon;
         uniform float uTime;
         uniform float uReduced;
         void main(){
           float s=vRibbon.x;
-          float pulse=.79+.21*cos(s*8.-uTime*6.7*(1.-uReduced));
+          float pulse=.79+.21*cos(s*8.-uTime*6.7);
           float fade=smoothstep(0.,.14,s)*(1.-smoothstep(.2,1.,s));
-          float edge=abs(vRibbon.y);
+          float charge=vRibbon.w*(1.-uReduced);
+          float edge=abs(vRibbon.y+.11*charge*sin(12.*s-uTime*8.));
           float strand=exp(-edge*edge*4.)*.44+exp(-edge*edge*66.)*.62;
           strand+=.29*exp(-pow(abs(edge-.52)*10.,2.));
-          gl_FragColor=vec4(.46,1.08,1.18,strand*pulse*fade*vRibbon.z);
+          // Paired pressure ridges travel towards the receiver only
+          // while nitro is transferring. Keep the passive wake dim.
+          float t=fract(s*2.37-uTime*1.81+edge*.17)-.59;
+          float crest=exp(-115.*t*t)+.47*exp(-830.*(t+.15)*(t+.15));
+          vec3 light=vec3(.46,1.08,1.18)*(strand*pulse);
+          light+=vec3(.76,1.2,1.46)*(charge*crest*exp(-edge*edge*16.));
+          gl_FragColor=vec4(light*fade*vRibbon.z,0.);
         }`,
       })
     )
@@ -88,12 +94,9 @@ export class Airflow {
       const frame = this.world.uniforms.uDreamRoad.value
       for (const r of race.rivals) {
         const gap = r.s - player.s
-        if (gap <= 4 || gap > 55 || !leadsForward(r)) continue
-        const strength =
-          (0.22 + (r.id === race.draftTarget ? 0.64 * race.draft : 0)) *
-          smooth(20, 34, r.speed) *
-          smooth(4, 9, gap) *
-          smooth(55, 33, gap)
+        if (gap <= 4 || gap > 55 || r.online?.dnf || !leadsForward(r)) continue
+        const charge = r.id === race.draftTarget ? race.draft : 0
+        const strength = (0.22 + 0.64 * charge) * smooth(20, 34, r.speed) * smooth(4, 9, gap) * smooth(55, 33, gap)
         const length = Math.min(21, gap - 3.6)
         let m = n + 2 * (steps + 1)
         for (const { u, lane, width, height } of sweep) {
@@ -109,7 +112,7 @@ export class Airflow {
               const q = this.point.set(offset * p.rx, height + shift * 0.67, offset * p.rz)
               if (angle) q.applyQuaternion(this.bank)
               this.positions.setXYZ(index, p.x + q.x, p.y + q.y, p.z + q.z)
-              this.coordinates.setXYZ(index, u, edge, strength)
+              this.coordinates.setXYZW(index, u, edge, strength, charge)
             }
           }
         }

@@ -1,10 +1,10 @@
-# NightRush V1.2.5 · Dream Race · Before You Wake
+# NightRush V1.2.6 · Dream Race · Before You Wake
 
 [简体中文](DREAM-RACE.md) · English · [NightRush](../README.en.md) · [Original design in Chinese](roadmap/concepts/06-dream-race.md) · [Roadmap](roadmap/README.en.md)
 
 **Solo.** Choose a car on the main menu, then open **Race → Dream Race**. Pick a track and difficulty and select **Start Race**. Your car uses its garage paint.
 
-**[Multiplayer](MULTIPLAYER.en.md).** Once 2–5 drivers are in a room, the host selects Dream Race and a track. If everyone uses V1.2.5, all nine vehicles are available. If drivers use different multiplayer rules, connect to the same V1.2.5 standalone server and choose vehicles supported by everyone in the room. There are no AI drivers, collisions between vehicles or slipstream charging. Opening the menu leaves the clock running. The sections below on AI rivals, results posters, replays and retries apply to solo races.
+**[Multiplayer](MULTIPLAYER.en.md).** Once 2–5 drivers are in a room, the host selects Dream Race and a track. If everyone uses V1.2.6, all nine vehicles are available. If drivers use different multiplayer rules, connect to the same V1.2.6 standalone server and choose vehicles supported by everyone in the room. There are no AI drivers, collisions between vehicles or slipstream charging. Opening the menu leaves the clock running. The sections below on AI rivals, results posters, replays and retries apply to solo races.
 
 Both modes run for three laps on all four tracks. Learn the route on lap one, ride the wall on lap two and tackle an inverted section and two gaps on lap three.
 

@@ -2,6 +2,14 @@
 
 简体中文 · [English](ART.en.md) · [返回游戏主页](../README.md)
 
+## V1.2.6 正式版 · 极光山口与危险模式
+
+下面是赛事选择和氮气加速时的游戏画面。运行 `npm run smoke:storm -- --shots`，可在 `.qa/storm/` 查看从发车到回放的截图。
+
+| 赛前查看海拔变化 | 加速时收到冰面预警 |
+| --- | --- |
+| ![极光山口坡度图与危险模式开关](screens/aurora-setup.png) | ![车身气流、喷焰和冰面避让方向](screens/aurora-ice.png) |
+
 ## V1.2.5 · 好友房选车
 
 好友房的「我的座驾」按车型和座位显示车辆缩略图。打开「选择座驾」后，可拖动旋转实时渲染的模型，确认涂装和性能差异。
@@ -26,11 +34,12 @@
 
 ## 赛道封面与梦境赛车
 
-同一条赛道在所有模式中共用一张封面，切换车型时封面不变。单机比赛使用车库里的涂装，联机比赛按房间座位分配涂装。[四条赛道的实跑画面](DREAM-RACE.md)展示了上墙、倒挂和末圈断口。
+极光山口的普通和危险模式各有一张封面。原四条赛道各模式共用封面，切换车型时封面不变。单机比赛使用车库里的涂装，联机比赛按房间座位分配涂装。[四条赛道的实跑画面](DREAM-RACE.md)展示了上墙、倒挂和末圈断口。
 
 | 命令 | 输出到 `.qa/covers/` 的预览 | 使用位置 |
 | --- | --- | --- |
 | `node scripts/covers.mjs` | `track-0.webp` 至 `track-4.webp` | `public/covers/` 的赛道背景和缩略图 |
+| `node scripts/covers.mjs --danger` | `track-4-danger.webp` | 危险模式的极光山口封面 |
 | `node scripts/covers.mjs --dream-guide` | `dream-guide-1.webp` 至 `dream-guide-3.webp` | `docs/screens/` 的末圈路标 |
 
 ## V1.2.0 赛道实景

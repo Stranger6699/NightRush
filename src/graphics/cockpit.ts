@@ -162,7 +162,7 @@ export class Cockpit {
         uPane: new Uniform(this.frontGlass.pane),
         uGlass: new Uniform(screen.glass),
         uSpindles: new Uniform(screen.spindles),
-        uWash: new Uniform(0),
+        uWash: new Uniform(new Vector4()),
         uDraft: new Uniform(0),
         uPedals: new Uniform(new Vector2()),
         uNav: new Uniform(new Vector4()),
@@ -260,7 +260,14 @@ export class Cockpit {
     this.world.lens.glassToClip
       .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       .multiply(this.dash.matrixWorld)
-    u.uWash.value = reduced ? 0 : Math.cos(p.s * 0.127) * 0.4 + Number(p.powered)
+    const spill = car.boost.barrier.y
+    const { r, g, b } = car.boostTint
+    u.uWash.value.set(
+      r * spill,
+      g * spill,
+      b * spill,
+      reduced ? 0 : Math.cos(car.boost.travel * 0.127) * 0.4 + spill
+    )
     if (rear) return
     // Glyph 11 is D for the H1's direct drive. Negative gears map to R.
     u.uDash.value.set(p.kmh, this.bike && p.gear >= 0 ? 11 : p.gear, Math.round(p.nitro), p.rpm)

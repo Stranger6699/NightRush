@@ -23,6 +23,7 @@ import { Road } from './road'
 import { RoomStage } from './roomStage'
 import { buildShowroom } from './showroom'
 import { clearDecals, loadBillboards } from './textures'
+import { travelVector } from './vehicleAir'
 import { CarModel, World } from './world'
 
 export interface View {
@@ -59,14 +60,12 @@ export class GameRenderer {
   private effects: EffectsSystem
   private road!: Road
   private cars: CarModel[] = []
-  private readonly powered: number[] = []
   private ghost?: CarModel
   private anchor = new Vector3()
   private readonly goal = new Vector3()
   private readonly gravity = new Vector3()
   private normal = new Vector3(0, 1, 0)
   private time = 0
-  private boost = 0
   private followYaw = 0
   private followPitch = 0
   private garageBlend = 0
@@ -138,7 +137,7 @@ export class GameRenderer {
     this.ghost?.dispose()
     this.ghost = undefined
     this.effects.reset()
-    this.boost = this.lean = this.lens = this.cinematic = this.studioIdle = 0
+    this.lean = this.lens = this.cinematic = this.studioIdle = 0
     this.cameraReady = false
     this.output.resetMeter()
   }
@@ -167,7 +166,7 @@ export class GameRenderer {
       this.cars[0] = new CarModel(this.world, model, job)
     }
     this.cars[0].setPaint(job)
-    this.road.update(this.cars, [])
+    this.road.update(this.cars)
   }
 
   // Share the gameplay car and renderer, with the paint used on race day.
@@ -219,7 +218,7 @@ export class GameRenderer {
       this.world.uniforms.uPowerSeed.value = race.powerSeed
       this.road = new Road(this.world, race.track, deck)
       this.circuit = new Circuit(this.city, race.track, this.lowPower, !!race.dream)
-      await this.circuit.build(report)
+      await Promise.all([this.output.prepareEffects(this.world, this.camera), this.circuit.build(report)])
       this.circuit.capture(this.output.renderer, this.lowPower)
       if (weather) this.storm = new weather.AuroraStorm(this.world, race.track)
       if (this.circuit.dream) {
@@ -234,7 +233,7 @@ export class GameRenderer {
       this.ghost?.dispose()
       this.ghost = undefined
       this.world.uniforms.uTunnel.value = 0
-      this.boost = this.lean = this.lens = this.cinematic = 0
+      this.lean = this.lens = this.cinematic = 0
     }
     if (this.cockpit && this.race?.player.model !== race.player.model) {
       this.cockpit.dispose()
@@ -244,13 +243,14 @@ export class GameRenderer {
     this.cameraReady = false
     for (const [i, d] of race.all.entries()) {
       const finish = d.online ? rivalFinishes[d.online.seat - 1] : i === 0 ? job : rivalFinishes[d.id - 1]
-      this.cars.push(new CarModel(this.world, d.model, finish, i && race.dream ? 'dreamRival' : undefined))
+      const role = i === 0 ? 'player' : race.dream ? 'dreamRival' : undefined
+      this.cars.push(new CarModel(this.world, d.model, finish, role))
     }
     this.cockpit ??= new Cockpit(this.world, this.cars[0], race.track)
     this.mirrors?.reset()
     if (race.ghost)
       this.ghost = new CarModel(this.world, race.ghost.model, { paint: 0, glow: 0, decals: 0, wheels: 1 }, 'ghost')
-    this.road.update(this.cars, [])
+    this.road.update(this.cars)
   }
 
   impact(k: number) {
@@ -258,6 +258,7 @@ export class GameRenderer {
   }
   resetCamera() {
     this.cameraReady = false
+    for (const car of this.cars) car.boost.reset()
     this.mirrors?.reset()
     this.effects.reset()
   }
@@ -313,7 +314,7 @@ export class GameRenderer {
     const yaw = garage ? 0 : (view.homeYaw ?? 0)
     if (car.root.rotation.y !== yaw) {
       car.root.rotation.y = yaw
-      this.road.update(this.cars, [])
+      this.road.update(this.cars)
     }
     if (car.hovering) poseBike(car.frame, this.time, s.minimalMotion)
     const vertical = aspect <= 1.08
@@ -345,7 +346,7 @@ export class GameRenderer {
     const shiftY = mix(homeY, frame?.shiftY ?? homeY, g)
     c.setViewOffset(this.width, this.height, -this.width * shiftX, this.height * shiftY, this.width, this.height)
   }
-  private prepareCars(race: Race, resultTime: number) {
+  private prepareCars(race: Race, resultTime: number, dt: number, reduced: boolean) {
     const p = race.player,
       t = race.track
     const road = t.at(p.s)
@@ -360,7 +361,7 @@ export class GameRenderer {
       // may still be racing and must not be simulated in this presentation.
       if (!d) {
         car.root.visible = false
-        this.powered[i] = 0
+        car.boost.reset()
         continue
       }
       const online = i !== 0 && d.online
@@ -377,8 +378,9 @@ export class GameRenderer {
       }
       // The last elimination ends simulation immediately. Let the opponent
       // fade in presentation time and keep the player's car in the shot.
+      if (!visible || d.rescueRemaining || d.online?.dnf) car.boost.reset()
+      else car.boost.update(d, dt, reduced, !!(race.result || d.finish || d.eliminatedAt))
       car.update(d, race.elapsed + (i === 0 ? 0 : resultTime), opacity)
-      this.powered[i] = Number(d.powered && !race.result)
     }
     if (this.ghost && race.ghost) {
       const delta = (p.x - race.ghost.x) ** 2 + (p.z - race.ghost.z) ** 2
@@ -403,14 +405,13 @@ export class GameRenderer {
     const heading = p.heading + angleDiff(p.heading, road.yaw) * 0.18
     this.followYaw += angleDiff(this.followYaw, heading) * response
     this.followPitch = mix(this.followPitch, mix(road.pitch, slope, 0.31), response)
-    const thrust = p.padBoost && !p.skillBoost ? clamp(p.padBoost * 1.39) * 0.79 : Number(p.powered)
-    this.boost = damp(this.boost, thrust, 7, dt)
+    const { power, ignition } = this.cars[0].boost
     this.lean = damp(this.lean, p.lean, 5.8, dt)
-    const zoom = s.minimalMotion ? 0 : this.boost
+    const zoom = s.minimalMotion ? 0 : power + 0.38 * ignition
     const force = s.shake && !s.minimalMotion ? 1 : 0
     const intro = s.minimalMotion || cam >= 2 || view.lookBack ? 0 : smooth(1.13, 3.29, view.countdown)
     const close = cam >= 2 && !view.lookBack
-    const kick = (p.collision * 0.118 + this.boost * 0.019 + v * v * 0.008) * force
+    const kick = (p.collision * 0.118 + ignition * 0.019 + power * 0.007 + v * v * 0.006) * force
     if (cam === 3) {
       // The eye, steering column and windscreen ride the same suspension.
       // Only the head moves relative to the frame, never the bodywork.
@@ -578,7 +579,7 @@ export class GameRenderer {
     if (race) {
       if (dream) this.road.setDream(lap, metres, settings.minimalMotion, this.lowPower, race.elapsed)
       if (race.storm) this.circuit?.updatePower()
-      this.prepareCars(race, view.mode === 'result' ? this.cinematic : 0)
+      this.prepareCars(race, view.mode === 'result' ? this.cinematic : 0, step, settings.minimalMotion)
       // Only displace the rendered chassis. Recordings and the on-road
       // physics pose stay at the exact edge until the rescue cut.
       if (drop) this.cars[0].drop(drop)
@@ -603,7 +604,7 @@ export class GameRenderer {
       this.circuit?.update(this.camera.position, race.player.s, this.lowPower, lap, metres, settings.minimalMotion)
       this.storm?.update(race, this.camera, this.lowPower, settings.minimalMotion)
       // Directional shadows need the same rotated sun as the current frame.
-      this.road.update(this.cars, this.powered)
+      this.road.update(this.cars)
       if (dream) {
         // Ground lights and shadows use flat track space. Pose the cars
         // afterwards so mirrors, spray, exhaust and photos all see the bank.
@@ -657,9 +658,23 @@ export class GameRenderer {
       )
       this.cockpit.setMirrors(this.mirrors.left.texture, this.mirrors.rear.texture, this.mirrors.right.texture)
     } else this.mirrors?.reset()
+    // Project the direction of travel, including grade and cockpit offsets.
+    // During a drift the nose points across this axis, not along it.
+    const forward = isMoving && !view.lookBack && race.player.speed > 0
+    if (forward) {
+      this.camera.updateMatrixWorld()
+      travelVector(this.goal, race.player, this.cars[0].root.quaternion)
+        .add(this.camera.position)
+        .project(this.camera)
+    }
     this.output.draw(this.world, this.road, this.camera, this.anchor, this.normal, {
+      focus: forward ? this.goal : undefined,
+      travel: forward ? this.cars[0].boost.travel : 0,
+      ignition: forward ? this.cars[0].boost.ignition : 0,
       speed: isMoving ? clamp(race.player.speed / 89) : 0,
-      boost: isMoving ? this.boost : 0,
+      // The peripheral light lingers with the air as the jets cut out.
+      boost: isMoving ? mix(this.cars[0].boost.power, this.cars[0].boost.barrier.y, 0.56) : 0,
+      boostTint: this.cars[0]?.boostTint,
       hit: isMoving ? race.player.collision : 0,
       blur: settings.blur ? 0.79 : 0,
       bloom: settings.bloom ? 1 : 0,

@@ -2,6 +2,14 @@
 
 [简体中文](ART.md) · English · [Back to NightRush](../README.en.md)
 
+## V1.2.6 · Aurora Pass and Danger Mode
+
+These in-game frames show the elevation profile in Race Setup and the warning during a nitro boost. Run `npm run smoke:storm -- --shots --en` to capture the English sequence under `.qa/storm/en/`.
+
+| Race setup | Ice warning |
+| --- | --- |
+| ![Elevation and Danger Mode switch](screens/aurora-setup-en.png) | ![Airflow and exhaust over an icy road](screens/aurora-ice-en.png) |
+
 ## V1.2.5 · Private room vehicles
 
 The **My car** thumbnail matches the vehicle and the paint assigned to your seat. Open **Select car** to rotate the live model and compare it with your current ride.
@@ -26,11 +34,12 @@ Run `node scripts/open-air.mjs` to compare garage, track and cockpit views in `.
 
 ## Track covers and Dream Race
 
-Each track has one cover across all modes. Changing cars leaves the cover in place. Solo races use your garage paint. Multiplayer assigns a livery to each seat in the room. The [four-track guide](DREAM-RACE.en.md) shows wall rides, inverted sections and final-lap gaps.
+Aurora Pass has separate covers for clear weather and Danger Mode. Each original track shares one cover across modes. Changing cars leaves the cover in place. Solo races use your garage paint. Multiplayer assigns a livery to each seat in the room. The [four-track guide](DREAM-RACE.en.md) shows wall rides, inverted sections and final-lap gaps.
 
 | Command | Previews in `.qa/covers/` | Destination |
 | --- | --- | --- |
 | `node scripts/covers.mjs` | `track-0.webp` through `track-4.webp` | Track backgrounds and thumbnails in `public/covers/` |
+| `node scripts/covers.mjs --danger` | `track-4-danger.webp` | Aurora Pass in Danger Mode |
 | `node scripts/covers.mjs --dream-guide` | `dream-guide-1.webp` through `dream-guide-3.webp` | Final-lap landmarks in `docs/screens/` |
 
 ## In-game tracks in V1.2.1

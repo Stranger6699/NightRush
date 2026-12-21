@@ -1,10 +1,10 @@
-# NightRush V1.2.5 · Windows desktop
+# NightRush V1.2.6 · Windows desktop
 
 [简体中文](DESKTOP.md) · English · [Back to NightRush](../README.en.md)
 
 ## Running and upgrading
 
-Download the [Windows x64 portable ZIP](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-Windows-x64.zip), extract it completely into a new folder and double-click `NightRush-win32-x64/NightRush.exe`. The unsigned executable runs with your current account's permissions. It includes the frontend, fonts, artwork, three original songs and their final-lap arrangements.
+Download the [Windows x64 portable ZIP](https://github.com/Stranger6699/NightRush/releases/download/v1.2.6/NightRush-Windows-x64.zip), extract it completely into a new folder and double-click `NightRush-win32-x64/NightRush.exe`. The unsigned executable runs with your current account's permissions. It includes the frontend, fonts, artwork, three original songs and their final-lap arrangements.
 
 Choose English or 简体中文 on the main menu or under **Settings → Display** (游戏设置 → 显示与画面). The game remembers your choice on this device. To keep your save from an earlier stable V1.2 release, close the old game and launch the new version under the same Windows account.
 
@@ -15,11 +15,17 @@ Choose English or 简体中文 on the main menu or under **Settings → Display*
 - Stable releases save to `%LOCALAPPDATA%\com.nightrush.game` for the current account. The V1.2 release candidate saves to `%LOCALAPPDATA%\com.nightrush.game.rc12`. Both locations are separate from the release folder. Quit the game before replacing a release. The Vite development server and desktop game have separate saves.
 - Press **V** during a solo race or replay to enter Photo Mode. Press **X** to save a PNG without the interface in the `NightRush` folder under Pictures.
 
+### Aurora Pass
+
+Open **Race → Circuit** and choose **05 · Aurora Pass**. Try a lap in clear weather first, then enable **Danger Mode**. Watch for ice, falling rocks and a possible avalanche near the summit. Enable **Settings → Display → Reduce motion** to suppress flickering lights, electrical arcs and blowing snow. Road hazards stay active.
+
 ### Racing with friends
+
+For Aurora Pass, use V1.2.6 for the host, all drivers and any standalone server. Switch to an original track before inviting a V1.2.4 or V1.2.5 driver.
 
 On Windows and Android, check that everyone uses the same multiplayer rules. Join the same trusted network and open **Multiplayer → LAN**. One player selects **Create room**. Everyone else enters the six-digit code and selects **Join room**. Two to five drivers can race in Circuit or Dream Race. Pressing Esc opens the menu while the race clock keeps running. The temporary room closes when the host leaves.
 
-V1.2.5 and V1.2.4 use the same multiplayer rules and offer all nine vehicles. For remote play, connect to the same self-hosted server. If friends use different rules, use the V1.2.5 standalone server and choose vehicles supported by everyone in the room. See the [multiplayer guide](MULTIPLAYER.en.md).
+V1.2.4, V1.2.5 and V1.2.6 use the same multiplayer rules and offer all nine vehicles. For remote play, connect to the same self-hosted server. If friends use different rules, use the V1.2.6 standalone server and choose vehicles supported by everyone in the room. See the [multiplayer guide](MULTIPLAYER.en.md).
 
 ### Try Before You Wake
 
@@ -35,7 +41,7 @@ Open **Settings → Controls** from the main menu or the pause menu.
 
 ### Upgrading from V1.1
 
-Close the old version and start V1.2.5 under the same Windows account. The stable release uses the V1.1 WebView2 save directory. On first launch, check your livery in **Garage**, unfinished season in **Grand Prix** and earlier results in **Driver Profile → Archive**. V1.2.0-rc.1 uses a separate preview profile. Its progress stays separate from the stable release.
+Close the old version and start V1.2.6 under the same Windows account. The stable release uses the V1.1 WebView2 save directory. On first launch, check your livery in **Garage**, unfinished season in **Grand Prix** and earlier results in **Driver Profile → Archive**. V1.2.0-rc.1 uses a separate preview profile. Its progress stays separate from the stable release.
 
 The new save uses `nightrush.v1.r12` with `rules: "1.2"`. Ghosts use `nightrush.v1.r12.ghost.0` through `.3`. The original `nightrush.v1` save and old ghost keys remain intact. Complete one Time Attack, then run another to compare against your best ghost under the new rules.
 
@@ -76,7 +82,7 @@ Packaging and verification read the version from `package.json`. Stable builds g
 - `release/NightRush-Windows-x64.zip` contains `NightRush.exe`, the [English](How%20to%20Play.txt) and [Chinese](游玩说明.txt) player guides, `build.sha256`, the project's MIT License and third-party licenses. Keep the bundled license files with the game.
 - `release/NightRush-Source.zip` contains the frontend, Windows, Android and multiplayer server sources, npm and Cargo lockfiles, the Gradle Wrapper, icons, audio, art, scripts, tests and documentation. Find the third-party license index at `third-party/licenses/INDEX.txt`.
 - `release/SHA256SUMS.txt` lists checksums for both ZIP files. Run `Get-FileHash -Algorithm SHA256 -LiteralPath .\NightRush-Windows-x64.zip` in PowerShell and compare the hash.
-- The optional [standalone Windows server](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-Server-win32-x64.zip) has a [separate checksum file](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-Server-win32-x64.zip.sha256). You can host a LAN room in the game without this download.
+- The optional [standalone Windows server](https://github.com/Stranger6699/NightRush/releases/download/v1.2.6/NightRush-Server-win32-x64.zip) has a [separate checksum file](https://github.com/Stranger6699/NightRush/releases/download/v1.2.6/NightRush-Server-win32-x64.zip.sha256). You can host a LAN room in the game without this download.
 
 Quit the running game before repackaging. The packaging script prepares and checks the new build inside `release` before switching the release directory. If the old folder has extra files or modified content, it stays in a sibling folder named `.nightrush-old-*`. The archive script only replaces a complete set of verified archives marked as belonging to this project.
 
@@ -104,4 +110,4 @@ npm run smoke:desktop -- --lap --previous-exe .\.qa\v1.1.0\NightRush.exe
 
 Run `npm run smoke:desktop -- --lap --docs` with a fresh test profile. It captures the main menu, garage, Grand Prix and race setup in both languages, plus nitro and the front tracking camera in Chinese.
 
-Run `node scripts/roadtest.mjs --docs` for browser screenshots of all four tracks, rival selection, the elimination countdown and Time Attack sectors. Add `--en` to capture the English versions and the Chase replay camera. Both scripts write to [screens](screens/) and use the suffix `-en.jpg` for English images. Regenerate the source archive after updating the images.
+Run `node scripts/roadtest.mjs --docs` for browser screenshots of the original four tracks, rival selection, the elimination countdown and Time Attack sectors. Add `--en` to capture the English versions and the Chase replay camera. Both scripts write to [screens](screens/) and use the suffix `-en.jpg` for English images. Regenerate the source archive after updating the images.

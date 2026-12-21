@@ -2,7 +2,9 @@
 
 简体中文 · [English](README.en.md) · [返回项目首页](../../README.md) · [V1.2 验收清单](v1.2.md)
 
-当前稳定版为 **[V1.2.5 联机房间与触屏转向](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.5)**，提供 Windows x64 免安装包、Android 安装包和可选的 Windows 独立服务器。2～5 人可通过局域网或自建服务器一起比赛。
+当前稳定版为 **[V1.2.6 极光山口与危险模式](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.6)**，提供 Windows x64 免安装包、Android 安装包和可选的 Windows 独立服务器。2～5 人可通过局域网或自建服务器一起比赛。
+
+V1.2.6 新增第五条赛道「[极光山口](../../public/covers/track-4.webp)」，单圈 12 公里，开放单机和联机街头竞速。可选的「[危险模式](../../public/covers/track-4-danger.webp)」加入停电、冰面、落石和雪崩。氮气加速时能看到掠过车身的气流、随车漆变色的尾焰和路面反光。
 
 V1.2.5 支持在好友房旋转查看座驾、给房主发送赛道预选和回房查看上场成绩。触屏玩家可在方向按键、虚拟摇杆和滑动转向之间切换。[联机指南](../MULTIPLAYER.md) · [触屏设置](../ANDROID.md#双手触控) · [V1.2.5 联机测试记录](../MULTIPLAYER-TESTS.md)
 

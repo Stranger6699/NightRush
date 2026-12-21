@@ -15,7 +15,10 @@ uniform vec4 uStreetLayout;
 uniform float uMarkerSpacing;
 uniform vec4 uCars[6];
 uniform vec4 uGlow[6];
-uniform vec4 uMotion[6];
+uniform vec4 uLeftJet[6],uRightJet[6]; // posed nozzle XYZ and lateral slope
+uniform vec4 uBody[6]; // visibility, sweep, pressure at the nose and tail
+uniform vec4 uWind[6]; // half length and span, crossflow slope, signed jet power
+uniform vec3 uBoostTint[6];
 uniform vec4 uAxles[6];
 uniform vec4 uLamps[6];
 uniform vec4 uShadows[6];
@@ -32,6 +35,16 @@ float line(float value,float center,float halfW) {
 float hotspot(vec2 p,vec2 radius) {
   vec2 q=p/radius;
   return exp(-dot(q,q));
+}
+vec2 jetFootprint(vec2 p,vec4 outlet){
+  vec2 d=p-outlet.xz;
+  d.x-=max(0.,d.y)*outlet.w;
+  return d;
+}
+vec2 jetLight(vec2 p,vec4 outlet,float reach){
+  vec2 d=jetFootprint(p,outlet);
+  return vec2(hotspot(d-vec2(0.,.49*reach),vec2(.38+.31*outlet.y,.43+reach)),
+              hotspot(d-vec2(0.,.28*reach),vec2(.13+.23*outlet.y,.34+.31*reach)));
 }
 // Sample a strip using the unwrapped pixel footprint in metres. Even a
 // stripe narrower than a pixel contributes only its actual coverage.
@@ -412,7 +425,7 @@ void main(){
   for(int i=0;i<6;i++) {
     if(i>=uCount) break;
     vec4 car=uCars[i];vec2 delta=q-car.xy;
-    float visible=uMotion[i].y;
+    float visible=uBody[i].x;
 #ifdef POWER_FAILURE
     if(dot(delta,delta)>(i==0?6500.:1850.) || visible<=.0)continue;
 #else
@@ -448,8 +461,46 @@ void main(){
     vec2 rear=local-lamps.zw;
     float tail=hotspot(rear-vec2(0.,.18),vec2(.57,1.04));
     tail+=hotspot(rear-vec2(.05,1.56),vec2(.46,2.9))*.27;
-    radiation+=vec3(1.,.024,.072)*tail*(.45+.72*uGlow[i].a)*visible*(1.-.46*daylight);
-    radiation+=vec3(.14,.65,1.)*hotspot(local-uMotion[i].zw-vec2(0.,.71),vec2(.62,2.54))*uMotion[i].x*.67*visible;
+    float tailPower=hovering?.16+.51*uGlow[i].a:.45+.72*uGlow[i].a;
+    radiation+=vec3(1.,.024,.072)*tail*tailPower*visible*(1.-.46*daylight);
+    vec4 wind=uWind[i];
+    if(uBody[i].z+uBody[i].w>.005 && abs(local.y)<5. && local.x<3.5){
+      // Follow the low side rails and the advancing front, keeping the
+      // centre of the floor clear for the driver's underglow colour.
+      float back=smoothstep(wind.x-.2,wind.x+2.8,local.y);
+      float lane=wind.y+.18+.47*back;
+      float sweep=local.y-uBody[i].y+.21;
+      float pulse=exp(-sq(sweep*1.8))*(1.-smoothstep(1.29,3.6,uBody[i].y));
+      float center=windOffset(t.y,wind.xy,wind.z);
+      vec2 rail=vec2(abs(t.x-center)-lane,local.y-.86);
+      float tint=hotspot(rail,vec2(.41+.24*back,2.14));
+      vec3 beam=uBoostTint[i];
+      float pressure=mix(uBody[i].z,uBody[i].w,smoothstep(-2.85,4.75,local.y));
+      radiation+=beam*(.147+.3*pulse)*tint*pressure*visible*(1.-.38*daylight);
+    }
+    if(wind.w!=0. && local.y>0. && local.y<10. && local.x<5.){
+      // FX are excluded from the planar mirror. Project the glowing gas
+      // onto the ground from its actual mounting height, then break that
+      // narrow reflection up with the same puddles as the rest of the road.
+      float power=abs(wind.w);
+      bool shift=wind.w<0.;
+      float reach=shift?.32:.34+.92*power;
+      vec4 port=uLeftJet[i], starboard=uRightJet[i];
+      vec2 poolLight=max(jetLight(t,port,reach),jetLight(t,starboard,reach));
+      vec3 light=shift?vec3(1.32,.29,.042):mix(vec3(.052,.29,.89),uBoostTint[i],.69);
+      vec3 hot=shift?vec3(1.34,.58,.14):mix(vec3(.19,.87,1.29),uBoostTint[i],.46);
+      vec3 spill=light*poolLight.x*(.32-.12*daylight)+hot*poolLight.y*.22;
+      if(wet>.01){
+        vec2 toEye=vec2(dot(eye.xz,car.zw),dot(eye.xz,vec2(-car.w,car.z)))/max(.18,dot(eye,normal));
+        vec2 image=t+ripple*vec2(5.,7.);
+        vec2 radius=vec2(.084+.11*rough,.23+.61*reach);
+        vec2 peak=vec2(0.,.53*reach);
+        float echo=max(hotspot(jetFootprint(image-toEye*port.y,port)-peak,radius),
+                       hotspot(jetFootprint(image-toEye*starboard.y,starboard)-peak,radius));
+        spill+=hot*echo*wet*(.24+.43*pool+.28*grain);
+      }
+      radiation+=spill*power*visible*(1.-.26*wet);
+    }
     float z=-local.y;
     float range=z+lamps.y;
 #ifdef POWER_FAILURE

@@ -30,7 +30,7 @@ android {
         applicationId 'com.nightrush.game'
         minSdk 29
         targetSdk 36
-        versionCode 10207
+        versionCode 10208
         versionName game.version
     }
     compileOptions {

@@ -362,6 +362,86 @@ try {
     await page.evaluate(() => (game.profile.settings.seat = 2))
     await draw('seat-close', 3)
     await page.evaluate(() => (game.profile.settings.seat = 1))
+    // Start before the driver's first nitro input. A camera reset in the
+    // middle of a boost must recover steady thrust without a new flash.
+    await run(3.95)
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await page.waitForFunction(() => game.state.landscape)
+    await page.evaluate(async () => {
+      const { paints } = await import('/game/catalog.ts')
+      const {
+        renderer,
+        profile: { settings },
+      } = game
+      const { wake, exhaust } = renderer.effects
+      const boost = renderer.cars[0].boost
+      Object.assign(settings, { camera: 0, minimalMotion: false, quality: 'high' })
+      renderer.resize(settings)
+      renderer.resetCamera()
+      game.render(0)
+      for (let frame = 1; frame <= 8; frame++) {
+        runTo(3.95 + frame / 60)
+        game.render(1 / 60)
+      }
+      const shell = wake.mesh.geometry
+      if (boost.ignition <= 0 || !shell.instanceCount || !exhaust.mesh.visible || !renderer.output.streaks.visible)
+        throw Error('Missing nitro surge')
+      const pressure = shell.getAttribute('aPressure')
+      if (!(pressure.getX(0) > pressure.getY(0) && pressure.getY(0) > pressure.getZ(0)))
+        throw Error('Air barrier did not spread from nose to tail')
+      const front = boost.front
+      const car = renderer.cars[0]
+      const job = car.paintJob
+      // The nose rotates across the travel vector in a drift. Free air
+      // and its reflection turn together, independently of chassis roll.
+      const driver = game.race.value.player
+      const { slip, lean } = driver
+      const flow = shell.getAttribute('aPulse').getY(0)
+      if (renderer.output.streaks.material.uniforms.uTravel.value !== boost.travel)
+        throw Error('Speed streaks did not advance with the barrier')
+      for (const side of [-1, 1]) {
+        driver.slip = side * 0.49
+        driver.lean = side * 0.09
+        game.render(0)
+        const slope = shell.getAttribute('aThrust').getW(0)
+        const { uWind, uLeftJet, uRightJet } = renderer.road.mat.uniforms
+        const drift = uLeftJet.value[0].w + uRightJet.value[0].w
+        if (
+          Math.abs(slope - Math.tan(driver.slip)) > 1e-6 ||
+          slope !== Math.fround(uWind.value[0].z) ||
+          drift * side <= 0
+        )
+          throw Error('Airflow and road reflection diverged in a drift')
+        const frame = shell.getAttribute('aFrame').array
+        if (car.root.matrixWorld.elements.some((v, i) => frame[i] !== Math.fround(v)))
+          throw Error('Detached wake rolled with the suspension')
+      }
+      Object.assign(driver, { slip, lean })
+      // Repaint a single frozen pose. Neither the barrier nor the jets
+      // may reuse a tint from a previous car or the underglow selector.
+      for (const paint of paints.keys()) {
+        car.setPaint({ ...job, paint })
+        game.render(0)
+        const expected = car.boostTint.toArray().map(Math.fround)
+        for (const geometry of [shell, exhaust.mesh.geometry]) {
+          const tint = geometry.getAttribute('aTint')
+          if (expected.some((v, i) => v !== tint.getComponent(0, i))) throw Error('Stale boost tint ' + paint)
+        }
+      }
+      car.setPaint(job)
+      if (boost.front !== front || shell.getAttribute('aPulse').getY(0) !== flow)
+        throw Error('Nitro sweep advanced on a frozen frame')
+      settings.minimalMotion = true
+      game.render(0)
+      if (shell.instanceCount || renderer.output.streaks.visible || !exhaust.mesh.visible)
+        throw Error('Incorrect reduced-motion nitro')
+      settings.minimalMotion = false
+      renderer.resetCamera()
+      game.render(0)
+      if (boost.ignition || !shell.instanceCount || renderer.output.renderer.getContext().getError())
+        throw Error('Invalid steady thrust after a camera reset')
+    })
+    await draw('nitro')
     await run(5.55)
     await draw('wipers', 3)
     await page.setViewportSize({ width: 1280, height: 720 })
@@ -425,7 +505,7 @@ try {
     return {
       elapsed: game.race.value.elapsed,
       visible: game.renderer.cars.map(car => car.visibility),
-      particles: game.renderer.effects.live,
+      particles: game.renderer.effects.particles.count,
     }
   })
   assert.deepEqual(finalFrame, { elapsed: 110, visible: [1, 0, 0, 0, 0, 0], particles: 0 })

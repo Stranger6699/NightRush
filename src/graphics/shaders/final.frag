@@ -6,6 +6,9 @@ uniform sampler2D uSoft;
 uniform vec2 uPixel;
 uniform float uTime;
 uniform float uBoost;
+uniform vec3 uBoostTint;
+uniform float uIgnition;
+uniform vec2 uFocus;
 uniform float uHit;
 uniform float uSpeed;
 uniform float uBlur;
@@ -43,17 +46,26 @@ void main(){
   vec4 scene=texture2D(uScreen,uv);
   vec3 color=scene.rgb;
   if(uAA>.5) color=smoothEdges(uv,color);
-  // Interior (0) and bonnet (.5) move with the camera. Keep the road's
-  // speed blur, boost aberration and impact distortion off both.
-  float glass=uCockpit>.5 ? smoothstep(.52,.92,scene.a) : 1.;
+  // Interior (0) and the player's bodywork (.5) move with the camera.
+  float moving=smoothstep(.52,.92,scene.a);
+  float glass=uCockpit>.5 ? moving : 1.;
+  vec2 path=uv-uFocus;
+  // The shell packs its optical thickness above opaque alpha. Only
+  // refract the scenery behind it, never the body, dash or HUD. On an
+  // 8-bit target alpha clamps at 1 and the translucent colour remains.
+  if(uBlur>.01 && scene.a>1.012){
+    float air=smoothstep(1.01,1.31,scene.a);
+    vec2 bend=vec2(path.x*.032,path.y*.013)*air;
+    color=mix(color,sampleScreen(uv-bend),air*.53);
+  }
   float rush=uSpeed*.29+uBoost;
-  if(uBlur>.01 && rush>.035 && glass>.01) {
-    vec2 d=dir*(.027+.061*uBoost)*smoothstep(.15,.63,radius);
+  if(uBlur>.01 && rush>.035 && moving>.01 && radius>.15) {
+    vec2 d=path*(.027+.067*uBoost+.043*uIgnition)*smoothstep(.15,.63,radius);
     vec3 blur=vec3(0.);
     for(int i=1;i<=6;i++) blur+=sampleScreen(uv-d*float(i)*.1667);
-    color=mix(color,blur*.1667,min(.73,rush)*uBlur*smoothstep(.13,.57,radius)*glass);
+    color=mix(color,blur*.1667,min(.77,rush)*uBlur*smoothstep(.15,.55,radius)*moving);
   }
-  vec2 aberration=dir*(.001+uHit*.021+uBoost*.005)*fall*glass;
+  vec2 aberration=path*(.001+uHit*.021+uBoost*.005+.004*uIgnition)*fall*moving;
   color.rb=mix(color.rb,vec2(sampleScreen(uv-aberration).r,sampleScreen(uv+aberration).b),.42);
   vec3 soft=vec3(0.);
   if(uBloom>.0) {
@@ -62,7 +74,8 @@ void main(){
     soft=texture2D(uSoft,uv).rgb;
     color+=(halo*.36+glow*.44+soft*.46)*uBloom;
   }
-  color+=vec3(.02,.105,.18)*uBoost*fall*glass;
+  vec3 fringe=uBoostTint*.153+vec3(.002,.018,.052);
+  color+=fringe*(uBoost+.56*uIgnition)*fall*moving;
   color+=vec3(.68,.036,.041)*uHit*fall*glass;
   if(uMist>.001) {
     float density=.04+.095*smoothstep(.12,.52,radius);

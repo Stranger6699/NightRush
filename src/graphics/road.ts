@@ -4,8 +4,11 @@ import { type Track } from '../game/track'
 import { Batch } from './mesh'
 import { profiles } from './carProfile'
 import { emitters } from './body'
+import { boostTints } from './boost'
+import { airGlow } from './vehicleAir'
 import { CarModel, createMaterial, srgb, type World } from './world'
 import roadFrag from './shaders/road.frag?raw'
+import vehicleAir from './shaders/vehicleAir.glsl?raw'
 import auroraIce from './shaders/auroraIce.glsl?raw'
 import {
   lampOffset,
@@ -24,7 +27,11 @@ const colors = glows.map(g => srgb(g.hex))
 export class Road {
   private cars = Array.from({ length: 6 }, () => new Vector4())
   private glow = Array.from({ length: 6 }, () => new Vector4())
-  private motion = Array.from({ length: 6 }, () => new Vector4())
+  private leftJet = Array.from({ length: 6 }, () => new Vector4())
+  private rightJet = Array.from({ length: 6 }, () => new Vector4())
+  private body = Array.from({ length: 6 }, () => new Vector4())
+  private wind = Array.from({ length: 6 }, () => new Vector4())
+  private tint = Array.from({ length: 6 }, () => boostTints[0])
   private axles = Array.from({ length: 6 }, () => new Vector4())
   private lamps = Array.from({ length: 6 }, () => new Vector4())
   private shadows = Array.from({ length: 6 }, () => new Vector4())
@@ -44,10 +51,14 @@ export class Road {
     const tint = srgb(lamp.color)
     const step = track?.step ?? 1
     const surface = world.uniforms.uDanger.value ? auroraIce : (deck?.dreamSurface ?? '')
-    this.mat = createMaterial(world, surface + roadFrag, {
+    this.mat = createMaterial(world, surface + vehicleAir + roadFrag, {
       uCars: new Uniform(this.cars),
       uGlow: new Uniform(this.glow),
-      uMotion: new Uniform(this.motion),
+      uLeftJet: new Uniform(this.leftJet),
+      uRightJet: new Uniform(this.rightJet),
+      uBody: new Uniform(this.body),
+      uWind: new Uniform(this.wind),
+      uBoostTint: new Uniform(this.tint),
       uAxles: new Uniform(this.axles),
       uLamps: new Uniform(this.lamps),
       uShadows: new Uniform(this.shadows),
@@ -99,7 +110,7 @@ export class Road {
   cameraCeiling(lap: number, s: number) {
     return this.track && this.deck ? this.deck.dreamCameraCeiling(this.track, lap, s) : 18
   }
-  update(models: CarModel[], boosts: number[]) {
+  update(models: CarModel[]) {
     const count = Math.min(6, models.length)
     const sun = this.world.uniforms.uSceneSun.value
     for (let i = 0; i < count; i++) {
@@ -107,7 +118,7 @@ export class Road {
         root = car.root
       const yaw = -root.rotation.y
       const p = profiles[car.model]
-      const { front, rear, exhaustX, exhaustZ } = emitters[car.model]
+      const { front, rear } = emitters[car.model]
       const beam = i === 0 && this.world.uniforms.uDanger.value ? this.world.uniforms.uBeamMount.value : undefined
       this.axles[i].set(p.trackHalf, p.tireHalfWidth, p.frontAxle, p.rearAxle)
       mountCarLights(this.lamps[i], front, rear, beam)
@@ -121,7 +132,13 @@ export class Road {
       // The cockpit hides the player's exterior but keeps its headlamps.
       // A missing rival or a car falling through the deck casts no light.
       const lit = (!i || root.visible) && !car.material.uniforms.uBlackout.value
-      this.motion[i].set(boosts[i] || 0, lit ? car.visibility : 0, exhaustX, exhaustZ)
+      const { front: sweep, barrier } = car.boost
+      const glowStrength = airGlow(car.boost.airspeed)
+      this.body[i].set(lit ? car.visibility : 0, sweep, barrier.x * glowStrength, barrier.z * glowStrength)
+      this.wind[i] = car.wind
+      this.tint[i] = car.boostTint
+      this.leftJet[i] = car.leftJet
+      this.rightJet[i] = car.rightJet
     }
     this.mat.uniforms.uCount.value = count
   }

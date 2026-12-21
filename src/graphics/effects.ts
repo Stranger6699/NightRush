@@ -1,5 +1,4 @@
 import {
-  AdditiveBlending,
   BufferAttribute,
   BufferGeometry,
   DoubleSide,
@@ -11,18 +10,24 @@ import {
   Uniform,
   Vector3,
 } from 'three'
-import { clamp, damp, randomSource, smooth } from '../game/math'
+import { iceAt } from '../game/auroraDanger'
+import { clamp, damp, mod, randomSource, smooth } from '../game/math'
 import { glows } from '../game/catalog'
 import type { Race } from '../game/race'
-import type { Vehicle } from '../game/vehicle'
 import { profiles } from './carProfile'
 import { emitters } from './body'
 import { Airflow } from './airflow'
+import { boostTints, vehicleRange } from './boost'
+import { BoostWake } from './boostWake'
+import { DriveParticles } from './driveParticles'
+import { Exhaust } from './exhaust'
+import { LightTrails } from './lightTrails'
+import { travelVector } from './vehicleAir'
 import type { ribbonCoordinates } from './dreamFrame'
 import dreamRibbon from './shaders/dreamRibbon.glsl?raw'
 import type { CarModel, World } from './world'
 import { fromHex, hex, type V } from './mesh'
-import { portalLight, tireWater, wetRoad } from './weather'
+import { portalLight, wetRoad } from './weather'
 
 const rainVertex = `attribute float atEnd;
   uniform float uTime;
@@ -51,37 +56,66 @@ const rainFrag = `varying float vAlpha;
   uniform float uCockpit;
   void main(){
     float inside=uCockpit*smoothstep(1./2.1,1./1.7,gl_FragCoord.w);
-    gl_FragColor=vec4(.59,.75,1.,vAlpha*(1.-inside));
+    gl_FragColor=vec4(vec3(.59,.75,1.)*(vAlpha*(1.-inside)),0.);
   }`
 
 const particleVertex = `
   uniform float uHeight;
   uniform vec3 uVelocity;
   uniform float uReduced;
+  uniform vec3 uJetTint[6];
   attribute vec4 tint;
-  attribute vec2 shape;
+  attribute vec4 shape;
   attribute vec3 velocity;
   varying vec4 vTint;
   varying float vShape;
+  varying float vAge;
   varying vec3 vStreak;
   void main() {
     vec4 eye=modelViewMatrix*vec4(position,1.);
     vTint=tint;
     vShape=shape.y;
+    vAge=shape.z*(1.-uReduced);
     float size=shape.x;
     vStreak=vec3(1.,0.,1.);
-    if (shape.y==2. && eye.z<-.05 && uReduced<.5) {
+    if(shape.y>=2.){
+      // Fresh spray catches the outer flame. A little of the hot core
+      // stays cool-white even on red cars. Older mist returns to ambient.
+      vec3 light=vec3(.19,-.028,-.029)*max(0.,-shape.w);
+      if(shape.w>.5){
+        vec3 dye=uJetTint[int(shape.w)-1];
+        light=.57*dye+vec3(.11,.21,.31)-.49*tint.rgb;
+      }
+      vTint.rgb+=light*(1.-smoothstep(.0,.56,shape.z));
+      vTint.a*=smoothstep(.76,2.15,-eye.z)*(1.-smoothstep(72.,114.,-eye.z));
+    }
+    if (shape.y>=2. && shape.y<2.5 && eye.z<-.05 && uReduced<.5) {
       // Project the motion relative to the camera through the lens. Each
       // spark or splash forms one continuous streak, even on a slow frame.
       vec3 rel=mat3(viewMatrix)*(velocity-uVelocity);
       vec2 travel=rel.xy-rel.z*eye.xy/eye.z;
       float distance=length(travel);
       if(distance>.1){
-        size+=min(6.*size,distance*.0039);
+        size+=min(9.*size,distance*(shape.y>2.1?.009:.0045));
         vStreak=vec3(travel/distance,size/shape.x);
       }
+    }else if(shape.y>2.5){
+      // Vapour uses the velocity slot for the normal at the tyre. Project
+      // the fan onto the bank even with a tilted or inverted camera.
+      vec2 up=(mat3(viewMatrix)*velocity).xy;
+      float tilt=length(up);
+      float squash=shape.y>=4.?.46:.085;
+      if(tilt>.001) vStreak=vec3(up.y,-up.x,0.)/tilt;
+      vStreak.z=1.+tilt*squash*(1.-.73*shape.z);
     }
-    gl_PointSize=clamp(size*uHeight*projectionMatrix[1][1]*.5/max(.04,-eye.z),1.,600.);
+    float pixels=size*uHeight*projectionMatrix[1][1]*.5/max(.04,-eye.z);
+    if(shape.y>=2. && shape.y<2.5){
+      // Resolve sub-pixel drops as dimmer, one-pixel-wide streaks.
+      vTint.a*=min(1.,pixels/vStreak.z);
+      vStreak.z=min(vStreak.z,max(1.,pixels*.89));
+      if(shape.y>2.2) vTint.gb*=vec2(1.-.8*shape.z,1.-shape.z);
+    }
+    gl_PointSize=vTint.a<.001?1.:clamp(pixels,1.,600.);
     gl_Position=projectionMatrix*eye;
     // A flare has a single depth across its whole disc. A small bias keeps
     // the painted surround from slicing through it at oblique angles.
@@ -94,6 +128,7 @@ const particleFrag = `
   uniform sampler2D uNoise;
   varying vec4 vTint;
   varying float vShape;
+  varying float vAge;
   varying vec3 vStreak;
   void main(){
     vec2 q=2.*gl_PointCoord-1.;
@@ -107,14 +142,21 @@ const particleFrag = `
       float along=dot(q,vStreak.xy);
       float across=dot(q,vec2(-vStreak.y,vStreak.x));
       float end=max(0.,abs(along)-1.+1./vStreak.z);
-      float width=length(vec2(across,end))*vStreak.z;
-      k=(1.-smoothstep(.08,1.,width))*(.67+.33*along);
+      float taper=1.+(.42-.42*along)*smoothstep(1.,3.,vStreak.z);
+      float width=length(vec2(across*taper,end))*vStreak.z;
+      float core=1.-smoothstep(.0,.41,width);
+      k=(.81*(1.-smoothstep(.08,1.,width))+.37*core)*(.65+.35*along);
     }
     else {
-      vec2 turbulence=texture2D(uNoise,q*.19+vShape).rg;
-      float cloud=length(q+(turbulence-.5)*.69);
-      k=(1.-smoothstep(.0,.98,cloud))*(1.-smoothstep(.61,.98,r));
-      k*=1.-smoothstep(.17,.68,q.y);
+      q.y=-q.y;
+      vec2 p=vec2(dot(q,vStreak.xy),dot(q,vec2(-vStreak.y,vStreak.x))*vStreak.z);
+      float seed=fract(vShape);
+      vec2 uv=p*vec2(.23,.18)+vec2(seed,.63*seed)+vec2(.14*(seed-.5),-.089)*vAge;
+      vec2 curl=texture2D(uNoise,uv).rg-.5;
+      vec2 detail=texture2D(uNoise,uv*2.27+curl*.13+vAge*.037).rg-.5;
+      float cloud=length(p+curl*.92+detail*.45);
+      k=(1.-smoothstep(.078,1.,cloud))*(1.-smoothstep(.66,1.,r));
+      k*=smoothstep(-.93,-.14,p.y)*(.91+.17*p.y+.77*detail.x+.32*curl.y);
     }
     // Premultiplied colour keeps vapour translucent, lamps and fire additive.
     float alpha=k*vTint.a;
@@ -124,56 +166,54 @@ const particleFrag = `
 const capacity = 1536
 const maxTracks = 2048
 const footprint = () => Array.from({ length: 4 }, () => new Vector3())
+const treadCorners = [0, 1, 3, 0, 3, 2]
 const attr = (n: number, sz: number) => new BufferAttribute(new Float32Array(n * sz), sz).setUsage(DynamicDrawUsage)
 
-interface Puff {
-  p: Vector3
-  v: Vector3
-  tint: V
-  age: number
-  life: number
-  radius: number
-  expand: number
-  alpha: number
-  kind: number
-  gravity: number
-}
-const backfire: V = [1.9, 0.38, 0.063]
 const fieldColors = glows.map(g => hex(fromHex(g.hex), 1.23))
 const blue: V = [0.22, 0.64, 1.9],
   red: V = [1.5, 0.019, 0.041],
-  ember: V = [2.3, 1.13, 0.27],
-  spray: V = [0.42, 0.66, 1],
-  vapor: V = [0.67, 0.71, 0.85],
   white: V = [0.46, 0.74, 1.1]
 
 export class EffectsSystem {
   private readonly rng = randomSource(7117)
   private xyz = attr(capacity, 3)
   private tint = attr(capacity, 4)
-  private shape = attr(capacity, 2)
+  private shape = attr(capacity, 4)
   private velocity = attr(capacity, 3)
   private readonly motion = new Uniform(new Vector3())
+  private readonly jetTints = Array.from({ length: 6 }, () => boostTints[0])
   private readonly points: Points<BufferGeometry, ShaderMaterial>
   private readonly airflow: Airflow
-  private readonly particles: Puff[] = []
+  private readonly wake: BoostWake
+  private readonly exhaust: Exhaust
+  private readonly trails: LightTrails
+  private readonly particles: DriveParticles
   private readonly rain: LineSegments<BufferGeometry, ShaderMaterial>
   private readonly skids: Mesh<BufferGeometry, ShaderMaterial>
   private readonly lines = attr(maxTracks * 6, 3)
   private readonly life = attr(maxTracks * 6, 1)
-  private readonly tracks = attr(maxTracks * 6, 2)
+  private readonly tracks = attr(maxTracks * 6, 3)
   private readonly skidAttributes = [this.lines, this.life, this.tracks]
   private bindRibbon?: ReturnType<typeof ribbonCoordinates>
-  private readonly previous = Array.from({ length: 6 }, () => ({ points: footprint(), time: -1, hit: 0 }))
+  private readonly previous = Array.from({ length: 6 }, () => ({
+    points: footprint(),
+    time: -1,
+    hit: -1,
+    strength: 0,
+    metres: 0,
+  }))
   private next = footprint()
   private readonly temp = new Vector3()
-  private live = 0
   private lineIndex = 0
   private count = 0
   private hitFrame = 0
 
   constructor(private world: World) {
     this.airflow = new Airflow(world)
+    this.wake = new BoostWake(world)
+    this.exhaust = new Exhaust(world)
+    this.trails = new LightTrails(world)
+    this.particles = new DriveParticles(world.uniforms.uNoise.value, capacity)
     const g = new BufferGeometry()
     g.setAttribute('position', this.xyz)
     g.setAttribute('tint', this.tint)
@@ -191,6 +231,7 @@ export class EffectsSystem {
           uHeight: new Uniform(768),
           uNoise: world.uniforms.uNoise,
           uVelocity: this.motion,
+          uJetTint: new Uniform(this.jetTints),
           uReduced: world.uniforms.uReduced,
         },
       })
@@ -210,7 +251,7 @@ export class EffectsSystem {
       new ShaderMaterial({
         transparent: true,
         depthWrite: false,
-        blending: AdditiveBlending,
+        premultipliedAlpha: true,
         vertexShader: rainVertex,
         fragmentShader: rainFrag,
         uniforms: {
@@ -242,24 +283,32 @@ export class EffectsSystem {
         vertexShader:
           dreamRibbon +
           `
-        attribute float birth;attribute vec2 tread;uniform float uTime;
-        varying float vAlpha;varying vec3 vRubber;
+        attribute float birth;attribute vec3 tread;uniform float uTime;
+        varying float vAlpha;varying vec4 vRubber;
         void main(){
           vAlpha=tread.y*(1.-smoothstep(1.6,6.5,uTime-birth));
-          vRubber=vec3(position.xz,tread.x);
+          vRubber=vec4(position.xz,tread.xz);
           vec3 p=position;
           #ifdef DREAM_RIBBON
           p=twistRibbon(p);
           #endif
           gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
         }`,
-        fragmentShader: `varying float vAlpha;varying vec3 vRubber;uniform sampler2D uNoise;
+        fragmentShader: `varying float vAlpha;varying vec4 vRubber;uniform sampler2D uNoise;
         void main(){
           float w=abs(vRubber.z);
-          float edge=1.-smoothstep(.61,1.,w);
-          float groove=smoothstep(.036,.135,abs(w-.38));
-          float textureMix=texture2D(uNoise,vRubber.xy*.74).a;
-          gl_FragColor=vec4(.011,.012,.024,vAlpha*(.62+.38*textureMix)*edge*(.64+.36*groove));
+          // Asphalt grain stays in world space. The two ribs, fine rubber
+          // streaks and slanted shoulder cuts follow the contact path.
+          float grain=texture2D(uNoise,vRubber.xy*.74).a;
+          vec2 streaks=texture2D(uNoise,vRubber.zw*vec2(.12,.037)).rg-.5;
+          float edge=1.-smoothstep(.65,1.,w+.17*streaks.r);
+          float groove=1.-smoothstep(.021,.115,abs(w-.37));
+          float pitch=vRubber.w*6.1-.58*w;
+          float cuts=1.-smoothstep(.028,.141,abs(fract(pitch)-.5));
+          cuts*=smoothstep(.45,.67,w)*(1.-smoothstep(.19,.54,fwidth(pitch)));
+          float tread=1.-.46*groove*(1.-smoothstep(.09,.32,fwidth(w)))-.39*cuts;
+          float wear=clamp(.68+.33*grain+.55*streaks.g+.51*streaks.r,.33,1.);
+          gl_FragColor=vec4(.011,.012,.024,vAlpha*edge*tread*wear);
         }`,
       })
     )
@@ -301,10 +350,14 @@ export class EffectsSystem {
     this.hitFrame = 0
     this.world.lens.travel = this.world.lens.drops = this.world.lens.mist = 0
     this.world.lens.exposure = 1
-    this.live = this.count = this.lineIndex = 0
+    this.particles.reset()
+    this.wake.reset()
+    this.exhaust.reset()
+    this.trails.reset()
+    this.count = this.lineIndex = 0
     for (const state of this.previous) {
       state.time = -1
-      state.hit = 0
+      state.hit = -1
     }
     this.life.array.fill(-20)
     this.life.needsUpdate = true
@@ -314,38 +367,39 @@ export class EffectsSystem {
   private mounted(car: CarModel, x: number, y: number, z: number) {
     return this.temp.set(x, y, z).applyMatrix4(car.frame.matrixWorld)
   }
-  private point(pos: Vector3, radius: number, rgb: V, alpha: number, kind = 0) {
+  private point(pos: Vector3, radius: number, rgb: V, alpha: number, kind = 0, age = 0, light = 0) {
     if (this.count >= capacity || alpha < 0.001) return
     this.xyz.setXYZ(this.count, pos.x, pos.y, pos.z)
     this.tint.setXYZW(this.count, rgb[0], rgb[1], rgb[2], alpha)
-    this.shape.setXY(this.count, radius, kind)
+    this.shape.setXYZW(this.count, radius, kind, age, light)
     this.count++
   }
 
   private skidMarks(car: CarModel, i: number, time: number, strength: number) {
     const prev = this.previous[i]
     const elapsed = time - prev.time
-    if (prev.time >= 0 && elapsed < (i === 0 ? 1 / 45 : 1 / 21)) return
+    if (prev.time >= 0 && elapsed >= 0 && elapsed < (i === 0 ? 1 / 45 : 1 / 21)) return
     const { rearAxle: z, trackHalf, tireHalfWidth } = profiles[car.model]
     const next = this.next
     for (let k = 0; k < 4; k++) {
       const x = trackHalf + (k % 2 ? 1 : -1) * (tireHalfWidth - 0.016)
       next[k].set((k < 2 ? -1 : 1) * x, 0.023, z).applyMatrix4(car.footprint)
     }
-    if (prev.time >= 0 && elapsed < 0.15) {
+    let metres = 0
+    if (prev.time >= 0 && elapsed > 0 && elapsed < 0.15) {
       const distance = next[0].distanceTo(prev.points[0])
       if (distance < 0.18) return
-      if (distance < Math.min(10, 126 * elapsed + 0.6))
-        for (const k of [0, 2]) {
-          const a = prev.points[k],
-            b = prev.points[k + 1],
-            c = next[k + 1],
-            d = next[k]
+      if (distance < Math.min(10, 126 * elapsed + 0.6)) {
+        metres = prev.metres + distance
+        for (let k = 0; k < 4; k += 2) {
           let j = (this.lineIndex % maxTracks) * 6
-          for (const p of [a, b, c, a, c, d]) {
+          for (const corner of treadCorners) {
+            const old = corner < 2
+            const edge = corner % 2
+            const p = (old ? prev.points : next)[k + edge]
             this.lines.setXYZ(j, p.x, p.y, p.z)
-            this.tracks.setXY(j, p === a || p === d ? -1 : 1, strength)
-            this.life.setX(j, time)
+            this.tracks.setXYZ(j, edge ? 1 : -1, old ? prev.strength : strength, old ? prev.metres : metres)
+            this.life.setX(j, old ? prev.time : time)
             j++
           }
           this.lineIndex++
@@ -356,102 +410,13 @@ export class EffectsSystem {
             attribute.needsUpdate = true
           }
         }
+      }
     }
     this.next = prev.points
     prev.points = next
-    prev.time = time
-  }
-
-  private particle() {
-    // Reuse the high-water mark of the pool across retries and replay seeks.
-    return (this.particles[this.live++] ??= {
-      p: new Vector3(),
-      v: new Vector3(),
-      tint: white,
-      age: 0,
-      life: 0,
-      radius: 0,
-      expand: 0,
-      alpha: 0,
-      kind: 0,
-      gravity: 0,
-    })
-  }
-
-  private surfacePlume(
-    car: CarModel,
-    driver: Vehicle,
-    side: number,
-    dt: number,
-    level: number,
-    rain: boolean,
-    skid: number,
-    front = false
-  ) {
-    const speed = smooth(10, 78, driver.speed)
-    const z = front ? profiles[car.model].frontAxle : profiles[car.model].rearAxle
-    const x = profiles[car.model].trackHalf * side
-    const at = this.temp.set(x, 0.084, z).applyMatrix4(car.footprint)
-    const water = tireWater(driver.track, driver.s - z, at.x, at.z, this.world.uniforms.uNoise.value)
-    // Lift fans blow spray away from a wet road without leaving rubber.
-    if ((water && !rain) || (front && water < 0.47) || (car.hovering && !water)) return
-    const rate = car.hovering ? water * speed * 108 : water ? speed * (68 + 128 * water) + 58 * skid : 100 * skid
-    if (rate < 1) return
-    if (car.footprint !== car.root.matrixWorld) at.set(x, 0.084, z).applyMatrix4(car.root.matrixWorld)
-    const count = Math.floor(this.rng() + dt * level * rate)
-    for (let k = 0; k < count && this.live < capacity; k++) {
-      const f = this.particle()
-      const droplet = water && this.rng() < 0.42
-      const lag = (dt * (k + this.rng())) / count
-      // Spread emissions along the contact path between rendered poses.
-      f.p.copy(at)
-      if (!droplet) f.p.y += 0.13
-      f.p.x -= lag * driver.speed * Math.sin(driver.heading)
-      f.p.z += lag * driver.speed * Math.cos(driver.heading)
-      const spread = water ? (droplet ? 3 : 1.8) + this.rng() * (3.1 + 4 * speed) : this.rng() * 2.2
-      const height = water ? 0.86 + this.rng() * (droplet ? 5.2 : 2.53) : 1.07 + this.rng() * 1.76
-      f.v.set(side * spread, height, this.rng() * 2).applyQuaternion(car.root.quaternion)
-      // The plume is carried forward before the surrounding air slows it.
-      const carry = driver.speed * (water ? 0.68 : 0.41)
-      f.v.x += carry * Math.sin(driver.heading)
-      f.v.z -= carry * Math.cos(driver.heading)
-      f.age = lag - dt
-      f.life = (water ? 0.21 : 0.42) + this.rng() * 0.18
-      f.tint = water ? spray : vapor
-      f.radius = droplet ? 0.013 + this.rng() * 0.032 : water ? 0.48 : 0.57
-      f.expand = droplet ? 0.015 : water ? 4.8 : 5.1
-      f.alpha = droplet ? 1.28 : water ? 0.26 + 0.09 * water : 0.43
-      f.kind = droplet ? 2 : 3 + this.rng()
-      f.gravity = droplet ? 13 : water ? 3 : 0
-    }
-  }
-
-  private sparks(car: CarModel, driver: Vehicle, force: number, level: number) {
-    const side = driver.impactSide
-    const angle = driver.yaw - driver.track.node(driver.s).yaw
-    const corner = -(car.hovering ? 1.03 : 1.5) * clamp(side * Math.sin(angle) * 4, -1, 1)
-    const count = Math.ceil((6 + 28 * force) * level)
-    for (let k = 0; k < count && this.live < capacity; k++) {
-      const f = this.particle()
-      f.p
-        .set(
-          side * (driver.halfWidth + 0.045),
-          (car.hovering ? 0.39 : 0.17) + this.rng() * 0.46,
-          corner + this.rng() - 0.5
-        )
-        .applyMatrix4(car.root.matrixWorld)
-      f.v
-        .set(-side * this.rng() * 5, 1.6 + this.rng() * 5.2, 3 + this.rng() * 14)
-        .applyQuaternion(car.root.quaternion)
-      f.tint = ember
-      f.age = 0
-      f.life = 0.16 + this.rng() * 0.31
-      f.radius = 0.026 + this.rng() * 0.033
-      f.expand = -0.039
-      f.alpha = 1.7
-      f.kind = 2
-      f.gravity = 16
-    }
+    prev.time = strength ? time : -1
+    prev.metres = metres
+    prev.strength = metres ? strength : 0
   }
 
   impact(strength: number) {
@@ -484,9 +449,8 @@ export class EffectsSystem {
     const wake = race && !race.result && lead && wetRoad(race.track, lead.s) ? race.wake : 0
     lens.mist = lens.drops ? damp(lens.mist, wake * lens.drops, wake ? 7 : 5, dt) : 0
     this.rain.visible = rain && !reduced && wet && light.cover < 0.98
-    const v = player?.speed || 0,
-      yaw = player?.heading || 0
-    this.motion.value.set(Math.sin(yaw) * v, 0, -Math.cos(yaw) * v)
+    if (player) travelVector(this.motion.value, player, models[0].root.quaternion)
+    else this.motion.value.setScalar(0)
     if (this.rain.visible) {
       this.rain.geometry.setDrawRange(0, Math.floor(2350 * level) * 2)
       this.rain.material.uniforms.uCockpit.value = Number(cockpit)
@@ -494,60 +458,72 @@ export class EffectsSystem {
         (1 - this.world.uniforms.uTunnel.value) * (player?.speed ? 0.82 : 0.72)
     }
     this.points.material.uniforms.uHeight.value = h
+    this.exhaust.begin(race?.elapsed ?? 0, reduced, level < 1)
     for (let i = 0; i < models.length; i++) {
       const car = models[i]
       const prev = this.previous[i]
+      this.jetTints[i] = car.boostTint
       if (!car.root.visible && i !== 0) {
         prev.time = -1
+        prev.hit = -1
         continue
       }
       car.root.updateMatrixWorld()
       const driver = race?.all[i]
       if (driver && player) {
-        const near = i === 0 || Math.abs(driver.track.trafficDelta(driver.s, player.s)) < (level < 1 ? 58 : 110)
+        const near = vehicleRange(race, driver) < (level < 1 ? 58 : 110)
         const gripLoss = driver.drift * smooth(0.065, 0.24, Math.abs(driver.slip))
-        const skid = Math.max(gripLoss, smooth(0.82, 0.99, driver.brake) * 0.72)
-        const moving = near && !race?.result && !driver.finish && !driver.eliminatedAt && driver.speed > 10
+        const lock = smooth(0.68, 0.99, driver.brake) * smooth(10, 32, driver.speed)
+        const skid = Math.max(gripLoss, lock * 0.72)
+        const active =
+          near &&
+          !race?.result &&
+          !driver.finish &&
+          !driver.eliminatedAt &&
+          !driver.online?.dnf &&
+          !driver.rescueRemaining
+        const moving = active && driver.speed > 10
         if (dt > 0) {
-          if (moving) {
-            const amount = level * (i === 0 ? 1 : 0.66) * (reduced ? 0.52 : 1)
-            this.surfacePlume(car, driver, -1, dt, amount, rain, skid)
-            this.surfacePlume(car, driver, 1, dt, amount, rain, skid)
-            if (wet && rain && !reduced && level === 1 && driver.speed > 24) {
-              this.surfacePlume(car, driver, -1, dt, amount * 0.42, rain, skid, true)
-              this.surfacePlume(car, driver, 1, dt, amount * 0.42, rain, skid, true)
-            }
-          }
-          if (moving && !car.hovering && skid > 0.12 && driver.immunity === 0) {
-            const wet = wetRoad(driver.track, driver.s)
-            this.skidMarks(car, i, time, (0.43 + 0.5 * skid) * (wet ? 0.64 : 1))
+          if (moving) this.particles.emit(car, driver, i, dt, level, rain, reduced, skid, !!race?.storm)
+          // Let the last strip taper to zero as the tyres regain grip.
+          if (moving && !car.hovering && (skid > 0.12 || prev.time >= 0) && driver.immunity === 0) {
+            const ice = race?.storm ? iceAt(mod(driver.s, driver.track.length), driver.offset) : 0
+            const deposit = wetRoad(driver.track, driver.s) ? 0.64 : 1 - 0.84 * ice
+            const pressure = smooth(0.12, 0.295, skid) * (0.26 + 0.71 * skid)
+            this.skidMarks(car, i, time, pressure * deposit * car.visibility)
           } else prev.time = -1
           // Replay plays the recorded rise in collision force without firing
           // a race event. Seeking to a single pose never emits new particles.
-          const rise = driver.collision > prev.hit + 0.05 ? driver.collision : 0
+          const rise = prev.hit >= 0 && driver.collision > prev.hit + 0.05 ? driver.collision : 0
           const force = i === 0 ? Math.max(rise, this.hitFrame) : rise
-          if (force && driver.impactSide) this.sparks(car, driver, force, level)
+          if (active && force && driver.impactSide)
+            this.particles.sparks(car, driver, force, level * (reduced ? 0.32 : 1))
           if (i === 0) this.hitFrame = 0
         }
         prev.hit = driver.collision
       }
       if (!car.root.visible || driver?.rescueRemaining) continue
       const { front, rear, outlets } = emitters[car.model]
-      const fast = driver?.powered
+      if (driver && !race?.result && !driver.eliminatedAt && !driver.finish && !driver.online?.dnf)
+        this.exhaust.emit(car, driver, car.boost.power, car.boost.ignition)
       const throttle = driver?.throttle ?? 0
-      const shift = !!driver && driver.shiftTimer > 0.116 && driver.gear > 1 && throttle > 0.75
       for (let side = -1; side <= 1; side += 2) {
         if (car.hovering) {
           const glow = car.paintJob.glow
           const color = glow ? fieldColors[glow] : blue
-          const energy = (0.33 + 0.22 * throttle + 0.21 * Number(!!fast)) * car.visibility
+          const energy = (0.33 + 0.22 * throttle + 0.21 * car.boost.power) * car.visibility
           if (glow) {
             const { frontAxle, rearAxle } = profiles[car.model]
             this.point(this.mounted(car, side * 0.31, 0.21, frontAxle), 0.53, color, energy * 0.69)
             this.point(this.mounted(car, side * 0.39, 0.21, rearAxle), 0.64, color, energy * 0.85)
           }
           for (const [x, y, z] of outlets)
-            this.point(this.mounted(car, side * x, y, z + 0.034), 0.47 + 0.15 * throttle, color, energy)
+            this.point(
+              this.mounted(car, side * x, y, z + 0.034),
+              0.47 + 0.15 * throttle,
+              color,
+              energy * (1 - 0.87 * car.boost.power)
+            )
         }
         this.point(
           this.mounted(car, side * rear[0], rear[1], rear[2]),
@@ -563,53 +539,20 @@ export class EffectsSystem {
           0.32 * car.visibility,
           1
         )
-        if ((fast || shift) && !race?.result && !driver?.eliminatedAt) {
-          const burst = fast ? 1 : 0.41
-          const jet = fast ? blue : backfire
-          for (const [x, y, z] of outlets) {
-            const phase = (reduced ? 0 : (race?.elapsed ?? time) * 53) + x * 77 + side * 8
-            const length = burst * (0.86 + 0.114 * Math.sin(phase) + 0.068 * Math.sin(phase * 2.14))
-            for (let k = 0; k < 11; k++) {
-              const t = k / 11
-              const p = this.mounted(
-                car,
-                side * x + 0.018 * t * Math.cos(phase + t * 9),
-                y + 0.026 * t * Math.sin(phase + t * 7),
-                z + 0.018 + t * length
-              )
-              this.point(p, (0.237 - 0.14 * t) * burst, jet, (1.1 - t) * 0.98 * car.visibility, 0)
-            }
-            this.point(
-              this.mounted(car, side * x, y, z + 0.127),
-              1.26,
-              jet,
-              (0.49 * burst * car.visibility) / outlets.length,
-              1
-            )
-          }
-        }
       }
     }
-    for (let j = this.live - 1; j >= 0; j--) {
-      const f = this.particles[j]
-      f.age += dt
-      if (f.age >= f.life || (!rain && f.tint === spray)) {
-        this.particles[j] = this.particles[--this.live]
-        this.particles[this.live] = f
-        continue
-      }
-      const ageStep = Math.min(dt, f.age)
-      if (f.kind > 2.5) {
-        const drag = Math.exp(-ageStep * 3)
-        f.v.x *= drag
-        f.v.z *= drag
-      }
-      f.v.addScaledVector(this.world.uniforms.uGravity.value, f.gravity * ageStep)
-      f.p.addScaledVector(f.v, ageStep)
-      const radius = f.radius + f.expand * f.age,
-        alpha = f.alpha * (1 - f.age / f.life)
-      if (f.kind === 2 && this.count < capacity) this.velocity.setXYZ(this.count, f.v.x, f.v.y, f.v.z)
-      this.point(f.p, radius, f.tint, alpha, f.kind)
+    this.exhaust.end()
+    this.wake.update(models, race, reduced, level < 1)
+    this.trails.update(models, race, dt, reduced, level < 1)
+    this.particles.advance(dt, this.world.uniforms.uGravity.value, rain, reduced)
+    for (let j = 0; j < this.particles.count && this.count < capacity; j++) {
+      const f = this.particles.at(j)
+      const age = f.age / f.life
+      const cloud = f.kind > 2.5
+      const axis = cloud ? f.up : f.v
+      this.velocity.setXYZ(this.count, axis.x, axis.y, axis.z)
+      const fade = cloud ? smooth(0, 0.008, age) * (1 - age) * (1 - 0.25 * age) : 1 - age
+      this.point(f.p, f.radius + f.expand * f.age, f.tint, f.alpha * fade, f.kind, age, f.light)
     }
     if (!race) {
       // Distant soft pools of light and street-lamp flares in the paddock.
@@ -635,6 +578,9 @@ export class EffectsSystem {
   }
   dispose() {
     this.airflow.dispose()
+    this.wake.dispose()
+    this.exhaust.dispose()
+    this.trails.dispose()
     for (const m of [this.points, this.skids, this.rain]) {
       m.removeFromParent()
       m.geometry.dispose()

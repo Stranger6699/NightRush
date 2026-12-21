@@ -1,16 +1,24 @@
 # NightRush
 
-[简体中文](README.md) · English · [Download bilingual guides and screenshots](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-Docs.zip)
+[简体中文](README.md) · English · [Download bilingual guides and screenshots](https://github.com/Stranger6699/NightRush/releases/download/v1.2.6/NightRush-Docs.zip)
 
 NightRush is a 3D street racing game. Race against AI drivers, beat your personal best offline or join up to four friends.
 
-**New in the source build**　Open **Race → Circuit** and select **05 [Aurora Pass](public/covers/track-4.webp)** for a 12.00 km mountain lap. Switch on [Danger Mode](public/covers/track-4-danger.webp) to race through a blackout and a blizzard. The V1.2.5 downloads below include the original four tracks.
+**V1.2.6 is out.** Choose **Race → Circuit → 05 [Aurora Pass](public/covers/track-4.webp)** for a 12.00 km lap through the mountains. Learn the descent in clear weather, then switch on [Danger Mode](public/covers/track-4-danger.webp) to tackle the pass in a blizzard.
 
-**[Download for Windows x64](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-Windows-x64.zip)** · **[Download for Android](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-1.2.5-android.apk)** · [Release notes, source and checksums](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.5)
+**[Download for Windows x64](https://github.com/Stranger6699/NightRush/releases/download/v1.2.6/NightRush-Windows-x64.zip)** · **[Download for Android](https://github.com/Stranger6699/NightRush/releases/download/v1.2.6/NightRush-1.2.6-android.apk)** · [Release notes, source and checksums](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.6)
 
-## V1.2.5 · Multiplayer Rooms and Touch Steering
+## V1.2.6 · Aurora Pass and Danger Mode
 
-**Race with friends.** Get 2–5 drivers on V1.2.5 together on the same trusted network. On Windows or Android, open **Multiplayer → LAN**. One player creates the room and shares the six-digit code. Friends enter the code to join. When everyone is ready, the host starts the race. All four tracks support Circuit (1–3 laps) and Dream Race (3 laps). Multiplayer results leave solo saves unchanged.
+**Listen for two beeps.** The warning above the road shows how far away the hazard is and which side to take. Slow down before full-width ice and steer gently. If an avalanche sweeps across the summit, keep right. Solo records are separate for clear weather and Danger Mode. Both count toward the same track medals.
+
+**Nitro on the mountain.** Press Shift on the way out of a turn. Air flows over the car from nose to tail, the jets pick up your paint color and their glow reflects on the road. **Settings → Display → Reduce motion** turns off the air wave, speed lines and storm flashes while keeping the warnings and hazards.
+
+![Nitro on Aurora Pass with a keep-left warning for ice 30 m ahead](docs/screens/aurora-ice-en.png)
+
+## Racing with friends and touch controls
+
+**Race with friends.** Get 2–5 drivers on V1.2.6 together on the same trusted network. On Windows or Android, open **Multiplayer → LAN**. One player creates the room and shares the six-digit code. Friends enter the code to join. When everyone is ready, the host starts the race. Circuit offers five tracks (1–3 laps). Dream Race uses the original four (3 laps). Multiplayer results leave solo saves unchanged.
 
 **Private rooms.** Open **Select car** to rotate a vehicle in your seat colors and compare it with your current ride. The host can preview the route under **Race settings**. Other drivers can send a track and mode via **My suggestion**. After the finish, select **View standings** for the whole field or **Last race** back in the room.
 
@@ -18,7 +26,7 @@ NightRush is a 3D street racing game. Race against AI drivers, beat your persona
 
 **Touch steering.** Open **Settings → Controls → Touch steering**. Keep the default **Arrows**, choose **Virtual stick** for a fixed center, or use **Swipe** to steer from where your thumb lands on an empty part of the left half of the screen. With the stick or swipe, drag farther to turn more sharply and lift to recenter. [Touch layout and sensitivity](docs/ANDROID.en.md)
 
-**Remote play and compatibility.** Choose **Online** and connect to the same self-hosted server. V1.2.5 and V1.2.4 share the same multiplayer rules and can host directly on a LAN. For friends on early multiplayer test builds, the V1.2.5 standalone server accepts three rules versions and offers vehicles everyone in the room can drive. [Multiplayer and hosting guide](docs/MULTIPLAYER.en.md) · [Windows x64 server](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-Server-win32-x64.zip)
+**Remote play and compatibility.** Choose **Online** and connect to the same self-hosted server. V1.2.4, V1.2.5 and V1.2.6 share the same multiplayer rules and can host directly on a LAN. For Aurora Pass, use V1.2.6 for the host, all drivers and any standalone server. Switch to an original track before inviting a V1.2.4 or V1.2.5 driver. For friends on early multiplayer test builds, the V1.2.6 standalone server accepts three rules versions and offers vehicles everyone in the room can drive. [Multiplayer and hosting guide](docs/MULTIPLAYER.en.md) · [Windows x64 server](https://github.com/Stranger6699/NightRush/releases/download/v1.2.6/NightRush-Server-win32-x64.zip)
 
 **Choose from nine vehicles.** Try the Kaze RS, Astra S9 and Lumen LM, take the roof off with the Mira SP or Cinder XR, or lean into corners on the Pulse H1 hoverbike. Press C to switch to the driver's view and hold Q to look back. Each convertible has its own cockpit. The H1 has handlebars, twin mirrors and a digital dash. [Driving tips for all nine vehicles](#garage-and-replays)
 
@@ -66,7 +74,7 @@ If the menus are in Chinese, look for **游戏设置 → 显示与画面**. Use 
 
 Both versions include the tracks, music, fonts and artwork. Once the requirements are met, you can play offline. Players can run the game without installing Rust or Node.js.
 
-To **upgrade on Windows**, close the game, extract the new version into a fresh folder and launch it with the same Windows account. V1.2.5 uses the same saves as earlier stable V1.2 releases. Upgrading from V1.1 keeps your garage, settings and season. Find V1.1 results under **Driver Profile → Archive**. Progress from the V1.2 release candidate stays separate.
+To **upgrade on Windows**, close the game, extract the new version into a fresh folder and launch it with the same Windows account. V1.2.6 uses the same saves as earlier stable V1.2 releases. Upgrading from V1.1 keeps your garage, settings and season. Find V1.1 results under **Driver Profile → Archive**. Progress from the V1.2 release candidate stays separate.
 
 To **upgrade on Android**, install the new APK over the existing app. Uninstalling or clearing app data erases local progress.
 
@@ -253,6 +261,8 @@ Browser tests use local Chrome by default. To run them with Edge installed, set 
 - The [Android entry point](android/src/main/java/com/nightrush/game/MainActivity.java) handles offline assets, landscape orientation and the system Back button. The [frontend bridge](src/android.ts) exports photos. The [render budget](src/graphics/renderBudget.ts) controls resolution and anti-aliasing.
 
 ## Testing and roadmap
+
+The [V1.2.6 multiplayer test report (Chinese)](docs/MULTIPLAYER-TESTS.md) covers a two-client finish on Aurora Pass in Danger Mode, track availability in mixed rooms and comparisons across three rules versions. Solo runs in Chinese and English also checked ice, rockfall and avalanche warnings and replay highlights.
 
 The [V1.2.5 multiplayer test report (Chinese)](docs/MULTIPLAYER-TESTS.md) covers a two-client race in Chinese and English, car selection with mixed rules and 288 simulation comparisons against historical clients. Tests on one PC cannot establish how different routers, physical phones or public internet connections will perform.
 

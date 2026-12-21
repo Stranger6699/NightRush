@@ -1,8 +1,8 @@
-# 极夜狂飙 V1.2.5 · Android 安装与触控指南
+# 极夜狂飙 V1.2.6 · Android 安装与触控指南
 
 简体中文 · [English](ANDROID.en.md) · [返回游戏主页](../README.md)
 
-**[下载 Android 安装包](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-1.2.5-android.apk)** · [SHA-256 校验文件](https://github.com/Stranger6699/NightRush/releases/download/v1.2.5/NightRush-1.2.5-android.apk.sha256)
+**[下载 Android 安装包](https://github.com/Stranger6699/NightRush/releases/download/v1.2.6/NightRush-1.2.6-android.apk)** · [SHA-256 校验文件](https://github.com/Stranger6699/NightRush/releases/download/v1.2.6/NightRush-1.2.6-android.apk.sha256)
 
 需要 Android 10 或更新版本、Android 系统 WebView 105 或更新版本，以及支持 WebGL 2 的图形硬件。单机赛事可离线游玩。九款车均可直接选择，包括[两款敞篷车和脉冲 H1 悬浮摩托](ART.md)。
 
@@ -12,7 +12,7 @@
 
 ## 安装和第一场比赛
 
-1. 在手机上打开下载好的 `NightRush-1.2.5-android.apk`，按系统提示安装。已有同签名的旧版时，选择更新即可保留进度。**卸载或清除应用数据会删除本机存档。**
+1. 在手机上打开下载好的 `NightRush-1.2.6-android.apk`，按系统提示安装。已有同签名的旧版时，选择更新即可保留进度。**卸载或清除应用数据会删除本机存档。**
 2. 打开「极夜狂飙」，将手机向左或向右转到横屏。在主菜单或「游戏设置 → 显示与画面」（Settings → Display）切换简体中文和 English，下次启动会沿用选择。点车名两侧的箭头换车，点左下角「快速比赛」直接发车。想自选赛道和模式，点「开始竞速」。
 3. 等倒计时最后一盏黄灯亮起时按住右下角「油门」。时机合适就能触发「完美起步」，获得一次免费加速。
 
@@ -22,11 +22,21 @@
 
 ![V1.2.2 梦境赛车选赛页，雷鸣 GT 已选中赤霞湾和标准难度，右下角可开始比赛](screens/android-dream.png)
 
+## 极光山口
+
+在「开始竞速 → 街头竞速」选择「05 · 极光山口」。先在晴夜熟悉山路，再开启「危险模式」，留意冰面、落石和山顶可能发生的雪崩。可在「游戏设置 → 显示与画面」开启「减少动态效果」，关闭故障闪烁、电弧和迎面飞雪。路面危险仍然生效。
+
+![Android 16 模拟器，极光山口危险模式发车前的赤刃 VX 驾驶舱和触屏按键](screens/android-aurora.png)
+
+在 Android 16 模拟器上，从 GitHub 发布的 V1.2.5 直接覆盖安装 V1.2.6 后，已用触屏选择极光山口、开启危险模式并在驾驶舱视角加速。实体手机上的帧率和发热情况仍需实测。
+
 ## 与好友联机
+
+联机跑极光山口时，房主、车手和独立服务器都请使用 V1.2.6。邀请 V1.2.4 或 V1.2.5 车手前，先切回原四条赛道之一。
 
 2～5 位车手可在 Windows 和 Android 上一起跑街头竞速或梦境赛车。联机规则一致时，将设备接入同一可信网络，打开「多人联机 → 局域网联机」。一人点「创建房间」，其他人输入六位房间号并点「加入房间」。房主请让游戏保持在前台。
 
-异地玩家请连接同一台独立服务器。若联机规则不同，请使用 V1.2.5 独立服务器，同房仅可选所有车手都支持的车型。支持的规则和开服方法见[联机指南](MULTIPLAYER.md)。
+异地玩家请连接同一台独立服务器。若联机规则不同，请使用 V1.2.6 独立服务器，同房仅可选所有车手都支持的车型。支持的规则和开服方法见[联机指南](MULTIPLAYER.md)。
 
 ## 双手触控
 
@@ -74,7 +84,7 @@ npm run apk
 以下命令用于已配置 `ANDROID_HOME` 的 Windows 开发机，安装命令假定只连接了一台测试设备。
 
 ```powershell
-$apk = 'release/android/NightRush-1.2.5-android.apk'
+$apk = 'release/android/NightRush-1.2.6-android.apk'
 if ((Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash -ne ((Get-Content -LiteralPath "$apk.sha256") -split '\s+')[0]) {
     throw 'APK 校验未通过'
 }

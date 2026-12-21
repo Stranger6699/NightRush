@@ -1,7 +1,11 @@
 import {
   BufferGeometry,
+  Color,
+  DoubleSide,
   Float32BufferAttribute,
   HalfFloatType,
+  InstancedBufferAttribute,
+  InstancedBufferGeometry,
   type Matrix4,
   Mesh,
   OrthographicCamera,
@@ -20,7 +24,7 @@ import {
   type RenderTargetOptions,
 } from 'three'
 import { isAndroidApp } from '../android'
-import { randomSource } from '../game/math'
+import { clamp, randomSource } from '../game/math'
 import { renderBudget, renderSize, type RenderGrade } from './renderBudget'
 import type { World } from './world'
 import type { Road } from './road'
@@ -29,6 +33,8 @@ import windscreen from './shaders/windscreen.glsl?raw'
 import final from './shaders/final.frag?raw'
 import dropsVertex from './shaders/drops.vert?raw'
 import dropsFragment from './shaders/drops.frag?raw'
+import streakVertex from './shaders/streaks.vert?raw'
+import streakFragment from './shaders/streaks.frag?raw'
 
 const screenVert = `varying vec2 vUv;
   void main(){vUv=.5*position.xy+.5;gl_Position=vec4(position,1.);}`
@@ -48,7 +54,18 @@ const filterFrag = `varying vec2 vUv;
   }`
 
 export type { RenderGrade } from './renderBudget'
-export type Effects = { speed: number; boost: number; hit: number; blur: number; bloom: number; fade: number }
+export type Effects = {
+  speed: number
+  travel: number
+  boost: number
+  boostTint?: Color
+  ignition: number
+  focus?: Vector3
+  hit: number
+  blur: number
+  bloom: number
+  fade: number
+}
 
 export class Pipeline {
   readonly renderer: WebGLRenderer
@@ -85,6 +102,9 @@ export class Pipeline {
       uPixel: new Uniform(new Vector2()),
       uTime: new Uniform(0),
       uBoost: new Uniform(0),
+      uBoostTint: new Uniform(new Color()),
+      uIgnition: new Uniform(0),
+      uFocus: new Uniform(new Vector2(0.5, 0.5)),
       uHit: new Uniform(0),
       uSpeed: new Uniform(0),
       uBlur: new Uniform(0),
@@ -119,6 +139,20 @@ export class Pipeline {
         uSpindles: new Uniform([new Vector4(), new Vector4()]),
         uStrength: new Uniform(0),
       },
+    })
+  )
+  private readonly streaks = new Mesh(
+    new InstancedBufferGeometry(),
+    new ShaderMaterial({
+      vertexShader: streakVertex,
+      fragmentShader: streakFragment,
+      uniforms: { ...this.finish.uniforms, uTravel: new Uniform(0) },
+      transparent: true,
+      premultipliedAlpha: true,
+      depthTest: false,
+      depthWrite: false,
+      side: DoubleSide,
+      forceSinglePass: true,
     })
   )
   private grade: RenderGrade = 'auto'
@@ -167,7 +201,15 @@ export class Pipeline {
     }
     this.drops.geometry.setAttribute('position', new Float32BufferAttribute(seeds, 3))
     this.drops.frustumCulled = false
-    this.tri.add(this.drops)
+    this.drops.renderOrder = 2
+    const lanes = new Float32Array(144 * 4)
+    for (let i = 0; i < lanes.length; i++) lanes[i] = i % 4 ? rng() : rng() * 2 - 1
+    const lines = this.streaks.geometry
+    lines.setIndex([0, 1, 2, 2, 1, 3])
+    lines.setAttribute('position', new Float32BufferAttribute([0, -1, 0, 0, 1, 0, 1, -1, 0, 1, 1, 0], 3))
+    lines.setAttribute('aSeed', new InstancedBufferAttribute(lanes, 4))
+    this.streaks.frustumCulled = false
+    this.tri.add(this.streaks, this.drops)
     this.renderer.info.autoReset = false
     this.renderer.setPixelRatio(1)
   }
@@ -281,6 +323,22 @@ export class Pipeline {
     }
   }
 
+  // The hidden strips, jets and lamp trails would otherwise compile on
+  // the first hard acceleration. Match the destination of each pass and
+  // restore it before yielding to the rest of the track loader.
+  prepareEffects(world: World, camera: PerspectiveCamera) {
+    const r = this.renderer
+    const previous = r.getRenderTarget()
+    try {
+      r.setRenderTarget(this.screen)
+      const chassis = r.compileAsync(world.fx, camera)
+      r.setRenderTarget(null)
+      return Promise.all([chassis, r.compileAsync(this.streaks, this.ortho)])
+    } finally {
+      r.setRenderTarget(previous)
+    }
+  }
+
   draw(world: World, road: Road, camera: PerspectiveCamera, anchor: Vector3, normal: Vector3, fx: Effects) {
     const r = this.renderer
     // The water follows the horizon, independently of the asphalt. Use the
@@ -307,7 +365,11 @@ export class Pipeline {
   drawStage(world: World, stage: Scene, camera: PerspectiveCamera, bloom: boolean) {
     this.renderer.setRenderTarget(this.screen)
     this.renderer.render(stage, camera)
-    this.present(world, { speed: 0, boost: 0, hit: 0, blur: 0, bloom: Number(bloom), fade: 0 }, 1.2)
+    this.present(
+      world,
+      { speed: 0, travel: 0, boost: 0, ignition: 0, hit: 0, blur: 0, bloom: Number(bloom), fade: 0 },
+      1.2
+    )
   }
 
   private present(world: World, fx: Effects, exposure = world.lens.exposure) {
@@ -315,7 +377,7 @@ export class Pipeline {
     this.calls = r.info.render.calls
     this.tris = r.info.render.triangles
     const uni = this.finish.uniforms
-    this.drops.visible = false
+    this.streaks.visible = this.drops.visible = false
     if (fx.bloom > 0.001) {
       this.tri.material = this.filter
       for (let i = 0; i < this.bloom.length; i++) {
@@ -335,6 +397,13 @@ export class Pipeline {
     uni.uSoft.value = this.bloom[4].texture
     uni.uTime.value = world.uniforms.uTime.value
     uni.uBoost.value = fx.boost
+    if (fx.boostTint) uni.uBoostTint.value = fx.boostTint
+    uni.uIgnition.value = fx.ignition
+    const focus = fx.focus
+    uni.uFocus.value.set(
+      focus ? clamp(0.5 + focus.x * 0.5, 0.31, 0.69) : 0.5,
+      focus ? clamp(0.5 + focus.y * 0.5, 0.36, 0.72) : 0.5
+    )
     uni.uHit.value = fx.hit
     uni.uSpeed.value = fx.speed
     uni.uBlur.value = fx.blur
@@ -343,12 +412,17 @@ export class Pipeline {
     uni.uMist.value = world.lens.mist
     uni.uFade.value = fx.fade
     uni.uCockpit.value = Number(world.lens.cockpit)
+    // Follow the air over the car even when driving against the course.
+    // Rain has its own clock so drops still move on a stationary lens.
+    this.streaks.visible = !!focus && (fx.boost > 0.01 || fx.speed > 0.37) && fx.fade < 0.01
+    this.streaks.geometry.instanceCount = this.detail === 'low' ? 60 : 144
+    this.streaks.material.uniforms.uTravel.value = fx.travel
+    this.drops.material.uniforms.uTravel.value = world.lens.travel
     // The transparent point sprites render after the final opaque triangle.
     // They refract the same HDR target without an extra full-screen pass.
     this.drops.visible = world.lens.drops > 0.001
     if (this.drops.visible) {
       this.drops.geometry.setDrawRange(0, this.detail === 'low' || world.uniforms.uReduced.value ? 170 : 420)
-      this.drops.material.uniforms.uTravel.value = world.lens.travel
       this.drops.material.uniforms.uRainAxis.value = world.lens.rainAxis
       this.drops.material.uniforms.uWipe.value = world.lens.wipers
       this.drops.material.uniforms.uGlassToClip.value = world.lens.glassToClip
@@ -379,6 +453,8 @@ export class Pipeline {
     this.drops.material.dispose()
     this.filter.dispose()
     this.finish.dispose()
+    this.streaks.geometry.dispose()
+    this.streaks.material.dispose()
     this.renderer.dispose()
   }
 }

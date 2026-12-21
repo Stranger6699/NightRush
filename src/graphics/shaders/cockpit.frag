@@ -1,7 +1,7 @@
 uniform float uTheme;
 uniform float uTunnel;
 uniform float uDanger;
-uniform float uWash;
+uniform vec4 uWash;
 uniform vec3 uPrimary;
 uniform vec3 uSecondary;
 uniform vec3 uPaint;
@@ -78,13 +78,16 @@ vec3 trim(float kind,vec3 paint) {
     sharp=23.;
     grain=(noise.b-.5)*.22;
   }
-  float shade=.75+.19*day-.24*uTunnel+.09*uWash;
+  float shade=.75+.19*day-.24*uTunnel+.09*uWash.w;
   float lamp=max(dot(n,normalize(light+eye)),0.);
   vec3 diffuse=paint*key*(.38+.73*top+.18*max(dot(n,light),0.)+grain);
   vec3 spec=key*(pow(lamp,sharp)+pow(top,16.)*.49);
   spec+=rim*edge*edge*.83;
   vec3 color=(diffuse+spec*gloss)*shade;
-  color+=rim*(.012+.030*top+.031*edge+.017*uWash)*(1.-.55*uTunnel);
+  color+=rim*(.012+.030*top+.031*edge+.017*uWash.w)*(1.-.55*uTunnel);
+  // Catch the passing film on the outer trim, clear of the gauges.
+  float side=smoothstep(.23,.79,abs(vEye.x));
+  color+=uWash.rgb*(.007+.048*edge*edge+.028*top)*(.24+.76*side);
   if(uDanger>.5) color*=vec3(.38,.43,.53);
   return color;
 }
