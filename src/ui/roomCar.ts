@@ -1,4 +1,7 @@
-import type { CarId } from '../net/protocol'
+import { cars, paints } from '../game/catalog'
+import { carIds, type Member } from '../net/protocol'
 
-// Generated from the same models and seat liveries as the live race.
-export const roomCarCover = (car: CarId, seat = 1) => `./covers/car-${car}-${seat}.webp`
+// Older players send only a model, so show its stock paint.
+export function roomPaint(driver: Pick<Member, 'car' | 'paintJob'>) {
+  return paints[driver.paintJob?.paint ?? cars[carIds.indexOf(driver.car)].paint]
+}

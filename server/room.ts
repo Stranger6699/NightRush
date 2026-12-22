@@ -85,7 +85,8 @@ export class RaceRoom {
     return this.seats.every(s => s.danger)
   }
 
-  add(name: string, car: CarId, version: ClientVersion, aurora?: true, danger?: true): Seat | RoomError {
+  add(action: Extract<Action, { type: 'create' | 'join' }>, version: ClientVersion): Seat | RoomError {
+    const { name, car, paintJob, aurora, danger } = action
     if (this.phase !== 'waiting') return 'started'
     if (this.seats.length === 5) return 'full'
     if (this.seats.some(s => s.version.family !== version.family)) return 'incompatible'
@@ -101,6 +102,7 @@ export class RaceRoom {
       {
         name: name.trim(),
         car,
+        paintJob,
         seat,
         playerId: crypto.randomUUID(),
         ready: false,
@@ -267,6 +269,7 @@ export class RaceRoom {
           if (!availableCars.includes(action.car)) return { code: 'incompatible', availableCars }
           if (me.car !== action.car) me.ready = false
           me.car = action.car
+          me.paintJob = action.paintJob
           break
         }
         case 'ready':

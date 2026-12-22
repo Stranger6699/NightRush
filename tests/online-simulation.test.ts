@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
+import { Group, PerspectiveCamera } from 'three'
 import { Heat } from '../server/race'
-import { cars } from '../src/game/catalog'
+import { cars, stockPaint } from '../src/game/catalog'
 import { STEP } from '../src/game/race'
 import { idleInput } from '../src/game/vehicle'
+import { projectDriverTags } from '../src/graphics/driverTags'
 import { Prediction } from '../src/net/prediction'
 import {
   carIds,
@@ -232,6 +234,48 @@ test('different dream laps share intact straights, never a gap or an inverted su
   assert.equal(race.surfaceVisibility(other), 0)
 })
 
+test('online cars keep individual garage trim even with matching models, colors and names', () => {
+  const a = { paint: 9, glow: 5, wheels: 0, decals: 0 }
+  const b = { paint: 9, glow: 0, wheels: 3, decals: 2 }
+  const members = [{ ...roster[0], paintJob: a }, { ...roster[1], paintJob: b }, roster[2]]
+  const { race } = new Prediction(defaultSetup, members, 'b')
+  assert.deepEqual(
+    race.all.map(car => car.online?.paintJob),
+    [b, a, stockPaint(cars[0])]
+  )
+})
+
+test('opponent tags can overlap and exclude the local car even when all five names match', () => {
+  const { race } = new Prediction(defaultSetup, roster, 'c')
+  const camera = new PerspectiveCamera(60, 2, 0.1, 500)
+  const models = race.all.map(() => ({ root: new Group(), visibility: 1 }))
+  for (const car of models) car.root.matrixWorld.makeTranslation(0, 0, -20)
+  const tags = () => projectDriverTags(race, models, camera, 1000, 500).filter(tag => tag.opacity)
+  const group = tags()
+  assert.deepEqual(group.map(tag => tag.playerId).sort(), ['a', 'b', 'd', 'e'])
+  assert.ok(group.every(tag => tag.name === '同名' && tag.x === 500 && tag.y < 250))
+  assert.ok(group.every(tag => tag.y === group[0].y))
+  camera.rotateZ(Math.PI)
+  camera.updateMatrixWorld()
+  assert.ok(tags().every(tag => tag.y > 250))
+  camera.rotation.set(0, 0, 0)
+  camera.updateMatrixWorld()
+  models[1].root.visible = false
+  models[2].root.matrixWorld.makeTranslation(0, 0, 10)
+  models[3].root.matrixWorld.makeTranslation(50, 0, -10)
+  models[4].visibility = 0.5
+  assert.equal(tags().length, 1)
+  assert.equal(tags()[0].opacity, 0.5)
+  race.all[4].rescueRemaining = 0.4
+  assert.deepEqual(tags(), [])
+  camera.rotateY(Math.PI)
+  camera.updateMatrixWorld()
+  assert.deepEqual(
+    tags().map(tag => tag.playerId),
+    ['b']
+  )
+})
+
 test('prediction restores every driving field and replays only unacknowledged controls silently', () => {
   for (const rtt of [30, 100, 200]) {
     const sim = new Simulation(defaultSetup, 'R7')
@@ -240,7 +284,6 @@ test('prediction restores every driving field and replays only unacknowledged co
       view.race.all.map(car => car.online?.playerId),
       ['d', 'a', 'b', 'c', 'e']
     )
-    assert.equal(new Set(view.race.all.map(car => car.online?.paint)).size, 5)
     let resets = 0,
       seq = 0
     view.race.onEvent = event => {

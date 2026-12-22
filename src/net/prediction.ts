@@ -1,7 +1,7 @@
-import { cars } from '../game/catalog'
+import { cars, stockPaint } from '../game/catalog'
 import { angleDiff, clamp, mix } from '../game/math'
 import { type Race, STEP } from '../game/race'
-import { poseFields, seatPaint, Vehicle } from '../game/vehicle'
+import { poseFields, Vehicle } from '../game/vehicle'
 import type { Command, Frame, Member, Setup } from './protocol'
 import { type Pose, Simulation } from './simulation'
 
@@ -81,7 +81,7 @@ export class Prediction {
       car.online = {
         playerId: id,
         seat: member.seat,
-        paint: seatPaint[member.seat - 1],
+        paintJob: member.paintJob ?? stockPaint(cars[model]),
         lap: 1,
         rank: 1,
         distance: 0,

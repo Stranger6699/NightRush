@@ -2,11 +2,13 @@ import type { Settings } from '../game/profile'
 import { isHoverBike } from '../game/catalog'
 import type { Race } from '../game/race'
 import type { Trigger } from '../game/vehicle'
+import type { Language } from '../i18n'
 import { Cues } from './cues'
 import { type AudioPhase, Mixer, type UIAction } from './graph'
 import { Soundtrack } from './music'
 import { Powertrain } from './powertrain'
 import { StormAudio } from './storm'
+import { CoDriver } from './voice'
 
 export { songs } from './music'
 
@@ -17,13 +19,24 @@ export class GameAudio {
   private storm?: StormAudio
   private cues?: Cues
   private music?: Soundtrack
+  private driver?: CoDriver
+  private language: Language = 'zh'
   private active = true
   private closed = false
   private phase: AudioPhase = 'menu'
   private finale = false
   private race: Race | null = null
   private gear = 1
-  private settings = { volume: 68, music: 43, sound: 74, muted: false, song: 0, rain: true, minimalMotion: false }
+  private settings = {
+    volume: 68,
+    music: 43,
+    sound: 74,
+    voice: 85,
+    muted: false,
+    song: 0,
+    rain: true,
+    minimalMotion: false,
+  }
   private sleep?: ReturnType<typeof setTimeout>
 
   get ready() {
@@ -39,6 +52,8 @@ export class GameAudio {
         this.cues = new Cues(mixer)
         this.power = new Powertrain(mixer)
         this.music = new Soundtrack(mixer)
+        this.driver = new CoDriver(mixer)
+        this.driver.setRace(this.race)
         this.levels()
       } catch {
         this.dispose()
@@ -48,21 +63,34 @@ export class GameAudio {
     if (!this.ready) void this.context.resume().catch(() => {})
   }
 
-  configure(settings: Settings): void {
-    const { volume, music, sound, muted, song, rain, minimalMotion } = settings
-    this.settings = { volume, music, sound, muted, song, rain, minimalMotion }
+  configure(settings: Settings, language = this.language): void {
+    const { volume, music, sound, voice, muted, song, rain, minimalMotion } = settings
+    this.settings = { volume, music, sound, voice, muted, song, rain, minimalMotion }
+    this.language = language
     this.levels()
   }
 
   private levels() {
     const s = this.settings
-    this.mixer?.levels(s.volume, s.music, s.sound, this.active && !s.muted, this.phase)
+    const audible = this.active && !s.muted && s.volume > 0
+    this.mixer?.levels(s.volume, s.music, s.sound, audible, this.phase, s.voice)
+    this.driver?.configure(this.language, audible ? s.voice : 0)
     if (this.cues) this.cues.song = s.song
-    if (this.active && !s.muted && s.volume > 0 && s.music > 0) this.music?.select(s.song, this.finale)
+    if (audible && s.music > 0) this.music?.select(s.song, this.finale)
   }
 
-  update(race: Race | null, phase: AudioPhase, dt: number, countdown = 0): void {
+  previewVoice() {
+    this.unlock()
+    return this.driver?.preview() ?? false
+  }
+
+  stopVoice() {
+    this.driver?.stop()
+  }
+
+  update(race: Race | null, phase: AudioPhase, dt: number, countdown = 0, live = true): void {
     const finale = phase === 'paused' ? this.finale : phase === 'race' && !!race?.finalStage
+    if (this.phase === 'race' && phase !== 'race') this.stopVoice()
     if (phase !== this.phase || finale !== this.finale) {
       this.finale = finale
       this.phase = phase
@@ -70,9 +98,11 @@ export class GameAudio {
     }
     if (race !== this.race) {
       this.race = race
+      this.driver?.setRace(race)
       this.gear = race?.player.gear ?? 1
     }
     if (!this.ready || !this.active) return
+    if (live && phase === 'race') this.driver?.update()
     if (!race?.storm && this.storm) {
       this.storm.dispose()
       this.storm = undefined
@@ -89,6 +119,7 @@ export class GameAudio {
   }
 
   event(name: Trigger, value?: number): void {
+    if (name === 'reset' || name === 'dreamFall' || name === 'finish') this.stopVoice()
     if (!this.active || this.settings.muted || !this.settings.sound) return
     if (name === 'boost' || name === 'pad' || name === 'exit') this.music?.accent(0.24, 0.117)
     if (name === 'turn' || name === 'warning') this.music?.accent(0.33, 0.149)
@@ -131,6 +162,8 @@ export class GameAudio {
     this.active = false
     clearTimeout(this.sleep)
     this.music?.dispose()
+    this.driver?.dispose()
+    this.driver = undefined
     this.storm?.dispose()
     this.storm = undefined
     this.mixer?.disconnect()

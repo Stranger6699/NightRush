@@ -31,6 +31,42 @@ async function setup(size, hasTouch = false, previous, locale = 'zh-CN') {
   return { page, key, visible, click, text, profile, running }
 }
 
+// Count slices of the decoded voice bank, excluding UI clicks and looping music.
+function watchVoice(page) {
+  return page.evaluateHandle(() => {
+    const proto = AudioBufferSourceNode.prototype
+    const probe = { count: 0, start: proto.start }
+    proto.start = function (...args) {
+      probe.start.apply(this, args)
+      const seconds = this.buffer?.duration
+      if (!this.loop && seconds >= 25 && seconds <= 55 && args.length === 3) probe.count++
+    }
+    return probe
+  })
+}
+
+async function checkVoicePreview(page) {
+  const slider = page.getByRole('slider', { name: 'Co-driver voice' })
+  const preview = page.getByRole('button', { name: 'Preview call' })
+  const before = await slider.inputValue()
+  const probe = await watchVoice(page)
+  try {
+    await preview.click()
+    await page.waitForFunction(p => p.count === 2, probe)
+  } finally {
+    await probe.evaluate(p => {
+      AudioBufferSourceNode.prototype.start = p.start
+    })
+    await probe.dispose()
+  }
+  await slider.press('Home')
+  assert.equal(await slider.inputValue(), '0')
+  assert.ok(await preview.isDisabled())
+  await page.getByRole('button', { name: 'Reset tab' }).click()
+  assert.equal(await slider.inputValue(), before)
+  assert.ok(await preview.isEnabled())
+}
+
 async function languages() {
   const { page, click, visible, key, text, profile } = await setup([1280, 720], false, undefined, 'en-US')
   const language = () => page.locator('html').getAttribute('lang')
@@ -58,6 +94,7 @@ async function languages() {
   for (const tab of ['Audio', 'Controls', 'Driving', 'Display']) {
     await click(tab)
     await checkEnglish()
+    if (tab === 'Audio') await checkVoicePreview(page)
     if (tab === 'Controls') {
       await click('Desktop layout')
       await checkEnglish()
@@ -116,7 +153,7 @@ async function languages() {
   await visible('.hud [aria-label="暂停"]')
   assert.equal((await profile()).event.rival, 2)
   await page.close()
-  console.log('PASS English UI, both switches, reload, stable profile and language change mid-race')
+  console.log('PASS English UI, co-driver preview and mute, both switches, reload and language change mid-race')
 }
 
 async function upgrade() {
@@ -562,6 +599,11 @@ async function menuTouch() {
 async function touch() {
   const { page, running, visible, text, profile } = await setup([390, 844], true)
   const tap = name => page.getByRole('button', { name, exact: true }).tap()
+  // This scenario slides between arrows while holding the throttle and drift.
+  await tap('游戏设置')
+  await tap('按键设置')
+  await tap('方向按键')
+  await tap('返回')
   await tap('我的车库')
   assert.equal(await page.locator('.car-tab').count(), 9)
   await tap('PULSE H1')
@@ -740,8 +782,7 @@ async function customControls() {
   const steer = '.touch-controls [data-control="steer"]'
 
   await openControls()
-  assert.equal(await page.getByRole('button', { name: '方向按键' }).getAttribute('aria-pressed'), 'true')
-  await tap('虚拟摇杆')
+  assert.equal(await page.getByRole('button', { name: '虚拟摇杆' }).getAttribute('aria-pressed'), 'true')
   await page.locator('[data-binding="gas"]').click()
   await key('i')
   assert.equal(await text('[data-binding="gas"] kbd'), 'I')
@@ -910,14 +951,17 @@ async function timeTrial() {
   await click('游戏设置')
   await page.locator('.tab-list button').last().click()
   await click('增强')
-  await page.getByRole('switch', { name: '自动油门' }).click()
+  assert.ok(await page.getByRole('switch', { name: '自动油门' }).isChecked())
   await key('Escape')
   await click('开始竞速')
   await click('计时挑战')
+  const voice = await watchVoice(page)
   await click('开始比赛')
   await visible('.hud')
   if (model === 8) assert.equal(await page.locator('.gear').innerText(), 'D')
   await page.waitForSelector('.results', { timeout: 160000 })
+  const calls = await voice.evaluate(p => p.count)
+  assert.ok(calls >= 14, 'Expected live co-driver calls on Neon Central')
   const saved = await profile()
   assert.equal(saved.stats.starts, 1)
   assert.equal(await page.locator('.sector-times button:disabled').count(), 3)
@@ -940,6 +984,7 @@ async function timeTrial() {
   await visible('.replay')
   await key('Escape')
   await visible('.results')
+  assert.equal(await voice.evaluate(p => p.count), calls, 'Speech during replay')
   assert.deepEqual(await profile(), saved)
   await page.reload()
   await visible('.home')
@@ -1002,6 +1047,11 @@ async function formats() {
     assert.deepEqual(await profile(), saved)
   }
 
+  // Keep the car stationary on the grid and allow lifting off in the duel.
+  await click('游戏设置')
+  await click('驾驶辅助')
+  await page.getByRole('switch', { name: '自动油门' }).click()
+  await key('Escape')
   await click('开始竞速')
   await click('末位淘汰赛')
   assert.match(await text('.cut-rules'), /30 · 50 · 70 · 90 · 110/)

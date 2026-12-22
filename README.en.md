@@ -1,14 +1,26 @@
 # NightRush
 
-[简体中文](README.md) · English · [Download bilingual guides and screenshots](https://github.com/Stranger6699/NightRush/releases/download/v1.2.6/NightRush-Docs.zip)
+[简体中文](README.md) · English · [Download bilingual guides and screenshots](https://github.com/Stranger6699/NightRush/releases/download/v1.2.7/NightRush-Docs.zip)
 
 NightRush is a 3D street racing game. Race against AI drivers, beat your personal best offline or join up to four friends.
 
-**V1.2.6 is out.** Choose **Race → Circuit → 05 [Aurora Pass](public/covers/track-4.webp)** for a 12.00 km lap through the mountains. Learn the descent in clear weather, then switch on [Danger Mode](public/covers/track-4-danger.webp) to tackle the pass in a blizzard.
+**V1.2.7 · Co-driver voice and garage sync** — Hear upcoming turns in English or Mandarin, even offline. Take your garage setup into a private race and spot friends by the names above their cars.
 
-**[Download for Windows x64](https://github.com/Stranger6699/NightRush/releases/download/v1.2.6/NightRush-Windows-x64.zip)** · **[Download for Android](https://github.com/Stranger6699/NightRush/releases/download/v1.2.6/NightRush-1.2.6-android.apk)** · [Release notes, source and checksums](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.6)
+**[Download for Windows x64](https://github.com/Stranger6699/NightRush/releases/download/v1.2.7/NightRush-Windows-x64.zip)** · **[Download for Android](https://github.com/Stranger6699/NightRush/releases/download/v1.2.7/NightRush-1.2.7-android.apk)** · [Release notes, source and checksums](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.7)
+
+## Try V1.2.7
+
+**Listen before your first lap.** Open [Settings → Audio → Preview call](docs/screens/co-driver-en.png). The co-driver calls out turns, warns you about ice and rockfalls on Aurora Pass, and announces changes in the road surface and gaps in Dream Race. The voice follows the interface language. Set **Co-driver voice** to 0% to keep only the alert tones.
+
+**Race in your own colors.** Your paint, underglow, rims and decals carry over from the garage. Friends can choose the same car and color. Look for each driver's seat number and name above their car. Use V1.2.7 on both devices and on the LAN host or standalone server to share customizations.
+
+**New profiles** start with **Auto throttle** on and **Virtual stick** for touch steering. Braking takes priority. Upgrading keeps your saved throttle and steering settings.
+
+![Alo’s name and seat number above the Pulse H1 during a multiplayer race on Neon Central](docs/screens/driver-tag.png)
 
 ## V1.2.6 · Aurora Pass and Danger Mode
+
+Choose **Race → Circuit → 05 [Aurora Pass](public/covers/track-4.webp)** for a 12 km lap through the mountains. Learn the descent in clear weather, then switch on [Danger Mode](public/covers/track-4-danger.webp) to tackle the pass in a blizzard.
 
 **Listen for two beeps.** The warning above the road shows how far away the hazard is and which side to take. Slow down before full-width ice and steer gently. If an avalanche sweeps across the summit, keep right. Solo records are separate for clear weather and Danger Mode. Both count toward the same track medals.
 
@@ -18,15 +30,15 @@ NightRush is a 3D street racing game. Race against AI drivers, beat your persona
 
 ## Racing with friends and touch controls
 
-**Race with friends.** Get 2–5 drivers on V1.2.6 together on the same trusted network. On Windows or Android, open **Multiplayer → LAN**. One player creates the room and shares the six-digit code. Friends enter the code to join. When everyone is ready, the host starts the race. Circuit offers five tracks (1–3 laps). Dream Race uses the original four (3 laps). Multiplayer results leave solo saves unchanged.
+**Race with friends.** Get 2–5 drivers on V1.2.7 together on the same trusted network. On Windows or Android, open **Multiplayer → LAN**. One player creates the room and shares the six-digit code. Friends enter the code to join. When everyone is ready, the host starts the race. Circuit offers five tracks (1–3 laps). Dream Race uses the original four (3 laps). Multiplayer results leave solo saves unchanged.
 
-**Private rooms.** Open **Select car** to rotate a vehicle in your seat colors and compare it with your current ride. The host can preview the route under **Race settings**. Other drivers can send a track and mode via **My suggestion**. After the finish, select **View standings** for the whole field or **Last race** back in the room.
+**Private rooms.** Open **Select car** to inspect your garage customizations and compare performance. The host can preview the route under **Race settings**. Other drivers can send a track and mode via **My suggestion**. After the finish, select **View standings** for the whole field or **Last race** back in the room.
 
 ![Comparing the Pulse H1 with the current Hayate R7 in the private room's car selector](docs/screens/room-car-en.png)
 
-**Touch steering.** Open **Settings → Controls → Touch steering**. Keep the default **Arrows**, choose **Virtual stick** for a fixed center, or use **Swipe** to steer from where your thumb lands on an empty part of the left half of the screen. With the stick or swipe, drag farther to turn more sharply and lift to recenter. [Touch layout and sensitivity](docs/ANDROID.en.md)
+**Touch steering.** Open **Settings → Controls → Touch steering**. Choose **Virtual stick**, **Arrows** or **Swipe**. With the stick or swipe, drag farther to turn more sharply and lift to recenter. [Touch layout and sensitivity](docs/ANDROID.en.md)
 
-**Remote play and compatibility.** Choose **Online** and connect to the same self-hosted server. V1.2.4, V1.2.5 and V1.2.6 share the same multiplayer rules and can host directly on a LAN. For Aurora Pass, use V1.2.6 for the host, all drivers and any standalone server. Switch to an original track before inviting a V1.2.4 or V1.2.5 driver. For friends on early multiplayer test builds, the V1.2.6 standalone server accepts three rules versions and offers vehicles everyone in the room can drive. [Multiplayer and hosting guide](docs/MULTIPLAYER.en.md) · [Windows x64 server](https://github.com/Stranger6699/NightRush/releases/download/v1.2.6/NightRush-Server-win32-x64.zip)
+**Remote play and compatibility.** Choose **Online** and connect to the same self-hosted server. Releases V1.2.4 through V1.2.7 can share LAN rooms. Aurora Pass requires V1.2.6 or later for all drivers and the server. Pick an original track before inviting anyone on V1.2.4 or V1.2.5. [Multiplayer and hosting guide](docs/MULTIPLAYER.en.md) · [Windows x64 server](https://github.com/Stranger6699/NightRush/releases/download/v1.2.7/NightRush-Server-win32-x64.zip)
 
 **Choose from nine vehicles.** Try the Kaze RS, Astra S9 and Lumen LM, take the roof off with the Mira SP or Cinder XR, or lean into corners on the Pulse H1 hoverbike. Press C to switch to the driver's view and hold Q to look back. Each convertible has its own cockpit. The H1 has handlebars, twin mirrors and a digital dash. [Driving tips for all nine vehicles](#garage-and-replays)
 
@@ -74,15 +86,15 @@ If the menus are in Chinese, look for **游戏设置 → 显示与画面**. Use 
 
 Both versions include the tracks, music, fonts and artwork. Once the requirements are met, you can play offline. Players can run the game without installing Rust or Node.js.
 
-To **upgrade on Windows**, close the game, extract the new version into a fresh folder and launch it with the same Windows account. V1.2.6 uses the same saves as earlier stable V1.2 releases. Upgrading from V1.1 keeps your garage, settings and season. Find V1.1 results under **Driver Profile → Archive**. Progress from the V1.2 release candidate stays separate.
+To **upgrade on Windows**, close the game, extract the new version into a fresh folder and launch it with the same Windows account. V1.2.7 uses the same saves as earlier stable V1.2 releases. Upgrading from V1.1 keeps your garage, settings and season. Find V1.1 results under **Driver Profile → Archive**. Progress from the V1.2 release candidate stays separate.
 
 To **upgrade on Android**, install the new APK over the existing app. Uninstalling or clearing app data erases local progress.
 
-![Landscape touch controls and cockpit on an Android 16 emulator](docs/screens/android-race-en.png)
+![V1.2.7 on Android 16 with the virtual stick on the left and Auto throttle on the right](docs/screens/android-stick-en.png)
 
-**Your first race.** Press Space on the main menu to start immediately. To learn the course, try **Race → Neon Central → Circuit → Easy → 1 lap**. Hold W during the countdown and press Shift on the way out of a corner. If the car runs wide, lift off the throttle, straighten the wheel and accelerate again.
+**Your first race.** Press Space on the main menu to start immediately. To learn the course, try **Race → Neon Central → Circuit → Easy → 1 lap**. With **Auto throttle** on, the car accelerates at green. Braking takes priority. Press S to slow down before a turn, release to accelerate again and press Shift for nitro on the way out.
 
-**Graphics and driving aids.** The game needs a working WebGL 2 graphics device. The default quality setting adjusts resolution to the frame rate. If the game stutters, try Low quality and turn off **Neon bloom**. **Reduce motion** disables camera shake, rain streaks, wipers and motion blur. The rain switch also hides stationary droplets and tire spray. Under **Driving**, you can enable **Auto throttle**, increase steering assistance or adjust steering sensitivity.
+**Graphics and driving aids.** The game needs a working WebGL 2 graphics device. The default quality setting adjusts resolution to the frame rate. If the game stutters, try Low quality and turn off **Neon bloom**. **Reduce motion** disables camera shake, rain streaks, wipers and motion blur. The rain switch also hides stationary droplets and tire spray. Under **Settings → Driving**, you can turn **Auto throttle** on or off, increase steering assistance or adjust steering sensitivity.
 
 ![A Duel at Ember Bay](docs/screens/v12-bay-en.jpg)
 
@@ -90,7 +102,7 @@ To **upgrade on Android**, install the new APK over the existing app. Uninstalli
 
 Open **Settings → Controls** from the main menu or while paused. Touch, desktop and keyboard preferences are saved separately on this device.
 
-- **Touch steering**　With **Arrows** (the default), hold an arrow to steer and slide across to change direction. **Virtual stick** has a fixed center. **Swipe** centers on your first touch, either on the swipe pad or in an empty spot on the left half of the screen. With either option, drag farther left or right for a tighter turn and lift your thumb to recenter. The game remembers your choice.
+- **Touch steering**　New V1.2.7 profiles use **Virtual stick** with a fixed center. **Swipe** centers on your first touch on the swipe pad or an empty spot on the left half of the screen. In either mode, drag farther for a tighter turn and lift to recenter. With **Arrows**, hold an arrow to steer and slide across to change direction.
 - **On-screen controls**　Choose **Touch layout** or **Desktop layout**. Drag a button and adjust its size (70–160%) and opacity (20–100%). Use the four-way arrow for fine positioning or the eye to hide the toolbar. You can reset one button or the whole layout. Select **Save layout** to apply changes. Cancel or press Esc to discard them.
 - **Keyboard controls**　Select a driving action and press a new key. Changes take effect immediately. Reusing a driving key swaps the two actions. Arrow keys and menu shortcuts stay the same.
 
@@ -110,6 +122,7 @@ Open **Settings → Controls** from the main menu or while paused. Touch, deskto
 - Navigate menus with the arrow keys or WASD. Press Enter to confirm and Esc to go back. On the main menu, press left or right to change cars and H to open the guide. On a gamepad, use the D-pad, A to confirm and B to go back.
 - Drag the car left or right on the home screen with a mouse or finger. It stays at the angle you choose. Press C or gamepad Y to turn it 90° at a time. Double-click the car or press R or gamepad View to reset the angle.
 - On desktop, F, F11 or Alt + Enter toggles fullscreen. Press M to mute or N for the next song. Audio starts with your first input.
+- **Co-driver voice** works offline in English or Mandarin and follows the interface language. “One fifty, easy right” means 150 metres from the start of the call. Listen for “into” on linked bends. Open **Settings → Audio** to preview a call or adjust its volume. Set it to 0% to keep only the regular alert tones.
 - On a touchscreen, steer with your left thumb and use your right thumb for the gas pedal, brake disc, drift and nitro bottle. While holding the throttle, use another finger to change views, reset or pause. A yellow outline around the throttle signals the launch window. A cyan outline around the bottle tells you when to boost during slipstream practice.
 - On desktop, hold the on-screen controls with the mouse. Keyboard and gamepad inputs also light up the corresponding icons. Click the arrow on the bottom bar to hide or show the driving buttons. Camera, rear view, reset and photo controls remain available separately.
 - The bar under Nitro shows the amount left. When driving the wrong way, the Reset button turns red. You can also tap the warning at the top to get back on course.
@@ -176,7 +189,7 @@ All nine vehicles are available from the start. The garage saves paint, underglo
 | Astra S9 | RWD | 291 km/h | Quickest off the line. Unwind the steering before going full throttle. |
 | Lumen LM | RWD | 311 km/h | Downforce builds with speed. It holds a long sweeper well and needs more steering in slow corners. |
 | Mira SP | RWD | 286 km/h | This lightweight roadster accelerates quickly out of bends. Tap the handbrake to rotate the tail. |
-| Cinder XR | RWD | 316 km/h | The twin-fairing spyder holds speed on long sweepers. Lift early before tight turns. |
+| Cinder XR | RWD | 316 km/h | The twin-fairing spyder holds speed on long sweepers. Slow down early before tight turns. |
 | Pulse H1 | MAG | 303 km/h | Use small steering inputs to lean into turns. This direct-drive hoverbike coasts further off throttle. D and R indicate forward and reverse. |
 
 The H1's thrusters brighten under throttle and boost. Guardrails, gaps and rescues work the same way for all nine vehicles. **Reduce motion** limits the lean angle and turns off the vertical hover movement.
@@ -256,11 +269,13 @@ Browser tests use local Chrome by default. To run them with Edge installed, set 
 - [Dream Race rules](src/game/dream.ts) define wall rides, inverted sections, gaps and rescue points for all four tracks. [Road geometry](src/graphics/dreamRoad.ts) places signs and openings. [Camera and city orientation](src/graphics/dreamFrame.ts) follow the road through each roll and change in slope.
 - [Replay](src/game/replay.ts) records car poses and control states in pages, then reads frames into separate scene data. [Grand Prix](src/game/championship.ts) manages standings and season recovery.
 - The [renderer](src/graphics/renderer.ts) uses Three.js and WebGL 2. Code generates the geometry for [car bodies](src/graphics/body.ts), city blocks, bridges and tunnels. The [rendering pipeline](src/graphics/pipeline.ts) handles quality, reflections, anti-aliasing and bloom.
-- The [audio guide](src/audio/README.en.md) covers engine sounds, radio and production of the three songs. The [art guide](docs/ART.en.md) includes the prompt for the billboard textures.
+- The [audio guide](src/audio/README.en.md) covers co-driver calls, engine sounds, radio and production of the three songs. The [art guide](docs/ART.en.md) includes the prompt for the billboard textures.
 - The [Rust desktop entry point](src-tauri/src/main.rs) handles windows, single-instance behavior and local navigation. The [desktop bridge](src/desktop.ts) handles fullscreen, quitting and [photo saving](src-tauri/src/photo.rs). The [legacy save reader](src-tauri/src/legacy.rs) and [import logic](src/legacy.ts) run before Vue mounts.
 - The [Android entry point](android/src/main/java/com/nightrush/game/MainActivity.java) handles offline assets, landscape orientation and the system Back button. The [frontend bridge](src/android.ts) exports photos. The [render budget](src/graphics/renderBudget.ts) controls resolution and anti-aliasing.
 
 ## Testing and roadmap
+
+The [V1.2.7 multiplayer test report (Chinese)](docs/MULTIPLAYER-TESTS.md) covers garage sync, driver names, race results and compatibility with earlier releases.
 
 The [V1.2.6 multiplayer test report (Chinese)](docs/MULTIPLAYER-TESTS.md) covers a two-client finish on Aurora Pass in Danger Mode, track availability in mixed rooms and comparisons across three rules versions. Solo runs in Chinese and English also checked ice, rockfall and avalanche warnings and replay highlights.
 

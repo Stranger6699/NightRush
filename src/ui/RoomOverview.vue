@@ -12,14 +12,13 @@ import {
   Users,
   WifiOff,
 } from '@lucide/vue'
-import { cars, courses, paints, trackCover } from '../game/catalog'
-import { seatPaint } from '../game/vehicle'
+import { cars, courses, trackCover } from '../game/catalog'
 import { two } from '../game/math'
 import { label, lapsText, t } from '../i18n'
 import { describe } from '../net/client'
 import { carIds, courseIds, type Member, type Room } from '../net/protocol'
 import { useSession } from '../session'
-import { roomCarCover } from './roomCar'
+import { roomPaint } from './roomCar'
 import TrackMap from './TrackMap.vue'
 import Flag from './Flag.vue'
 import MenuScroll from './MenuScroll.vue'
@@ -34,7 +33,8 @@ const course = computed(() => courseIds.indexOf(props.room.setup.courseId))
 const preferences = computed(() => props.room.members.filter(m => !!m.preference).length)
 const inspectId = ref('')
 const canInspect = (m: Member) => net.host && m.playerId !== props.me.playerId
-const color = (m: Member) => paints[seatPaint[m.seat - 1]].hex
+const cover = computed(() => game.roomCarCover(props.me.car))
+const paint = computed(() => roomPaint(props.me))
 const action = computed(() => (net.host ? t('本场设置', 'Race settings') : t('我的预选', 'My suggestion')))
 function inspect(m: Member, event: Event) {
   if (!canInspect(m)) return
@@ -52,21 +52,21 @@ function inspect(m: Member, event: Event) {
       :disabled="s.pending"
       :aria-label="t('选择座驾', 'Select car')"
       :aria-description="label(car.name) + ' ' + me.car"
-      :style="{ '--paint': color(me) }"
+      :style="{ '--paint': paint.hex }"
       @click="$emit('open', 'car')"
     >
       <span class="room-choice-tag">
         <CarFront />
         {{ t('我的座驾', 'My car') }}
       </span>
-      <img :src="roomCarCover(me.car, me.seat)" alt="" draggable="false" />
+      <img :src="cover" alt="" draggable="false" />
       <span class="room-title">
         {{ label(car.name) }}
         <b>{{ me.car }}</b>
       </span>
       <span class="room-description">
         <i></i>
-        {{ label(paints[seatPaint[me.seat - 1]].name) }}
+        {{ label(paint.name) }}
         <span>· {{ label(car.style) }}</span>
       </span>
       <span class="room-go">
@@ -124,7 +124,7 @@ function inspect(m: Member, event: Event) {
             class="net-member"
             :class="{ 'net-me': m.playerId === me.playerId }"
             :aria-expanded="canInspect(m) ? inspectId === m.playerId : undefined"
-            :style="{ '--seat': color(m) }"
+            :style="{ '--paint': roomPaint(m).hex }"
             @click="inspect(m, $event)"
           >
             <strong>{{ two(m.seat) }}</strong>
@@ -277,7 +277,7 @@ function inspect(m: Member, event: Event) {
   width: 57%;
   height: 84%;
   object-fit: contain;
-  filter: drop-shadow(0 10px 8px #010518af);
+  filter: brightness(1.36) drop-shadow(0 10px 8px #010518af);
   z-index: -1;
   transition: transform 0.27s var(--ease);
 }
@@ -392,7 +392,7 @@ function inspect(m: Member, event: Event) {
   padding: 0.7em;
   text-align: left;
   border-bottom: 1px solid var(--line);
-  border-left: 3px solid var(--seat);
+  border-left: 3px solid var(--paint);
 }
 .net-member + .net-member {
   margin-top: 4px;
@@ -407,7 +407,7 @@ function inspect(m: Member, event: Event) {
 .net-member > strong {
   grid-row: 1/3;
   font: 900 italic 1.55em var(--display);
-  color: var(--seat);
+  color: color-mix(in srgb, var(--paint) 55%, white);
 }
 .room-nick,
 .room-nick small,

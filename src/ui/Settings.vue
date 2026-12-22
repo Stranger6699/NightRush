@@ -145,14 +145,21 @@ const volume = computed(
       { key: 'volume', name: t('主音量', 'Master volume') },
       { key: 'music', name: t('音乐音量', 'Music volume') },
       { key: 'sound', name: t('音效音量', 'Effects volume') },
+      { key: 'voice', name: t('路书语音', 'Co-driver voice') },
     ] as const
 )
+const previewBlocked = computed(() => {
+  if (s.muted) return t('取消静音后可试听。', 'Unmute to preview.')
+  if (!s.volume) return t('调高主音量后可试听。', 'Raise the master volume to preview.')
+  if (!s.voice) return t('路书语音已关闭，调高音量即可开启。', 'Raise the co-driver volume to enable calls.')
+  return ''
+})
 const assists = computed(() => [t('关闭', 'Off'), t('标准', 'Normal'), t('增强', 'Strong')])
 const cameras = computed(() => [t('跟车', 'Chase'), t('远景', 'Far'), t('引擎盖', 'Hood'), t('驾驶舱', 'Cockpit')])
 const seats = computed(() => [t('开阔', 'Wide'), t('均衡', 'Balanced'), t('沉浸', 'Close')])
 const keys: (keyof Settings)[][] = [
   ['quality', 'bloom', 'rain', 'blur', 'shake', 'minimalMotion', 'fps'],
-  ['volume', 'music', 'sound', 'muted', 'song'],
+  ['volume', 'music', 'sound', 'voice', 'muted', 'song'],
   [],
   ['camera', 'seat', 'assist', 'steering', 'stick', 'coach', 'autoGas', 'ghost'],
 ]
@@ -181,6 +188,7 @@ watch(
 )
 function chooseTab(index: number) {
   if (tab.value === index) return
+  if (tab.value === 1) game.stopVoice()
   undo.value = undefined
   tab.value = index
   game.sound('change')
@@ -322,7 +330,9 @@ function toggle(
             <span class="range-wrap">
               <input
                 v-model.number="s[v.key]"
+                data-focus-row
                 :aria-label="v.name"
+                :aria-describedby="v.key === 'voice' ? 'voice-hint' : undefined"
                 :aria-valuetext="s[v.key] + '%'"
                 v-touch-range
                 type="range"
@@ -336,6 +346,26 @@ function toggle(
               <b>{{ s[v.key] }}%</b>
             </span>
           </label>
+          <button
+            class="voice-preview"
+            data-focus-row
+            aria-labelledby="preview-label"
+            aria-describedby="voice-hint"
+            :disabled="!!previewBlocked"
+            @click="game.previewVoice()"
+          >
+            <span id="voice-hint">
+              {{
+                previewBlocked ||
+                t('提前播报弯道方向和急缓，调至 0% 关闭。', 'Hear turns ahead. Set to 0% to mute calls.')
+              }}
+            </span>
+            <span id="preview-label">
+              <VolumeX v-if="previewBlocked" />
+              <Play v-else fill="currentColor" />
+              {{ t('试听路书', 'Preview call') }}
+            </span>
+          </button>
           <h3 id="radio-label" class="eyebrow">{{ t('夜驰电台', 'NightRush Radio') }}</h3>
           <div class="song-set" role="group" aria-labelledby="radio-label">
             <button
@@ -704,6 +734,33 @@ function toggle(
 .range-wrap:focus-within b {
   color: var(--acid);
 }
+.voice-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+  width: 100%;
+  min-height: 48px;
+  padding: 0.55em 0.85em;
+  background: #202942a3;
+  color: #bac7e0;
+  font-size: var(--pref-help);
+  line-height: 1.5;
+  text-align: left;
+}
+.voice-preview:disabled {
+  opacity: 1;
+}
+#preview-label {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  font-weight: 700;
+}
+.voice-preview:enabled #preview-label {
+  color: var(--acid);
+}
 .song-set {
   display: flex;
   flex-direction: column;
@@ -771,6 +828,7 @@ function toggle(
 @media (hover: hover) {
   .tab-list button:not(.current):hover,
   .layout-choices button:hover,
+  .voice-preview:enabled:hover,
   .song-set button:not(.selected):hover {
     background: #2b3857;
     color: var(--acid);

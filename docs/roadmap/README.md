@@ -2,7 +2,9 @@
 
 简体中文 · [English](README.en.md) · [返回项目首页](../../README.md) · [V1.2 验收清单](v1.2.md)
 
-当前稳定版为 **[V1.2.6 极光山口与危险模式](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.6)**，提供 Windows x64 免安装包、Android 安装包和可选的 Windows 独立服务器。2～5 人可通过局域网或自建服务器一起比赛。
+当前稳定版为 **[V1.2.7 路书语音与联机改装同步](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.7)**，提供 Windows x64 免安装包、Android 安装包和可选的 Windows 独立服务器。2～5 人可通过局域网或自建服务器一起比赛。
+
+V1.2.7 新增普通话和英语[离线路书语音](../../src/audio/README.md)。联机时能看到好友的车库改装，车顶显示昵称和座位号。新档默认开启自动油门，触屏使用虚拟摇杆，升级保留原有设置。[联机测试记录](../MULTIPLAYER-TESTS.md)
 
 V1.2.6 新增第五条赛道「[极光山口](../../public/covers/track-4.webp)」，单圈 12 公里，开放单机和联机街头竞速。可选的「[危险模式](../../public/covers/track-4-danger.webp)」加入停电、冰面、落石和雪崩。氮气加速时能看到掠过车身的气流、随车漆变色的尾焰和路面反光。
 

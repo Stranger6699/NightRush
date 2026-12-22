@@ -33,7 +33,7 @@ const drivers = computed(() => {
     ...track.value.map(v),
     id: v.id,
     yaw: (v.yaw * 180) / Math.PI,
-    fill: v.online ? paints[v.online.paint].hex : '#ff507c',
+    fill: v.online ? paints[v.online.paintJob.paint].hex : '#ff507c',
     lap: v.online?.lap,
   }))
   if (r.ghost && r.ghostActive)

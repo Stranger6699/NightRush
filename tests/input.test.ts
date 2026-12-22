@@ -211,6 +211,21 @@ test('keyboard preferences reject reserved and corrupt bindings, reset, and surv
   })
 })
 
+test('default auto throttle yields to the brake and resumes without a manual press', () => {
+  simulate(({ controls, settings, resume, touch }) => {
+    resume()
+    const input = () => controls.read(settings)
+    assert.equal(input().gas, 1)
+    assert.equal(input().manualGas, false)
+    touch('pointerdown', 1, 1, 0, 'brake')
+    assert.equal(input().gas, 0)
+    touch('pointerup', 2)
+    assert.equal(input().gas, 1)
+    settings.autoGas = false
+    assert.equal(input().gas, 0)
+  })
+})
+
 test('RT launch uses the gamepad timestamp across render rates even with automatic gas', () => {
   for (const hz of [30, 60, 120])
     for (const press of [2780, 2799, 2800, 2970, 2990, 3000, Infinity]) {
@@ -423,6 +438,7 @@ test('keyboard and gamepad reset apply once at the same tick, with the pedal sti
 
 test('focus restoration ignores menu buttons and steering held while away until released', () => {
   simulate(({ controls, settings, actions, key, pad, button, resume }) => {
+    settings.autoGas = false
     controls.poll(10, false)
     controls.setActive(false)
     key('Escape', 20)
@@ -472,6 +488,7 @@ test('the grid preserves driving inputs from loading and isolates menu activatio
     assert.equal(clock.signal, 'normal') // early manual gas
   })
   simulate(({ controls, settings, key, button, pad, draw, resume, clock }) => {
+    settings.autoGas = false
     key('Space', 2)
     key('Enter', 3)
     button(0, 1, 4)
@@ -489,6 +506,7 @@ test('the grid preserves driving inputs from loading and isolates menu activatio
     assert.equal(controls.read(settings).gas, 0.75)
   })
   simulate(({ controls, settings, button, resume }) => {
+    settings.autoGas = false
     button(0, 1, 4)
     button(7, 0.8, 5)
     button(15, 1, 6)

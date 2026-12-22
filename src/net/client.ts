@@ -1,6 +1,6 @@
 import { shallowReactive } from 'vue'
 import { t, label, lapsText } from '../i18n'
-import { courses } from '../game/catalog'
+import { courses, type PaintJob } from '../game/catalog'
 import { nativeAvailable, openNative } from './native'
 import { openHost } from './host'
 import { discoverLan } from './discovery'
@@ -54,7 +54,12 @@ function errorMessage(code: ErrorCode) {
   }[code]
 }
 
-type Hooks = { room: () => void; frame: (frame: Frame) => void; notice: (message: string) => void }
+type Hooks = {
+  room: () => void
+  frame: (frame: Frame) => void
+  notice: (message: string) => void
+  paintJob?: (car: CarId) => PaintJob
+}
 function browserSocket(url: string, callbacks: Parameters<typeof openNative>[2]) {
   const ws = new WebSocket(url)
   ws.onopen = callbacks.open
@@ -99,6 +104,7 @@ export class OnlineClient {
   private token = ''
   private aurora?: true
   private danger?: true
+  private garage?: true
   private retryUntil = 0
   private request = 0
   private offset = 0
@@ -216,6 +222,7 @@ export class OnlineClient {
     this.socket = undefined
     this.aurora = undefined
     this.danger = undefined
+    this.garage = undefined
     this.current = this.queued = undefined
     Object.assign(this.state, { pending: false, busy: false, connected: false, draft: undefined })
   }
@@ -384,6 +391,7 @@ export class OnlineClient {
           hello = true
           this.aurora = m.aurora
           this.danger = m.danger
+          this.garage = m.garage
           s.server = m.name
           // Back-to-back probes avoid three WebView round trips on low-frame-rate devices.
           for (let sample = 0; sample < 3; sample++) ping()
@@ -441,6 +449,11 @@ export class OnlineClient {
         s.reconnecting = false
         this.retryUntil = 0
         const prev = s.room
+        // Older servers don't relay cosmetics. Still show our own garage locally.
+        if (!this.garage && this.hooks.paintJob) {
+          const me = m.room.members.find(driver => driver.playerId === m.playerId)!
+          me.paintJob = { ...this.hooks.paintJob(me.car) }
+        }
         s.room = m.room
         s.playerId = m.playerId
         if (
@@ -508,6 +521,10 @@ export class OnlineClient {
     // their greeting before advertising support on a seat request.
     if (this.aurora && (action.type === 'create' || action.type === 'join' || action.type === 'resume'))
       action = { ...action, aurora: true, danger: this.danger }
+    if ('car' in action) {
+      const paintJob = this.garage ? (this.hooks.paintJob?.(action.car) ?? action.paintJob) : undefined
+      action = { ...action, paintJob }
+    }
     this.current = action
     this.state.pending = true
     this.send({ ...action, requestId: String(++this.request) })

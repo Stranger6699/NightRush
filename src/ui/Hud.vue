@@ -6,6 +6,7 @@ import { isEnglish, label, playerName, t } from '../i18n'
 import { clamp, intText, timeText, two } from '../game/math'
 import { isHoverBike, paints } from '../game/catalog'
 import { cutTimes, lastCut } from '../game/race'
+import { seatPaint } from '../game/vehicle'
 import { bestFor } from '../game/profile'
 import { keyLabel } from '../game/keyBindings'
 import TrackMap from './TrackMap.vue'
@@ -73,6 +74,7 @@ const hud = computed(() => {
   const gap = race.duel ? Math.round(car.s - race.rivals[0].s) : 0
   return {
     frame,
+    tags: race.online ? game.driverTags : [],
     metres: car.s,
     dream: dreamReadout(race, p.settings.minimalMotion),
     signal: game.launchSignal,
@@ -111,7 +113,7 @@ const hud = computed(() => {
     ranks: ranks.slice(offset, offset + 3).map((v, i) => ({
       id: v.id,
       name: v.online ? two(v.online.seat) + ' ' + v.name : v.id === 0 ? playerName(p.name) : label(v.name),
-      color: v.online ? paints[v.online.paint].hex : undefined,
+      color: v.online ? paints[seatPaint[v.online.seat - 1]].hex : undefined,
       n: v.online?.rank ?? offset + i + 1,
       retired: v.online?.dnf,
       // Both distances must be from the same server step, even when the
@@ -149,6 +151,23 @@ function secondaryTap(e: PointerEvent) {
     }"
     @contextmenu.prevent
   >
+    <div v-if="race.online" class="driver-tags">
+      <div
+        v-for="tag in hud.tags"
+        :key="tag.playerId"
+        v-show="tag.opacity > 0"
+        class="driver-tag"
+        :data-player-id="tag.playerId"
+        :style="{
+          transform: 'translate(' + tag.x + 'px,' + tag.y + 'px) translate(-50%, -50%)',
+          opacity: tag.opacity,
+          borderColor: paints[seatPaint[tag.seat - 1]].hex,
+        }"
+      >
+        <b>{{ two(tag.seat) }}</b>
+        <bdi>{{ tag.name }}</bdi>
+      </div>
+    </div>
     <section class="hud-rank">
       <div v-if="field" class="counters">
         <div>
@@ -428,6 +447,39 @@ function secondaryTap(e: PointerEvent) {
 }
 .hud button:not(:disabled):active {
   scale: 1;
+}
+.driver-tags {
+  position: absolute;
+  inset: 0;
+  /* Fade the group once so overlapping tags still let the road show through. */
+  opacity: 0.68;
+}
+.driver-tag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.42em;
+  max-width: clamp(96px, 20vw, 168px);
+  height: 1.65em;
+  padding: 0 0.78em 0 0.45em;
+  border-left: 3px solid;
+  background: linear-gradient(105deg, #05091970, #101b3640);
+  text-shadow: 0 1px 3px #020616;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 0.34em) 100%, 0 100%);
+  font-size: clamp(12px, 1.9vh, 16px);
+  font-weight: 740;
+  white-space: nowrap;
+}
+.driver-tag b {
+  font: 900 italic 1em var(--display);
+  color: #cee0f8;
+}
+.driver-tag bdi {
+  max-width: 6em;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .hud-rank,
 .hud-tr,

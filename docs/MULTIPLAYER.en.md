@@ -2,13 +2,15 @@
 
 [简体中文](MULTIPLAYER.md) · English · [Home](../README.en.md)
 
-Race with **2–5 drivers** in **Circuit** on five tracks (1–3 laps) or **Dream Race** on the original four (3 laps). The current version offers nine vehicles (R7, VX, GT, RS, S9, LM, SP, XR and H1). Friends can pick the same one. Your seat determines your multiplayer paint scheme. Your garage keeps your solo customizations. There are no AI drivers, collisions between vehicles or slipstream boosts. Watch out for guardrails on every track and gaps in Dream Race.
+Race with **2–5 drivers** in **Circuit** on five tracks (1–3 laps) or **Dream Race** on the original four (3 laps). The current version offers nine vehicles (R7, VX, GT, RS, S9, LM, SP, XR and H1). Each vehicle uses the paint, underglow, rims and decals saved in your solo garage. Friends can choose the same model and color. There are no AI drivers, collisions between vehicles or slipstream boosts. Watch out for guardrails on every track and gaps in Dream Race.
+
+**New in V1.2.7.** Friends can see your garage paint, underglow, rims and decals. A name and seat number above each nearby rival help you tell identical cars apart. To share customizations, both drivers and the LAN host or standalone server need V1.2.7.
 
 **New in V1.2.6.** Aurora Pass adds a 12.00 km lap to Circuit. The track is available when the server and every driver in the room support it.
 
 The host can enable **Danger Mode** on Aurora Pass in the race settings. Everyone must ready up again after a change. The room shares the same electrical faults, ice, rockfalls and avalanche timing. Each driver can enable **Reduce motion** without changing traction or collisions. The switch stays locked if the server or any driver only supports regular Aurora Pass. To invite a driver on such a build, switch off Danger Mode and apply the settings first.
 
-**Choosing a server.** Temporary LAN rooms hosted in the installed game require matching multiplayer rules. V1.2.4, V1.2.5 and V1.2.6 use `1.2.4-online.1`, the only rules ID the original V1.2.4 server accepts. For Aurora Pass, use V1.2.6 for the host, all drivers and any standalone server. Switch to an original track before inviting a V1.2.4 or V1.2.5 driver. If friends use different rules, run the V1.2.6 standalone server on your LAN or in the cloud. Each room offers only vehicles supported by every driver in it.
+**Choosing a server.** Temporary LAN rooms require matching rules. Releases V1.2.4 through V1.2.7 share `1.2.4-online.1`. Aurora Pass requires V1.2.6 or later for every driver and the server. Switch to an original track before inviting a V1.2.4 or V1.2.5 driver. For friends on earlier test builds, use the V1.2.7 standalone server and choose vehicles everyone supports.
 
 ## Play on the same network
 
@@ -31,23 +33,24 @@ Use room codes only on a trusted LAN. The game checks the room code and a random
 
 ## Start and finish a race
 
-1. **Select car** lets you inspect one 3D model at a time in your seat colors. Use the left and right arrows or **Previous** and **Next**. Drag to rotate, expand the preview, or press C to turn and R to reset. Compare performance, then select **Use car**. Browsing and cancelling preserve your ready status. Confirming a change clears only yours.
+1. **Select car** lets you inspect one 3D model at a time with its garage customizations. Use the left and right arrows or **Previous** and **Next**. Drag to rotate, expand the preview, or press C to turn and R to reset. Compare performance, then select **Use car**. Browsing and cancelling preserve your ready status. Confirming a change clears only yours.
 2. Under **Race settings**, the host can preview the route, distance and difficulty or load a suggestion from the group. **Apply settings** publishes the selection. A change clears everyone's ready status. Other drivers can use **My suggestion → Send to host** and can change or withdraw their suggestion even after selecting **Ready**.
 3. With at least two drivers and everyone ready, the host selects **Start race**. The loading screen shows the track, mode, laps, progress and number of drivers loaded. The race uses each driver's confirmed car.
 
+- **Driver names** appear above nearby opponents’ cars alongside their seat numbers. Your own name stays in the rankings and is hidden above your car.
 - **During the race**, press Esc or Back to open your local menu. The clock keeps running. After a dropped connection, the game tries to reconnect automatically and holds your seat for 15 seconds. Leaving voluntarily releases it immediately. Leaving before the finish counts as a DNF.
 - **On a standalone server**, if the host leaves, the driver who has been in the room longest and is still online takes over. Restarting the server closes every room.
 - **At the finish**, you see your position, total time and best lap first. Select **View standings** for live or final results. On a small screen, select **Lap times** for individual splits. Other drivers have up to 90 seconds after the winner crosses the line. The four original tracks have a 10-minute race limit. On Aurora Pass, the limit is 10 minutes for one lap, 20 minutes for two laps and 30 minutes for three laps. When the race ends, the host can choose **Return to room** immediately. Everyone returns automatically after 30 seconds. **Last race** keeps the latest final standings available until you leave the room.
 
 ## Privacy and progress
 
-The game connects when you test a connection, create or join a room, or reconnect. It stores manually selected addresses and confirmed fingerprints on this device under `nightrush.servers.v1`. Other drivers see your seat, name, vehicle, latency, ready status and results. Only you and the host see your suggestion. The operator can see IP addresses and race data, so choose a server you trust.
+The game connects when you test a connection, create or join a room, or reconnect. It stores manually selected addresses and confirmed fingerprints on this device under `nightrush.servers.v1`. Other drivers see your seat, name, selected vehicle and its customizations, latency, ready status and results. Only you and the host see your suggestion. The operator can see IP addresses and race data, so choose a server you trust.
 
 Multiplayer results stay in memory. They award no solo rewards and leave your garage, personal records, ghosts and season progress unchanged.
 
 ## Run the Windows LAN server
 
-Use the [optional Windows x64 server ZIP](https://github.com/Stranger6699/NightRush/releases/download/v1.2.6/NightRush-Server-win32-x64.zip) to include browser players or keep the room open when the host leaves. The launcher uses Chinese labels.
+Use the [optional Windows x64 server ZIP](https://github.com/Stranger6699/NightRush/releases/download/v1.2.7/NightRush-Server-win32-x64.zip) to include browser players or keep the room open when the host leaves. The launcher uses Chinese labels.
 
 1. Extract the entire ZIP into a writable folder and run `NightRush-Server.exe`.
 2. Choose the network adapter your friends can reach. The default race port is TCP 8787. If it is busy, pick a free port. Allow access only on trusted private networks.
@@ -98,13 +101,15 @@ location = /ws {
 
 ## Protocol and verification
 
-The V1.2.6 standalone server accepts three rules versions on one port. All use protocol **1**. The game sends its rules ID when connecting. The two IDs starting with `1.2.2-online` come from early multiplayer test builds. The stable V1.2.2 release supports solo play only.
+The V1.2.7 standalone server accepts three rules versions on one port. All use protocol **1**. The game sends its rules ID when connecting. The two IDs starting with `1.2.2-online` come from early multiplayer test builds. The stable V1.2.2 release supports solo play only.
 
 | Rules ID | Supported vehicles |
 | --- | --- |
 | `1.2.2-online.1` | R7, VX and GT |
 | `1.2.2-online.2` | The first three plus RS, S9 and LM |
 | `1.2.4-online.1` | All six above plus SP, XR and H1 |
+
+**Older servers.** Your garage customizations still appear on your own car. When the server or another driver cannot share a paint job, you see that driver’s car in its stock finish.
 
 Each room has its own selection. Everyone in a room must use vehicles that every seated driver supports. If your selected car prevents you from joining, the current client offers a compatible car for your approval. If someone already in the room has an incompatible car, ask them to switch before you try again. R7, VX and GT work across all three versions. A reserved seat keeps its restrictions during a disconnect. Reconnect with the same rules version. The server rejects unverified versions at the handshake.
 

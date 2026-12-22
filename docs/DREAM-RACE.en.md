@@ -1,10 +1,12 @@
-# NightRush V1.2.6 · Dream Race · Before You Wake
+# NightRush V1.2.7 · Dream Race · Before You Wake
 
 [简体中文](DREAM-RACE.md) · English · [NightRush](../README.en.md) · [Original design in Chinese](roadmap/concepts/06-dream-race.md) · [Roadmap](roadmap/README.en.md)
 
 **Solo.** Choose a car on the main menu, then open **Race → Dream Race**. Pick a track and difficulty and select **Start Race**. Your car uses its garage paint.
 
-**[Multiplayer](MULTIPLAYER.en.md).** Once 2–5 drivers are in a room, the host selects Dream Race and a track. If everyone uses V1.2.6, all nine vehicles are available. If drivers use different multiplayer rules, connect to the same V1.2.6 standalone server and choose vehicles supported by everyone in the room. There are no AI drivers, collisions between vehicles or slipstream charging. Opening the menu leaves the clock running. The sections below on AI rivals, results posters, replays and retries apply to solo races.
+**[Multiplayer](MULTIPLAYER.en.md).** Once 2–5 drivers are in a room, the host selects Dream Race and a track. Stable releases V1.2.4 through V1.2.7 can share a room with all nine vehicles. If drivers use different rules, connect to the same V1.2.7 standalone server and choose vehicles supported by everyone in the room. To see each other’s garage customizations, update both games and the LAN host or standalone server to V1.2.7.
+
+Multiplayer has no AI drivers, collisions between vehicles or slipstream charging. Opening the menu leaves the clock running. The sections below on AI rivals, results posters, replays and retries apply to solo races.
 
 Both modes run for three laps on all four tracks. Learn the route on lap one, ride the wall on lap two and tackle an inverted section and two gaps on lap three.
 
@@ -21,6 +23,8 @@ Everyone merges right before the first gap on lap three. Leave room early so a r
 ![The automatic replay camera keeps the skyline level as the car rides the wall on lap two.](screens/dream-replay-wall-en.jpg)
 
 ## Listen for the third chime
+
+**Co-driver voice.** Alongside the chimes, the co-driver calls out wall rides, inverted sections and gaps in English or Mandarin. Move to the right when you hear “Gap, keep right!” At “Gap, use either side!” choose one side and stay there until the road rejoins. Adjust **Co-driver voice** separately under **Settings → Audio**.
 
 **Lap 1 · Reality** — Look for the boost pad on the left under the blue 06 sign. You'll hear three chimes as you approach. Drive over the pad to refill nitro.
 
@@ -86,7 +90,7 @@ Use Node.js 22.14 or later in the repository root. Run `npm ci` on a fresh check
 
 Run `npm run smoke:dream -- --docs` and `npm run smoke:dream -- --docs --en` to refresh the Neon Central screenshots in both languages. The browser checks use a dedicated test page and a fixed simulation clock. The test driver stays out of the release builds.
 
-Dream Race shares each track's cover and thumbnail with the other modes. Switching cars keeps the same cover. Solo races use your garage paint. Multiplayer assigns a livery to each seat in the room. Run `node scripts/covers.mjs` for the four track covers or add `--dream-guide` for final-lap landmarks. The script writes previews to `.qa/covers/`.
+Dream Race shares each track's cover and thumbnail with the other modes. Switching cars keeps the same cover. Solo and multiplayer races use each vehicle’s saved garage paint. Run `node scripts/covers.mjs` for the four track covers or add `--dream-guide` for final-lap landmarks. The script writes previews to `.qa/covers/`.
 
 ## V1.2.4 simulations with all nine vehicles
 

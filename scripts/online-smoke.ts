@@ -3,8 +3,9 @@ import { once } from 'node:events'
 import { chromium, type Page } from 'playwright-core'
 import { WebSocket } from 'ws'
 import { startServer } from '../server/host'
+import { paints } from '../src/game/catalog'
 import { defaultProfile, profileKey } from '../src/game/profile'
-import { carIds, RULES } from '../src/net/protocol'
+import { carIds, parseServer, RULES, type Member } from '../src/net/protocol'
 
 const danger = process.argv.includes('--danger')
 const aurora = danger || process.argv.includes('--aurora')
@@ -19,6 +20,12 @@ let connections = 0
 const click = (p: Page, name: string) => p.getByRole('button', { name, exact: true }).click()
 const profile = (p: Page) => p.evaluate(k => localStorage.getItem(k), profileKey)
 const pages: Page[] = []
+const grids = new Map<Page, Member[]>()
+// Same body color, different trim. Neither car is the initial R7.
+const jobs = {
+  XR: { paint: 8, glow: 4, wheels: 3, decals: 0 },
+  H1: { paint: 8, glow: 1, wheels: 0, decals: 2 },
+}
 const capture = (p: Page, label: string) =>
   process.argv.includes('--capture')
     ? p.screenshot({ path: '.qa/online/' + label + '.png', animations: 'disabled' })
@@ -93,9 +100,18 @@ async function driver(name: string, english = false) {
     if (m.type() === 'error' || m.text().includes('THREE.WebGLProgram'))
       errors.push(m.text() + ' ' + m.location().url)
   })
-  page.on('websocket', () => connections++)
+  page.on('websocket', socket => {
+    connections++
+    socket.on('framereceived', ({ payload }) => {
+      if (grids.has(page)) return
+      const message = parseServer(payload.toString())
+      if (message?.type === 'room' && message.room.phase === 'loading') grids.set(page, message.room.members)
+    })
+  })
   const save = defaultProfile(!danger || english)
   save.name = name
+  const car = english ? 'H1' : 'XR'
+  Object.assign(save.garage[carIds.indexOf(car)], jobs[car])
   Object.assign(save.settings, { assist: 2, autoGas: true, quality: 'low', fps: true })
   await page.addInitScript(({ key, data }) => localStorage.setItem(key, data), {
     key: profileKey,
@@ -169,6 +185,7 @@ try {
   await capture(host, 'car-full')
   await host.keyboard.press('Escape')
   await host.locator('.car-preview canvas').waitFor()
+  assert.equal((await host.locator('.car-livery strong').textContent())?.trim(), paints[jobs.XR.paint].name)
   await checkFit(host)
   await capture(host, 'car')
   await click(host, '使用此车')
@@ -179,6 +196,7 @@ try {
   await guest.getByRole('button', { name: 'Select car' }).tap()
   await guest.getByRole('button', { name: 'Previous car' }).tap()
   await guest.locator('.car-profile h2').filter({ hasText: 'H1' }).waitFor()
+  assert.equal((await guest.locator('.car-livery strong').textContent())?.trim(), 'Midnight Violet')
   await checkFit(guest)
   await capture(guest, 'car-mobile')
   await guest.getByRole('button', { name: 'Use car' }).tap()
@@ -311,6 +329,19 @@ try {
     const size = await p.locator('canvas').evaluate(el => [el.clientWidth, el.clientHeight])
     assert.deepEqual(size, [1024, 620])
     assert.equal(await p.locator('.hud.storm').count(), Number(danger))
+    const grid = grids.get(p)
+    assert.ok(grid)
+    assert.deepEqual(Object.fromEntries(grid.map(m => [m.car, m.paintJob])), jobs)
+    const self = p === host ? 'Lin' : 'Alo'
+    const rival = grid.find(m => m.name !== self)
+    assert.ok(rival?.paintJob)
+    assert.equal(await p.locator('.hud .track-map circle').getAttribute('fill'), paints[rival.paintJob.paint].hex)
+    // The cars overlap on the grid, so a correctly mounted tag can still be hidden.
+    const tag = p.locator('.driver-tag')
+    assert.equal(await tag.getAttribute('data-player-id'), rival.playerId)
+    assert.ok((await tag.textContent())?.includes(rival.name))
+    const rankings = await p.locator('.rankings').textContent()
+    assert.ok(rankings?.includes(rival.name) && rankings.includes(self))
   }
   await Promise.all(
     pages.map(p =>
@@ -324,8 +355,18 @@ try {
   await guest.getByRole('alertdialog').waitFor()
   await guest.keyboard.press('Escape')
   await click(guest, 'Resume')
+  const chasing = await Promise.any(
+    pages.map(async p => {
+      await p.waitForFunction(() => {
+        const tag = document.querySelector('.driver-tag')
+        return tag && Number(getComputedStyle(tag).opacity) > 0.85 && tag.getBoundingClientRect().width > 0
+      })
+      return p
+    })
+  )
+  await capture(chasing, 'rival-name')
   console.log(
-    'PASS server switching, invite code, single-car previews, mixed inputs, settings, ready reset, synchronized start and local menu'
+    'PASS server switching, invite code, garage previews, mixed inputs, settings, ready reset, synchronized paint, rival names and local menu'
   )
   const finish = pages.map(async p => {
     await p.locator('.online-finish').waitFor({ timeout: aurora ? 360000 : 195000 })
@@ -336,6 +377,7 @@ try {
   await capture(first, 'first-finish')
   await Promise.all(finish)
   for (const p of pages) {
+    assert.equal(await p.locator('.driver-tag').count(), 0)
     assert.equal(await p.locator('.net-standing').count(), 0)
     assert.match(await p.locator('.finish-card h1').innerText(), /P[12]/)
     assert.match(await p.locator('.finish-seat').innerText(), p === host ? /XR/ : /H1/)

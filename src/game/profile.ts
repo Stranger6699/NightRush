@@ -27,6 +27,7 @@ export type Settings = {
   volume: number
   music: number
   sound: number
+  voice: number
   muted: boolean
   camera: number
   seat: number
@@ -99,6 +100,7 @@ export function defaultSettings(reduced = false): Settings {
     volume: 68,
     music: 43,
     sound: 74,
+    voice: 85,
     muted: false,
     camera: 0,
     seat: 1,
@@ -109,11 +111,11 @@ export function defaultSettings(reduced = false): Settings {
     fps: false,
     ghost: true,
     assist: 1,
-    touchSteering: 'arrows',
+    touchSteering: 'stick',
     steering: 100,
     stick: 100,
     coach: true,
-    autoGas: false,
+    autoGas: true,
     minimalMotion: reduced,
     song: 0,
   }
@@ -170,7 +172,7 @@ export function loadProfile(reduced = false, storage?: LocalData) {
   const s = p.settings
   const cfg = data.settings ?? {}
   if (['auto', 'low', 'medium', 'high', 'ultra'].includes(cfg.quality)) s.quality = cfg.quality
-  if (cfg.touchSteering === 'stick' || cfg.touchSteering === 'swipe') s.touchSteering = cfg.touchSteering
+  if (['arrows', 'stick', 'swipe'].includes(cfg.touchSteering)) s.touchSteering = cfg.touchSteering
   for (const k of [
     'muted',
     'shake',
@@ -185,7 +187,7 @@ export function loadProfile(reduced = false, storage?: LocalData) {
   ] as const) {
     if (typeof cfg[k] === 'boolean') s[k] = cfg[k]
   }
-  for (const k of ['volume', 'music', 'sound'] as const) s[k] = numberIn(cfg[k], 0, 100, s[k])
+  for (const k of ['volume', 'music', 'sound', 'voice'] as const) s[k] = numberIn(cfg[k], 0, 100, s[k])
   s.camera = numberIn(cfg.camera, 0, 3, 0)
   for (const k of ['assist', 'song', 'seat'] as const) s[k] = numberIn(cfg[k], 0, 2, s[k])
   s.steering = numberIn(cfg.steering, 60, 140, s.steering)

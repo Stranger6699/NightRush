@@ -1,5 +1,5 @@
 import { computed, inject, type InjectionKey, nextTick, reactive, ref, shallowRef, watch } from 'vue'
-import { label, setLanguage, t, type Language } from './i18n'
+import { isEnglish, label, setLanguage, t, type Language } from './i18n'
 import { GameAudio } from './audio'
 import { isAndroidApp, saveAndroidPhoto } from './android'
 import {
@@ -143,6 +143,7 @@ export class Session {
     room: () => this.syncRoom(),
     frame: frame => this.onlineDrive?.receive(frame),
     notice: message => this.toast(message, 3500),
+    paintJob: car => this.profile.garage[carIds.indexOf(car)],
   })
   private audio = new GameAudio()
   private controls!: Controls
@@ -266,7 +267,7 @@ export class Session {
       stopCar()
       stopProfile()
     }
-    this.audio.configure(this.profile.settings)
+    this.audio.configure(this.profile.settings, isEnglish.value ? 'en' : 'zh')
     try {
       await this.loading(0.12, t('载入车库', 'Loading garage'))
       await Promise.all([
@@ -320,7 +321,15 @@ export class Session {
   sound(kind: 'move' | 'select' | 'back' | 'change' | 'start' = 'move') {
     this.audio.ui(kind)
   }
+  async previewVoice() {
+    if ((await this.audio.previewVoice()) === false)
+      this.toast(t('路书语音暂时无法播放', 'Co-driver audio is unavailable.'))
+  }
+  stopVoice() {
+    this.audio.stopVoice()
+  }
   changeLanguage(language: Language) {
+    this.audio.configure(this.profile.settings, language)
     this.sound('change')
     // A still-active race notice could otherwise reappear in the old language on resume.
     this.state.messages = {}
@@ -428,6 +437,7 @@ export class Session {
   }
 
   private open(screen: Screen, effect = true) {
+    if (screen !== this.state.screen) this.stopVoice()
     if (this.state.screen === 'playing' && screen !== 'playing' && !this.race.value?.result) this.clock?.pause()
     if (screen === 'home' || screen === 'loading') this.recordOrigin = undefined
     this.state.screen = screen
@@ -566,6 +576,9 @@ export class Session {
       s.room?.phase === 'results' ||
       !!s.room?.standings?.some(row => row.playerId === s.playerId && (row.total > 0 || row.dnf))
     )
+  }
+  get driverTags() {
+    return this.renderer?.driverTags ?? []
   }
 
   private syncRoom() {
@@ -860,10 +873,15 @@ export class Session {
     this.renderer?.frameGarage(area)
     this.dirty = true
   }
-  previewRoomCar(car: CarId, seat: number, entering: boolean) {
+  roomCarCover(car: CarId) {
+    const model = carIds.indexOf(car)
+    return this.renderer?.roomCarCover(model, this.profile.garage[model], this.profile)
+  }
+  previewRoomCar(car: CarId, entering: boolean) {
     if (this.state.screen !== 'online' || this.onlineDrive || !this.previewTarget.value) return
     this.renderer?.resize(this.profile.settings)
-    this.renderer?.showRoomCar(carIds.indexOf(car), seat, entering)
+    const model = carIds.indexOf(car)
+    this.renderer?.showRoomCar(model, this.profile.garage[model], entering)
     this.dirty = true
   }
   endRoomPreview() {
@@ -1140,7 +1158,13 @@ export class Session {
             : this.race.value
               ? 'paused'
               : 'menu'
-        this.audio.update(screen === 'replay' ? this.tape!.view : this.race.value, phase, dt, this.state.countdown)
+        this.audio.update(
+          screen === 'replay' ? this.tape!.view : this.race.value,
+          phase,
+          dt,
+          this.state.countdown,
+          screen === 'playing'
+        )
         if (this.state.audioReady !== this.audio.ready) this.state.audioReady = this.audio.ready
         const delta = this.currentTime - this.frameTime
         const interval =

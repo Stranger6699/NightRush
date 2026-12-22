@@ -2,6 +2,14 @@
 
 [简体中文](ART.md) · English · [Back to NightRush](../README.en.md)
 
+## V1.2.7 · Garage sync and driver names
+
+The Cinder XR and Pulse H1 below share the Midnight Violet finish. The number and name above the H1 identify the driver as **02 Alo**. The minimap uses the car’s paint color, while the standings use seat colors.
+
+![Lin following Alo on Neon Central](screens/driver-tag.png)
+
+[Co-driver volume and preview in Settings](screens/co-driver-en.png)
+
 ## V1.2.6 · Aurora Pass and Danger Mode
 
 These in-game frames show the elevation profile in Race Setup and the warning during a nitro boost. Run `npm run smoke:storm -- --shots --en` to capture the English sequence under `.qa/storm/en/`.
@@ -10,13 +18,13 @@ These in-game frames show the elevation profile in Race Setup and the warning du
 | --- | --- |
 | ![Elevation and Danger Mode switch](screens/aurora-setup-en.png) | ![Airflow and exhaust over an icy road](screens/aurora-ice-en.png) |
 
-## V1.2.5 · Private room vehicles
+## Private room vehicles
 
-The **My car** thumbnail matches the vehicle and the paint assigned to your seat. Open **Select car** to rotate the live model and compare it with your current ride.
+The game renders the **My car** thumbnail with your selected vehicle and its garage customizations. Open **Select car** to rotate the live model and compare it with your current ride.
 
-![The second seat's Electric Yellow Pulse H1 in the private room car selector](screens/room-car-en.png)
+![A Midnight Violet Pulse H1 in the private room car selector](screens/room-car-en.png)
 
-Run `node scripts/room-cars.mjs` from the repository root to preview nine vehicles in five seat colors each under `.qa/room-cars/covers/`. Check the edges and paint colors, then run `node scripts/room-cars.mjs --write` to refresh the 45 transparent 640 × 320 WebP files in `public/covers/`. Each filename includes the vehicle code and seat number, as in `car-H1-2.webp`.
+Run `node scripts/room-cars.mjs` from the repository root to compare stock and customized thumbnails for all nine vehicles in `.qa/room-cars/covers/`, such as `car-H1-stock.webp` and `car-H1-custom.webp`. The script checks for clipped edges and verifies that the solo showroom returns after previewing a car.
 
 ## V1.2.4 · Six new vehicles
 
@@ -34,7 +42,7 @@ Run `node scripts/open-air.mjs` to compare garage, track and cockpit views in `.
 
 ## Track covers and Dream Race
 
-Aurora Pass has separate covers for clear weather and Danger Mode. Each original track shares one cover across modes. Changing cars leaves the cover in place. Solo races use your garage paint. Multiplayer assigns a livery to each seat in the room. The [four-track guide](DREAM-RACE.en.md) shows wall rides, inverted sections and final-lap gaps.
+Aurora Pass has separate covers for clear weather and Danger Mode. Each original track shares one cover across modes. Changing cars leaves the cover in place. Solo and multiplayer races use each vehicle’s saved garage paint. The [four-track guide](DREAM-RACE.en.md) shows wall rides, inverted sections and final-lap gaps.
 
 | Command | Previews in `.qa/covers/` | Destination |
 | --- | --- | --- |

@@ -4,7 +4,6 @@ import { dreamMetres, dreamRoll } from '../game/dream'
 import { type PaintJob } from '../game/catalog'
 import { drivingCamera, type Profile, type Settings } from '../game/profile'
 import type { Race } from '../game/race'
-import { seatPaint } from '../game/vehicle'
 import { City } from './architecture'
 import type { AuroraStorm } from './auroraStorm'
 import { disposeModels } from './body'
@@ -13,6 +12,7 @@ import { garageCamera, orbitElevation, showroomFov, type GarageArea } from './ga
 import { bonnetMounts, cabinMounts } from './carProfile'
 import { Circuit } from './circuit'
 import { fallProgress, rollDrivingCamera } from './dreamFrame'
+import { projectDriverTags } from './driverTags'
 import { Cockpit } from './cockpit'
 import { EffectsSystem } from './effects'
 import { cockpitSeats, cockpitZoom, shoulderCheck } from './interior'
@@ -20,7 +20,7 @@ import { RearMirrors } from './mirrors'
 import { Pipeline } from './pipeline'
 import { aboveTraffic, positionReplayCamera } from './replayCamera'
 import { Road } from './road'
-import { RoomStage } from './roomStage'
+import { RoomStage, roomCarCover } from './roomStage'
 import { buildShowroom } from './showroom'
 import { clearDecals, loadBillboards } from './textures'
 import { travelVector } from './vehicleAir'
@@ -38,11 +38,11 @@ export type Orbit = { azimuth: number; elevation: number; zoom: number }
 export const orbitDefaults = (): Orbit => ({ azimuth: -0.745, elevation: orbitElevation, zoom: 1 })
 
 const rivalFinishes: PaintJob[] = [
-  { paint: seatPaint[0], glow: 3, decals: 1, wheels: 1 },
-  { paint: seatPaint[1], glow: 4, decals: 2, wheels: 3 },
-  { paint: seatPaint[2], glow: 2, decals: 2, wheels: 1 },
-  { paint: seatPaint[3], glow: 1, decals: 0, wheels: 2 },
-  { paint: seatPaint[4], glow: 3, decals: 1, wheels: 3 },
+  { paint: 2, glow: 3, decals: 1, wheels: 1 },
+  { paint: 1, glow: 4, decals: 2, wheels: 3 },
+  { paint: 4, glow: 2, decals: 2, wheels: 1 },
+  { paint: 6, glow: 1, decals: 0, wheels: 2 },
+  { paint: 5, glow: 3, decals: 1, wheels: 3 },
 ]
 const lensAxis = new Vector3(0, 0, 1)
 
@@ -71,6 +71,7 @@ export class GameRenderer {
   private garageBlend = 0
   private garageView?: ReturnType<typeof garageCamera>
   private roomStage?: RoomStage
+  private roomCover?: { key: string; url: string }
   private rotation = orbitDefaults()
   private orbit = orbitDefaults()
   private lens = 0
@@ -169,11 +170,29 @@ export class GameRenderer {
     this.road.update(this.cars)
   }
 
+  roomCarCover(model: number, job: PaintJob, profile: Profile) {
+    const key = [model, job.paint, job.glow, job.wheels, job.decals].join()
+    if (this.roomCover?.key === key) return this.roomCover.url
+    if (this.race) return
+    this.setStudioCar(model, job)
+    const car = this.cars[0]
+    const yaw = car.root.rotation.y
+    try {
+      car.root.rotation.y = 0
+      const url = roomCarCover(this.output.renderer, car)
+      this.roomCover = { key, url }
+      return url
+    } finally {
+      car.root.rotation.y = yaw
+      this.showCar(profile)
+    }
+  }
+
   // Share the gameplay car and renderer, with the paint used on race day.
-  showRoomCar(model: number, seat: number, entering: boolean) {
+  showRoomCar(model: number, job: PaintJob, entering: boolean) {
     if (this.race) return
     this.roomStage ??= new RoomStage(this.world)
-    this.setStudioCar(model, rivalFinishes[seat - 1])
+    this.setStudioCar(model, job)
     this.roomStage.fit(this.cars[0])
     if (entering) {
       this.resetOrbit('front')
@@ -242,7 +261,7 @@ export class GameRenderer {
     this.race = race
     this.cameraReady = false
     for (const [i, d] of race.all.entries()) {
-      const finish = d.online ? rivalFinishes[d.online.seat - 1] : i === 0 ? job : rivalFinishes[d.id - 1]
+      const finish = i === 0 ? job : (d.online?.paintJob ?? rivalFinishes[d.id - 1])
       const role = i === 0 ? 'player' : race.dream ? 'dreamRival' : undefined
       this.cars.push(new CarModel(this.world, d.model, finish, role))
     }
@@ -255,6 +274,9 @@ export class GameRenderer {
 
   impact(k: number) {
     this.effects.impact(k)
+  }
+  get driverTags() {
+    return this.race?.online ? projectDriverTags(this.race, this.cars, this.camera, this.width, this.height) : []
   }
   resetCamera() {
     this.cameraReady = false

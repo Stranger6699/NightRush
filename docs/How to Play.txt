@@ -1,6 +1,15 @@
 NIGHTRUSH
-V1.2.6  ·  Aurora Pass and Danger Mode  ·  Windows x64 stable release
+V1.2.7  ·  Windows x64 stable release
 中文版见「游玩说明.txt」。
+
+Offline co-driver
+  Turn calls follow the interface language, English or Mandarin. “One fifty,
+  sharp left” means 150 meters from the start of the call. Listen for ways
+  around ice, rocks and avalanches in Danger Mode, and for wall rides,
+  inverted sections and gaps in Dream Race.
+  Open Settings > Audio > Preview call. Co-driver voice defaults to 85%.
+  Set it to 0% to keep the regular alert tones without speech. Calls stop
+  during replays and in Photo Mode.
 
 Aurora Pass (12.00 km per lap)
   Choose Race > Circuit > 05 Aurora Pass. Learn the descent after the
@@ -14,8 +23,8 @@ Aurora Pass (12.00 km per lap)
 
 Friends multiplayer (2–5 drivers)
   Temporary LAN rooms require matching multiplayer rules. V1.2.4 through
-  V1.2.6 use the same rules. If friends use different rules, connect to the same
-  V1.2.6 standalone server and choose cars everyone supports. R7, VX and GT
+  V1.2.7 use the same rules. If friends use different rules, connect to the same
+  V1.2.7 standalone server and choose cars everyone supports. R7, VX and GT
   work across all three sets of rules.
   On Windows or Android, join the same trusted network and open Multiplayer
   → LAN. One player selects Create room. Friends enter the six-digit code
@@ -24,17 +33,20 @@ Friends multiplayer (2–5 drivers)
   You can also copy an invite and choose Connect manually.
   Remote players choose Online and share a reachable WSS server. Solo play
   works offline. Circuit offers five tracks (1–3 laps). Dream Race uses
-  the original four (3 laps). Aurora Pass requires support from the server
-  and every driver. The host can enable Danger Mode under Race settings.
-  Choose an original track before inviting someone on an older version.
-  In Select car, use the arrows and drag to inspect a
-  vehicle. Switching cars clears only your ready status. The host can preview
+  the original four (3 laps). Aurora Pass requires V1.2.6 or later for the
+  server and every driver. The host can enable Danger Mode under Race settings.
+  Choose an original track before inviting a V1.2.4 or V1.2.5 driver.
+  In Select car, use the arrows to switch cars and drag to rotate the model.
+  To see each other’s garage customizations, update both games and the
+  LAN host or standalone server to V1.2.7. You can use the same car and
+  color. Names and seat numbers appear above nearby opponents’ cars.
+  Switching cars clears only your ready status. The host can preview
   tracks and suggestions. Applying new settings clears every ready status.
   When everyone is ready, the host starts the race. Choose View standings
   after finishing or Last race in the room. Multiplayer has no AI drivers, contact
   between vehicles or slipstream charging. The clock keeps running in
   menus and in the background. Results stay out of your solo profile.
-  https://github.com/Stranger6699/NightRush/blob/v1.2.6/docs/MULTIPLAYER.en.md
+  https://github.com/Stranger6699/NightRush/blob/v1.2.7/docs/MULTIPLAYER.en.md
 
 Getting started
   Extract the entire ZIP. Open NightRush-win32-x64 and run NightRush.exe.
@@ -49,8 +61,10 @@ Getting started
   Press Space on the main menu for a Quick Race, or H for How to Play.
   Left and Right change cars. Up and Down move through the menu.
   For your first race, try Race > Neon Central > Circuit with a Hayate R7
-  over two laps. Try Strong steering assist and Auto throttle under
-  Settings > Driving while learning the turns.
+  over two laps. New profiles start with Auto throttle on. Braking takes
+  priority. Upgrading keeps your saved throttle and steering settings.
+  In Settings > Driving, you can turn off Auto throttle or choose Strong
+  steering assist while learning the turns.
 
 Choosing a car
   All nine vehicles are available immediately. The garage saves paint,
@@ -96,7 +110,7 @@ Solo events
 
 Custom controls
   Open Settings > Controls from the main menu or while paused.
-  Under Touch steering, choose Arrows (default), Virtual stick or Swipe.
+  Touch steering defaults to Virtual stick. You can pick Arrows or Swipe.
   The stick has a fixed center. Swipe centers on your first touch on the
   swipe pad or a clear spot on the left half of the screen. With either
   mode, move farther from center to turn more sharply and lift to recenter.
@@ -152,7 +166,7 @@ Solo replays and photos
 Local data
   Look for photos in Pictures\NightRush.
   Close the old version, extract the ZIP into a fresh folder and run the
-  game under the same Windows account. V1.2.6 uses the same saves as earlier
+  game under the same Windows account. V1.2.7 uses the same saves as earlier
   stable V1.2 releases in %LOCALAPPDATA%\com.nightrush.game. Upgrading from V1.1
   keeps your garage, season and settings. Find V1.1 results under Driver
   Profile > Archive. V1.1 records and ghosts stay separate from new ones.

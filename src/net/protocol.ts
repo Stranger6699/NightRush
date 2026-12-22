@@ -1,4 +1,4 @@
-import { cars, courses, coursesFor } from '../game/catalog'
+import { cars, courses, coursesFor, glows, paints, type PaintJob } from '../game/catalog'
 import type { Input } from '../game/vehicle'
 import { type Pose, type SimulationState, isPose, isSimulationState, raceLimits } from './simulation'
 
@@ -8,6 +8,7 @@ export const RULES = '1.2.4-online.1'
 export const courseIds = courses.map(course => course.id)
 export const carIds = cars.map(car => car.code)
 export type CarId = (typeof carIds)[number]
+type CarSelection = { car: CarId; paintJob?: PaintJob }
 // Each extension is independently negotiated. A build that knows the pass
 // but predates the storm can still race it in clear weather.
 type PassSupport = { aurora?: true; danger?: true }
@@ -16,11 +17,10 @@ export function sameSetup(a: Setup, b: Setup) {
   return a.courseId === b.courseId && a.mode === b.mode && a.laps === b.laps && a.danger === b.danger
 }
 export const defaultSetup: Setup = { courseId: 'night', mode: 'race', laps: 2 }
-export type Member = {
+export type Member = CarSelection & {
   playerId: string
   name: string
   seat: number
-  car: CarId
   online: boolean
   ready: boolean
   ping: number
@@ -63,13 +63,13 @@ export type Room = PassSupport & {
   cancelled?: string[]
 }
 export type Action =
-  | (PassSupport & { type: 'create'; name: string; car: CarId })
-  | (PassSupport & { type: 'join'; code: string; name: string; car: CarId })
+  | (PassSupport & CarSelection & { type: 'create'; name: string })
+  | (PassSupport & CarSelection & { type: 'join'; code: string; name: string })
   | (PassSupport & { type: 'resume'; token: string })
   | { type: 'leave' }
   | { type: 'setPreference'; setup: Setup | null }
   | { type: 'setSetup'; setup: Setup; setupVersion: number }
-  | { type: 'selectCar'; car: CarId }
+  | (CarSelection & { type: 'selectCar' })
   | { type: 'ready'; ready: boolean; setupVersion: number }
   | { type: 'start'; setupVersion: number }
   | { type: 'loaded'; raceId: string }
@@ -93,7 +93,7 @@ export type ErrorCode =
   | 'phase'
   | 'busy'
 export type ServerMessage =
-  | (PassSupport & { type: 'hello'; protocol: number; rules: string; name: string; now: number })
+  | (PassSupport & { type: 'hello'; protocol: number; rules: string; name: string; now: number; garage?: true })
   | { type: 'pong'; sent: number; now: number }
   | { type: 'room'; room: Room; playerId: string; token?: string; requestId?: string }
   | { type: 'left'; requestId: string }
@@ -114,6 +114,17 @@ const name = (v: unknown, size = 24) =>
 const car = (v: unknown) => carIds.some(c => v === c)
 const carList = (v: unknown): v is CarId[] =>
   Array.isArray(v) && v.length > 0 && v.length <= carIds.length && v.every(car) && new Set(v).size === v.length
+function validPaintJob(job: unknown) {
+  if (job === undefined) return true
+  return (
+    record(job) &&
+    only(job, 'paint glow decals wheels') &&
+    int(job.paint, 0, paints.length - 1) &&
+    int(job.glow, 0, glows.length - 1) &&
+    int(job.decals, 0, 2) &&
+    int(job.wheels, 0, 3)
+  )
+}
 function validPassSupport(v: Record<string, unknown>) {
   return (
     (v.aurora === undefined || v.aurora === true) &&
@@ -170,12 +181,12 @@ function validClient(m: unknown, setup?: Setup): m is ClientMessage {
   }
   if (!id(m.requestId)) return false
   const fields = (rest = '') => only(m, 'type requestId ' + rest)
-  if (!validPassSupport(m)) return false
+  if (!validPassSupport(m) || !validPaintJob(m.paintJob)) return false
   switch (m.type) {
     case 'create':
-      return fields('name car aurora danger') && name(m.name) && car(m.car)
+      return fields('name car paintJob aurora danger') && name(m.name) && car(m.car)
     case 'join':
-      return fields('name car code aurora danger') && name(m.name) && car(m.car) && code(m.code)
+      return fields('name car paintJob code aurora danger') && name(m.name) && car(m.car) && code(m.code)
     case 'resume':
       return fields('token aurora danger') && id(m.token)
     case 'leave':
@@ -185,7 +196,7 @@ function validClient(m: unknown, setup?: Setup): m is ClientMessage {
     case 'setSetup':
       return fields('setup setupVersion') && int(m.setupVersion) && isSetup(m.setup)
     case 'selectCar':
-      return fields('car') && car(m.car)
+      return fields('car paintJob') && car(m.car)
     case 'ready':
       return fields('ready setupVersion') && int(m.setupVersion) && bool(m.ready)
     case 'start':
@@ -215,6 +226,7 @@ function validRoom(r: unknown, playerId: unknown) {
     !r.members.every(
       m =>
         driver(m) &&
+        validPaintJob(m.paintJob) &&
         bool(m.ready) &&
         bool(m.online) &&
         bool(m.loaded) &&
@@ -273,7 +285,14 @@ function validServer(m: unknown, setup?: Setup): m is ServerMessage {
   if (!record(m) || (m.requestId !== undefined && !id(m.requestId))) return false
   switch (m.type) {
     case 'hello':
-      return int(m.protocol) && name(m.rules, 64) && number(m.now) && name(m.name, 96) && validPassSupport(m)
+      return (
+        int(m.protocol) &&
+        name(m.rules, 64) &&
+        number(m.now) &&
+        name(m.name, 96) &&
+        validPassSupport(m) &&
+        (m.garage === undefined || m.garage === true)
+      )
     case 'pong':
       return number(m.now) && number(m.sent)
     case 'error':

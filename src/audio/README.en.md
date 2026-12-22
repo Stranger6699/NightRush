@@ -26,6 +26,27 @@ An opponent's direction, relative speed and distance determine stereo position, 
 
 On Aurora Pass in Danger Mode, `storm.ts` uses race time and vehicle position to synthesize gusts, tires on ice, electrical arcs, bouncing rocks and avalanches. The wind fades inside tunnels. Electrical crackles come from the side of the failing lamp. **Reduce motion** disables both the arcs and the crackles. A short descending pair of notes in `cues.ts` warns of hazards in the centre of the stereo field, leaving the direction of corner calls clear.
 
+## Co-driver voice
+
+Use **Settings → Audio → Preview call** to check the mix. Voice defaults to 85% and has its own slider. Master volume and mute apply to speech. Calls play in the centre while the music and effects dip, preserving the stereo turn cues. Pausing, switching away or leaving the race stops the call. Replay and Photo Mode stay free of live calls.
+
+`paceNotes.ts` reads the local driver's HUD turn. Speed and clip duration determine whether there is time for a distance rounded to the nearest ten metres. An “into” call links close turns. Danger Mode adds avoidance instructions for ice, rocks and avalanches. Dream Race adds surface transitions and gaps. Hazards take priority, and calls that would arrive too late are skipped. `voice.ts` loads the selected language and schedules each phrase on the Web Audio clock.
+
+### Rebuilding the voice banks
+
+Regular builds use the two 24 kHz mono Ogg files and their millisecond indexes in `voice/`. To edit the lines, extract the sherpa-onnx models for [Kokoro v1.1 Chinese](https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_1.tar.bz2) and [Kokoro v1.0 multilingual](https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2) in the same directory, keeping the two subdirectories. The script uses zf_047 for Mandarin and af_heart for English. Run it in a separate Python 3.12 environment.
+
+To regenerate only the Mandarin bank, add `--language zh` to the command below. Three-syllable calls use a spoken lead-in during synthesis to give directions a natural cadence. The script removes the lead-in and includes a 50 ms pause after each distance in the timing index.
+
+`render.py` separates 中间 from 断路 so the synthesizer cannot interpret 间断 as a word. During production, `mandarin.py` uses Praat to adjust the tones without changing clip duration. After changing the speaker, script or speed, check the syllable boundaries and listen for dào guà, qián fāng zhōng diǎn, zhōng jiān and both occurrences of duàn lù. Check that wān stays high and level in both single and linked turns.
+
+```sh
+python -m pip install sherpa-onnx==2.0.4 numpy==2.5.5 scipy==1.18.1 soundfile==0.14.0 pyloudnorm==0.2.0 praat-parselmouth==0.4.7
+python src/audio/voice/render.py /path/to/models --output .qa/voice
+```
+
+Listen for trailing sounds on short numbers and check left and right calls. Omit `--output .qa/voice` to rebuild the bundled audio and indexes together.
+
 ## Rebuilding the soundtrack
 
 `score/arrangement.py` defines melodies, chords, sections and rhythms. `score/synth.py` synthesizes instruments and drums. `score/render.py` handles arrangement, spatial effects, mixing, mastering and encoding. All parts are generated locally without external samples.

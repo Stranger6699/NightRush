@@ -1,4 +1,4 @@
-import { cars, isHoverBike } from './catalog'
+import { cars, isHoverBike, type PaintJob } from './catalog'
 import { hazardAhead, iceAt } from './auroraDanger'
 import { angleDiff, clamp, damp, mix, mod, smooth, wrap, TAU } from './math'
 import type { Track } from './track'
@@ -57,6 +57,7 @@ export const physicsFields = [
   'recovery',
 ] as const
 
+// Stable seat markers on the leaderboards, independent of the driver's car.
 export const seatPaint = [2, 1, 4, 6, 5] as const
 export type OnlineDriver = {
   playerId: string
@@ -65,7 +66,7 @@ export type OnlineDriver = {
   distance: number
   lap: number
   dnf: boolean
-  paint: number
+  paintJob: PaintJob
 }
 
 export type Trigger =

@@ -91,8 +91,8 @@ const pinMismatch = computed(
 )
 const privacy = computed(() =>
   t(
-    '仅连接你信任的服务器。开服者可见 IP 和比赛数据。同房车手可见昵称、座位、车型、准备状态、延迟和成绩。预选仅你和房主可见。联机成绩不计入单机档案。',
-    'Trust the server operator with your IP and race data. Drivers see your name, seat, car, readiness, latency and results. Only you and the host see your suggestion. Online results stay out of your solo profile.'
+    '仅连接你信任的服务器。开服者可见 IP 和比赛数据。同房车手可见昵称、座位、车型、涂装、准备状态、延迟和成绩。预选仅你和房主可见。联机成绩不计入单机档案。',
+    'Trust the server operator with your IP and race data. Drivers see your name, seat, car, livery, readiness, latency and results. Only you and the host see your suggestion. Online results stay out of your solo profile.'
   )
 )
 function enter(create = false, car: CarId = carIds[game.profile.car]) {

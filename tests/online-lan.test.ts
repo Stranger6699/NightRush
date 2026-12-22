@@ -17,7 +17,7 @@ function reply(id: string, code: string, certificate = pin) {
   return { host, data: JSON.stringify({ port, protocol: PROTOCOL, rules: RULES, pin: certificate, proof }) }
 }
 
-function android() {
+function android(legacyHost = false) {
   const storage = new Map<string, string>()
   const bridge = (postMessage: (value: string) => void) => ({
     postMessage,
@@ -46,7 +46,11 @@ function android() {
       code = q.code
       hostEvent({ type: 'ready', url, pin, discoverable: true })
     }
-    if (q.action === 'send') nightRace.emit(guest + ':message:' + q.data)
+    if (q.action === 'send') {
+      const message = JSON.parse(q.data)
+      if (legacyHost && message.type === 'hello') delete message.garage
+      nightRace.emit(guest + ':message:' + JSON.stringify(message))
+    }
     if (q.action === 'stop') hosting = ''
   })
   const nightRace = bridge(raw => {
@@ -127,6 +131,29 @@ test('LAN uses a room code only, without browsing, deploying or replacing saved 
   assert.equal(owner.state.hosting, false)
   assert.equal(owner.state.page, 'lan')
   assert.deepEqual([...env.storage], previous)
+})
+
+test('a legacy LAN host gets only the car code while the local driver still sees garage paint', async t => {
+  android(true)
+  const job = { paint: 9, glow: 0, decals: 1, wheels: 2 }
+  const owner = new OnlineClient(hooks)
+  const driver = new OnlineClient({ ...hooks, paintJob: () => job })
+  t.after(() => {
+    driver.disconnect()
+    owner.disconnect()
+  })
+  owner.chooseMode(true)
+  driver.chooseMode(true)
+  await owner.enterLan(create)
+  await until(() => !!owner.state.room)
+  await driver.enterLan({ ...join, code: owner.state.room!.code })
+  await until(() => !!driver.me)
+  assert.equal(owner.state.room!.members[1].paintJob, undefined)
+  assert.deepEqual(driver.me!.paintJob, job)
+  driver.act({ type: 'selectCar', car: 'R7' })
+  await until(() => driver.me?.car === 'R7')
+  assert.equal(owner.state.room!.members[1].paintJob, undefined)
+  assert.deepEqual(driver.me!.paintJob, job)
 })
 
 test('LAN never connects on a wrong code, invalid reply, duplicate room code, mismatched invite or cancelled search', async () => {

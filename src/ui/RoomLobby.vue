@@ -22,7 +22,6 @@ import { carIds, type CarId, type Member, type Room, type Setup } from '../net/p
 import { useSession } from '../session'
 import TopBar from './TopBar.vue'
 import RoomCarPicker from './RoomCarPicker.vue'
-import RoomCarPreview from './RoomCarPreview.vue'
 import RoomSetup from './RoomSetup.vue'
 import RoomOverview from './RoomOverview.vue'
 import OnlineStandings from './OnlineStandings.vue'
@@ -85,7 +84,7 @@ const hint = computed(() => {
   if (panel.value === 'car')
     return props.me.ready && changed.value
       ? t('换车后，只有你需要重新准备。', 'Switching resets only your ready status.')
-      : t('联机涂装按座位分配，单机改装保留。', 'Seat colors apply here. Your garage stays unchanged.')
+      : t('联机沿用车库改装，可与好友同色。', 'Your garage setup carries over. Colors can match.')
   if (host.value)
     return changed.value
       ? t('应用后全员需要重新准备。', 'Everyone must ready up after changes.')
@@ -233,17 +232,13 @@ function closeInvite() {
     </template>
     <RoomCarPicker
       v-else-if="panel === 'car'"
+      v-model:expanded="expanded"
       :car="car"
       :equipped="me.car"
-      :seat="me.seat"
       :available-cars="room.availableCars"
       :disabled="s.pending"
       @change="chooseCar"
-    >
-      <template #preview="{ step, locked }">
-        <RoomCarPreview v-model:expanded="expanded" :car="car" :seat="me.seat" :locked="locked" @step="step" />
-      </template>
-    </RoomCarPicker>
+    />
     <RoomSetup
       v-else-if="panel === 'rules'"
       :setup="draft"

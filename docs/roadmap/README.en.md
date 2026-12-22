@@ -2,7 +2,9 @@
 
 [简体中文](README.md) · English · [Back to NightRush](../../README.en.md) · [V1.2 acceptance checklist](v1.2.en.md)
 
-The current stable release is **[V1.2.6 · Aurora Pass and Danger Mode](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.6)**. Downloads include a portable Windows x64 build, an Android APK and an optional standalone Windows server. Two to five players can race over LAN or on a self-hosted server.
+The current stable release is **[V1.2.7 · Co-driver voice and garage sync](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.7)**. Downloads include a portable Windows x64 build, an Android APK and an optional standalone Windows server. Two to five players can race over LAN or on a self-hosted server.
+
+V1.2.7 adds [offline co-driver calls](../../src/audio/README.en.md) in English and Mandarin. In multiplayer, drivers can see each other’s garage customizations and identify rivals by name and seat number. New profiles start with Auto throttle and Virtual stick. Upgrading preserves saved choices. [Multiplayer test report in Chinese](../MULTIPLAYER-TESTS.md)
 
 V1.2.6 adds a fifth Circuit track, [Aurora Pass](../../public/covers/track-4.webp). Race the 12 km route solo or with friends. Optional [Danger Mode](../../public/covers/track-4-danger.webp) adds blackouts, ice, rockfalls and avalanches. Nitro now lights up the car and road, with airflow and exhaust colors that follow the car’s paint.
 

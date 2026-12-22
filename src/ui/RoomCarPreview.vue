@@ -8,7 +8,7 @@ import { carIds, type CarId } from '../net/protocol'
 import { useSession } from '../session'
 import OrbitSurface from './OrbitSurface.vue'
 
-const props = defineProps<{ car: CarId; seat: number; locked: boolean }>()
+const props = defineProps<{ car: CarId; locked: boolean }>()
 const emit = defineEmits<{ step: [direction: number] }>()
 const expanded = defineModel<boolean>('expanded', { required: true })
 const game = useSession()
@@ -19,7 +19,7 @@ const toggle = computed(() => (expanded.value ? t('收起预览', 'Close preview
 let entering = true
 function frame() {
   if (!stage.value?.clientWidth || !stage.value.clientHeight) return
-  game.previewRoomCar(props.car, props.seat, entering)
+  game.previewRoomCar(props.car, entering)
   entering = false
 }
 const observer = new ResizeObserver(frame)
@@ -32,7 +32,7 @@ onBeforeUnmount(() => {
   observer.disconnect()
   game.endRoomPreview()
 })
-watch([() => props.car, () => props.seat], frame, { flush: 'post' })
+watch(() => props.car, frame, { flush: 'post' })
 function enlarge() {
   expanded.value = !expanded.value
   void nextTick(focusPrimary)

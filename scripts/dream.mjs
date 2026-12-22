@@ -432,10 +432,10 @@ try {
   })
   const cdp = await page.context().newCDPSession(page)
   const touch = (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
-  const point = async (name, id) => {
+  const point = async (name, id, x = 0.5) => {
     const b = await page.locator('.touch-controls [data-control="' + name + '"]').boundingBox()
     assert.ok(b && b.width >= 44 && b.height >= 44)
-    return { x: b.x + b.width / 2, y: b.y + b.height / 2, id }
+    return { x: b.x + b.width * x, y: b.y + b.height / 2, id }
   }
   for (const [w, h] of [
     [844, 390],
@@ -443,8 +443,8 @@ try {
   ]) {
     await snapshot('inverted-' + w, 3, w, h)
     const rear = await point('rear', 1),
-      left = await point('left', 2),
-      right = await point('right', 2)
+      left = await point('steer', 2, 0.2),
+      right = await point('steer', 2, 0.8)
     await touch('touchStart', rear)
     await touch('touchStart', rear, left)
     await check(-1, 'touch')

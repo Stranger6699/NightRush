@@ -37,7 +37,15 @@ const steeringGesture = {
   swipe: t('左半屏左右滑动，松手回正', 'Drag on the left half. Release to center.'),
 }[game.profile.settings.touchSteering]
 const rows = [
-  ['gas', t('油门加速', 'Throttle'), keyLabel('gas') + ' / ↑', 'RT / A', t('按住油门加速', 'Hold the throttle')],
+  [
+    'gas',
+    t('油门加速', 'Throttle'),
+    keyLabel('gas') + ' / ↑',
+    'RT / A',
+    game.profile.settings.autoGas
+      ? t('自动加速，刹车优先', 'Auto throttle. Brake to override.')
+      : t('按住油门加速', 'Hold the throttle'),
+  ],
   [
     'brake',
     t('刹车', 'Brake'),

@@ -95,6 +95,8 @@ function noise(ctx: BaseAudioContext, kind: 'white' | 'road' | 'rain') {
 
 export class Mixer {
   readonly master: GainNode
+  readonly voice: GainNode
+  readonly backing: GainNode
   readonly effects: GainNode
   readonly score: GainNode
   readonly scoreTone: BiquadFilterNode
@@ -120,8 +122,12 @@ export class Mixer {
     guard.release.value = 0.13
     guard.connect(ceiling)
     const mix = filter(ctx, guard, 'highpass', 26)
-    this.effects = gain(ctx, mix, 0)
-    this.score = gain(ctx, mix, 0)
+    this.voice = gain(ctx, mix, 0)
+    // Separate from event accents, so a boost or gear change can't release
+    // the music duck in the middle of a spoken direction.
+    this.backing = gain(ctx, mix, 1)
+    this.effects = gain(ctx, this.backing, 0)
+    this.score = gain(ctx, this.backing, 0)
     this.scoreTone = filter(ctx, this.score, 'lowpass', Math.min(17000, ctx.sampleRate * 0.45))
     this.drive = gain(ctx, this.effects, 0)
     this.rain = gain(ctx, this.effects, 0)
@@ -156,11 +162,12 @@ export class Mixer {
     return node
   }
 
-  levels(volume: number, music: number, sound: number, active: boolean, phase: AudioPhase) {
+  levels(volume: number, music: number, sound: number, active: boolean, phase: AudioPhase, voice = 0) {
     const t = this.ctx.currentTime
     const level = (num: number) => clamp(num / 100) ** 1.14
     smoothParam(this.master.gain, active ? level(volume) * 0.9 : 0, t, 0.012)
     smoothParam(this.effects.gain, level(sound), t, 0.023)
+    smoothParam(this.voice.gain, level(voice), t, 0.012)
     const race = phase === 'race',
       countdown = phase === 'countdown',
       pause = phase === 'paused'

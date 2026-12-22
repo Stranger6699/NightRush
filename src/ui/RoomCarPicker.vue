@@ -3,24 +3,26 @@ import { computed } from 'vue'
 import { Check, ChevronLeft, ChevronRight, Eye, LockKeyhole } from '@lucide/vue'
 import { cars, paints } from '../game/catalog'
 import { mod, two } from '../game/math'
-import { seatPaint } from '../game/vehicle'
 import { label, t } from '../i18n'
 import { carIds, type CarId } from '../net/protocol'
+import { useSession } from '../session'
 import { carMetrics } from './carMetrics'
-import { roomCarCover } from './roomCar'
+import RoomCarPreview from './RoomCarPreview.vue'
 
 const props = defineProps<{
   car: CarId
   equipped: CarId
-  seat: number
   disabled: boolean
   availableCars?: readonly CarId[]
 }>()
 const emit = defineEmits<{ change: [car: CarId] }>()
+const expanded = defineModel<boolean>('expanded', { required: true })
+const game = useSession()
 const choices = computed(() => carIds.filter(id => !props.availableCars || props.availableCars.includes(id)))
 const index = computed(() => choices.value.indexOf(props.car))
-const model = computed(() => cars[carIds.indexOf(props.car)])
-const paint = computed(() => paints[seatPaint[props.seat - 1]])
+const modelIndex = computed(() => carIds.indexOf(props.car))
+const model = computed(() => cars[modelIndex.value])
+const paint = computed(() => paints[game.profile.garage[modelIndex.value].paint])
 const current = computed(() => props.car === props.equipped)
 const metrics = computed(() => {
   const base = carMetrics(cars[carIds.indexOf(props.equipped)])
@@ -37,9 +39,7 @@ function step(direction: number) {
   <div class="room-car-picker">
     <div class="car-gallery">
       <div class="car-preview">
-        <slot name="preview" :step="step" :locked="locked">
-          <img :src="roomCarCover(car, seat)" :alt="label(model.name) + ' ' + car" draggable="false" />
-        </slot>
+        <RoomCarPreview v-model:expanded="expanded" :car="car" :locked="locked" @step="step" />
       </div>
       <div class="car-paging" role="group" :aria-label="t('切换座驾', 'Switch car')">
         <button
@@ -110,7 +110,7 @@ function step(direction: number) {
         </div>
       </dl>
       <div class="car-livery">
-        <span>{{ t('座位 ', 'Seat ') + two(seat) }}</span>
+        <span>{{ t('车库涂装', 'Garage paint') }}</span>
         <strong>
           <i :style="{ background: paint.hex }"></i>
           {{ label(paint.name) }}
@@ -142,14 +142,6 @@ function step(direction: number) {
   isolation: isolate;
   overflow: hidden;
   background: radial-gradient(ellipse at 48% 40%, #32466a, #11192e 80%);
-}
-.car-preview > img {
-  position: absolute;
-  inset: 5%;
-  width: 90%;
-  height: 90%;
-  object-fit: contain;
-  filter: drop-shadow(0 18px 12px #0009);
 }
 .car-paging {
   display: grid;

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Lobby } from '../server/lobby'
 import { supportedVersions, versionsForEngine } from '../server/versions'
+import { glows, paints } from '../src/game/catalog'
 import { idleInput } from '../src/game/vehicle'
 import {
   PROTOCOL,
@@ -10,6 +11,7 @@ import {
   courseIds,
   defaultSetup,
   isSetup,
+  parseClient,
   parseServer,
   type Action,
   type CarId,
@@ -170,6 +172,72 @@ test('handshake, room scope, capacity and permissions', () => {
   assert.equal(host.room.members.length, 5)
   assert.equal(new Set(host.room.members.map(m => m.seat)).size, 5)
   assert.equal(other.room.members.length, 1)
+})
+
+test('drivers may share paint and keep their own garage setup through reconnect, results and a rematch', () => {
+  const s = new Session(0)
+  const host = new Pilot(s.lobby)
+  const guest = new Pilot(s.lobby)
+  s.pilots.push(host, guest)
+  assert.ok(host.last?.type === 'hello' && host.last.garage)
+  const paintJob = { paint: paints.length - 1, glow: glows.length - 1, decals: 2, wheels: 3 }
+  const other = { ...paintJob, glow: 0, decals: 0, wheels: 0 }
+  host.act({ type: 'create', name: 'A', car: 'R7', paintJob })
+  guest.act({ type: 'join', name: 'B', code: host.room.code, car: 'R7', paintJob: other })
+  for (const p of s.pilots) {
+    assert.deepEqual(
+      p.room.members.map(m => m.paintJob),
+      [paintJob, other]
+    )
+    p.ready()
+  }
+  guest.act({ type: 'selectCar', car: 'R7', paintJob })
+  assert.ok(host.room.members.every(m => m.ready))
+  assert.deepEqual(host.room.members[1].paintJob, paintJob)
+  guest.act({ type: 'selectCar', car: 'H1', paintJob: other })
+  assert.equal(host.room.members[1].ready, false)
+  const raceId = s.start()
+  s.until(3100)
+  guest.link.disconnect()
+  const resumed = (s.pilots[1] = new Pilot(s.lobby))
+  resumed.act({ type: 'resume', token: guest.token })
+  assert.deepEqual(resumed.room.members[1].paintJob, other)
+  resumed.act({ type: 'selectCar', car: 'H1', paintJob }, 'phase')
+  s.until(603_100)
+  assert.deepEqual(host.room.members[1].paintJob, other)
+  host.act({ type: 'return', raceId })
+  assert.deepEqual(
+    resumed.room.members.map(m => m.paintJob),
+    [paintJob, other]
+  )
+  resumed.act({ type: 'selectCar', car: 'VX' })
+  assert.equal(host.room.members[1].paintJob, undefined)
+})
+
+test('garage messages reject incomplete, extra and out-of-range paint fields in either direction', () => {
+  const [host] = new Session(1).pilots
+  const job = { paint: 0, glow: 0, decals: 0, wheels: 0 }
+  for (const paintJob of [
+    null,
+    { paint: 0 },
+    { ...job, paint: -1 },
+    { ...job, paint: paints.length },
+    { ...job, glow: glows.length },
+    { ...job, decals: 3 },
+    { ...job, wheels: 4 },
+    { ...job, wheels: 1.5 },
+    { ...job, glow: '0' },
+    { ...job, power: 1 },
+  ]) {
+    for (const action of [
+      { type: 'create', name: 'Lin' },
+      { type: 'join', name: 'Lin', code: host.room.code },
+      { type: 'selectCar' },
+    ])
+      assert.equal(parseClient(JSON.stringify({ ...action, car: 'R7', requestId: '1', paintJob })), undefined)
+    const room = { ...host.room, members: [{ ...host.room.members[0], paintJob }] }
+    assert.equal(parseServer(JSON.stringify({ type: 'room', playerId: host.id, room })), undefined)
+  }
 })
 
 test('an unverified engine or changed catalog serves only its matching client', () => {
