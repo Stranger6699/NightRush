@@ -154,6 +154,14 @@ export class Cues {
     if (!this.allow(name, name === 'shift' ? 0.115 : name === 'draft' ? 0.6 : 0.171)) return
     this.pitch = 1
     switch (name) {
+      case 'rift':
+        // Symmetric rush, then a short glassy fifth. Keep the centre free
+        // for the co-driver and leave the engine running through the cut.
+        this.burst(3700, 315, 0.32, 0.29, 0, 1.2, -0.78)
+        this.burst(2900, 285, 0.36, 0.29, 0.012, 1.2, 0.78)
+        this.pulse(124, 45, 0.36, 0.18, 0, 'sine', 0.016)
+        this.chord([76, 83], 0.063, 0.048, 0.054)
+        break
       case 'dreamRadio':
         this.radio(value)
         break

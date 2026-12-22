@@ -36,7 +36,7 @@ const { state, profile: p } = game
 const car = computed(() => cars[p.car])
 const eventLabel = computed(() =>
   [
-    label(courses[p.event.course].name),
+    p.event.mode === 'rift' ? t('随机赛道', 'Random tracks') : label(courses[p.event.course].name),
     label(p.event.danger ? '危险模式' : modes.find(m => m.id === p.event.mode)?.name),
   ].join(' · ')
 )

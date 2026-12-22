@@ -29,6 +29,9 @@ import { renderBudget, renderSize, type RenderGrade } from './renderBudget'
 import type { World } from './world'
 import type { Road } from './road'
 import { seaLevel } from './harbour'
+import { burstGeometry, type riftBurst } from './riftBurst'
+import burstVertex from './shaders/riftBurst.vert?raw'
+import burstFragment from './shaders/riftBurst.frag?raw'
 import windscreen from './shaders/windscreen.glsl?raw'
 import final from './shaders/final.frag?raw'
 import dropsVertex from './shaders/drops.vert?raw'
@@ -61,6 +64,7 @@ export type Effects = {
   boostTint?: Color
   ignition: number
   focus?: Vector3
+  burst?: ReturnType<typeof riftBurst>
   hit: number
   blur: number
   bloom: number
@@ -111,12 +115,32 @@ export class Pipeline {
       uBloom: new Uniform(1),
       uAA: new Uniform(1),
       uExposure: new Uniform(1),
+      uRiftGlow: new Uniform(0),
       uMist: new Uniform(0),
       uFade: new Uniform(0),
       uCockpit: new Uniform(0),
     },
   })
   private readonly tri = new Mesh(new BufferGeometry(), this.filter)
+  private readonly splinters = new Mesh(
+    burstGeometry(),
+    new ShaderMaterial({
+      vertexShader: burstVertex,
+      fragmentShader: burstFragment,
+      uniforms: {
+        uScreen: this.finish.uniforms.uScreen,
+        uPixel: this.finish.uniforms.uPixel,
+        uFocus: this.finish.uniforms.uFocus,
+        uBurst: new Uniform(new Vector4()),
+      },
+      transparent: true,
+      premultipliedAlpha: true,
+      depthTest: false,
+      depthWrite: false,
+      side: DoubleSide,
+      forceSinglePass: true,
+    })
+  )
   private readonly drops = new Points(
     new BufferGeometry(),
     new ShaderMaterial({
@@ -209,7 +233,9 @@ export class Pipeline {
     lines.setAttribute('position', new Float32BufferAttribute([0, -1, 0, 0, 1, 0, 1, -1, 0, 1, 1, 0], 3))
     lines.setAttribute('aSeed', new InstancedBufferAttribute(lanes, 4))
     this.streaks.frustumCulled = false
-    this.tri.add(this.streaks, this.drops)
+    this.splinters.frustumCulled = false
+    this.splinters.renderOrder = 1
+    this.tri.add(this.streaks, this.splinters, this.drops)
     this.renderer.info.autoReset = false
     this.renderer.setPixelRatio(1)
   }
@@ -326,14 +352,19 @@ export class Pipeline {
   // The hidden strips, jets and lamp trails would otherwise compile on
   // the first hard acceleration. Match the destination of each pass and
   // restore it before yielding to the rest of the track loader.
-  prepareEffects(world: World, camera: PerspectiveCamera) {
+  prepareEffects(world: World, camera: PerspectiveCamera, rift = false) {
     const r = this.renderer
     const previous = r.getRenderTarget()
     try {
       r.setRenderTarget(this.screen)
-      const chassis = r.compileAsync(world.fx, camera)
+      const programs = [r.compileAsync(world.fx, camera)]
+      if (rift) programs.push(r.compileAsync(world.road, camera))
       r.setRenderTarget(null)
-      return Promise.all([chassis, r.compileAsync(this.streaks, this.ortho)])
+      programs.push(r.compileAsync(this.streaks, this.ortho))
+      // A dry starting grid can lead directly into the rain. The droplet
+      // distortion program must already exist before the crossing frame.
+      if (rift) programs.push(r.compileAsync(this.drops, this.ortho), r.compileAsync(this.splinters, this.ortho))
+      return Promise.all(programs)
     } finally {
       r.setRenderTarget(previous)
     }
@@ -377,7 +408,7 @@ export class Pipeline {
     this.calls = r.info.render.calls
     this.tris = r.info.render.triangles
     const uni = this.finish.uniforms
-    this.streaks.visible = this.drops.visible = false
+    this.streaks.visible = this.drops.visible = this.splinters.visible = false
     if (fx.bloom > 0.001) {
       this.tri.material = this.filter
       for (let i = 0; i < this.bloom.length; i++) {
@@ -409,6 +440,7 @@ export class Pipeline {
     uni.uBlur.value = fx.blur
     uni.uBloom.value = fx.bloom
     uni.uExposure.value = exposure
+    uni.uRiftGlow.value = world.lens.riftGlow
     uni.uMist.value = world.lens.mist
     uni.uFade.value = fx.fade
     uni.uCockpit.value = Number(world.lens.cockpit)
@@ -417,6 +449,11 @@ export class Pipeline {
     this.streaks.visible = !!focus && (fx.boost > 0.01 || fx.speed > 0.37) && fx.fade < 0.01
     this.streaks.geometry.instanceCount = this.detail === 'low' ? 60 : 144
     this.streaks.material.uniforms.uTravel.value = fx.travel
+    if (fx.burst && fx.burst.strength > 0.001) {
+      const { phase, strength, seed } = fx.burst
+      this.splinters.material.uniforms.uBurst.value.set(phase, strength, seed, Number(this.detail === 'low'))
+      this.splinters.visible = true
+    }
     this.drops.material.uniforms.uTravel.value = world.lens.travel
     // The transparent point sprites render after the final opaque triangle.
     // They refract the same HDR target without an extra full-screen pass.
@@ -455,6 +492,8 @@ export class Pipeline {
     this.finish.dispose()
     this.streaks.geometry.dispose()
     this.streaks.material.dispose()
+    this.splinters.geometry.dispose()
+    this.splinters.material.dispose()
     this.renderer.dispose()
   }
 }

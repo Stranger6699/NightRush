@@ -350,8 +350,10 @@ async fn guest(
                 }
                 match incoming {
                     Some(Ok(Message::Text(text))) => {
-                        // The lobby enforces normal timeouts but allows 45 s while loading.
-                        deadline = Instant::now() + Duration::from_secs(60);
+                        // Keep the transport alive beyond the lobby's longest
+                        // preload deadline (90 s for Shattered Space). The
+                        // lobby still checks for idle peers every tick.
+                        deadline = Instant::now() + Duration::from_secs(105);
                         if events.send(json!({ "type": "message", "peer": peer, "data": text.as_str() })).is_err() {
                             break;
                         }

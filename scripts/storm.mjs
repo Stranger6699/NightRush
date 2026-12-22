@@ -86,7 +86,7 @@ try {
           if (Number.isFinite(a.effect.getComputedTiming().endTime)) a.finish()
         const items = [
           ...document.querySelectorAll(
-            '.danger-switch,.event-mode .segment button,.race-options button,.track-button,.start-race,.hazard-call,.power-call,.hud .turn,.hud-tr button,.drive-controls button'
+            '.danger-switch,.mode-categories button,.event-mode .segment button,.race-options button,.track-button,.start-race,.hazard-call,.power-call,.hud .turn,.hud-tr button,.drive-controls button'
           ),
         ].filter(el => el.offsetWidth && el.offsetHeight)
         for (const [i, el] of items.entries()) {

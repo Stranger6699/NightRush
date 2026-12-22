@@ -1,14 +1,16 @@
-# NightRush V1.2.7 · Dream Race · Before You Wake
+# NightRush V1.2.8 · Dream Race · Before You Wake
 
 [简体中文](DREAM-RACE.md) · English · [NightRush](../README.en.md) · [Original design in Chinese](roadmap/concepts/06-dream-race.md) · [Roadmap](roadmap/README.en.md)
 
-**Solo.** Choose a car on the main menu, then open **Race → Dream Race**. Pick a track and difficulty and select **Start Race**. Your car uses its garage paint.
+**Solo.** Choose a car on the main menu, then open **Race → Arcade → Dream Race**. Pick a track and difficulty and select **Start Race**. Your car uses its garage paint.
 
-**[Multiplayer](MULTIPLAYER.en.md).** Once 2–5 drivers are in a room, the host selects Dream Race and a track. Stable releases V1.2.4 through V1.2.7 can share a room with all nine vehicles. If drivers use different rules, connect to the same V1.2.7 standalone server and choose vehicles supported by everyone in the room. To see each other’s garage customizations, update both games and the LAN host or standalone server to V1.2.7.
+**[Multiplayer](MULTIPLAYER.en.md).** Once 2–5 drivers are in a room, the host chooses **Race settings → Dream Race** and a track. Stable releases V1.2.4 through V1.2.8 can share a room with all nine vehicles. To see each other’s garage customizations, both drivers and the LAN host or standalone server need V1.2.7 or later. For different rules versions, connect to the same V1.2.8 standalone server and choose vehicles everyone supports.
 
 Multiplayer has no AI drivers, collisions between vehicles or slipstream charging. Opening the menu leaves the clock running. The sections below on AI rivals, results posters, replays and retries apply to solo races.
 
 Both modes run for three laps on all four tracks. Learn the route on lap one, ride the wall on lap two and tackle an inverted section and two gaps on lap three.
+
+For a race that switches tracks, choose **Race → Arcade → Shattered Space**. Each lap has two rifts. Drive through a rift across the road to continue at the same lap percentage on another track. In multiplayer, all drivers and the LAN host or standalone server need V1.2.8 for Shattered Space.
 
 **For your first run, take the right lane at both gaps.** Move the white marker under the arrow into the teal strip on the right. When you see **Stay in lane**, hold your line until the road rejoins. Left and right always mean the driver's left and right, even upside down.
 

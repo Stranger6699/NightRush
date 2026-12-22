@@ -1,4 +1,4 @@
-import { type Mesh, type ShaderMaterial, Uniform } from 'three'
+import { type Mesh, type ShaderMaterial, type Texture, Uniform } from 'three'
 import { randomSource, TAU } from '../game/math'
 import { Batch, type Surface, type V } from './mesh'
 import { signalUV, signMap } from './signs'
@@ -177,12 +177,19 @@ export function tower(
 }
 
 export class City {
+  compact = false
   readonly material: ShaderMaterial
   readonly meshes: Mesh[] = []
   readonly clock = new Uniform(0)
-  private signs = signMap()
-  private stores = storeAtlas()
-  constructor(readonly world: World) {
+  private readonly signs: Texture
+  private readonly stores: Texture
+  constructor(
+    readonly world: World,
+    private readonly source?: City
+  ) {
+    this.signs = source?.signs ?? signMap()
+    this.stores = source?.stores ?? storeAtlas()
+    this.compact = !!source
     this.material = createMaterial(world, trackside + cityFrag, {
       uTime: this.clock,
       uAds: new Uniform(world.ads),
@@ -193,7 +200,7 @@ export class City {
   }
   batch(b: Batch) {
     if (!b.count) return
-    const mesh = b.mesh(this.material)
+    const mesh = b.mesh(this.material, this.compact)
     this.meshes.push(mesh)
     this.world.city.add(mesh)
     return mesh
@@ -231,6 +238,7 @@ export class City {
   dispose() {
     this.clear()
     this.material.dispose()
+    if (this.source) return
     this.signs.dispose()
     this.stores.dispose()
   }

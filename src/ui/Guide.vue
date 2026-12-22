@@ -200,6 +200,13 @@ const rows = [
                 'Race five AI drivers for three laps in the car selected on the main menu. Steer relative to your car, even upside down. Gaps vary by track. On lap three, stay right at the first gap. Take either side at the second. The left lane has a boost pad. Follow the solid lines and hold your lane. Rivals keep racing during rescues.'
               ),
             ],
+            [
+              t('破碎空间', 'Shattered Space'),
+              t(
+                '从五条赛道随机起步。每圈穿越两次，每次都从其他四条赛道中随机抽取，第二次也可能回到起点所在的赛道。在本圈 30% 处穿越，就从新赛道的 30% 处继续，保留车速和氮气。路旁裂痕只展示其他赛道。联机时全员共用一条路线。',
+                'Start on any of five tracks. Each of the two rifts per lap picks one of the other four tracks at random. The second can take you back to the first track. Enter at 30% and arrive at 30% with speed and nitro intact. Roadside rifts are windows only. Everyone in a room follows the same route.'
+              ),
+            ],
           ]"
           :key="pair[0]"
         >

@@ -93,7 +93,7 @@ export class RaceTape {
   private dreamPose?: DreamPose
   // Exact timing survives Float32 pose quantisation and the shortened
   // final tick. Even two cars crossing in the same tick have a stable order.
-  private readonly timing: { splits: number[]; finish: number; out: number }[] = []
+  private readonly timing: { splits: number[]; gates: number[]; finish: number; out: number }[] = []
   private readonly window: number
   private readonly capacity: number
   private first = 0
@@ -105,14 +105,15 @@ export class RaceTape {
   constructor(race: Race) {
     // At 40 m/s a 36 km race takes fifteen minutes. Allocate pages only
     // as needed, keeping the usual eight minutes for shorter events.
-    this.window = race.setup.mode === 'race' ? clamp(Math.round(race.length / 40), 8 * 60, 15 * 60) : 8 * 60
+    const metres = race.rift?.length ?? race.length
+    this.window = race.setup.mode === 'race' || race.rift ? clamp(Math.round(metres / 40), 8 * 60, 15 * 60) : 8 * 60
     this.capacity = Math.round(this.window / INTERVAL) + 1
     this.view = new Race({ ...race.setup }, race.player.model, undefined, { powerSeed: race.powerSeed })
     this.controls = new Uint8Array(race.all.length * INPUTS)
     this.pending = new Float32Array(race.all.length * STRIDE)
     this.damage = new Uint8Array(race.all.length)
     for (const [i, car] of race.all.entries()) {
-      this.timing.push({ splits: [], finish: 0, out: 0 })
+      this.timing.push({ splits: [], gates: [], finish: 0, out: 0 })
       this.view.all[i].model = car.model
       this.view.all[i].name = car.name
       this.view.all[i].gridSlot = car.gridSlot
@@ -147,6 +148,9 @@ export class RaceTape {
       for (let i = 0; i < cars.length; i++) {
         const v = cars[i],
           j = i * STRIDE
+        // Always cut on a gate, even if two courses happen to overlap in
+        // world space. Each rival can cross on a different physics tick.
+        if (v.riftStage > this.timing[i].gates.length) cuts |= 1 << i
         if (prior && !!prior.rescueEnds[i] !== !!v.rescueRemaining) {
           rescueChange = true
           if (!v.rescueRemaining) cuts |= 1 << i
@@ -210,6 +214,7 @@ export class RaceTape {
       const timing = this.timing[i]
       timing.out = v.eliminatedAt
       timing.finish = v.finish
+      while (timing.gates.length < v.riftStage) timing.gates.push(time)
       while (timing.splits.length < v.splits.length) timing.splits.push(v.splits[timing.splits.length])
       const input = i * INPUTS + this.ticks * PACKET
       // Three boost switches, three gear bits (-1 to 6), two impact-side bits.
@@ -325,6 +330,11 @@ export class RaceTape {
       car.damageLeft = (a.damage[ca] & 15) / 15
       car.damageRight = (a.damage[ca] >> 4) / 15
       const timing = this.timing[i]
+      if (this.view.rift) {
+        let stage = 0
+        while (timing.gates[stage] <= time) stage++
+        this.view.rift.restore(car, stage)
+      }
       car.eliminatedAt = timing.out <= time ? timing.out : 0
       car.finish = timing.finish <= time ? timing.finish : 0
       // Reversing over a split does not undo it. Seeking backwards does.

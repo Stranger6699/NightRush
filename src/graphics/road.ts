@@ -1,4 +1,4 @@
-import { Matrix4, Mesh, type Texture, Uniform, Vector2, Vector4 } from 'three'
+import { type Camera, Matrix4, Mesh, type Texture, Uniform, Vector2, Vector4, type WebGLRenderer } from 'three'
 import { glows } from '../game/catalog'
 import { type Track } from '../game/track'
 import { Batch } from './mesh'
@@ -110,7 +110,7 @@ export class Road {
   cameraCeiling(lap: number, s: number) {
     return this.track && this.deck ? this.deck.dreamCameraCeiling(this.track, lap, s) : 18
   }
-  update(models: CarModel[]) {
+  update(models: CarModel[], playerPresent = true) {
     const count = Math.min(6, models.length)
     const sun = this.world.uniforms.uSceneSun.value
     for (let i = 0; i < count; i++) {
@@ -131,7 +131,7 @@ export class Road {
       this.glow[i].set(glow.r, glow.g, glow.b, car.material.uniforms.uBrake.value)
       // The cockpit hides the player's exterior but keeps its headlamps.
       // A missing rival or a car falling through the deck casts no light.
-      const lit = (!i || root.visible) && !car.material.uniforms.uBlackout.value
+      const lit = ((!i && playerPresent) || root.visible) && !car.material.uniforms.uBlackout.value
       const { front: sweep, barrier } = car.boost
       const glowStrength = airGlow(car.boost.airspeed)
       this.body[i].set(lit ? car.visibility : 0, sweep, barrier.x * glowStrength, barrier.z * glowStrength)
@@ -141,6 +141,9 @@ export class Road {
       this.rightJet[i] = car.rightJet
     }
     this.mat.uniforms.uCount.value = count
+  }
+  renderSurface(renderer: WebGLRenderer, camera: Camera) {
+    renderer.render(this.mesh, camera)
   }
   dispose() {
     this.mesh.removeFromParent()

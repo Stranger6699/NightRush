@@ -393,7 +393,7 @@ function titles() {
             </span>
           </button>
           <span v-if="row.cells.length === 1" class="exclusive-event">
-            {{ t('仅限街头竞速', 'Circuit only') }}
+            {{ t('仅记录街头竞速', 'Circuit records only') }}
           </span>
         </div>
       </MenuScroll>

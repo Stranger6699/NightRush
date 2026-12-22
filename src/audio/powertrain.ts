@@ -226,6 +226,7 @@ export class Powertrain {
       const d2 = dx * dx + dz * dz
       if (
         !rival ||
+        rival.track !== player.track ||
         rival.eliminatedAt ||
         rival.rescueRemaining ||
         d2 > 68 ** 2 ||

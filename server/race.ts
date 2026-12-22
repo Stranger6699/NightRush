@@ -1,7 +1,7 @@
 import { STEP } from '../src/game/race'
 import { idleInput } from '../src/game/vehicle'
 import type { Command, ErrorCode, Frame, Member, Setup, Standing } from '../src/net/protocol'
-import { raceLimits, Simulation } from '../src/net/simulation'
+import { raceLimits, raceSeed, Simulation } from '../src/net/simulation'
 
 const tickMs = STEP * 1000
 const bufferMs = 100
@@ -17,9 +17,10 @@ class Driver {
 
   constructor(
     readonly member: Member,
-    setup: Setup
+    setup: Setup,
+    seed: number
   ) {
-    this.sim = new Simulation(setup, member.car)
+    this.sim = new Simulation(setup, member.car, seed)
   }
 
   get total() {
@@ -73,7 +74,9 @@ class Driver {
 function order(a: Driver, b: Driver) {
   if (a.dnf !== b.dnf) return Number(a.dnf) - Number(b.dnf)
   if (a.total || b.total) return (a.total || Infinity) - (b.total || Infinity)
-  return b.sim.race.player.s - a.sim.race.player.s
+  // Drivers may be on circuits of very different lengths. Compare the
+  // travelled route at the same race tick, not the local map odometers.
+  return b.sim.race.distance() - a.sim.race.distance()
 }
 
 // Physics and deadlines share one fixed-step timeline. Only outgoing visual
@@ -91,7 +94,8 @@ export class Heat {
     members: Member[]
   ) {
     this.deadline = raceLimits(setup).seconds
-    this.drivers = members.map(member => new Driver(member, setup))
+    const seed = raceSeed(id)
+    this.drivers = members.map(member => new Driver(member, setup, seed))
   }
 
   private driver(id: string) {

@@ -4,6 +4,7 @@ import {
   CarFront,
   ChevronRight,
   ChevronsRight,
+  Shuffle,
   CloudRain,
   MountainSnow,
   Sunrise,
@@ -14,10 +15,8 @@ import {
   Medal,
   CircleGauge,
   Timer,
-  Swords,
   Orbit,
   Zap,
-  TimerOff,
   Check,
 } from '@lucide/vue'
 import { useSession } from '../session'
@@ -41,9 +40,12 @@ import TopBar from './TopBar.vue'
 import TrackMap from './TrackMap.vue'
 import ElevationProfile from './ElevationProfile.vue'
 import Flag from './Flag.vue'
-import DrivingIcon from './DrivingIcon.vue'
+import ModeSelector from './ModeSelector.vue'
 import DreamSurface from './DreamSurface.vue'
 import DangerSwitch from './DangerSwitch.vue'
+import RiftIcon from './RiftIcon.vue'
+import RiftPreview from './RiftPreview.vue'
+import RiftPool from './RiftPool.vue'
 const game = useSession()
 const { profile: p } = game
 const config = p.event
@@ -53,16 +55,17 @@ const available = computed(() => coursesFor(config.mode))
 const mountain = computed(() => course.value.id === 'aurora')
 const mode = computed(() => modes.find(m => m.id === config.mode)!)
 const dream = computed(() => config.mode === 'dream')
-const cover = computed(() => trackCover(config.course, config.danger))
+const rift = computed(() => config.mode === 'rift')
+const cover = computed(() => trackCover(rift.value ? 0 : config.course, config.danger))
 const track = computed(() => trackFor(config.course, dream.value))
 const pads = computed(() => track.value.pads.map(({ s, offset }) => track.value.map(track.value.at(s, offset))))
 const raceDistance = computed(() => {
   if (config.mode === 'elimination')
     return t(`${cutTimes.length} 轮 · ${lastCut} 秒`, `${cutTimes.length} cuts · ${lastCut}s`)
+  if (rift.value) return lapsText(config.laps) + t(' · 随机路线', ' · Random')
   const laps = dream.value ? dreamLaps : competitive(config.mode) ? config.laps : 1
   return lapsText(laps) + ' · ' + ((track.value.length * laps) / 1000).toFixed(2) + ' km'
 })
-const modeIcons = { race: Flag, time: Timer, elimination: TimerOff, duel: Swords, dream: Orbit }
 const rival = computed(() => opponents[(config.rival ?? 3) - 1])
 const tactic = computed(() => {
   const driver = rival.value
@@ -104,13 +107,19 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
 }
 </script>
 <template>
-  <main class="page screen event-screen" :class="{ 'dream-event': dream, 'danger-event': config.danger }" data-page>
+  <main
+    class="page screen event-screen"
+    :class="{ 'dream-event': dream, 'rift-event': rift, 'danger-event': config.danger }"
+    data-page
+  >
     <div
       class="event-img"
-      :data-course="config.course"
+      :data-course="rift ? undefined : config.course"
       aria-hidden="true"
       :style="{ backgroundImage: 'url(' + cover + ')' }"
-    ></div>
+    >
+      <RiftPreview v-if="rift" />
+    </div>
     <TopBar title="赛事选择" en="Race Setup">
       <button
         class="event-car text-button"
@@ -127,10 +136,11 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
       <div class="event-board">
         <section class="event-summary" :class="{ 'is-duel': config.mode === 'duel' }">
           <header class="course-title">
-            <div v-if="dream" class="course-num">
-              <b>06</b>
+            <div v-if="dream || rift" class="course-num">
+              <RiftIcon v-if="rift" />
+              <Orbit v-else aria-hidden="true" />
               <i></i>
-              {{ mode.title }}
+              {{ rift ? t(mode.title, 'SPECIAL EVENT') : mode.title }}
             </div>
             <div v-else class="course-num">
               <b>{{ two(config.course + 1) }}</b>
@@ -138,8 +148,18 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
               <i></i>
               {{ t(course.en, 'TRACK') }}
             </div>
-            <h2 aria-live="polite">{{ label(dream ? '醒来之前' : course.name) }}</h2>
-            <div class="event-stats" :class="{ mountain }" :aria-live="dream ? 'polite' : undefined">
+            <h2 aria-live="polite">{{ label(dream ? '醒来之前' : rift ? mode.name : course.name) }}</h2>
+            <div v-if="rift" class="event-stats rift-stats" aria-live="polite">
+              <span>
+                <Shuffle />
+                {{ t('随机起点', 'Random start') }}
+              </span>
+              <span>
+                <RiftIcon />
+                {{ t('每圈两次穿越', '2 rifts / lap') }}
+              </span>
+            </div>
+            <div v-else class="event-stats" :class="{ mountain }" :aria-live="dream ? 'polite' : undefined">
               <span>
                 <component :is="weather[config.course]" />
                 {{
@@ -167,20 +187,7 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
             </div>
           </header>
           <div class="event-mode">
-            <div class="segment" role="group" :aria-label="t('比赛模式', 'Race mode')">
-              <button
-                v-for="m in modes"
-                :key="m.id"
-                :class="{ selected: config.mode === m.id, 'dream-mode': m.id === 'dream' }"
-                :aria-pressed="config.mode === m.id"
-                :aria-description="label(m.desc)"
-                @click="game.selectEvent(m.id)"
-              >
-                <DrivingIcon v-if="m.id === 'drift'" name="handbrake" />
-                <component v-else :is="modeIcons[m.id]" aria-hidden="true" />
-                {{ label(m.name) }}
-              </button>
-            </div>
+            <ModeSelector />
             <div v-if="config.mode === 'duel'" class="rival-picker">
               <p aria-live="polite">
                 <span>
@@ -204,7 +211,7 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
                 </div>
               </div>
             </div>
-            <DangerSwitch v-else-if="mountain" :active="config.danger" @change="setDanger" />
+            <DangerSwitch v-else-if="mountain && !rift" :active="config.danger" @change="setDanger" />
             <p v-else aria-live="polite">{{ label(dream ? course.dreamHint : mode.desc) }}</p>
           </div>
           <div v-if="competitive(config.mode)" class="race-options">
@@ -274,7 +281,14 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
           </div>
         </section>
         <div class="course-preview">
-          <div v-if="dream" class="pb-row dream-rules">
+          <div v-if="rift" class="pb-row rift-rules">
+            <span>
+              <RiftIcon />
+              {{ t('路旁裂痕可见其他赛道', 'See other tracks through side rifts') }}
+            </span>
+            <small>{{ t('仅显示本场成绩', 'Results not saved') }}</small>
+          </div>
+          <div v-else-if="dream" class="pb-row dream-rules">
             <span>
               <Timer />
               {{ t('救援时比赛继续', 'Race continues during rescues') }}
@@ -289,7 +303,7 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
             </span>
             <b>{{ pbText }}</b>
           </div>
-          <aside class="course-map">
+          <aside v-if="!rift" class="course-map">
             <div class="course-diagram">
               <TrackMap :index="config.course" :full="!p.settings.minimalMotion" />
               <svg class="pad-markers" viewBox="-1 -1 202 202" aria-hidden="true">
@@ -312,7 +326,8 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
       </div>
     </div>
     <footer class="events-bottom">
-      <nav class="track-list" :aria-label="t('选择赛道', 'Choose a track')">
+      <RiftPool v-if="rift" />
+      <nav v-else class="track-list" :aria-label="t('选择赛道', 'Choose a track')">
         <button
           v-for="(c, i) in available"
           :key="c.id"
@@ -351,7 +366,7 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
 <style>
 .event-screen {
   background: #060b16;
-  --rail: min(100%, max(502px, 46vw), max(502px, 666 * var(--u)));
+  --rail: min(100%, max(456px, 43vw), max(490px, 700 * var(--u)));
   --accent: var(--acid);
 }
 .event-img {
@@ -431,6 +446,10 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
   height: 1px;
   background: currentColor;
 }
+.course-num svg {
+  width: 1.35em;
+  height: 1.35em;
+}
 .course-num span {
   margin-left: -0.3em;
   opacity: 0.78;
@@ -482,15 +501,6 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
 .heat i.on {
   background: var(--acid);
 }
-.event-mode .segment {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: var(--gap);
-  border: none;
-  padding: 0;
-  background: transparent;
-}
-.event-mode .segment button,
 .option-buttons button {
   color: #dfe8fb;
   background: #16213aee;
@@ -500,27 +510,16 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
   font-weight: 650;
   padding: 0;
 }
-.event-mode .segment button {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: 0.46em;
-  min-height: max(62px, calc(77 * var(--u)));
-  font-size: max(13px, calc(15 * var(--u)));
+.rift-event {
+  --accent: var(--rift);
 }
-.event-mode .segment button svg {
-  width: 1.5em;
-  height: 1.5em;
+.rift-event .event-stats svg,
+.rift-rules svg {
+  color: var(--rift);
 }
-.event-mode .segment .dream-mode {
-  color: #72ffe4;
-  background: #0d3141e6;
-}
-.event-mode .segment button.selected {
-  background: var(--acid);
-  color: var(--dark);
-  font-weight: 800;
+.rift-rules small {
+  font-size: 0.93em;
+  color: #cad9f7;
 }
 .event-mode p {
   min-height: max(53px, calc(61 * var(--u)));
@@ -713,6 +712,9 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
   gap: max(12px, calc(19 * var(--u)));
   height: max(86px, calc(122 * var(--u)));
 }
+.events-bottom .rift-pool {
+  flex: 1;
+}
 .track-list {
   flex: 1;
   display: grid;
@@ -842,7 +844,6 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
   .dream-stages em {
     display: none;
   }
-  .event-summary .event-mode .segment button:lang(en),
   .dream-stages:lang(en),
   .option-buttons:lang(en) button {
     font-family: var(--condensed);
@@ -858,16 +859,8 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
   .event-summary .option-buttons {
     width: 64%;
   }
-  .event-mode .segment button {
-    font-size: 13px;
-  }
   .event-summary .rival-picker .option-buttons {
     width: 100%;
-  }
-}
-@container setup-options (min-width: 386px) and (max-width: 455px) {
-  .event-summary .event-mode .segment button:lang(en) {
-    font-size: 14px;
   }
 }
 @container setup-options (max-width: 384px) {
@@ -915,13 +908,6 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
   }
   .event-stats:lang(en) .heat i {
     width: 3px;
-  }
-  .event-summary .event-mode .segment button {
-    font-size: 12px;
-  }
-  .event-screen .event-mode .segment button svg {
-    width: 16px;
-    height: 16px;
   }
   .cut-rules b {
     font-size: 11px;
@@ -1016,26 +1002,8 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
   .event-stats:lang(en) {
     font: 700 0.95em var(--condensed);
   }
-  .event-mode .segment {
-    grid-area: 2 / 1 / 5;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: repeat(3, var(--tap));
-    align-content: center;
-  }
-  .event-mode .segment button {
-    flex-direction: row;
-    min-height: 0;
-    font-size: inherit;
-    letter-spacing: 0;
-    line-height: 1.2;
-  }
-  .event-mode .segment button:lang(en),
   .option-buttons button:lang(en) {
     font: 700 1.13em var(--condensed);
-  }
-  .event-mode .segment button svg {
-    width: 1.35em;
-    height: 1.35em;
   }
   .event-mode p {
     grid-area: 1 / 2;
@@ -1054,6 +1022,7 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
     padding: 3px 7px;
   }
   .event-mode p:lang(en),
+  .rift-rules:lang(en),
   .dream-rules:lang(en) {
     font: 700 clamp(15px, 2.1cqw, 17px) / 1.18 var(--condensed);
   }
@@ -1170,10 +1139,7 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
     .event-board {
       --gap: 4px;
     }
-    .event-mode .segment button svg {
-      display: none;
-    }
-    .event-stats:not(.mountain) span:nth-child(2),
+    .event-stats:not(.mountain, .rift-stats) span:nth-child(2),
     .event-stats.mountain .heat {
       display: none;
     }
@@ -1208,35 +1174,24 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
     .event-stats:lang(en) {
       font-size: 13px;
     }
-    .event-mode .segment button svg {
-      width: 1.2em;
-      height: 1.2em;
-    }
-
     .cut-rules b {
       font-size: 13px;
     }
   }
   @container setup-space (max-width: 574px) {
-    .event-mode .segment button {
-      gap: 0.22em;
-    }
-    .event-mode .segment button svg {
-      width: 1.13em;
-      height: 1.13em;
-      flex: none;
-    }
-    .event-mode .segment button:lang(en) {
-      font-size: 15px;
-    }
     .event-option > span > svg {
       display: none;
     }
     .goal-options b {
       font-size: 1.19em;
     }
+    .rift-rules:lang(en),
     .dream-rules:lang(en) {
       font-size: 14px;
+    }
+    .rift-rules small {
+      max-width: 7em;
+      text-align: end;
     }
     .option-buttons button:lang(en) {
       font-size: 15px;
@@ -1301,15 +1256,6 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
   .course-title h2:lang(en) {
     font-size: clamp(28px, min(10vw, 6.4vh), 58px);
   }
-  .event-mode .segment {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .event-mode .segment button {
-    flex-direction: row;
-    min-height: var(--tap);
-    gap: 0.3em;
-    font-size: inherit;
-  }
   .event-mode .option-buttons button,
   .race-options .option-buttons button {
     font-size: inherit;
@@ -1320,10 +1266,6 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
   }
   .pb-row {
     font-size: clamp(14px, 1.6vh, 18px);
-  }
-  .event-mode .segment button svg {
-    width: 1.29em;
-    height: 1.29em;
   }
   .course-map {
     width: min(24vw, 15cqh);
@@ -1349,7 +1291,8 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
     width: var(--rail);
     height: auto;
   }
-  .track-list {
+  .track-list,
+  .events-bottom .rift-pool {
     flex: none;
     height: clamp(64px, 10vh, 123px);
   }
@@ -1430,9 +1373,6 @@ function select(key: 'laps' | 'difficulty' | 'rival', val: number) {
     font-size: 17px;
     flex-direction: column;
     gap: 1px;
-  }
-  .event-screen .event-mode .segment button:lang(en) svg {
-    display: none;
   }
   .track-button i {
     padding: 0.22em 0.82em 0.22em 0.3em;

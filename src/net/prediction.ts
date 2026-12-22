@@ -1,6 +1,7 @@
 import { cars, stockPaint } from '../game/catalog'
 import { angleDiff, clamp, mix } from '../game/math'
 import { type Race, STEP } from '../game/race'
+import type { Track } from '../game/track'
 import { poseFields, Vehicle } from '../game/vehicle'
 import type { Command, Frame, Member, Setup } from './protocol'
 import { type Pose, Simulation } from './simulation'
@@ -9,11 +10,17 @@ const tickMs = STEP * 1000
 const delay = 0.1 / STEP
 const maxPrediction = 0.5 / STEP
 const silent = () => {}
+type Sample = { tick: number; pose: Pose }
 
 class Remote {
-  readonly samples: { tick: number; pose: Pose }[] = []
+  readonly samples: Sample[] = []
 
-  constructor(readonly car: Vehicle) {}
+  constructor(
+    readonly car: Vehicle,
+    private readonly rift: Race['rift']
+  ) {
+    rift?.restore(car, 0)
+  }
 
   push(tick: number, pose: Pose) {
     const last = this.samples.at(-1)
@@ -24,19 +31,59 @@ class Remote {
         !!pose.rescueRemaining !== !!last.pose.rescueRemaining)
     )
       this.samples.length = 0
+    else if (last && last.pose.riftStage !== pose.riftStage) this.crossing(last, tick, pose)
     this.samples.push({ tick, pose })
-    if (this.samples.length > 8) this.samples.shift()
+    while (this.samples.length > 8) this.samples.shift()
+  }
+
+  // A 20 Hz packet interval can cover several metres on either side of a
+  // rift. Insert two poses at the same instant so the buffered car reaches
+  // the opening and accelerates out of it without blending map coordinates.
+  private crossing(last: Sample, tick: number, b: Pose) {
+    const a = last.pose
+    if (!this.rift || a.riftStage === undefined || b.riftStage !== a.riftStage + 1) return
+    const gate = this.rift.gates[a.riftStage]
+    const before = gate.s - a.s
+    const after = b.s - gate.targetS
+    if (before <= 0 || after <= 0) return
+    const k = before / (before + after)
+    const at = mix(last.tick, tick, k)
+    if (at <= last.tick || at >= tick) return
+    const lane = mix(a.offset / gate.from.half, b.offset / gate.to.half, k)
+    const entry = angleDiff(gate.from.at(a.s).yaw, a.heading)
+    const exit = angleDiff(gate.to.at(b.s).yaw, b.heading)
+    const angle = entry + angleDiff(entry, exit) * k
+    const spin = mix(a.spin, b.spin, k)
+    const add = (pose: Pose, track: Track, s: number) => {
+      const offset = lane * track.half
+      const { x, y, z, pitch, yaw } = track.at(s, offset)
+      this.samples.push({ tick: at, pose: { ...pose, x, y, z, s, offset, pitch, spin, heading: yaw + angle } })
+    }
+    add(a, gate.from, gate.s)
+    add(b, gate.to, gate.targetS)
   }
 
   draw(at: number) {
     const samples = this.samples
     if (!samples.length) return
     while (samples.length > 2 && samples[1].tick <= at) samples.shift()
-    const a = samples[0],
+    let a = samples[0],
       b = samples[1] ?? a
+    // A packet exactly on the threshold needs no intermediate samples.
+    if (a.pose.riftStage !== b.pose.riftStage) {
+      if (at < b.tick) b = a
+      else a = b
+    }
     const fraction = a === b ? 1 : Math.max(0, (Math.min(at, b.tick + delay) - a.tick) / (b.tick - a.tick))
-    const k = b.pose.finish || b.pose.rescueRemaining ? Math.min(1, fraction) : fraction
+    let k = b.pose.finish || b.pose.rescueRemaining ? Math.min(1, fraction) : fraction
+    // On packet loss, coast up to the opening. Only a confirmed crossing
+    // can move an opponent onto the next track.
+    if (k > 1 && this.rift && b.pose.s > a.pose.s) {
+      const gate = this.rift.gates[b.pose.riftStage!]
+      if (gate) k = Math.min(k, Math.max(1, (gate.s - a.pose.s) / (b.pose.s - a.pose.s)))
+    }
     const { car } = this
+    if (this.rift && car.riftStage !== a.pose.riftStage) this.rift.restore(car, a.pose.riftStage!)
     for (const key of poseFields) {
       // Extrapolate displacement only. Never predict a remote driver's
       // finish, controls, rescue time, or wheel angle past the last sample.
@@ -91,7 +138,7 @@ export class Prediction {
       car.place(0)
       race.all.push(car)
       race.active.push(car)
-      this.others.set(id, new Remote(car))
+      this.others.set(id, new Remote(car, race.rift))
     }
   }
 
@@ -125,6 +172,7 @@ export class Prediction {
     if (!this.race.all.every(car => frame.cars.some(pose => pose.playerId === car.online!.playerId))) return
     const self = frame.cars.find(c => c.playerId === this.playerId)
     if (!self || (!self.finish && !self.dnf && frame.self.tick !== frame.step)) return
+    if (self.riftStage !== frame.self.drive.car.riftStage) return
     if (nowMs - this.received > 2 * delay * tickMs) {
       this.displayTick = undefined
       for (const remote of this.others.values()) remote.samples.length = 0
@@ -132,17 +180,16 @@ export class Prediction {
     this.newest = frame.step
     this.received = nowMs
     this.race.onlineWeak = false
+    const route = this.race.rift
     for (const pose of frame.cars) {
       const remote = this.others.get(pose.playerId)
-      if (!remote) continue
-      remote.car.online!.rank = pose.rank
-      remote.car.online!.dnf = pose.dnf
-      remote.car.online!.distance = pose.s
-      remote.push(frame.step, pose)
+      const driver = (remote?.car ?? this.race.player).online!
+      driver.rank = pose.rank
+      driver.dnf = pose.dnf
+      driver.distance = route ? route.distance(pose.s, pose.riftStage!) : pose.s
+      remote?.push(frame.step, pose)
     }
-    this.race.position = this.race.player.online!.rank = self.rank
-    this.race.player.online!.dnf = self.dnf
-    this.race.player.online!.distance = self.s
+    this.race.position = self.rank
     const predicted = this.sim.tick
     this.sim.restore(frame.self)
     this.pending = this.pending.filter(cmd => cmd.seq > frame.ack)

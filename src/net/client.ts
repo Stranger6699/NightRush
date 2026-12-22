@@ -1,12 +1,13 @@
 import { shallowReactive } from 'vue'
 import { t, label, lapsText } from '../i18n'
-import { courses, type PaintJob } from '../game/catalog'
+import { courses, modes, type PaintJob } from '../game/catalog'
 import { nativeAvailable, openNative } from './native'
 import { openHost } from './host'
 import { discoverLan } from './discovery'
 import { normalizeAddress, localServer, validPin, type ServerEntry, loadServers, storeServers } from './address'
 import {
   parseServer,
+  loadingTimeout,
   PROTOCOL,
   RULES,
   courseIds,
@@ -22,11 +23,11 @@ import {
 export { sameSetup } from './protocol'
 
 export function describe(setup: Setup) {
-  return [
-    label(courses[courseIds.indexOf(setup.courseId)].name),
-    label(setup.danger ? '危险模式' : setup.mode === 'dream' ? '梦境赛车' : '街头竞速'),
-    lapsText(setup.laps),
-  ].join(' · ')
+  const mode = label(setup.danger ? '危险模式' : modes.find(mode => mode.id === setup.mode)!.name)
+  const laps = lapsText(setup.laps)
+  return setup.mode === 'rift'
+    ? [mode, t('随机赛道', 'Random tracks'), laps].join(' · ')
+    : [label(courses[courseIds.indexOf(setup.courseId)].name), mode, laps].join(' · ')
 }
 function carRestriction(cars: CarId[]) {
   return t('房间共用车型为 ', 'Available to everyone in this room · ') + cars.join(' / ')
@@ -104,6 +105,7 @@ export class OnlineClient {
   private token = ''
   private aurora?: true
   private danger?: true
+  private rift?: true
   private garage?: true
   private retryUntil = 0
   private request = 0
@@ -222,6 +224,7 @@ export class OnlineClient {
     this.socket = undefined
     this.aurora = undefined
     this.danger = undefined
+    this.rift = undefined
     this.garage = undefined
     this.current = this.queued = undefined
     Object.assign(this.state, { pending: false, busy: false, connected: false, draft: undefined })
@@ -343,7 +346,7 @@ export class OnlineClient {
       if (epoch !== this.epoch) return
       // A slow WebView can delay this timer and queue replies while it compiles
       // a car or track. A late timer alone doesn't mean the connection failed.
-      const timeout = s.room?.phase === 'loading' ? 45000 : 6000
+      const timeout = s.room?.phase === 'loading' ? loadingTimeout(s.room.setup) : 6000
       if (pendingPings.size >= 2 && performance.now() - lastReply > timeout) {
         lost('timeout')
         return
@@ -391,6 +394,7 @@ export class OnlineClient {
           hello = true
           this.aurora = m.aurora
           this.danger = m.danger
+          this.rift = m.rift
           this.garage = m.garage
           s.server = m.name
           // Back-to-back probes avoid three WebView round trips on low-frame-rate devices.
@@ -463,7 +467,7 @@ export class OnlineClient {
           prev.availableCars.join() !== m.room.availableCars?.join()
         )
           s.error = ''
-        if (m.room.setup.mode === 'race' && (!prev || prev.setupVersion !== m.room.setupVersion))
+        if (m.room.setup.mode !== 'dream' && (!prev || prev.setupVersion !== m.room.setupVersion))
           s.circuitLaps = m.room.setup.laps
         // Keep one result in room memory so a quick rematch cannot erase a
         // slower driver's chance to check splits. Never persist it to a save.
@@ -517,10 +521,9 @@ export class OnlineClient {
     if (!this.state.connected || this.current) return
     this.state.error = ''
     this.state.joinOption = undefined
-    // Servers predating Aurora Pass reject extra request fields. Wait for
-    // their greeting before advertising support on a seat request.
-    if (this.aurora && (action.type === 'create' || action.type === 'join' || action.type === 'resume'))
-      action = { ...action, aurora: true, danger: this.danger }
+    // Older servers reject unknown fields. Mirror only the advertised extensions.
+    if (action.type === 'create' || action.type === 'join' || action.type === 'resume')
+      action = { ...action, aurora: this.aurora, danger: this.danger, rift: this.rift }
     if ('car' in action) {
       const paintJob = this.garage ? (this.hooks.paintJob?.(action.car) ?? action.paintJob) : undefined
       action = { ...action, paintJob }

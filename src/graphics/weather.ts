@@ -1,4 +1,5 @@
 import { mod, smooth } from '../game/math'
+import type { RiftRoute } from '../game/rift'
 import type { Track } from '../game/track'
 import type { DataTexture, Vector3 } from 'three'
 
@@ -37,6 +38,22 @@ export function portalLight(track: Track, progress: number, reduced: boolean) {
 
 export function wetRoad(track: Track, s: number) {
   return track.course.id === 'night' && !track.inTunnel(s)
+}
+
+// A drop on the glass stays with the car. Drive its phase with actual
+// distance travelled and dry it over the first few metres of the new road.
+// Derive the state from the route so a replay seek gets the same transition.
+export function riftWeather(route: RiftRoute, stage: number, s: number) {
+  const next = route.gates[stage]
+  const last = route.gates[stage - 1]
+  const before = next ? Math.abs(next.s - s) : Infinity
+  const after = last ? Math.abs(s - last.targetS) : Infinity
+  const wet = route.trackAt(stage).course.id === 'night'
+  let rain = Number(wet)
+  if (last && wet) rain = smooth(0, 19, after)
+  if (last?.from.course.id === 'night') rain = 1 - smooth(0, 28, after)
+  const glow = 1 - smooth(0, 1, Math.min(before / 14, after / 19))
+  return { rain, glow, travel: route.distance(s, stage) }
 }
 
 // Sample the same two low-frequency layers used for pools in road.frag. The

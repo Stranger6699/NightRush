@@ -3,12 +3,14 @@ import { once } from 'node:events'
 import { chromium, type Page } from 'playwright-core'
 import { WebSocket } from 'ws'
 import { startServer } from '../server/host'
-import { paints } from '../src/game/catalog'
+import { courses, paints } from '../src/game/catalog'
 import { defaultProfile, profileKey } from '../src/game/profile'
-import { carIds, parseServer, RULES, type Member } from '../src/net/protocol'
+import { carIds, parseServer, RULES, type Room } from '../src/net/protocol'
+import { raceSeed, Simulation } from '../src/net/simulation'
 
-const danger = process.argv.includes('--danger')
-const aurora = danger || process.argv.includes('--aurora')
+const rift = process.argv.includes('--rift')
+const danger = !rift && process.argv.includes('--danger')
+const aurora = !rift && (danger || process.argv.includes('--aurora'))
 const server = await startServer({ host: '127.0.0.1', port: 0, webPort: 0, publicUrl: 'wss://race.example.org/ws' })
 const browser = await chromium.launch({
   channel: process.env.BROWSER_CHANNEL || 'chrome',
@@ -20,7 +22,7 @@ let connections = 0
 const click = (p: Page, name: string) => p.getByRole('button', { name, exact: true }).click()
 const profile = (p: Page) => p.evaluate(k => localStorage.getItem(k), profileKey)
 const pages: Page[] = []
-const grids = new Map<Page, Member[]>()
+const grids = new Map<Page, Room>()
 // Same body color, different trim. Neither car is the initial R7.
 const jobs = {
   XR: { paint: 8, glow: 4, wheels: 3, decals: 0 },
@@ -87,6 +89,45 @@ async function checkDangerPreview(page: Page) {
   assert.match(source, /covers\/track-4-danger\.webp/)
   await checkFit(page)
 }
+
+function routeFor(page: Page) {
+  const room = grids.get(page)!
+  assert.equal(room.setup.mode, 'rift')
+  return new Simulation(room.setup, 'R7', raceSeed(room.raceId!)).race.rift!
+}
+async function checkRifts(page: Page, english: boolean) {
+  const route = routeFor(page)
+  const start = route.trackAt(0).course
+  const player = english ? 'guest' : 'host'
+  const current = page.locator('.rift-lap strong')
+  assert.equal((await current.textContent())?.toLowerCase(), (english ? start.en : start.name).toLowerCase())
+  const markers = page.locator('.hud.rift .rift-marker')
+  const positions = await markers.evaluateAll(els => els.map(el => parseFloat((el as HTMLElement).style.left)))
+  assert.equal(positions.length, route.gates.length)
+  assert.ok(route.gates.every(gate => Math.abs(positions[gate.index] - 100 * gate.progress) < 0.001))
+  for (const gate of route.gates) {
+    const name = (english ? gate.to.course.en : gate.to.course.name).toLowerCase()
+    await page.locator('.rift-call strong').filter({ hasText: name }).waitFor({ timeout: 240000 })
+    const key = 'rift-' + player + '-' + (gate.index + 1)
+    if (process.argv.includes('--capture')) {
+      await page.waitForFunction(() => parseInt(document.querySelector('.rift-call b')?.textContent ?? '') < 75)
+      await capture(page, key + '-approach')
+    }
+    await page.locator('.rift-marker.crossed').nth(gate.index).waitFor({ state: 'attached' })
+    const actual = await page.evaluate(() => ({
+      map: document.querySelector('.hud .track-map')?.getAttribute('aria-label')?.toLowerCase(),
+      track: document.querySelector('.rift-lap strong')?.textContent?.toLowerCase(),
+      percent: parseInt(document.querySelector('.rift-lap b')?.textContent ?? ''),
+      loading: !!document.querySelector('.load-race'),
+    }))
+    assert.equal(actual.track, name)
+    assert.ok(actual.map?.startsWith(name))
+    assert.ok(Math.abs(actual.percent - gate.progress * 100) <= 3, JSON.stringify(actual))
+    assert.ok(!actual.loading)
+    await capture(page, key + '-exit')
+    console.log('PASS', key, gate.from.course.name, '→', gate.to.course.name, actual.percent + '%')
+  }
+}
 async function driver(name: string, english = false) {
   const page = await browser.newPage({
     locale: english ? 'en-US' : 'zh-CN',
@@ -105,7 +146,7 @@ async function driver(name: string, english = false) {
     socket.on('framereceived', ({ payload }) => {
       if (grids.has(page)) return
       const message = parseServer(payload.toString())
-      if (message?.type === 'room' && message.room.phase === 'loading') grids.set(page, message.room.members)
+      if (message?.type === 'room' && message.room.phase === 'loading') grids.set(page, message.room)
     })
   })
   const save = defaultProfile(!danger || english)
@@ -122,6 +163,16 @@ async function driver(name: string, english = false) {
   return page
 }
 try {
+  if (rift) {
+    for (const index of courses.keys()) {
+      const url = new URL('./art/rift-' + index + '.webp', server.webUrl!)
+      const res = await fetch(url)
+      assert.ok(res.ok, url.toString())
+      assert.match(res.headers.get('content-type') ?? '', /^image\/webp/)
+      assert.ok((await res.arrayBuffer()).byteLength > 0)
+    }
+    console.log('PASS all five roadside rift textures served over LAN')
+  }
   const host = await driver('Lin')
   const guest = await driver('Alo', true)
   const before = await Promise.all(pages.map(profile))
@@ -209,7 +260,7 @@ try {
   await click(guest, 'My suggestion')
   await click(guest, 'Ember Bay')
   await click(guest, 'Aurora Pass')
-  await guest.getByText('Circuit only', { exact: true }).waitFor()
+  await guest.locator('.setup-preview h2').filter({ hasText: 'Aurora Pass' }).waitFor()
   if (danger) {
     await guest.locator('.danger-switch').tap()
     await checkDangerPreview(guest)
@@ -234,13 +285,23 @@ try {
     await guest.locator('.danger-switch:enabled').waitFor()
     assert.equal(await guest.locator('.danger-switch').getAttribute('aria-pressed'), 'false')
   }
+  if (rift) {
+    await click(guest, 'Shattered Space')
+    assert.equal(await guest.locator('.danger-switch').count(), 0)
+    assert.equal(await guest.locator('.net-tracks button').count(), 0)
+    assert.equal(await guest.locator('.setup-preview h2').innerText(), 'Random tracks')
+    await checkFit(guest)
+    await capture(guest, 'rift-portrait')
+  }
   // An unmodified guest with the same physics rules has only the original tracks.
   const leaveOld = await joinOlderClient(code, RULES)
   const fifth = guest.getByRole('button', { name: 'Aurora Pass', exact: true })
+  await guest.getByRole('button', { name: 'Shattered Space', exact: true, disabled: true }).waitFor()
   await fifth.waitFor({ state: 'hidden' })
   assert.equal(await guest.locator('.setup-preview h2').innerText(), 'Neon Central')
   leaveOld()
   await fifth.waitFor()
+  assert.ok(await guest.getByRole('button', { name: 'Shattered Space', exact: true }).isEnabled())
   await click(guest, 'Ember Bay')
   await click(guest, 'Dream Race')
   assert.equal(await guest.getByRole('button', { name: 'Dream Race' }).getAttribute('aria-pressed'), 'true')
@@ -295,19 +356,30 @@ try {
   await click(host, '应用设置')
   await guest.locator('.room-track').filter({ hasText: '2 laps' }).waitFor()
   assert.equal(await background(), circuit)
-  if (aurora) {
+  if (aurora || rift) {
     await click(host, '本场设置')
-    await click(host, '极光山口')
+    if (aurora) await click(host, '极光山口')
+    if (rift) {
+      await click(host, '破碎空间')
+      assert.equal(await host.locator('.setup-preview h2').innerText(), '随机赛道')
+      assert.equal(await host.locator('.net-tracks button').count(), 0)
+    }
     await click(host, '1 圈')
     if (danger) {
       await click(host, '危险模式')
       await checkDangerPreview(host)
     }
-    await capture(host, 'aurora')
+    await capture(host, rift ? 'rift' : 'aurora')
     await click(host, '应用设置')
-    await guest.locator('.room-track').filter({ hasText: 'Aurora Pass' }).waitFor()
+    if (aurora) await guest.locator('.room-track').filter({ hasText: 'Aurora Pass' }).waitFor()
+    if (rift) {
+      await guest.locator('.room-track').filter({ hasText: 'Shattered Space' }).waitFor()
+      assert.match(await guest.locator('.room-track').innerText(), /Random tracks/i)
+      await capture(guest, 'rift-room-en')
+      await capture(host, 'rift-room-zh')
+    }
     if (danger) await guest.locator('.room-track').filter({ hasText: 'Danger Mode' }).waitFor()
-    assert.match(await background(), danger ? /covers\/track-4-danger\.webp/ : /covers\/track-4\.webp/)
+    if (aurora) assert.match(await background(), danger ? /covers\/track-4-danger\.webp/ : /covers\/track-4\.webp/)
   }
   await click(guest, 'Ready')
   await click(host, '准备')
@@ -324,18 +396,21 @@ try {
     })
   )
   await capture(host, 'loading')
-  await Promise.all(pages.map(p => p.locator('.hud').waitFor({ timeout: 50000 })))
+  await Promise.all(pages.map(p => p.locator('.hud').waitFor({ timeout: rift ? 95000 : 50000 })))
   for (const p of pages) {
     const size = await p.locator('canvas').evaluate(el => [el.clientWidth, el.clientHeight])
     assert.deepEqual(size, [1024, 620])
     assert.equal(await p.locator('.hud.storm').count(), Number(danger))
-    const grid = grids.get(p)
+    const grid = grids.get(p)?.members
     assert.ok(grid)
     assert.deepEqual(Object.fromEntries(grid.map(m => [m.car, m.paintJob])), jobs)
     const self = p === host ? 'Lin' : 'Alo'
     const rival = grid.find(m => m.name !== self)
     assert.ok(rival?.paintJob)
-    assert.equal(await p.locator('.hud .track-map circle').getAttribute('fill'), paints[rival.paintJob.paint].hex)
+    assert.equal(
+      await p.locator('.hud .track-map g[transform] > circle').getAttribute('fill'),
+      paints[rival.paintJob.paint].hex
+    )
     // The cars overlap on the grid, so a correctly mounted tag can still be hidden.
     const tag = p.locator('.driver-tag')
     assert.equal(await tag.getAttribute('data-player-id'), rival.playerId)
@@ -343,6 +418,9 @@ try {
     const rankings = await p.locator('.rankings').textContent()
     assert.ok(rankings?.includes(rival.name) && rankings.includes(self))
   }
+  assert.equal(grids.get(host)!.raceId, grids.get(guest)!.raceId)
+  const crossings =
+    rift && Promise.all(pages.map(p => checkRifts(p, p === guest))).catch(error => errors.push(String(error)))
   await Promise.all(
     pages.map(p =>
       p.waitForFunction(() => Number(document.querySelector('.speed')?.textContent) > 30, null, { timeout: 20000 })
@@ -369,13 +447,14 @@ try {
     'PASS server switching, invite code, garage previews, mixed inputs, settings, ready reset, synchronized paint, rival names and local menu'
   )
   const finish = pages.map(async p => {
-    await p.locator('.online-finish').waitFor({ timeout: aurora ? 360000 : 195000 })
+    await p.locator('.online-finish').waitFor({ timeout: aurora || rift ? 360000 : 195000 })
     return p
   })
   const first = await Promise.race(finish)
   assert.equal(await first.locator('.net-standing').count(), 0)
   await capture(first, 'first-finish')
   await Promise.all(finish)
+  await crossings
   for (const p of pages) {
     assert.equal(await p.locator('.driver-tag').count(), 0)
     assert.equal(await p.locator('.net-standing').count(), 0)
@@ -390,6 +469,17 @@ try {
   await click(guest, 'View standings')
   await host.getByText('最终成绩', { exact: true }).waitFor()
   await guest.getByText('Final results', { exact: true }).waitFor()
+  if (rift) {
+    const route = routeFor(host)
+    const stops = [route.trackAt(0), ...route.gates.map(gate => gate.to)]
+    for (const page of pages) {
+      const names = await page.locator('.rift-route span').allTextContents()
+      assert.deepEqual(
+        names.map(name => name.trim().toLowerCase()),
+        stops.map(t => (page === host ? t.course.name : t.course.en).toLowerCase())
+      )
+    }
+  }
   await click(guest, 'Lap times')
   await checkFit(guest)
   await capture(guest, 'standings-portrait')
@@ -397,7 +487,7 @@ try {
   const standings = await host.locator('.net-standing').allTextContents()
   assert.deepEqual(standings, await guest.locator('.net-standing').allTextContents())
   assert.equal(standings.length, 2)
-  for (const text of standings) assert.equal(text.match(/\d+:\d+\.\d{3}/g)?.length, aurora ? 2 : 3)
+  for (const text of standings) assert.equal(text.match(/\d+:\d+\.\d{3}/g)?.length, aurora || rift ? 2 : 3)
   console.log('PASS finish camera before matching standings', standings)
   await guest.keyboard.press('Escape')
   await guest.locator('.online-finish').waitFor()
@@ -405,6 +495,7 @@ try {
   for (const p of pages) assert.equal(await roomCode(p), code)
   await click(guest, 'Last race')
   assert.deepEqual(standings, await guest.locator('.net-standing').allTextContents())
+  if (rift) assert.equal(await guest.locator('.rift-route span').count(), routeFor(guest).gates.length + 1)
   await guest.keyboard.press('Escape')
   await click(host, '离开房间')
   await click(host, '确认离开')

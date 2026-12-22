@@ -89,6 +89,7 @@ export type Trigger =
   | 'sector'
   | 'pass'
   | 'reset'
+  | 'rift'
   | 'dreamRadio'
   | 'dreamFall'
 export type Emit = (name: Trigger, value?: number) => void
@@ -98,6 +99,7 @@ const iceDrive = (ice: number) => 1 - 0.22 * ice
 const iceBraking = (ice: number) => 1 - 0.46 * ice
 const iceGrip = (ice: number) => 1 - 0.43 * ice
 const iceResponse = (ice: number) => 1 - 0.56 * ice
+const riftLookAhead = 0.2
 const paceLevels = [
   { pace: 0.828, duel: 0.89, corner: 58, launch: 1.91, duration: 1.2 },
   { pace: 0.928, duel: 1.02, corner: 60.5, launch: 1.27, duration: 1.72 },
@@ -110,6 +112,10 @@ const paceLevels = [
  */
 export class Vehicle {
   online?: OnlineDriver
+  // -1 keeps ordinary poses (including packets for older peers) unchanged.
+  riftStage = -1
+  // Solo contact fallback for an exit with no car-width opening.
+  riftClearance = 0
   s = 0
   offset = 0
   x = 0
@@ -182,7 +188,7 @@ export class Vehicle {
     return this.storm ? iceAt(mod(this.s, this.track.length), this.offset) * smooth(4, 24, Math.abs(this.speed)) : 0
   }
   constructor(
-    readonly track: Track,
+    public track: Track,
     public model: number,
     readonly id: number,
     public name: string,
@@ -192,7 +198,7 @@ export class Vehicle {
   capturePose() {
     const pose = {} as Record<(typeof poseFields)[number], number>
     for (const key of poseFields) pose[key] = this[key]
-    return { ...pose, boosting: this.boosting }
+    return { ...pose, boosting: this.boosting, ...(this.riftStage >= 0 && { riftStage: this.riftStage }) }
   }
 
   captureDrive() {
@@ -218,6 +224,7 @@ export class Vehicle {
 
   place(s: number, offset = 0) {
     const p = this.track.at(s, offset)
+    this.riftClearance = 0
     this.s = s
     this.offset = offset
     this.x = p.x
@@ -229,6 +236,32 @@ export class Vehicle {
     this.lean = this.suspension = this.padBoost = this.skillBoost = this.collision = 0
     this.boosting = false
     this.recovery = this.reverseHold = this.railDelay = this.impactDelay = 0
+  }
+
+  // Transform the live pose into the destination road frame. Unlike a
+  // reset this preserves slip, wheel rotation, gear, boosts and steering.
+  crossRift(to: Track, traffic?: readonly Vehicle[]) {
+    const from = this.track
+    const angle = angleDiff(from.at(this.s).yaw, this.heading)
+    const s = (this.s / from.length) * to.length
+    const road = to.at(s)
+    if (this.lastPad >= 0) this.lastPad += s - this.s
+    this.track = to
+    this.riftStage++
+    this.s = s
+    this.heading = wrap(road.yaw + angle, TAU)
+    // Reserve space near the rails for the initial turn on the new road.
+    // Estimate lateral travel at the midpoint of the first 0.2 s, without
+    // taking control of the wheel or shifting drivers in the open lane.
+    const edge = this.roadLimit(road.yaw) - 0.3
+    const travel = this.speed * riftLookAhead
+    const bend = angleDiff(road.yaw, to.at(s + travel / 2).yaw)
+    const push = clamp(travel * Math.sin(angle + (this.yawRate * riftLookAhead) / 2 - bend), -2.5, 2.5)
+    this.offset = landingLane(this, (this.offset * to.half) / from.half, edge, push, traffic)
+    this.x = road.x + this.offset * road.rx
+    this.y = road.y
+    this.z = road.z + this.offset * road.rz
+    this.pitch = road.pitch
   }
 
   boostPads(emit: Emit) {
@@ -443,8 +476,16 @@ export class Vehicle {
     const edge = this.roadLimit(p.yaw)
     this.s = s
     this.offset = clamp(offset, -edge, edge)
-    this.x = p.x + p.rx * this.offset
-    this.z = p.z + p.rz * this.offset
+    if (this.riftStage >= 0) {
+      // On a tight bend the closest sampled segment and interpolated
+      // normal differ. Rebuilding the whole pose up to eight times in one
+      // contact can undo a tick of forward motion. Only trim rail overlap.
+      this.x += dx + p.rx * (this.offset - offset)
+      this.z += dz + p.rz * (this.offset - offset)
+    } else {
+      this.x = p.x + p.rx * this.offset
+      this.z = p.z + p.rz * this.offset
+    }
     this.y = p.y
     this.pitch = p.pitch
   }
@@ -457,6 +498,48 @@ export class Vehicle {
     this.heading += clamp(yawKick, -0.097, 0.097)
     this.slip *= slipRetention
   }
+}
+
+// A stopped car can block the other side of a gate. Project nearby
+// chassis onto the destination road and take the closest clear position
+// at the exact same percentage. Online cars are non-contact throughout.
+function landingLane(car: Vehicle, offset: number, edge: number, push: number, traffic?: readonly Vehicle[]) {
+  const left = -edge - Math.min(0, push)
+  const right = edge - Math.max(0, push)
+  const lane = clamp(offset, left, right)
+  if (!traffic) return lane
+  const track = car.track
+  const blocked: { left: number; right: number }[] = []
+  for (const other of traffic) {
+    if (other === car || other.track !== track) continue
+    const gap = track.trafficDelta(car.s, other.s)
+    const closing = Math.sign(gap) * (car.speed - other.speed) * riftLookAhead
+    const length = car.halfLength + other.halfLength
+    if (Math.abs(gap) > length + Math.max(0, closing)) continue
+    // Only reserve the part of each car's path during which the chassis
+    // overlap longitudinally. A stopped car can be 20 m past the gate.
+    const start = closing > 0 ? clamp((Math.abs(gap) - length) / closing) : 0
+    const end = closing ? clamp((Math.abs(gap) + Math.sign(closing) * length) / closing) : 1
+    const road = track.at(other.s)
+    const relative = other.speed * Math.sin(other.heading - road.yaw) * riftLookAhead - push
+    const span = track.half - edge + (track.half - other.roadLimit(road.yaw))
+    const a = other.offset + relative * start
+    const b = other.offset + relative * end
+    blocked.push({ left: Math.min(a, b) - span, right: Math.max(a, b) + span })
+  }
+  if (!blocked.some(b => lane > b.left && lane < b.right)) return lane
+  let best: number | undefined
+  for (const span of blocked) {
+    for (const x of [span.left, span.right]) {
+      if (x < left || x > right || blocked.some(b => x > b.left && x < b.right)) continue
+      if (best === undefined || Math.abs(x - lane) < Math.abs(best - lane)) best = x
+    }
+  }
+  if (best !== undefined) return best
+  // A wall of cars can leave no safe opening. Keep the intended lane
+  // and let the car clear the row without switching off rail impacts.
+  car.riftClearance = 0.25
+  return lane
 }
 
 // Opponents use a forward curvature scan and individual lines. The lane change
@@ -474,6 +557,12 @@ export class Rival extends Vehicle {
     super.place(s, offset)
     this.targetLane = offset
     this.passing = this.laneSpeed = this.boostTime = this.backOut = 0
+  }
+
+  override crossRift(to: Track, traffic?: readonly Vehicle[]) {
+    this.targetLane *= to.half / this.track.half
+    this.passing = 0
+    super.crossRift(to, traffic)
   }
 
   // Re-evaluate a few candidate lines at 10 Hz. Own inertia, the next apex
@@ -503,7 +592,7 @@ export class Rival extends Vehicle {
         cost += Math.max(0, clearance + hazard.side * lane) * (hazard.kind === 'ice' ? 2.1 : 3.1)
       }
       for (const other of drivers) {
-        if (other === this || (t.dream && (other.rescueRemaining || other.finish))) continue
+        if (other === this || other.track !== t || (t.dream && (other.rescueRemaining || other.finish))) continue
         const gap = t.trafficDelta(this.s, other.s)
         // A parked car can block an entire route after the fork. Check it
         // from the warning sign, while there's still time to change sides.
@@ -546,7 +635,8 @@ export class Rival extends Vehicle {
     const v = this.speed
     const ice = this.ice
     const ahead = t.node(this.s + Math.max(v * 0.42, 8))
-    const gap = drivers[0].s - this.s
+    const player = drivers[0]
+    const gap = (player.track === t ? player.s : (player.s / player.track.length) * t.length) - this.s
     // In the standard pack, use more of the available grip when trailing.
     // Ease off before reaching the player. Duels run at sustained high pace.
     const chase = !duel && difficulty === 1 ? this.style.pursuit * smooth(9, 59, gap) : 0
@@ -589,7 +679,7 @@ export class Rival extends Vehicle {
     else this.nitro = Math.min(100, this.nitro + (1.5 + this.drift * 24) * dt)
     let wake = 0
     for (const other of drivers) {
-      if (other === this || (t.dream && (other.rescueRemaining || other.finish))) continue
+      if (other === this || other.track !== t || (t.dream && (other.rescueRemaining || other.finish))) continue
       if (this.style.name === 'VEX' && !power) wake = Math.max(wake, wakeStrength(this, other))
       const ds = t.trafficDelta(this.s, other.s),
         dl = other.offset - this.offset

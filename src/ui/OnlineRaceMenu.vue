@@ -114,6 +114,10 @@ function returnToRoom() {
           <dt>{{ t('救援', 'Rescues') }}</dt>
           <dd class="numeric">{{ me.rescues }}</dd>
         </div>
+        <div v-if="game.race.value?.rift && !me.dnf">
+          <dt>{{ t('实际赛程', 'Route length') }}</dt>
+          <dd class="numeric">{{ (game.race.value.rift.length / 1000).toFixed(2) }} km</dd>
+        </div>
       </dl>
     </section>
   </div>

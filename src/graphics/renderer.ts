@@ -19,6 +19,8 @@ import { cockpitSeats, cockpitZoom, shoulderCheck } from './interior'
 import { RearMirrors } from './mirrors'
 import { Pipeline } from './pipeline'
 import { aboveTraffic, positionReplayCamera } from './replayCamera'
+import type { RiftLayer, RiftScene } from './riftScene'
+import { riftBurst } from './riftBurst'
 import { Road } from './road'
 import { RoomStage, roomCarCover } from './roomStage'
 import { buildShowroom } from './showroom'
@@ -53,6 +55,7 @@ export class GameRenderer {
   readonly output: Pipeline
   private city: City
   private circuit?: Circuit
+  private rift?: RiftScene
   private storm?: AuroraStorm
   private cockpit?: Cockpit
   private mirrors?: RearMirrors
@@ -111,7 +114,8 @@ export class GameRenderer {
     const low = this.output.detail === 'low'
     if (low !== this.lowPower) {
       this.lowPower = low
-      if (this.world.lighting && this.circuit) {
+      if (this.rift) this.rift.resize(low)
+      else if (this.world.lighting && this.circuit) {
         if (this.circuit.dream) this.road.setDream(0, 0, false, low, 0)
         this.circuit.capture(this.output.renderer, low)
       }
@@ -120,7 +124,12 @@ export class GameRenderer {
 
   private clear() {
     this.closeRoomStage()
-    if (this.world.theme === 1) this.output.releaseSea()
+    if (this.world.theme === 1 || this.rift) this.output.releaseSea()
+    if (this.rift) {
+      this.activateLayer(this.rift.first)
+      this.rift.dispose()
+      this.rift = undefined
+    }
     this.mirrors?.dispose()
     this.mirrors = undefined
     this.cockpit?.dispose()
@@ -132,6 +141,7 @@ export class GameRenderer {
     this.circuit = undefined
     this.world.clearLighting()
     this.city.clear()
+    this.city.compact = false
     this.road?.dispose()
     for (const car of this.cars) car.dispose()
     this.cars = []
@@ -227,17 +237,47 @@ export class GameRenderer {
   }
 
   async loadRace(race: Race, job: PaintJob, report: (n: number) => Promise<void>) {
+    // A retry from pause keeps the seed, roster and route. A rematch or
+    // another room must never inherit stale gates or remote paint jobs.
+    if (
+      this.rift &&
+      race.rift &&
+      this.race &&
+      !race.online &&
+      !this.race.online &&
+      this.race.powerSeed === race.powerSeed &&
+      this.race.laps === race.laps &&
+      this.race.player.model === race.player.model
+    ) {
+      this.rift.restart(job)
+      this.activateLayer(this.rift.first)
+      this.race = race
+      this.lean = this.lens = this.cinematic = this.followYaw = this.followPitch = 0
+      this.cameraReady = false
+      this.mirrors?.reset()
+      this.output.resetMeter()
+      return
+    }
     const restart =
-      this.race?.track === race.track && !!this.race.dream === !!race.dream && this.race.storm === race.storm
+      !race.rift &&
+      !this.rift &&
+      this.race?.track === race.track &&
+      !!this.race.dream === !!race.dream &&
+      this.race.storm === race.storm
     if (!restart) {
       const deck = race.dream ? await import('./dreamDeck') : undefined
       const weather = race.storm ? await import('./auroraStorm') : undefined
       this.clear()
       this.world.setWeather(race.track.index, false, race.storm)
+      this.city.compact = !!race.rift
       this.world.uniforms.uPowerSeed.value = race.powerSeed
       this.road = new Road(this.world, race.track, deck)
       this.circuit = new Circuit(this.city, race.track, this.lowPower, !!race.dream)
-      await Promise.all([this.output.prepareEffects(this.world, this.camera), this.circuit.build(report)])
+      const weight = race.rift ? 0.78 / race.rift.tracks.length : 0
+      await Promise.all([
+        this.output.prepareEffects(this.world, this.camera, !!race.rift),
+        this.circuit.build(weight ? v => report(0.03 + weight * v) : report),
+      ])
       this.circuit.capture(this.output.renderer, this.lowPower)
       if (weather) this.storm = new weather.AuroraStorm(this.world, race.track)
       if (this.circuit.dream) {
@@ -266,10 +306,65 @@ export class GameRenderer {
       this.cars.push(new CarModel(this.world, d.model, finish, role))
     }
     this.cockpit ??= new Cockpit(this.world, this.cars[0], race.track)
+    if (race.rift) {
+      const { RiftScene } = await import('./riftScene')
+      this.rift = new RiftScene(
+        {
+          world: this.world,
+          city: this.city,
+          circuit: this.circuit!,
+          road: this.road,
+          effects: this.effects,
+          cars: this.cars,
+          cockpit: this.cockpit,
+        },
+        race.rift,
+        this.output
+      )
+      const scene = this.rift
+      try {
+        await scene.load(race.powerSeed, this.lowPower, report)
+      } catch (error) {
+        if (scene === this.rift) {
+          this.clear()
+          this.race = null
+        }
+        throw error
+      }
+    }
     this.mirrors?.reset()
     if (race.ghost)
       this.ghost = new CarModel(this.world, race.ghost.model, { paint: 0, glow: 0, decals: 0, wheels: 1 }, 'ghost')
     this.road.update(this.cars)
+  }
+
+  private activateLayer(layer: RiftLayer) {
+    this.world = layer.world
+    this.city = layer.city
+    this.circuit = layer.circuit
+    this.road = layer.road
+    this.effects = layer.effects
+    this.cars = layer.cars
+    this.cockpit = layer.cockpit
+  }
+
+  private crossRift(race: Race) {
+    const gate = race.rift!.gates[race.player.riftStage - 1]
+    let mist = 0
+    if (gate && gate.from === this.circuit?.track && gate.to === race.track) {
+      // Transport the existing chase spring into the new tangent frame.
+      // Neither a drifting car nor a held boost should kick the lens.
+      const a = gate.from.at(gate.s),
+        b = gate.to.at(gate.targetS)
+      this.followYaw += angleDiff(a.yaw, b.yaw)
+      this.followPitch += b.pitch - a.pitch
+      mist = this.world.lens.mist
+    } else this.cameraReady = false
+    this.activateLayer(this.rift!.layer(race.track))
+    this.mirrors?.reset()
+    this.effects.reset()
+    this.world.lens.mist = mist
+    for (let i = 1; i < this.cars.length; i++) this.cars[i].boost.reset()
   }
 
   impact(k: number) {
@@ -381,7 +476,7 @@ export class GameRenderer {
         d = race.all[i]
       // The online finish shot follows just the local car. Other drivers
       // may still be racing and must not be simulated in this presentation.
-      if (!d) {
+      if (!d || d.track !== t) {
         car.root.visible = false
         car.boost.reset()
         continue
@@ -571,6 +666,7 @@ export class GameRenderer {
   draw(view: View, settings: Settings, dt: number) {
     this.output.renderer.info.reset()
     const race = this.race
+    if (this.rift && race && race.track !== this.circuit?.track) this.crossRift(race)
     const step = view.frozen ? 0 : dt * (view.replay?.rate ?? 1)
     this.driveOrbit(dt, settings)
     this.time += step
@@ -587,7 +683,7 @@ export class GameRenderer {
     // A seek or a photo must show the exact same hazards as the live frame.
     this.world.uniforms.uTime.value = race?.storm
       ? race.elapsed - view.countdown
-      : race && dream
+      : race && (dream || race.rift)
         ? race.elapsed
         : this.time
     this.city.clock.value = settings.minimalMotion ? 0 : (race?.elapsed ?? this.time)
@@ -624,6 +720,7 @@ export class GameRenderer {
     }
     if (race) {
       this.circuit?.update(this.camera.position, race.player.s, this.lowPower, lap, metres, settings.minimalMotion)
+      this.rift?.draw(race, this.camera, settings, inside && !view.lookBack)
       this.storm?.update(race, this.camera, this.lowPower, settings.minimalMotion)
       // Directional shadows need the same rotated sun as the current frame.
       this.road.update(this.cars)
@@ -689,7 +786,12 @@ export class GameRenderer {
         .add(this.camera.position)
         .project(this.camera)
     }
+    const lookingAhead = !view.lookBack && (view.mode === 'play' || (view.replay && view.replay.camera <= 1))
     this.output.draw(this.world, this.road, this.camera, this.anchor, this.normal, {
+      burst:
+        race?.rift && lookingAhead && !settings.minimalMotion
+          ? riftBurst(race.rift, race.player.riftStage, race.player.s, race.player.speed)
+          : undefined,
       focus: forward ? this.goal : undefined,
       travel: forward ? this.cars[0].boost.travel : 0,
       ignition: forward ? this.cars[0].boost.ignition : 0,

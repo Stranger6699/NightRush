@@ -122,6 +122,7 @@ export function leadsForward(car: Vehicle) {
 
 // A car on another lap cannot provide charge through the start line.
 export function wakeStrength(follower: Vehicle, leader: Vehicle) {
+  if (follower.track !== leader.track) return 0
   const gap = leader.s - follower.s
   if (gap <= 4 || gap >= 42 || follower.speed <= 20 || !leadsForward(leader)) return 0
   return (1 - smooth(0.95, 3.15, Math.abs(follower.offset - leader.offset))) * (1 - smooth(14, 42, gap))
@@ -141,6 +142,7 @@ export function draftLine(car: Vehicle, drivers: Vehicle[]) {
   let nearest = 42,
     lane: number | undefined
   for (const other of drivers) {
+    if (other.track !== car.track) continue
     const gap = other.s - car.s
     if (gap < 13 + Math.max(0, car.speed - other.speed) || gap >= nearest || !leadsForward(other)) continue
     nearest = gap

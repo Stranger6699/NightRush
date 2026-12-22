@@ -2,6 +2,18 @@
 
 简体中文 · [English](ART.en.md) · [返回游戏主页](../README.md)
 
+## V1.2.8 正式版 · 破碎空间
+
+路旁、楼群之间和山脊上空的裂痕能看到其他赛道的景色。只有横跨路面的裂痕能让车穿越。入弯前可以透过裂痕观察下一段路的方向。在「游戏设置 → 显示与画面」开启「减少动态效果」，可让裂纹与碎片静止，并关闭穿越时的折射动效。
+
+| 路旁和远景裂痕 | 从赤霞湾穿越到霓虹中环 |
+| --- | --- |
+| ![透过路旁裂痕看到其他赛道的地标](screens/shattered-roadside.jpg) | ![穿越时碎片从视野边缘掠过](screens/shattered-burst.jpg) |
+
+[选赛界面](screens/shattered-setup.jpg) · [穿越前的赛道预览](screens/shattered-space.jpg)
+
+运行 `node scripts/covers.mjs --rift`，可在 `.qa/covers/` 查看五张[裂痕地标](../public/art/)的预览。用 `npm run smoke:rift -- --docs` 更新中文截图，加 `--en` 更新英文截图。
+
 ## V1.2.7 正式版 · 联机改装和车顶昵称
 
 图中的流火 XR 和脉冲 H1 都使用幻夜紫涂装。看前车上方的「02 Alo」就能认出好友。小地图按车漆颜色标记对手，排名栏用座位颜色区分车手。

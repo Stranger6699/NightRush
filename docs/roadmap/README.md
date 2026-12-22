@@ -2,7 +2,9 @@
 
 简体中文 · [English](README.en.md) · [返回项目首页](../../README.md) · [V1.2 验收清单](v1.2.md)
 
-当前稳定版为 **[V1.2.7 路书语音与联机改装同步](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.7)**，提供 Windows x64 免安装包、Android 安装包和可选的 Windows 独立服务器。2～5 人可通过局域网或自建服务器一起比赛。
+当前稳定版为 **[V1.2.8 破碎空间](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.8)**，提供 Windows x64 免安装包、Android 安装包和可选的 Windows 独立服务器。2～5 人可通过局域网或自建服务器一起比赛。
+
+V1.2.8 推出[破碎空间](../../README.md#破碎空间怎么玩)。起点从五条赛道中随机抽取，每圈穿越两道裂痕，可与五名 AI 车手比赛，也可和好友共用同一条随机路线。选赛页的七种玩法分为娱乐模式和训练模式。[联机指南](../MULTIPLAYER.md) · [穿越截图](../ART.md)
 
 V1.2.7 新增普通话和英语[离线路书语音](../../src/audio/README.md)。联机时能看到好友的车库改装，车顶显示昵称和座位号。新档默认开启自动油门，触屏使用虚拟摇杆，升级保留原有设置。[联机测试记录](../MULTIPLAYER-TESTS.md)
 

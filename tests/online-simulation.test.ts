@@ -4,6 +4,7 @@ import { Group, PerspectiveCamera } from 'three'
 import { Heat } from '../server/race'
 import { cars, stockPaint } from '../src/game/catalog'
 import { STEP } from '../src/game/race'
+import { riftGatesPerLap } from '../src/game/rift'
 import { idleInput } from '../src/game/vehicle'
 import { projectDriverTags } from '../src/graphics/driverTags'
 import { Prediction } from '../src/net/prediction'
@@ -19,7 +20,7 @@ import {
   type Member,
   type Setup,
 } from '../src/net/protocol'
-import { isPose, isSimulationState, raceLimits, Simulation } from '../src/net/simulation'
+import { isPose, isSimulationState, raceLimits, raceSeed, Simulation } from '../src/net/simulation'
 import { dreamDriver, testDriver } from './driver'
 
 const roster: Member[] = ['a', 'b', 'c', 'd', 'e'].map((playerId, i) => ({
@@ -139,7 +140,7 @@ test('an Aurora storm stays in sync after recovery across ice, rockfall and the 
   assert.equal(peer.race.player.finish, host.race.player.finish)
 })
 
-test('only multi-lap Aurora races accept inputs and recovery frames past the original limits', () => {
+test('multi-lap Aurora and rift races accept inputs and recovery frames past the original limits', () => {
   const long: Setup = { courseId: 'aurora', mode: 'race', laps: 3 }
   const sim = new Simulation(long, 'R7')
   sim.step(120 * 650)
@@ -153,10 +154,157 @@ test('only multi-lap Aurora races accept inputs and recovery frames past the ori
   assert.equal(parseClient(input, long)?.type, 'input')
   assert.equal(parseServer(snapshot, long)?.type, 'snapshot')
   assert.equal(parseServer(snapshot, { ...long, laps: 2 }), undefined)
+  const rift: Setup = { mode: 'rift', courseId: 'night', laps: 3 }
+  const route = new Simulation(rift, 'R7', 0xaffe)
+  route.step(120 * 650)
+  const late = JSON.stringify(frame(route))
+  assert.equal(parseClient(input, rift)?.type, 'input')
+  assert.equal(parseServer(late, rift)?.type, 'snapshot')
+  assert.equal(parseServer(late, { ...rift, laps: 1 }), undefined)
+  assert.equal(parseServer(late, long), undefined)
   for (const setup of [undefined, defaultSetup, { ...long, laps: 1 } as const]) {
     assert.equal(parseClient(input, setup), undefined)
     assert.equal(parseServer(snapshot, setup), undefined)
   }
+})
+
+test('rift stages are mandatory, bounded to the current lap and absent from legacy packets', () => {
+  const setup: Setup = { mode: 'rift', courseId: 'night', laps: 3 }
+  const sim = new Simulation(setup, 'R7')
+  const sample = frame(sim)
+  const limit = raceLimits(setup)
+  assert.equal(parseServer(JSON.stringify(sample), setup)?.type, 'snapshot')
+  assert.equal(parseServer(JSON.stringify(sample), defaultSetup), undefined)
+  const standard = new Simulation(defaultSetup, 'R7')
+  assert.ok(!('riftStage' in standard.pose()))
+  assert.ok(!('riftStage' in standard.snapshot().drive.car))
+  for (const lap of [1, 2, 3]) {
+    const riftStage = lap * riftGatesPerLap
+    assert.ok(isPose({ ...sim.pose(), lap, riftStage }, limit))
+    assert.ok(!isPose({ ...sim.pose(), lap, riftStage: riftStage + 1 }, limit))
+  }
+  for (const riftStage of [undefined, -1, 0.5, 3, 7, '0', null, true]) {
+    const pose = { ...sim.pose(), riftStage }
+    const drive = { ...sample.self.drive, car: { ...sample.self.drive.car, riftStage } }
+    assert.ok(!isPose(pose, limit))
+    assert.ok(!isSimulationState({ ...sample.self, drive }, limit))
+  }
+  assert.ok(!isPose({ ...sim.pose(), finish: 1 }, limit))
+  assert.ok(!isPose({ ...sim.pose(), lap: 2 }, limit))
+  assert.ok(!isPose({ ...sim.pose(), rescueRemaining: 0.5 }, limit))
+  assert.ok(!isSimulationState(standard.snapshot(), limit))
+})
+
+test('remote rift crossings switch maps on the buffered frame without interpolating across space', () => {
+  const setup: Setup = { ...defaultSetup, mode: 'rift', laps: 1 }
+  const view = new Prediction(setup, roster, 'a', 0x2468)
+  const own = new Simulation(setup, 'R7', 0x2468)
+  const peer = new Simulation(setup, 'R7', 0x2468)
+  const remote = view.race.all[1]
+  const [gate] = own.race.rift!.gates
+  const feed = (tick: number) => {
+    own.step(tick)
+    const sample = frame(own)
+    Object.assign(sample.cars[1], peer.pose())
+    const parsed = parseServer(JSON.stringify(sample), setup)
+    assert.ok(parsed?.type === 'snapshot')
+    view.receive(parsed, tick * STEP * 1000)
+  }
+  peer.step(0)
+  peer.race.player.place(gate.s - 2.5, 2)
+  peer.race.player.speed = 75
+  const before = peer.pose()
+  feed(0)
+  for (let tick = 1; tick <= 6; tick++) peer.step(tick)
+  assert.equal(peer.race.player.riftStage, 1)
+  feed(6)
+  view.advance(12, 100)
+  view.advance(13, 108)
+  assert.equal(remote.track.index, gate.from.index)
+  assert.ok(remote.s > before.s && remote.s < gate.s)
+  const entry = gate.from.at(remote.s, remote.offset)
+  assert.ok(Math.hypot(remote.x - entry.x, remote.z - entry.z) < 0.1)
+  assert.equal(remote.online!.distance, peer.race.distance())
+  view.advance(17, 142)
+  assert.equal(remote.track.index, gate.to.index)
+  assert.equal(remote.riftStage, 1)
+  assert.ok(remote.s > gate.targetS && remote.s < peer.race.player.s)
+  const exit = gate.to.at(remote.s, remote.offset)
+  assert.ok(Math.hypot(remote.x - exit.x, remote.z - exit.z) < 0.1)
+  view.advance(18, 150)
+  assert.equal(remote.s, peer.race.player.s)
+  assert.equal(remote.x, peer.race.player.x)
+  assert.equal(remote.z, peer.race.player.z)
+  assert.equal(view.race.surfaceVisibility(remote), 0)
+  view.resetConnection()
+  own.race.player.place(gate.s - 0.1)
+  own.race.player.speed = 75
+  feed(20)
+  view.advance(20, 166)
+  assert.equal(view.race.track.index, gate.to.index)
+  assert.equal(view.race.surfaceVisibility(remote), 1)
+})
+
+test('a late packet cannot leave an opponent beyond the rift on the old track', () => {
+  const setup: Setup = { ...defaultSetup, mode: 'rift', laps: 1 }
+  const view = new Prediction(setup, roster, 'a')
+  const host = new Simulation(setup, 'R7')
+  const remote = view.race.all[1]
+  const [gate] = host.race.rift!.gates
+  host.step(0)
+  host.race.player.place(gate.s - 5)
+  host.race.player.speed = 70
+  view.receive(frame(host), 0)
+  for (let tick = 1; tick <= 6; tick++) host.step(tick)
+  assert.ok(host.race.player.s < gate.s)
+  view.receive(frame(host), 50)
+  view.advance(36, 300)
+  assert.equal(remote.track.index, gate.from.index)
+  assert.equal(remote.s, gate.s)
+  for (let tick = 7; tick <= 36; tick++) host.step(tick)
+  view.receive(frame(host), 300)
+  view.advance(36, 300)
+  assert.equal(remote.track.index, gate.to.index)
+  assert.equal(remote.s, host.race.player.s)
+})
+
+test('the server keeps a rift leader ahead after the transfer to a much shorter circuit', () => {
+  const setup: Setup = { ...defaultSetup, mode: 'rift', laps: 1 }
+  const members = roster.slice(0, 2)
+  // The first two bytes select Aurora Pass as the starting track.
+  const heat = new Heat('0004-test', 0, setup, members)
+  const clients = members.map(m => new Simulation(setup, m.car, raceSeed(heat.id)))
+  assert.equal(clients[0].race.track.course.id, 'aurora')
+  heat.advance(100)
+  for (const sim of clients) sim.step(0)
+  for (let tick = 0; tick < 24000; tick += 4) {
+    for (const [i, sim] of clients.entries()) {
+      const input = i && tick < 120 ? idleInput() : testDriver(sim.race)
+      const cmd = { step: tick + 1, seq: tick / 4 + 1, input, assist: 1 }
+      assert.equal(heat.input(members[i].playerId, [cmd]), undefined)
+      sim.input(input, 1)
+      for (let k = 1; k <= 4; k++) sim.step(tick + k)
+    }
+    heat.advance(100 + (tick + 4) * STEP * 1000)
+    if (!clients[0].race.player.riftStage) continue
+    assert.equal(clients[1].race.player.riftStage, 0)
+    assert.ok(clients[0].race.player.s < clients[1].race.player.s)
+    heat.snapshots((id, sample) => {
+      const [leader, chaser] = sample.cars
+      assert.equal(leader.riftStage, 1)
+      assert.equal(chaser.riftStage, 0)
+      assert.ok(leader.s < chaser.s)
+      assert.deepEqual([leader.rank, chaser.rank], [1, 2])
+      const view = new Prediction(setup, members, id, raceSeed(heat.id))
+      view.receive(sample, 0)
+      const [first, second] = view.race.order
+      assert.equal(first.online!.playerId, leader.playerId)
+      const gap = first.online!.distance - second.online!.distance
+      assert.ok(gap > 0 && gap < 110)
+    })
+    return
+  }
+  assert.fail('No rift encountered')
 })
 
 test('recovery restores the exact rescue deadline and preserves the failed tick’s fuel', () => {
@@ -367,15 +515,16 @@ test('malformed restoration and missing recovery data never reach vehicle integr
 
 test('five live clients finish with identical standings after a downlink stall', t => checkStandings(t, 1))
 test('the mixed S9, LM, SP, XR and H1 field also agrees after a downlink stall', t => checkStandings(t, 4))
+test('five rift clients keep the same stage and finish after delayed snapshots', t =>
+  checkStandings(t, 4, { ...defaultSetup, mode: 'rift', laps: 1 }))
 
-function checkStandings(t: TestContext, first: number) {
-  const setup: Setup = { ...defaultSetup, laps: 1 }
+function checkStandings(t: TestContext, first: number, setup: Setup = { ...defaultSetup, laps: 1 }) {
   const members = roster.map((m, i) => ({ ...m, car: carIds[i + first] }))
   for (const rtt of [30, 100, 200]) {
-    const heat = new Heat('multi', 3000, setup, members)
+    const heat = new Heat('a3f7-multi', 3000, setup, members)
     const clients = members.map(m => ({
       id: m.playerId,
-      view: new Prediction(setup, members, m.playerId),
+      view: new Prediction(setup, members, m.playerId, raceSeed(heat.id)),
       up: [] as { at: number; cmd: Command }[],
       down: [] as { at: number; raw: string }[],
     }))
@@ -392,7 +541,7 @@ function checkStandings(t: TestContext, first: number) {
         const car = view.race.player
         // All five links stop delivering snapshots for 300 ms mid-race.
         while (down.length && down[0].at <= now && (tick < 1400 || tick >= 1436)) {
-          const sample = parseServer(down.shift()!.raw)
+          const sample = parseServer(down.shift()!.raw, setup)
           assert.ok(sample?.type === 'snapshot')
           const { x, z } = car
           view.receive(sample, now)
@@ -435,6 +584,7 @@ function checkStandings(t: TestContext, first: number) {
       assert.ok(me.total > 0)
       assert.equal(me.total, view.race.player.finish)
       assert.equal(me.rank, view.race.position)
+      if (setup.mode === 'rift') assert.equal(view.race.player.riftStage, view.race.rift!.gates.length)
       assert.deepEqual(
         view.race.order.map(car => car.online!.playerId),
         rows.map(r => r.playerId)

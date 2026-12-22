@@ -21,6 +21,7 @@ function avoidance({ side, kind }: HazardWarning): Clip {
 // instead of queuing distances that will be out of date by the end of a call.
 export class PaceNotes {
   private turn = -Infinity
+  private stage = -1
   private interrupted = false
   private following?: Turn
   private hazard = -Infinity
@@ -41,6 +42,14 @@ export class PaceNotes {
   next(bank: VoiceBank): Call | undefined {
     const r = this.race
     const p = r.player
+    if (r.rift && p.riftStage !== this.stage) {
+      // Stations are local to the current road. A shorter destination can
+      // have lower metre numbers than a bend we have already announced.
+      this.stage = p.riftStage
+      this.turn = -Infinity
+      this.following = undefined
+      this.interrupted = false
+    }
     if (r.result || p.finish || p.online?.dnf || p.rescueRemaining) return
     if (r.wrongWay) {
       this.wrongSince ??= r.elapsed
@@ -82,7 +91,8 @@ export class PaceNotes {
       }
     }
 
-    if (r.turn && r.turn.s <= r.length) return this.approach(r.turn, speed, bank)
+    if (r.turn && r.turn.s <= this.endOfRoad) return this.approach(r.turn, speed, bank)
+    if (r.rift?.gates[p.riftStage]) return
     const remaining = r.length - p.s
     if (!this.finish && remaining < Math.min(180, speed * 2.5) && remaining / speed > 1.2) {
       this.finish = true
@@ -90,11 +100,16 @@ export class PaceNotes {
     }
   }
 
+  private get endOfRoad() {
+    const { rift, player, length } = this.race
+    return rift?.gates[player.riftStage]?.s ?? length
+  }
+
   private nextBend() {
-    const { track, length } = this.race
+    const { track } = this.race
     const origin = Math.floor(this.turn / track.length) * track.length
     const next = track.turns.find(t => origin + t.s > this.turn + 0.5)
-    if (next && origin + next.s <= length) return { ...next, s: origin + next.s }
+    if (next && origin + next.s <= this.endOfRoad) return { ...next, s: origin + next.s }
   }
 
   private approach(turn: NonNullable<Race['turn']>, speed: number, bank: VoiceBank): Call | undefined {

@@ -1,18 +1,34 @@
 # NightRush
 
-[简体中文](README.md) · English · [Download bilingual guides and screenshots](https://github.com/Stranger6699/NightRush/releases/download/v1.2.7/NightRush-Docs.zip)
+[简体中文](README.md) · English · [Download bilingual guides and screenshots](https://github.com/Stranger6699/NightRush/releases/download/v1.2.8/NightRush-Docs.zip)
 
 NightRush is a 3D street racing game. Race against AI drivers, beat your personal best offline or join up to four friends.
 
-**V1.2.7 · Co-driver voice and garage sync** — Hear upcoming turns in English or Mandarin, even offline. Take your garage setup into a private race and spot friends by the names above their cars.
+**V1.2.8 · Shattered Space** — Follow a rift from a sunset bridge straight into a neon city. Race through two rifts per lap against five AI drivers or up to four friends.
 
-**[Download for Windows x64](https://github.com/Stranger6699/NightRush/releases/download/v1.2.7/NightRush-Windows-x64.zip)** · **[Download for Android](https://github.com/Stranger6699/NightRush/releases/download/v1.2.7/NightRush-1.2.7-android.apk)** · [Release notes, source and checksums](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.7)
+**[Download for Windows x64](https://github.com/Stranger6699/NightRush/releases/download/v1.2.8/NightRush-Windows-x64.zip)** · **[Download for Android](https://github.com/Stranger6699/NightRush/releases/download/v1.2.8/NightRush-1.2.8-android.apk)** · [Release notes, source and checksums](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.8)
 
-## Try V1.2.7
+## How to race in Shattered Space
+
+Open **Race → Arcade → Shattered Space**. Select a car, a difficulty and 1–3 laps. Arcade also includes Circuit and Dream Race. Switch to **Training** for Time Attack, Drift, Knockout and Duel. Each group remembers your most recent selection for the current session.
+
+**Watch the road through the rift.** The race starts on one of five tracks at random. Two rifts span the road each lap. Each leads to one of the other four tracks, so you can return to a track you just left. Cross at 30% of a lap and you emerge 30% of the way around the next track with your speed, steering and nitro intact.
+
+Cracks along the roadside, between towers and above distant ridges reveal other tracks. Drive through the rift that spans the road and shards sweep past the edges of your view. Turn on **Reduce motion** to freeze the cracks and shards and disable the refraction effect during crossings.
+
+**Solo.** Race five AI drivers. Restart from pause to retry the same route. On the results screen, select a crossing to replay it or choose **New Route** for a fresh draw. The race awards no XP or medals and leaves personal records, ghosts and Grand Prix points unchanged.
+
+**[Multiplayer](docs/MULTIPLAYER.en.md).** The host selects **Race settings → Shattered Space** and the lap count. The room shares one route. Each driver crosses on arrival. Use V1.2.8 for every driver and the LAN host or standalone server.
+
+![The road ahead on another track is visible through the rift](docs/screens/shattered-space-en.jpg)
+
+[Roadside and distant rifts](docs/screens/shattered-roadside-en.jpg) · [Refraction at the crossing](docs/screens/shattered-burst-en.jpg)
+
+## V1.2.7 · Co-driver voice and garage sync
 
 **Listen before your first lap.** Open [Settings → Audio → Preview call](docs/screens/co-driver-en.png). The co-driver calls out turns, warns you about ice and rockfalls on Aurora Pass, and announces changes in the road surface and gaps in Dream Race. The voice follows the interface language. Set **Co-driver voice** to 0% to keep only the alert tones.
 
-**Race in your own colors.** Your paint, underglow, rims and decals carry over from the garage. Friends can choose the same car and color. Look for each driver's seat number and name above their car. Use V1.2.7 on both devices and on the LAN host or standalone server to share customizations.
+**Race in your own colors.** Your paint, underglow, rims and decals carry over from the garage. Friends can choose the same car and color. Look for each driver's seat number and name above their car. Use V1.2.7 or later on both devices and on the LAN host or standalone server to share customizations.
 
 **New profiles** start with **Auto throttle** on and **Virtual stick** for touch steering. Braking takes priority. Upgrading keeps your saved throttle and steering settings.
 
@@ -20,7 +36,7 @@ NightRush is a 3D street racing game. Race against AI drivers, beat your persona
 
 ## V1.2.6 · Aurora Pass and Danger Mode
 
-Choose **Race → Circuit → 05 [Aurora Pass](public/covers/track-4.webp)** for a 12 km lap through the mountains. Learn the descent in clear weather, then switch on [Danger Mode](public/covers/track-4-danger.webp) to tackle the pass in a blizzard.
+Choose **Race → Arcade → Circuit → 05 [Aurora Pass](public/covers/track-4.webp)** for a 12 km lap through the mountains. Learn the descent in clear weather, then switch on [Danger Mode](public/covers/track-4-danger.webp) to tackle the pass in a blizzard.
 
 **Listen for two beeps.** The warning above the road shows how far away the hazard is and which side to take. Slow down before full-width ice and steer gently. If an avalanche sweeps across the summit, keep right. Solo records are separate for clear weather and Danger Mode. Both count toward the same track medals.
 
@@ -30,7 +46,7 @@ Choose **Race → Circuit → 05 [Aurora Pass](public/covers/track-4.webp)** for
 
 ## Racing with friends and touch controls
 
-**Race with friends.** Get 2–5 drivers on V1.2.7 together on the same trusted network. On Windows or Android, open **Multiplayer → LAN**. One player creates the room and shares the six-digit code. Friends enter the code to join. When everyone is ready, the host starts the race. Circuit offers five tracks (1–3 laps). Dream Race uses the original four (3 laps). Multiplayer results leave solo saves unchanged.
+**Race with friends.** Connect 2–5 Windows or Android devices to the same trusted network. Open **Multiplayer → LAN**. One player creates a room and shares the six-digit code. Friends enter the code to join. Once everyone is ready, the host can start. Circuit and Shattered Space offer 1–3 laps. Dream Race uses the original four tracks for 3 laps. Multiplayer results leave solo saves unchanged.
 
 **Private rooms.** Open **Select car** to inspect your garage customizations and compare performance. The host can preview the route under **Race settings**. Other drivers can send a track and mode via **My suggestion**. After the finish, select **View standings** for the whole field or **Last race** back in the room.
 
@@ -38,7 +54,7 @@ Choose **Race → Circuit → 05 [Aurora Pass](public/covers/track-4.webp)** for
 
 **Touch steering.** Open **Settings → Controls → Touch steering**. Choose **Virtual stick**, **Arrows** or **Swipe**. With the stick or swipe, drag farther to turn more sharply and lift to recenter. [Touch layout and sensitivity](docs/ANDROID.en.md)
 
-**Remote play and compatibility.** Choose **Online** and connect to the same self-hosted server. Releases V1.2.4 through V1.2.7 can share LAN rooms. Aurora Pass requires V1.2.6 or later for all drivers and the server. Pick an original track before inviting anyone on V1.2.4 or V1.2.5. [Multiplayer and hosting guide](docs/MULTIPLAYER.en.md) · [Windows x64 server](https://github.com/Stranger6699/NightRush/releases/download/v1.2.7/NightRush-Server-win32-x64.zip)
+**Remote play and compatibility.** Choose **Online** and connect to the same self-hosted server. Releases V1.2.4 through V1.2.8 can share LAN rooms. Switch out of Shattered Space before inviting anyone on an older release. Aurora Pass requires V1.2.6 or later for all drivers and the server. Pick an original track before inviting anyone on V1.2.4 or V1.2.5. [Multiplayer and hosting guide](docs/MULTIPLAYER.en.md) · [Windows x64 server](https://github.com/Stranger6699/NightRush/releases/download/v1.2.8/NightRush-Server-win32-x64.zip)
 
 **Choose from nine vehicles.** Try the Kaze RS, Astra S9 and Lumen LM, take the roof off with the Mira SP or Cinder XR, or lean into corners on the Pulse H1 hoverbike. Press C to switch to the driver's view and hold Q to look back. Each convertible has its own cockpit. The H1 has handlebars, twin mirrors and a digital dash. [Driving tips for all nine vehicles](#garage-and-replays)
 
@@ -46,7 +62,7 @@ Choose **Race → Circuit → 05 [Aurora Pass](public/covers/track-4.webp)** for
 
 ## V1.2.2 · Dream Race · Before You Wake
 
-Select your car on the home screen, then choose **Race → Dream Race**. Every race lasts three laps on your choice of four tracks. Choose Easy, Normal or Expert and start sixth against five AI drivers. Draft to refill your nitro and boost past the car ahead.
+Select your car on the home screen, then choose **Race → Arcade → Dream Race**. Every race lasts three laps on your choice of four tracks. Choose Easy, Normal or Expert and start sixth against five AI drivers. Draft to refill your nitro and boost past the car ahead.
 
 Race through rain in Neon Central, cross the bridge upside down at Ember Bay, dive into the third tunnel in Sector Zero or choose a line high above the city on Skyline. The wall rides and gaps are in different places on each track. Your rivals have to clear the gaps too. If one driver falls, everyone else keeps racing during the rescue.
 
@@ -86,13 +102,13 @@ If the menus are in Chinese, look for **游戏设置 → 显示与画面**. Use 
 
 Both versions include the tracks, music, fonts and artwork. Once the requirements are met, you can play offline. Players can run the game without installing Rust or Node.js.
 
-To **upgrade on Windows**, close the game, extract the new version into a fresh folder and launch it with the same Windows account. V1.2.7 uses the same saves as earlier stable V1.2 releases. Upgrading from V1.1 keeps your garage, settings and season. Find V1.1 results under **Driver Profile → Archive**. Progress from the V1.2 release candidate stays separate.
+To **upgrade on Windows**, close the game, extract the new version into a fresh folder and launch it with the same Windows account. V1.2.8 uses the same saves as earlier stable V1.2 releases. Upgrading from V1.1 keeps your garage, settings and season. Find V1.1 results under **Driver Profile → Archive**. Progress from the V1.2 release candidate stays separate.
 
 To **upgrade on Android**, install the new APK over the existing app. Uninstalling or clearing app data erases local progress.
 
 ![V1.2.7 on Android 16 with the virtual stick on the left and Auto throttle on the right](docs/screens/android-stick-en.png)
 
-**Your first race.** Press Space on the main menu to start immediately. To learn the course, try **Race → Neon Central → Circuit → Easy → 1 lap**. With **Auto throttle** on, the car accelerates at green. Braking takes priority. Press S to slow down before a turn, release to accelerate again and press Shift for nitro on the way out.
+**Your first race.** Press Space on the main menu to start immediately. To learn the course, try **Race → Arcade → Circuit → Neon Central → Easy → 1 lap**. With **Auto throttle** on, the car accelerates at green. Braking takes priority. Press S to slow down before a turn, release to accelerate again and press Shift for nitro on the way out.
 
 **Graphics and driving aids.** The game needs a working WebGL 2 graphics device. The default quality setting adjusts resolution to the frame rate. If the game stutters, try Low quality and turn off **Neon bloom**. **Reduce motion** disables camera shake, rain streaks, wipers and motion blur. The rain switch also hides stationary droplets and tire spray. Under **Settings → Driving**, you can turn **Auto throttle** on or off, increase steering assistance or adjust steering sensitivity.
 
@@ -102,7 +118,7 @@ To **upgrade on Android**, install the new APK over the existing app. Uninstalli
 
 Open **Settings → Controls** from the main menu or while paused. Touch, desktop and keyboard preferences are saved separately on this device.
 
-- **Touch steering**　New V1.2.7 profiles use **Virtual stick** with a fixed center. **Swipe** centers on your first touch on the swipe pad or an empty spot on the left half of the screen. In either mode, drag farther for a tighter turn and lift to recenter. With **Arrows**, hold an arrow to steer and slide across to change direction.
+- **Touch steering**　New profiles use **Virtual stick** with a fixed center. **Swipe** centers on your first touch on the swipe pad or an empty spot on the left half of the screen. In either mode, drag farther for a tighter turn and lift to recenter. With **Arrows**, hold an arrow to steer and slide across to change direction.
 - **On-screen controls**　Choose **Touch layout** or **Desktop layout**. Drag a button and adjust its size (70–160%) and opacity (20–100%). Use the four-way arrow for fine positioning or the eye to hide the toolbar. You can reset one button or the whole layout. Select **Save layout** to apply changes. Cancel or press Esc to discard them.
 - **Keyboard controls**　Select a driving action and press a new key. Changes take effect immediately. Reusing a driving key swaps the two actions. Arrow keys and menu shortcuts stay the same.
 
@@ -140,7 +156,7 @@ Open **Settings → Controls** from the main menu or while paused. Touch, deskto
 
 ## Choosing an event
 
-![Race setup, difficulty and lap count in Neon Central](docs/screens/events-en.jpg)
+![Shattered Space in Arcade with difficulty and lap options](docs/screens/shattered-setup-en.jpg)
 
 | Track | Setting | Lap length | Time Attack gold | Drift gold |
 | --- | --- | ---: | ---: | ---: |
@@ -148,7 +164,7 @@ Open **Settings → Controls** from the main menu or while paused. Touch, deskto
 | Ember Bay | Sea bridge at sunset | 3.75 km | 53 s | 23,000 pts |
 | Sector Zero | Industrial tunnel at midnight | 3.19 km | 50 s | 34,000 pts |
 | Skyline | Elevated highway at dawn | 4.65 km | 74 s | 40,000 pts |
-| Aurora Pass | Snowy mountain road at night, Circuit only | 12.00 km | — | — |
+| Aurora Pass | Snowy mountain road at night, Circuit and Shattered Space | 12.00 km | — | — |
 
 **Circuit.** Race five local AI drivers over one to three laps. Choose Easy, Normal or Expert. If you match your best finishing position, a faster time sets a new record. Each difficulty and lap count has its own records.
 
@@ -167,6 +183,8 @@ Two short tones signal a hazard. Check the distance and suggested line at the to
 **Duel.** Choose a rival, difficulty and one or two laps. Start side by side and be first across the line. Read up on the rival's habits before the start, then watch the decisive pass in the replay. Knockout and Duel have separate records and award no Grand Prix points.
 
 In **[Dream Race](docs/DREAM-RACE.en.md)**, six cars compete over three laps with wall rides and upside-down turns. Replay your first wall ride, route choice and finish. Select **Retry** to keep your car, track and difficulty. This event awards no XP or medals and leaves regular records, Time Attack ghosts and Grand Prix points unchanged.
+
+**Shattered Space.** Enter two rifts per lap on a random route. The percentage below your position tracks lap progress. A warning shows the next track and distance to the rift. Reversing or resetting your car cannot reopen a rift you have crossed. Aurora Pass uses clear weather in this mode.
 
 **Grand Prix.** Run four one-lap rounds with the car and difficulty you chose for the first round. When you cross the line, the drivers in first through sixth receive 10, 7, 5, 3, 2 and 1 points respectively. Ties go to the driver with more wins, then more second places, and so on. The latest round breaks any remaining tie. The game saves after each round, so you can retry an unfinished round if you quit. Resetting the season clears the current standings and keeps your records, past titles and XP.
 
@@ -194,7 +212,7 @@ All nine vehicles are available from the start. The garage saves paint, underglo
 
 The H1's thrusters brighten under throttle and boost. Guardrails, gaps and rescues work the same way for all nine vehicles. **Reduce motion** limits the lean angle and turns off the vertical hover movement.
 
-The cars coast on the results screen, but your result and replay end at the finish line. Select **Replay** to watch at 0.25× to 2× speed. Press Space to play or pause, left or right to jump five seconds, R to start over and C to cycle through Auto, Chase, Front, Overhead and Orbit cameras. Drag the timeline for precise seeking. Use **Highlights** to jump to starts, slipstreams, overtakes, corner exits and eliminations. The game keeps the last eight minutes of the current race in memory. On Aurora Pass, that window extends to ten minutes for two laps and fifteen minutes for three laps. Leaving the results or starting a new race clears it.
+The cars coast on the results screen, but your result and replay end at the finish line. Select **Replay** to watch at 0.25× to 2× speed. Press Space to play or pause, left or right to jump five seconds, R to start over and C to cycle through Auto, Chase, Front, Overhead and Orbit cameras. Drag the timeline for precise seeking. Use **Highlights** to jump to starts, slipstreams, overtakes, corner exits and eliminations. The game keeps the last eight minutes of the current race in memory. On Aurora Pass, that window extends to ten minutes for two laps and fifteen minutes for three laps. Shattered Space keeps 8–15 minutes depending on the total route length. Leaving the results or starting a new race clears it.
 
 Press V during a race or replay to enter Photo Mode. Drag to orbit, zoom with the mouse wheel, +/− keys or a pinch gesture, and press R to reset. Press U to hide the interface and U again or tap the screen to restore it. Press X to save a clean PNG. In a replay, X also captures the current shot directly.
 
@@ -236,6 +254,11 @@ npm run desktop
 | `npm run balance` | Simulate 783 runs across nine vehicles and five tracks |
 | `npm run balance -- --formats` | Simulate 1,440 Duels against five rivals and 144 Knockout races |
 | `npm run balance -- --dream` | Compare finishing positions, passes and rescues in 324 Dream Races with a right-side line, two deliberate falls or an expert run on the left boost pad |
+| `npm run balance -- --rift` | Simulate 675 Shattered Space races across nine vehicles and five seeds covering all 20 directed track changes |
+| `npm run smoke:rift -- --shots` | Drive three laps in the browser, checking crossings, HUD, replay, restart and save isolation. Add `--seed=0 --laps=1 --en --low` for a two-track return trip in English on low settings |
+| `npm run smoke:rift -- --docs` | Drive the H1 from Ember Bay to Neon Central and back to update the setup, roadside and crossing screenshots. Add `--en` for the English screenshots |
+| `npm run smoke:desktop -- --rift --exe src-tauri/target/release/nightrush.exe` | Run `npm run build` and `npm run build:rust` first. Check a crossing, camera controls and Photo Mode on Windows with an isolated profile |
+| `npm run smoke:online -- --rift --capture` | Compare setups, rift locations, destinations and results in two browser clients |
 | `npm run smoke` | Check the production build, language switching and persistence, key remapping, button layouts, touch and simulated gamepad input in a private browser context |
 | `npm run smoke -- --lap` | Run two time trials, one Knockout and one Duel to check replays, rewards, reloading and ghosts. Add `--car=8` to ride the Pulse H1 in the time trials |
 | `npm run smoke:dream` | Run three Dream Races in the browser to check the six-car grid, positions, routes, independent rescues, controls, sound, replays, retries and saved data. Defaults to Neon Central. Add `-- --course=1` for Ember Bay, 2 for Sector Zero or 3 for Skyline. Use `--car=0` to `--car=8` to select a vehicle or add `--en` for English |
@@ -267,6 +290,7 @@ Browser tests use local Chrome by default. To run them with Edge installed, set 
 - The [catalog](src/game/catalog.ts) defines cars, liveries, routes, opponents and medal targets. [Track sampling](src/game/track.ts) converts closed 3D curves into distance along the road, grade and curvature.
 - [Vehicle dynamics](src/game/vehicle.ts) and [race rules](src/game/race.ts) run at a fixed 120 Hz. Collision, slipstream, drift, overtake and finish events are independent of rendering frame rate. The timer interpolates positions around the finish line.
 - [Dream Race rules](src/game/dream.ts) define wall rides, inverted sections, gaps and rescue points for all four tracks. [Road geometry](src/graphics/dreamRoad.ts) places signs and openings. [Camera and city orientation](src/graphics/dreamFrame.ts) follow the road through each roll and change in slope.
+- The [Shattered Space route](src/game/rift.ts) links tracks of different lengths by lap percentage. The [rift scene](src/graphics/riftScene.ts) prepares the route before the lights. Run `node scripts/covers.mjs --rift` to regenerate previews of the [roadside landmarks](public/art/) in `.qa/covers/`.
 - [Replay](src/game/replay.ts) records car poses and control states in pages, then reads frames into separate scene data. [Grand Prix](src/game/championship.ts) manages standings and season recovery.
 - The [renderer](src/graphics/renderer.ts) uses Three.js and WebGL 2. Code generates the geometry for [car bodies](src/graphics/body.ts), city blocks, bridges and tunnels. The [rendering pipeline](src/graphics/pipeline.ts) handles quality, reflections, anti-aliasing and bloom.
 - The [audio guide](src/audio/README.en.md) covers co-driver calls, engine sounds, radio and production of the three songs. The [art guide](docs/ART.en.md) includes the prompt for the billboard textures.
@@ -274,6 +298,8 @@ Browser tests use local Chrome by default. To run them with Edge installed, set 
 - The [Android entry point](android/src/main/java/com/nightrush/game/MainActivity.java) handles offline assets, landscape orientation and the system Back button. The [frontend bridge](src/android.ts) exports photos. The [render budget](src/graphics/renderBudget.ts) controls resolution and anti-aliasing.
 
 ## Testing and roadmap
+
+The [V1.2.8 multiplayer test report (Chinese)](docs/MULTIPLAYER-TESTS.md) covers Shattered Space route selection, crossings, results and compatibility with older clients.
 
 The [V1.2.7 multiplayer test report (Chinese)](docs/MULTIPLAYER-TESTS.md) covers garage sync, driver names, race results and compatibility with earlier releases.
 

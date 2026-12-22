@@ -29,6 +29,14 @@ export function mirrorViews(model: number) {
   })
 }
 
+export function positionMirror(view: ReturnType<typeof mirrorViews>[number], car: CarModel) {
+  const { camera, position, rotation } = view
+  const matrix = car.frame.matrixWorld
+  camera.position.copy(position).applyMatrix4(matrix)
+  camera.quaternion.setFromRotationMatrix(matrix).multiply(rotation)
+  return camera
+}
+
 /** Alternate the visible targets without rendering particles, the high
  * detail cockpit itself or recursive road reflections. */
 export class RearMirrors {
@@ -88,10 +96,7 @@ export class RearMirrors {
       for (let i = 0; i < count; i++) {
         const index = this.next % views
         this.next = (index + 1) % views
-        const { camera, position, rotation } = layout[index]
-        const matrix = car.frame.matrixWorld
-        camera.position.copy(position).applyMatrix4(matrix)
-        camera.quaternion.setFromRotationMatrix(matrix).multiply(rotation)
+        const camera = positionMirror(layout[index], car)
         renderer.setRenderTarget(index === 0 ? this.rear : index === 1 ? this.left : this.right)
         world.render(renderer, camera)
       }

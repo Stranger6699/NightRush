@@ -96,11 +96,14 @@ const qualityHints = computed(() => ({
     'Higher internal resolution and finer reflections for powerful GPUs.'
   ),
 }))
-const reducedHint = computed(() =>
-  game.race.value?.dream || (!game.race.value && game.profile.event.mode === 'dream')
-    ? t('固定地平线，关闭坠落镜头，保留方向提示', 'Steady horizon and route cues. No falling camera.')
-    : t('关闭镜头晃动、雨线、雨刷和动态模糊', 'Disables shake, rain streaks, wipers and motion blur')
-)
+const reducedHint = computed(() => {
+  const mode = game.race.value?.setup.mode ?? game.profile.event.mode
+  if (mode === 'dream')
+    return t('固定地平线，关闭坠落镜头，保留方向提示', 'Steady horizon and route cues. No falling camera.')
+  if (mode === 'rift')
+    return t('减弱裂痕动效，保留穿越和路线提示', 'Reduce rift effects and keep crossings and route cues.')
+  return t('关闭镜头晃动、雨线、雨刷和动态模糊', 'Disables shake, rain streaks, wipers and motion blur')
+})
 const lockHint = computed(() =>
   s.minimalMotion ? t('已随「减少动态效果」关闭', 'Disabled by Reduce motion') : undefined
 )

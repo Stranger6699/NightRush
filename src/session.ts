@@ -7,10 +7,13 @@ import {
   courses,
   dreamSetup,
   isDanger,
+  modeCategory,
+  ranked,
   standardCourses,
   supportsMode,
   type EventSetup,
   type Mode,
+  type ModeCategory,
 } from './game/catalog'
 import { completeRound, newSeason } from './game/championship'
 import {
@@ -27,6 +30,7 @@ import { clamp, intText, mod, timeText } from './game/math'
 import { loadLayouts, type LayoutMode } from './game/controlLayout'
 import { drivingCamera, finishEvent, personalGhost, loadProfile, type Rewards, saveProfile } from './game/profile'
 import { Race } from './game/race'
+import { riftStart } from './game/rift'
 import { OnlineClient } from './net/client'
 import { OnlineDrive } from './net/drive'
 import { carIds, type CarId } from './net/protocol'
@@ -106,7 +110,8 @@ export class Session {
   // Preserve the record the driver opened until they back out or actually start a race.
   recordOrigin?: { tab: RecordTab; event?: Pick<EventSetup, 'course' | 'mode' | 'danger'> }
   private fromReplay = false
-  private beforeDream?: Pick<EventSetup, 'course' | 'laps' | 'difficulty' | 'danger'>
+  private readonly categoryDrafts: Partial<Record<ModeCategory, EventSetup>> = {}
+  private circuitDraft?: EventSetup
   private lastStandardCourse = 0
   inCup = false
   cupDifficulty = ref(this.profile.cup?.difficulty ?? this.profile.event.difficulty)
@@ -138,6 +143,7 @@ export class Session {
   })
   private onlineDrive?: OnlineDrive
   private onlineLoading = false
+  private heardRifts = 0
   private onlineFrom: 'home' | 'settings' = 'home'
   readonly online = new OnlineClient({
     room: () => this.syncRoom(),
@@ -353,9 +359,9 @@ export class Session {
 
   private trigger = (kind: Trigger, value = 0) => {
     const r = this.race.value!
-    // Prediction may reach the line more than once during reconciliation.
-    // Sound the online finish once, with the rank confirmed by the server.
-    if (r.online && (kind === 'finish' || (kind === 'dreamRadio' && value === 4))) return
+    // Prediction can replay a crossing silently or cross it more than once.
+    // Use the displayed stage for rifts and the server's rank for the finish.
+    if (r.online && (kind === 'rift' || kind === 'finish' || (kind === 'dreamRadio' && value === 4))) return
     // Let the missing note finish on its own, without the victory fanfare.
     if (kind !== 'finish' || !r.dream) this.audio.event(kind, value)
     switch (kind) {
@@ -632,8 +638,14 @@ export class Session {
     this.state.skipped = true
     try {
       const drive = (this.onlineDrive = new OnlineDrive(this.online, room))
+      this.heardRifts = 0
       this.state.loadingCourse = drive.race.setup.course
-      await this.loading(0.03, t('正在载入赛道', 'Loading track'))
+      await this.loading(
+        0.03,
+        drive.race.rift
+          ? t('起点 · ', 'Start · ') + label(drive.race.track.course.name)
+          : t('正在载入赛道', 'Loading track')
+      )
       if (this.online.state.room?.raceId !== id || this.disposed) return
       const race = drive.race
       race.onEvent = this.trigger
@@ -678,18 +690,33 @@ export class Session {
     this.profile.car = i
     this.sound('change')
   }
+  selectCategory(category: ModeCategory) {
+    if (category === modeCategory(this.profile.event.mode)) return
+    this.selectEvent(this.categoryDrafts[category]?.mode ?? (category === 'arcade' ? 'race' : 'time'))
+  }
   selectEvent(mode: Mode, course?: number) {
     const ev = this.profile.event
     if (standardCourses[ev.course]) this.lastStandardCourse = ev.course
-    if (mode === 'dream' && ev.mode !== 'dream') {
-      this.beforeDream = { course: ev.course, laps: ev.laps, difficulty: ev.difficulty, danger: ev.danger }
-      Object.assign(ev, dreamSetup(ev.difficulty, this.lastStandardCourse))
-    } else if (ev.mode === 'dream' && mode !== 'dream') {
-      if (this.beforeDream) Object.assign(ev, this.beforeDream)
-      this.beforeDream = undefined
+    const previous = modeCategory(ev.mode)
+    const category = modeCategory(mode)
+    // A category switch also happens when opening a challenge from Records.
+    // Keep the other setup in memory without changing the save format.
+    if (previous !== category) {
+      this.categoryDrafts[previous] = { ...ev }
+      const draft = this.categoryDrafts[category]
+      delete ev.danger
+      if (draft) Object.assign(ev, draft)
+      else ev.mode = category === 'arcade' ? 'race' : 'time'
+    }
+    if (ev.mode !== mode) {
+      if (ev.mode === 'race') this.circuitDraft = { ...ev }
+      else if (ev.mode === 'dream' || ev.mode === 'rift') Object.assign(ev, this.circuitDraft)
+      if (mode === 'dream') {
+        Object.assign(ev, dreamSetup(ev.difficulty, this.lastStandardCourse))
+      }
     }
     ev.mode = mode
-    if (course !== undefined && supportsMode(course, mode)) ev.course = course
+    if (mode !== 'rift' && course !== undefined && supportsMode(course, mode)) ev.course = course
     if (!supportsMode(ev.course, mode)) ev.course = this.lastStandardCourse
     if (!isDanger(ev)) delete ev.danger
     if (mode === 'duel') {
@@ -743,18 +770,29 @@ export class Session {
         : { ...event }
     const model = cup?.model ?? this.profile.car
     const ghost = setup.mode === 'time' ? personalGhost(this.profile, setup.course) : undefined
-    this.state.loadingCourse = setup.course
+    // A restart from pause reuses the route. A rematch after the finish
+    // draws a fresh one, just as a new race ID does in a room.
+    const retry = setup.mode === 'rift' && this.state.screen === 'pause' ? this.race.value : null
+    const powerSeed =
+      retry?.powerSeed ?? (isDanger(setup) || setup.mode === 'rift' ? Math.floor(Math.random() * 65536) : 0)
+    this.state.loadingCourse = setup.mode === 'rift' ? riftStart(powerSeed) : setup.course
     this.open('loading', false)
     this.finishDrive = undefined
     this.state.messages = {}
     this.state.skipped = false
     this.rewards.value = null
     try {
-      const course = label(courses[setup.course].name)
-      await this.loading(0.03, isDanger(setup) ? course + ' · ' + label('危险模式') : course)
+      const course = label(courses[this.state.loadingCourse].name)
+      const title =
+        setup.mode === 'rift'
+          ? label('破碎空间') + t(' · 起点 ', ' · Start · ') + course
+          : isDanger(setup)
+            ? course + ' · ' + label('危险模式')
+            : course
+      await this.loading(0.03, title)
       const race = new Race(setup, model, ghost, {
         showGhost: this.profile.settings.ghost,
-        powerSeed: isDanger(setup) ? Math.floor(Math.random() * 65536) : 0,
+        powerSeed,
       })
       this.tape = new RaceTape(race)
       this.playback.playing = false
@@ -840,10 +878,11 @@ export class Session {
     // Only continuous playback can cross a cue. A scrub or photo never
     // dispatches the live race's events or restarts its music.
     const race = this.race.value
-    if (race?.dream) {
+    if (race?.dream || race?.rift) {
       for (const event of race.events) {
         if (event.time <= this.playback.time || event.time > time) continue
-        if (event.type === 'dreamRadio' || event.type === 'dreamFall') this.audio.event(event.type, event.value)
+        if (event.type === 'dreamRadio' || event.type === 'dreamFall' || event.type === 'rift')
+          this.audio.event(event.type, event.value)
       }
     }
     // Cross a recorded reset just like a live one. Clear the old jets,
@@ -1100,9 +1139,15 @@ export class Session {
     const messages = this.state.messages
     for (const key of Object.keys(messages) as Area[])
       if (race.elapsed >= messages[key]!.until) delete messages[key]
-    if (this.onlineDrive) return
+    if (this.onlineDrive) {
+      if (race.rift && race.player.riftStage > this.heardRifts) {
+        this.heardRifts = race.player.riftStage
+        this.audio.event('rift', race.track.index)
+      }
+      return
+    }
     if (race.result) {
-      if (!race.dream) {
+      if (ranked(race.setup.mode)) {
         const bonus = this.inCup ? completeRound(this.profile, race) : 0
         this.rewards.value = finishEvent(this.profile, race.result, race.result.distance, undefined, bonus)
         if (!this.rewards.value.saved)

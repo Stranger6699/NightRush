@@ -9,10 +9,17 @@ export const courseIds = courses.map(course => course.id)
 export const carIds = cars.map(car => car.code)
 export type CarId = (typeof carIds)[number]
 type CarSelection = { car: CarId; paintJob?: PaintJob }
-// Each extension is independently negotiated. A build that knows the pass
-// but predates the storm can still race it in clear weather.
-type PassSupport = { aurora?: true; danger?: true }
-export type Setup = { courseId: (typeof courseIds)[number]; mode: 'race' | 'dream'; laps: 1 | 2 | 3; danger?: true }
+// Optional modes require an explicit capability even among clients sharing
+// the same circuit physics. Aurora can be chosen by any rift seed.
+type RaceSupport = { aurora?: true; danger?: true; rift?: true }
+export type Setup = {
+  courseId: (typeof courseIds)[number]
+  mode: 'race' | 'dream' | 'rift'
+  laps: 1 | 2 | 3
+  danger?: true
+}
+// Rift races prepare the destination scenes before the countdown.
+export const loadingTimeout = (setup: Setup) => (setup.mode === 'rift' ? 90_000 : 45_000)
 export function sameSetup(a: Setup, b: Setup) {
   return a.courseId === b.courseId && a.mode === b.mode && a.laps === b.laps && a.danger === b.danger
 }
@@ -47,7 +54,7 @@ export type Standing = {
   lapTimes: number[]
   rescues: number
 }
-export type Room = PassSupport & {
+export type Room = RaceSupport & {
   code: string
   hostId: string
   setup: Setup
@@ -63,9 +70,9 @@ export type Room = PassSupport & {
   cancelled?: string[]
 }
 export type Action =
-  | (PassSupport & CarSelection & { type: 'create'; name: string })
-  | (PassSupport & CarSelection & { type: 'join'; code: string; name: string })
-  | (PassSupport & { type: 'resume'; token: string })
+  | (RaceSupport & CarSelection & { type: 'create'; name: string })
+  | (RaceSupport & CarSelection & { type: 'join'; code: string; name: string })
+  | (RaceSupport & { type: 'resume'; token: string })
   | { type: 'leave' }
   | { type: 'setPreference'; setup: Setup | null }
   | { type: 'setSetup'; setup: Setup; setupVersion: number }
@@ -93,7 +100,7 @@ export type ErrorCode =
   | 'phase'
   | 'busy'
 export type ServerMessage =
-  | (PassSupport & { type: 'hello'; protocol: number; rules: string; name: string; now: number; garage?: true })
+  | (RaceSupport & { type: 'hello'; protocol: number; rules: string; name: string; now: number; garage?: true })
   | { type: 'pong'; sent: number; now: number }
   | { type: 'room'; room: Room; playerId: string; token?: string; requestId?: string }
   | { type: 'left'; requestId: string }
@@ -125,18 +132,24 @@ function validPaintJob(job: unknown) {
     int(job.wheels, 0, 3)
   )
 }
-function validPassSupport(v: Record<string, unknown>) {
+function validRaceSupport(v: Record<string, unknown>) {
   return (
     (v.aurora === undefined || v.aurora === true) &&
-    (v.danger === undefined || (v.aurora === true && v.danger === true))
+    (v.danger === undefined || (v.aurora === true && v.danger === true)) &&
+    (v.rift === undefined || (v.aurora === true && v.rift === true))
   )
 }
-export function isSetup(v: unknown, aurora = true, danger = aurora): v is Setup {
-  if (!record(v) || !only(v, 'mode courseId laps danger') || (v.mode !== 'race' && v.mode !== 'dream')) return false
+export function isSetup(v: unknown, aurora = true, danger = aurora, rift = aurora): v is Setup {
+  if (!record(v) || !only(v, 'mode courseId laps danger')) return false
+  // Keep one canonical placeholder in the shared wire shape. The race UUID
+  // alone chooses the grid and destinations, not the host or a suggestion.
+  if (v.mode === 'rift')
+    return aurora && rift && v.courseId === defaultSetup.courseId && v.danger === undefined && int(v.laps, 1, 3)
+  if (v.mode !== 'race' && v.mode !== 'dream') return false
   return (
     (aurora || v.courseId !== 'aurora') &&
-    (v.danger === undefined || (danger && v.danger === true && v.courseId === 'aurora')) &&
-    (v.mode === 'race' ? int(v.laps, 1, 3) : v.laps === 3) &&
+    (v.danger === undefined || (danger && v.danger === true && v.mode === 'race' && v.courseId === 'aurora')) &&
+    (v.mode === 'dream' ? v.laps === 3 : int(v.laps, 1, 3)) &&
     coursesFor(v.mode).some(c => v.courseId === c.id)
   )
 }
@@ -181,14 +194,14 @@ function validClient(m: unknown, setup?: Setup): m is ClientMessage {
   }
   if (!id(m.requestId)) return false
   const fields = (rest = '') => only(m, 'type requestId ' + rest)
-  if (!validPassSupport(m) || !validPaintJob(m.paintJob)) return false
+  if (!validRaceSupport(m) || !validPaintJob(m.paintJob)) return false
   switch (m.type) {
     case 'create':
-      return fields('name car paintJob aurora danger') && name(m.name) && car(m.car)
+      return fields('name car paintJob aurora danger rift') && name(m.name) && car(m.car)
     case 'join':
-      return fields('name car paintJob code aurora danger') && name(m.name) && car(m.car) && code(m.code)
+      return fields('name car paintJob code aurora danger rift') && name(m.name) && car(m.car) && code(m.code)
     case 'resume':
-      return fields('token aurora danger') && id(m.token)
+      return fields('token aurora danger rift') && id(m.token)
     case 'leave':
       return fields()
     case 'setPreference':
@@ -217,8 +230,8 @@ function validRoom(r: unknown, playerId: unknown) {
     !record(r) ||
     !code(r.code) ||
     !id(r.hostId) ||
-    !validPassSupport(r) ||
-    !isSetup(r.setup, !!r.aurora, !!r.danger) ||
+    !validRaceSupport(r) ||
+    !isSetup(r.setup, !!r.aurora, !!r.danger, !!r.rift) ||
     !int(r.setupVersion) ||
     !Array.isArray(r.members) ||
     r.members.length < 1 ||
@@ -231,7 +244,7 @@ function validRoom(r: unknown, playerId: unknown) {
         bool(m.online) &&
         bool(m.loaded) &&
         number(m.ping, 0, 60000) &&
-        (m.preference == null || isSetup(m.preference, !!r.aurora, !!r.danger))
+        (m.preference == null || isSetup(m.preference, !!r.aurora, !!r.danger, !!r.rift))
     )
   )
     return false
@@ -290,7 +303,7 @@ function validServer(m: unknown, setup?: Setup): m is ServerMessage {
         name(m.rules, 64) &&
         number(m.now) &&
         name(m.name, 96) &&
-        validPassSupport(m) &&
+        validRaceSupport(m) &&
         (m.garage === undefined || m.garage === true)
       )
     case 'pong':

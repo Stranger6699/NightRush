@@ -16,6 +16,7 @@ import {
 import { useSession } from '../session'
 import { dreamRoute, dreamStage, label, t } from '../i18n'
 import { intText, timeText, two } from '../game/math'
+import { courses } from '../game/catalog'
 import { replayCameras } from '../graphics/replayCamera'
 import TopBar from './TopBar.vue'
 import MenuScroll from './MenuScroll.vue'
@@ -23,6 +24,8 @@ import OrbitSurface from './OrbitSurface.vue'
 import DreamCalls from './DreamCalls.vue'
 import HazardCall from './HazardCall.vue'
 import { dreamReadout } from './dreamHud'
+import RiftCall from './RiftCall.vue'
+import { riftReadout } from './riftHud'
 
 const game = useSession()
 const tape = game.tape!
@@ -40,6 +43,10 @@ const hazard = computed(() => {
 const dream = computed(() => {
   void play.time
   return dreamReadout(tape.view, game.profile.settings.minimalMotion)
+})
+const rift = computed(() => {
+  void play.time
+  return riftReadout(tape.view)
 })
 const moments = computed(() =>
   race.events
@@ -69,6 +76,7 @@ const moments = computed(() =>
         dreamReset: e.value ? gap + t('救援完成', 'Rescued') : t('车辆复位', 'Car reset'),
         dreamRadio: e.value === 4 ? '' : t('蓝色灯牌', 'Blue sign') + ' · ' + dreamStage(e.value),
         dreamWake: label('醒来'),
+        rift: t('穿越至 ', 'Rift to ') + label(courses[e.value]?.name),
       }[e.type]
       return name ? [{ name, time: e.time, distance: e.distance }] : []
     })
@@ -161,6 +169,9 @@ function seek(e: Event) {
         <div v-if="dream" class="dream-calls replay-calls">
           <DreamCalls :frame="dream" />
         </div>
+        <div v-else-if="rift?.approach" class="replay-calls">
+          <RiftCall :approach="rift.approach" />
+        </div>
         <div v-else-if="hazard" class="replay-calls">
           <HazardCall :warning="hazard" />
         </div>
@@ -175,6 +186,7 @@ function seek(e: Event) {
               </template>
               <template v-else>
                 {{ label(tape.view.track.course.name) }}
+                <b v-if="rift" class="replay-position">· {{ rift.percent }}%</b>
                 <span v-if="tape.view.storm">· {{ label('危险模式') }}</span>
               </template>
               <em>{{ tape.start > 0 ? t('保留最近 ', 'Last ') + timeText(tape.end - tape.start, false) : '' }}</em>

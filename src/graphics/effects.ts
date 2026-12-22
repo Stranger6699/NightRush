@@ -27,7 +27,7 @@ import type { ribbonCoordinates } from './dreamFrame'
 import dreamRibbon from './shaders/dreamRibbon.glsl?raw'
 import type { CarModel, World } from './world'
 import { fromHex, hex, type V } from './mesh'
-import { portalLight, wetRoad } from './weather'
+import { portalLight, riftWeather, wetRoad } from './weather'
 
 const rainVertex = `attribute float atEnd;
   uniform float uTime;
@@ -349,6 +349,7 @@ export class EffectsSystem {
   reset() {
     this.hitFrame = 0
     this.world.lens.travel = this.world.lens.drops = this.world.lens.mist = 0
+    this.world.lens.riftGlow = 0
     this.world.lens.exposure = 1
     this.particles.reset()
     this.wake.reset()
@@ -443,19 +444,22 @@ export class EffectsSystem {
     const lens = this.world.lens
     lens.exposure = light.exposure
     lens.cockpit = cockpit
-    lens.drops = rain && wet && race ? (1 - light.cover) * (reduced ? 0.42 : 1) : 0
-    lens.travel = reduced || !race ? 0 : race.player.s + race.elapsed * 3.4
+    const transition = race?.rift && riftWeather(race.rift, race.player.riftStage, race.player.s)
+    const glass = transition?.rain ?? Number(wet)
+    lens.drops = rain && race ? glass * (1 - light.cover) * (reduced ? 0.42 : 1) : 0
+    lens.travel = reduced || !race ? 0 : (transition?.travel ?? race.player.s) + race.elapsed * 3.4
+    lens.riftGlow = reduced ? 0 : (transition?.glow ?? 0)
     const lead = race?.draftTarget ? race.rivals.find(r => r.id === race.draftTarget) : undefined
     const wake = race && !race.result && lead && wetRoad(race.track, lead.s) ? race.wake : 0
     lens.mist = lens.drops ? damp(lens.mist, wake * lens.drops, wake ? 7 : 5, dt) : 0
-    this.rain.visible = rain && !reduced && wet && light.cover < 0.98
+    this.rain.visible = rain && !reduced && wet && light.cover < 0.98 && glass > 0.001
     if (player) travelVector(this.motion.value, player, models[0].root.quaternion)
     else this.motion.value.setScalar(0)
     if (this.rain.visible) {
       this.rain.geometry.setDrawRange(0, Math.floor(2350 * level) * 2)
       this.rain.material.uniforms.uCockpit.value = Number(cockpit)
       this.rain.material.uniforms.uRain.value =
-        (1 - this.world.uniforms.uTunnel.value) * (player?.speed ? 0.82 : 0.72)
+        (1 - this.world.uniforms.uTunnel.value) * glass * (player?.speed ? 0.82 : 0.72)
     }
     this.points.material.uniforms.uHeight.value = h
     this.exhaust.begin(race?.elapsed ?? 0, reduced, level < 1)

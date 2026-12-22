@@ -5,9 +5,21 @@ import { paints } from '../game/catalog'
 import { trackFor } from '../game/track'
 import type { Race } from '../game/race'
 const props = defineProps<{ index: number; race?: Race; pulse?: number; full?: boolean }>()
-const track = computed(() => props.race?.track ?? trackFor(props.index))
+// Race is intentionally shallow. The index prop changes with the displayed
+// car, including when the same map returns later in a multi-lap route.
+const track = computed(() => trackFor(props.index, !!props.race?.dream))
 const mountain = computed(() => track.value.course.id === 'aurora')
 const start = computed(() => track.value.map(track.value.nodes[0]))
+const upcoming = computed(() => {
+  const r = props.race
+  if (!r?.rift || props.pulse === undefined) return
+  const next = r.rift.gates[r.player.riftStage]
+  if (next && next.progress < r.lap) return next
+})
+const portal = computed(() => {
+  const next = upcoming.value
+  if (next) return next.from.map(next.from.at(next.s))
+})
 // A top-down SVG path is shorter than the road over crests and dips.
 // Project the actual start and end of each cut, once for the loaded track.
 const gaps = computed(() => {
@@ -24,11 +36,13 @@ const gaps = computed(() => {
 const drivers = computed(() => {
   if (!props.race || props.pulse === undefined) return []
   const r = props.race
-  const visible = r.online
-    ? r.active.filter(v => !v.online?.dnf)
-    : r.dream
-      ? r.active.filter(v => v === r.player || (!v.finish && !v.rescueRemaining))
-      : r.active
+  const visible = r.rift
+    ? r.active.filter(v => v === r.player || (v.track === r.track && !v.online?.dnf && !v.finish))
+    : r.online
+      ? r.active.filter(v => !v.online?.dnf)
+      : r.dream
+        ? r.active.filter(v => v === r.player || (!v.finish && !v.rescueRemaining))
+        : r.active
   const all = visible.map(v => ({
     ...track.value.map(v),
     id: v.id,
@@ -80,6 +94,10 @@ const drivers = computed(() => {
       <path d="M-8 -3H8V3H-8Z" fill="#fff" stroke="#121626" stroke-width="1" />
       <path d="M-8-3H-4V0H-8ZM0-3H4V0H0ZM-4 0H0V3H-4ZM4 0H8V3H4Z" fill="#101628" />
       <circle v-if="!race" cx="0" cy="0" r="6" stroke="#0a0d1b" stroke-width="2" fill="var(--acid)" />
+    </g>
+    <g v-if="portal" :transform="'translate(' + portal.x + ' ' + portal.y + ')'" class="map-portal">
+      <path d="M0-11 10 0 0 11-10 0Z" fill="#291047" stroke="var(--rift)" stroke-width="3" />
+      <path d="M3-7-4 1H0L-3 7 4-1H0Z" fill="#fff" />
     </g>
     <g v-for="d in drivers" :key="d.id" :transform="'translate(' + d.x + ' ' + d.y + ') rotate(' + d.yaw + ')'">
       <circle

@@ -7,11 +7,13 @@ import { cars, competitive, courses, difficultyNames, modes, standardCourses } f
 import { points, standings } from '../game/championship'
 import { intText, timeText, two } from '../game/math'
 import { level } from '../game/profile'
+import RiftIcon from './RiftIcon.vue'
+import RiftRecap from './RiftRecap.vue'
 
 const game = useSession()
 const race = game.race.value!
 const r = race.result!
-const reward = game.rewards.value!
+const reward = game.rewards.value
 const { mode, course, difficulty, laps } = r.setup
 const p = game.profile
 const season = game.inCup ? p.cup : null
@@ -21,7 +23,7 @@ const isRace = competitive(mode),
   isTime = mode === 'time'
 const car = cars[r.model]
 const track = courses[course]
-const prev = reward.prev
+const prev = reward?.prev
 const sectors = race.sectorReport
 const cuts = race.events.filter(e => e.type === 'elimination')
 const pass = race.keyPass
@@ -76,7 +78,7 @@ const delta =
     : ''
 </script>
 <template>
-  <main data-page class="results page">
+  <main data-page class="results page" :class="{ 'rift-results': race.rift }">
     <section class="result-panel">
       <div class="finish-bar">
         <Flag />
@@ -89,7 +91,7 @@ const delta =
         <b>FINISH</b>
       </div>
       <div class="result-caption">
-        {{ label(track.name) }}
+        {{ (race.rift ? t('起点 ', 'Start · ') : '') + label(track.name) }}
         <span>·</span>
         {{ label(race.storm ? '危险模式' : modes.find(m => m.id === mode)!.name) }}
         <template v-if="isRace">
@@ -118,12 +120,19 @@ const delta =
           {{ medalTitle[r.medal] }}
         </span>
       </div>
-      <div class="pb-status">
+      <div v-if="race.rift" class="pb-status">
+        <b>
+          <RiftIcon />
+          {{ t('穿越 ' + race.rift.gates.length + ' 次', race.rift.gates.length + ' rifts crossed') }}
+        </b>
+        <span>{{ t('实际赛程', 'Route length') }} {{ (r.distance / 1000).toFixed(2) }} km</span>
+      </div>
+      <div v-else class="pb-status">
         <b v-if="season">
           <Trophy />
           {{ ended ? t('最终排名', 'Final') : t('总排名', 'Overall') }} {{ positionText(rank) }}
         </b>
-        <b v-else-if="reward.record">
+        <b v-else-if="reward?.record">
           <Trophy />
           {{
             prev
@@ -162,7 +171,8 @@ const delta =
           <dd>{{ v }}</dd>
         </div>
       </dl>
-      <div v-if="race.duel" class="splits duel-decision">
+      <RiftRecap v-if="race.rift" />
+      <div v-else-if="race.duel" class="splits duel-decision">
         <button v-if="pass" @click="game.openReplay(pass.time)">
           <Clapperboard />
           {{ pass.type === 'pass' ? t('关键超车', 'Winning pass') : t('被反超', 'Lost the lead') }} ·
@@ -212,7 +222,7 @@ const delta =
           </small>
         </button>
       </div>
-      <div class="xp-summary">
+      <div v-if="reward" class="xp-summary">
         <div class="xp-earned">
           <b>{{ reward.levelUp ? t('升级　', 'Level up · ') : '' }}LV. {{ two(level(p)) }}</b>
           <span>+{{ reward.xp }} XP</span>
@@ -228,7 +238,7 @@ const delta =
         <template v-else>
           <button class="action primary" data-default @click="game.start()">
             <RotateCcw />
-            {{ t('再跑一次', 'Retry') }}
+            {{ race.rift ? t('随机新路线', 'New Route') : t('再跑一次', 'Retry') }}
           </button>
           <button class="action" @click="game.leave('events')">
             <ArrowUpRight />
@@ -246,7 +256,7 @@ const delta =
         {{ car.make }}
         <em>{{ car.code }}</em>
       </strong>
-      <span>{{ track.en }}</span>
+      <span>{{ race.track.course.en }}</span>
     </div>
     <button class="replay-link" @click="game.openReplay()">
       <Clapperboard />
@@ -371,6 +381,13 @@ const delta =
 .pb-status .faster,
 .splits .fastest {
   color: var(--ice);
+}
+.rift-results .pb-status b {
+  color: var(--rift);
+}
+.rift-results .result-caption {
+  flex-wrap: wrap;
+  row-gap: 2px;
 }
 .finish-stats {
   display: grid;
@@ -946,6 +963,62 @@ const delta =
 @media (max-height: 310px) and (min-aspect-ratio: 27/25) {
   .finish-bar {
     display: none;
+  }
+}
+/* Six replay targets need three full rows. On short screens place the
+   finishing position alongside the summary to keep the actions in reach. */
+@media (max-height: 485px) and (min-aspect-ratio: 27/25) {
+  .rift-results:has(.rift-split:nth-child(3)) .result-panel {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto auto auto 1fr auto;
+    column-gap: 10px;
+    align-items: center;
+    width: min(60vw, max(368px, 48vw));
+  }
+  .rift-results .finish-bar,
+  .rift-results .finish-stats,
+  .rift-results .rift-recap,
+  .rift-results .finish-actions {
+    grid-column: 1 / -1;
+  }
+  .rift-results .final-score {
+    grid-area: 2 / 1 / 4;
+  }
+  .rift-results .result-caption {
+    grid-row: 2;
+  }
+  .rift-results .pb-status {
+    grid-row: 3;
+  }
+  .rift-results .result-caption,
+  .rift-results .pb-status {
+    grid-column: 2;
+    margin-block: 0;
+    gap: 0.4em;
+    letter-spacing: 0;
+    font-size: 13px;
+  }
+  .rift-results:lang(en) .result-caption,
+  .rift-results:lang(en) .pb-status {
+    font: 650 15px / 1.08 var(--condensed);
+  }
+}
+@media (max-height: 700px) and (max-aspect-ratio: 27/25) {
+  .rift-results:has(.rift-split:nth-child(3)) {
+    background: linear-gradient(0deg, #050915 6%, #070b19f2 53%, #070b19cf 72%, transparent 83%, #070b196b);
+  }
+}
+@media (max-height: 365px) and (min-aspect-ratio: 27/25) {
+  .rift-results:has(.rift-split:nth-child(3)) .finish-bar {
+    display: none;
+  }
+  .rift-results:has(.rift-split:nth-child(3)) .finish-stats div {
+    height: 23px;
+  }
+  .rift-results:lang(en) .result-caption,
+  .rift-results:lang(en) .pb-status {
+    font-size: 14px;
   }
 }
 </style>

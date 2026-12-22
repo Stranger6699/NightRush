@@ -232,7 +232,7 @@ watch(
       <h2>{{ t('与好友竞速', 'Race with friends') }}</h2>
       <span>
         <Flag />
-        {{ label('街头竞速') }} · {{ label('梦境赛车') }}
+        {{ label('街头竞速') }} · {{ label('梦境赛车') }} · {{ label('破碎空间') }}
       </span>
     </div>
     <div class="net-modes" data-stack>

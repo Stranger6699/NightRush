@@ -9,7 +9,17 @@ import { createServer } from 'vite'
 const output = '.qa/covers'
 const guide = process.argv.includes('--dream-guide')
 const danger = process.argv.includes('--danger')
-const viewport = { width: 1920, height: 1080 }
+const rift = process.argv.includes('--rift')
+const viewport = rift ? { width: 640, height: 480 } : { width: 1920, height: 1080 }
+// Roadside windows may glimpse landmarks on tracks outside the race.
+// Stage an empty road here, with no other rifts or gameplay overlays.
+const vistas = [
+  { at: 27, height: 2.8, aim: 4.7, fov: 62 },
+  { at: 142, height: 3.1, aim: 6.8, fov: 65 },
+  { at: 90, height: 2.9, aim: 3.4, fov: 60 },
+  { at: 82, height: 2.7, aim: 3.9, fov: 64 },
+  { at: 55, height: 2.7, aim: 5.5, fov: 62 },
+]
 // Metres in the track's coordinates, roll in radians, field of view in degrees.
 const shots = [
   { at: 31, lane: 2.1, side: -0.83, back: 7.3, height: 1.5, aim: 1.91, roll: -0.008, fov: 46, pan: 3.96 },
@@ -76,7 +86,7 @@ try {
   )
   await page.goto(server.resolvedUrls.local[0] + 'covers.html')
   const frames = await page.evaluate(
-    async ({ shots, guide, danger }) => {
+    async ({ shots, guide, danger, rift }) => {
       const { GameRenderer } = await import('/graphics/renderer.ts')
       const { defaultProfile } = await import('/game/profile.ts')
       const { Race } = await import('/game/race.ts')
@@ -95,12 +105,12 @@ try {
       const frames = []
       try {
         for (const [index, shot] of shots.entries()) {
-          const { course = index, at, lane, side, back, height, aim, roll, fov, pan } = shot
+          const { course = index, at, lane = 0, side = 0, back = 0, height, aim, roll = 0, fov, pan = 0 } = shot
           const model = [0, 1, 2, 0, 5][course]
           const race = new Race(
             {
               course,
-              mode: guide ? 'dream' : course < 2 || course === 4 ? 'race' : 'time',
+              mode: guide ? 'dream' : rift || course < 2 || course === 4 ? 'race' : 'time',
               laps: guide ? 3 : 2,
               difficulty: 1,
               danger,
@@ -112,6 +122,13 @@ try {
           const job = { ...profile.garage[model], paint: [0, 2, 5, 1, 0][course], glow: [1, 3, 3, 1, 4][course] }
           if (danger) job.glow = 1
           await renderer.loadRace(race, job, async () => {})
+          if (rift) {
+            renderer.world.fleet.visible = false
+            renderer.world.fx.visible = false
+            renderer.road.update([], false)
+            // Suppress the per-frame car reflections as well as the models.
+            renderer.road.update = () => {}
+          }
           const t = race.track
           if (guide) race.lap = 3
           renderer.resetCamera()
@@ -137,7 +154,7 @@ try {
           renderer.follow = () => {
             const c = renderer.camera
             const p = t.at(at)
-            const look = t.at(at + 9.6, side + pan)
+            const look = t.at(at + (rift ? 40 : 9.6), side + pan)
             c.clearViewOffset()
             c.fov = fov
             c.position.set(
@@ -156,7 +173,7 @@ try {
       }
       return frames
     },
-    { shots: danger ? dangerShots : guide ? guideShots : shots, guide, danger }
+    { shots: rift ? vistas : danger ? dangerShots : guide ? guideShots : shots, guide, danger, rift }
   )
   assert.deepEqual(errors, [])
   for (const frame of frames) {
@@ -168,7 +185,7 @@ try {
       (await image.stats()).channels.some(channel => channel.stdev > 12),
       'blank frame'
     )
-    const name = (guide ? 'dream-guide-' : 'track-') + frame.course
+    const name = (rift ? 'rift-' : guide ? 'dream-guide-' : 'track-') + frame.course
     const path = output + '/' + name + (danger ? '-danger' : '') + '.webp'
     await writeFile(path, bytes)
     console.log(path, width, height, bytes.length)

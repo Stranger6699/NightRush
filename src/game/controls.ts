@@ -329,7 +329,9 @@ export function navigate(action: 'up' | 'down' | 'left' | 'right') {
   }
   const menu = el.closest('[data-stack]')
   let next: HTMLElement | undefined
-  if (menu && !xAxis) {
+  // Categories can be wider than the mode buttons underneath. Keep a
+  // left/right press in that strip, just like up/down in a vertical menu.
+  if (menu && xAxis === (menu.getAttribute('data-stack') === 'horizontal')) {
     const items = all.filter(n => n.closest('[data-stack]') === menu)
     next = items[(items.indexOf(el) + sign + items.length) % items.length]
   } else {

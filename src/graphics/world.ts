@@ -51,7 +51,7 @@ export const srgb = (color: string | number) => new Color(color).convertLinearTo
 const u = <T>(value: T) => new Uniform(value)
 export const wheelColors = ['#56576b', '#c9d1db', '#bd8853', '#272737']
 
-function shared() {
+function shared(noise = asphaltMap()) {
   // A rival's own tyre contact plane can differ from the player's beam
   // plane as the two vehicles cross a summit or approach a steep bend.
   const roadPlane = u(new Vector4(0, 1, 0, 0))
@@ -89,7 +89,7 @@ function shared() {
     uSecondary: u(new Color()),
     uSun: u(new Vector3()),
     uSceneSun: u(new Vector3()),
-    uNoise: u(asphaltMap()),
+    uNoise: u(noise),
   }
 }
 
@@ -103,7 +103,7 @@ export class World {
   fleet = new Group()
   fx = new Group()
   readonly sunlight = new Sunlight()
-  uniforms = { ...shared(), ...this.sunlight.uniforms }
+  readonly uniforms: ReturnType<typeof shared> & Sunlight['uniforms']
   readonly water = {
     uSea: u<Texture | null>(null),
     uSeaVP: u(new Matrix4()),
@@ -113,6 +113,7 @@ export class World {
   }
   readonly lens = {
     drops: 0,
+    riftGlow: 0,
     travel: 0,
     mist: 0,
     exposure: 1,
@@ -124,21 +125,8 @@ export class World {
     glass: new Vector4(),
     spindles: [new Vector4(), new Vector4()],
   }
-  private sky = new Mesh(
-    new SphereGeometry(1, 32, 16),
-    new ShaderMaterial({
-      uniforms: this.uniforms,
-      side: BackSide,
-      depthWrite: false,
-      vertexShader: `varying vec3 vDirection;
-      void main(){
-        vDirection=position;
-        gl_Position=(projectionMatrix*vec4(mat3(viewMatrix)*position,1.)).xyww;
-      }`,
-      fragmentShader: atmosphere + skyFrag,
-    })
-  )
-  private strips = lightMap()
+  private readonly sky
+  private readonly strips: Texture
   private capture = new WebGLCubeRenderTarget(256, {
     type: HalfFloatType,
     generateMipmaps: true,
@@ -147,10 +135,32 @@ export class World {
   private probe = new CubeCamera(0.3, 1600, this.capture)
   readonly probes = [this.capture]
   lighting?: RouteLighting
-  carLights = { uCity: u<CubeTexture>(this.capture.texture), uSoftbox: u<Texture>(this.strips) }
+  readonly carLights
   theme = 0
-  constructor(readonly ads: Texture) {
+  // Sibling circuits share the static atlases. Lighting, weather, probes and
+  // their uniforms belong to each scene, including when seen through a rift.
+  constructor(
+    readonly ads: Texture,
+    private readonly source?: World
+  ) {
+    this.uniforms = { ...shared(source?.uniforms.uNoise.value), ...this.sunlight.uniforms }
+    this.sky = new Mesh(
+      new SphereGeometry(1, 32, 16),
+      new ShaderMaterial({
+        uniforms: this.uniforms,
+        side: BackSide,
+        depthWrite: false,
+        vertexShader: `varying vec3 vDirection;
+        void main(){
+          vDirection=position;
+          gl_Position=(projectionMatrix*vec4(mat3(viewMatrix)*position,1.)).xyww;
+        }`,
+        fragmentShader: atmosphere + skyFrag,
+      })
+    )
+    this.strips = source?.strips ?? lightMap()
     this.strips.wrapS = RepeatWrapping
+    this.carLights = { uCity: u<CubeTexture>(this.capture.texture), uSoftbox: u(this.strips) }
     this.sky.frustumCulled = false
     // Only shade open sky after the opaque streets and bridge deck fill depth.
     this.sky.renderOrder = 4
@@ -272,6 +282,7 @@ export class World {
     this.capture.dispose()
     this.sky.geometry.dispose()
     this.sky.material.dispose()
+    if (this.source) return
     this.strips.dispose()
     this.uniforms.uNoise.value.dispose()
     this.ads.dispose()
@@ -300,7 +311,6 @@ export class CarModel {
   private glass: Mesh
   private distant = false
   readonly hovering: boolean
-  readonly boost = new BoostEnvelope()
   readonly air: ReturnType<typeof airProfile>
   readonly wind: Vector4
   readonly exhaust: Vector4
@@ -314,7 +324,8 @@ export class CarModel {
     public world: World,
     readonly model: number,
     job?: PaintJob,
-    role?: 'player' | 'ghost' | 'dreamRival'
+    role?: 'player' | 'ghost' | 'dreamRival',
+    readonly boost = new BoostEnvelope()
   ) {
     const ghost = role === 'ghost'
     this.hovering = isHoverBike(model)

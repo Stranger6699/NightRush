@@ -1,18 +1,31 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ChevronDown, Timer, Trophy } from '@lucide/vue'
+import { ChevronDown, ChevronRight, Timer, Trophy } from '@lucide/vue'
 import { trackCover, paints } from '../game/catalog'
 import { two, timeText } from '../game/math'
+import { RiftRoute } from '../game/rift'
 import { seatPaint } from '../game/vehicle'
-import { t } from '../i18n'
+import { label, t } from '../i18n'
 import { describe } from '../net/client'
 import { courseIds, type Room } from '../net/protocol'
+import { raceSeed } from '../net/simulation'
 import { useSession } from '../session'
 
 const props = defineProps<{ room: Room }>()
 const net = useSession().online
 const final = computed(() => props.room.phase === 'results')
-const cover = computed(() => trackCover(courseIds.indexOf(props.room.setup.courseId), props.room.setup.danger))
+const route = computed(() => {
+  const { setup, raceId } = props.room
+  if (setup.mode === 'rift' && raceId) return new RiftRoute(setup.laps, raceSeed(raceId))
+})
+const cover = computed(() => {
+  const { setup } = props.room
+  const r = route.value
+  return trackCover(
+    r ? r.trackAt(final.value ? r.gates.length : 0).index : courseIds.indexOf(setup.courseId),
+    setup.danger
+  )
+})
 const showLaps = ref(false)
 const fastest = computed(() =>
   Math.min(...(props.room.standings ?? []).flatMap(r => r.lapTimes).filter(n => n > 0))
@@ -29,7 +42,10 @@ const winner = computed(() => props.room.standings?.find(r => r.total && !r.dnf)
           <Timer v-else />
           {{ final ? t('最终成绩', 'Final results') : t('实时成绩', 'Live results') }}
         </h2>
-        <p>{{ describe(room.setup) }}</p>
+        <p v-if="route && final">
+          {{ t('破碎空间', 'Shattered Space') }} · {{ (route.length / 1000).toFixed(2) }} km
+        </p>
+        <p v-else>{{ describe(room.setup) }}</p>
       </div>
       <button
         v-if="room.standings?.some(row => row.lapTimes.length)"
@@ -45,6 +61,13 @@ const winner = computed(() => props.room.standings?.find(r => r.total && !r.dnf)
         <b class="numeric">{{ timeText(fastest) }}</b>
       </p>
     </header>
+    <p v-if="route && final" class="rift-route" :aria-label="t('本场路线', 'Race route')">
+      <span>{{ label(route.trackAt(0).course.name) }}</span>
+      <span v-for="gate in route.gates" :key="gate.index">
+        <ChevronRight aria-hidden="true" />
+        {{ label(gate.to.course.name) }}
+      </span>
+    </p>
     <div class="standings-labels" aria-hidden="true">
       <span>{{ t('名次', 'Pos') }}</span>
       <span>{{ t('车手', 'Driver') }}</span>
@@ -114,6 +137,26 @@ const winner = computed(() => props.room.standings?.find(r => r.total && !r.dnf)
 }
 .net-results header p {
   color: #dae5fa;
+}
+.rift-route {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.32em;
+  padding: 0.6em var(--space);
+  background: linear-gradient(90deg, #8847df30, transparent);
+  color: var(--rift);
+  font-size: max(13px, 0.94em);
+  font-weight: 650;
+}
+.rift-route span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32em;
+}
+.rift-route svg {
+  width: 1em;
+  height: 1em;
+  color: var(--ice);
 }
 .net-results .net-laps {
   display: none;

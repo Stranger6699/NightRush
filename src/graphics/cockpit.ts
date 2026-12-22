@@ -6,6 +6,7 @@ import {
   type PerspectiveCamera,
   ShaderMaterial,
   type Texture,
+  type WebGLRenderer,
   Uniform,
   Vector2,
   Vector3,
@@ -237,6 +238,12 @@ export class Cockpit {
     this.material.uniforms.uRight.value = right
   }
 
+  prepare(renderer: WebGLRenderer) {
+    renderer.initTexture(this.atlas)
+    renderer.initTexture(this.frontGlass.pane)
+    if (this.backGlass) renderer.initTexture(this.backGlass.pane)
+  }
+
   update(visible: boolean, race: Race, car: CarModel, camera: PerspectiveCamera, reduced: boolean, rear: boolean) {
     car.setDriverView(visible, rear)
     this.root.visible = visible
@@ -285,6 +292,7 @@ export class Cockpit {
     for (const car of race.active) {
       if (
         car === p ||
+        car.track !== track ||
         car.eliminatedAt ||
         car.online?.dnf ||
         (race.dream && !race.online && (car.finish || car.rescueRemaining))

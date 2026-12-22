@@ -8,6 +8,7 @@ import {
   modes,
   opponents,
   paints,
+  ranked,
   rankedModes,
   standardCourses,
   stockPaint,
@@ -313,7 +314,7 @@ export function bestEntry(
   mode: Mode,
   { archived = false, danger }: { archived?: boolean; danger?: boolean } = {}
 ): [string, Best] | undefined {
-  if (mode === 'dream' || !supportsMode(course, mode)) return
+  if (!ranked(mode) || !supportsMode(course, mode)) return
   const table = archived ? p.archive : p.records
   const key = course + '-' + mode
   if (!competitive(mode)) return table[key] && [key, table[key]]
@@ -338,9 +339,9 @@ export function medals(p: Profile, archived = false) {
 export const level = (p: Profile) => Math.floor(p.xp / 1000) + 1
 
 export function finishEvent(p: Profile, r: RaceResult, distance: number, storage?: LocalData, bonus = 0) {
-  // Dream runs live entirely on the results screen and its tape. Guard this
+  // Unranked runs live entirely on the results screen and its tape. Guard this
   // boundary as well as the session so a future caller cannot award XP.
-  if (r.setup.mode === 'dream' || !supportsMode(r.setup.course, r.setup.mode))
+  if (!ranked(r.setup.mode) || !supportsMode(r.setup.course, r.setup.mode))
     return { record: false, xp: 0, bonus: 0, prev: undefined, levelUp: false, saved: true }
   // In a lost duel the clock belongs to the winner. Reward a closer finish,
   // not a quicker opponent. An actual win still ranks above every loss.

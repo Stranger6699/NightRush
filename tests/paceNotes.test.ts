@@ -99,6 +99,41 @@ test('danger calls give the safe side first and do not replay after braking', ()
   assert.deepEqual(notes.next(zh), { cue: 'ice' })
 })
 
+test('rifts cut off linked calls and a shorter destination starts its own sequence of turns', () => {
+  for (const bank of [zh, en]) {
+    const r = new Race({ ...setup, mode: 'rift' }, 0, undefined, { powerSeed: 4 })
+    const notes = new PaceNotes(r)
+    const first = r.rift!.gates[0]
+    const p = r.player
+    p.speed = 55
+    const call = (s: number) => {
+      r.turn = { ...r.track.turns[0], s, distance: 144 }
+      p.s = s - 144
+      return notes.next(bank)
+    }
+    assert.ok(call(first.s - 60))
+    assert.equal(call(first.s + 1), undefined)
+    const after = first.targetS + 155
+    assert.ok(after < first.s - 60)
+    p.s = first.s
+    r.rift!.cross(p)
+    assert.ok(call(after))
+    assert.equal(call(after), undefined)
+    // A short pair of bends would normally be called together. The
+    // second bend here is on the part of the original road we skip.
+    const pair = new Race({ ...setup, mode: 'rift' }, 0, undefined, { powerSeed: 9 })
+    const gate = pair.rift!.gates[0]
+    const next = pair.track.turns.find(t => t.s > gate.s)!
+    const linked = new PaceNotes(pair)
+    pair.player.speed = 60
+    pair.player.s = next.s - 95
+    const s = gate.s - 4
+    pair.turn = { ...next, s, distance: s - pair.player.s }
+    assert.ok(linked.next(bank))
+    assert.equal(linked.next(bank), undefined)
+  }
+})
+
 test('dream calls use actual surface transitions and both gap routes, and stop during rescue', () => {
   const r = new Race({ ...setup, mode: 'dream' }, 0)
   const notes = new PaceNotes(r)

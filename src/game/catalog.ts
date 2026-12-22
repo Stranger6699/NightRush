@@ -245,9 +245,19 @@ export const modes = [
     title: 'DREAM RACE',
     desc: '与五名车手争夺第一。第二圈上墙，末圈倒挂，沿实线避开断口。',
   },
+  {
+    id: 'rift',
+    name: '破碎空间',
+    title: 'SHATTERED SPACE',
+    desc: '每道裂痕随机通往其他四条赛道之一，保留车速和本圈进度。',
+  },
 ] as const
-export const rankedModes = modes.filter(m => m.id !== 'dream')
 export type Mode = (typeof modes)[number]['id']
+export const modeCategory = (mode: Mode) =>
+  mode === 'race' || mode === 'dream' || mode === 'rift' ? 'arcade' : 'training'
+export type ModeCategory = ReturnType<typeof modeCategory>
+export const ranked = (mode: Mode) => mode !== 'dream' && mode !== 'rift'
+export const rankedModes = modes.filter(m => ranked(m.id))
 export type Theme = 'night' | 'sunset' | 'underground' | 'sky' | 'aurora'
 export type PaintJob = { paint: number; glow: number; decals: number; wheels: number }
 export function stockPaint({ paint, glow, wheels }: (typeof cars)[number]): PaintJob {
@@ -495,9 +505,9 @@ export const standardCourses: Course[] = [
   },
 ]
 // Shared tracks keep their save indices, championship order and archive slots.
-// Circuit-only tracks follow them so picker indices always match trackFor().
+// Extra tracks follow them so picker indices always match trackFor().
 export const courses = [...standardCourses, aurora]
-export const coursesFor = (mode: Mode) => (mode === 'race' ? courses : standardCourses)
+export const coursesFor = (mode: Mode) => (mode === 'race' || mode === 'rift' ? courses : standardCourses)
 export const supportsMode = (course: number, mode: Mode) => Number.isInteger(course) && !!coursesFor(mode)[course]
 
 export const difficultyNames = ['轻松', '标准', '专家']
@@ -512,7 +522,7 @@ export type EventSetup = {
 export const isDanger = (setup: Pick<EventSetup, 'course' | 'mode' | 'danger'>) =>
   setup.danger === true && setup.mode === 'race' && courses[setup.course]?.id === 'aurora'
 export const competitive = (mode: Mode) =>
-  mode === 'race' || mode === 'elimination' || mode === 'duel' || mode === 'dream'
+  mode === 'race' || mode === 'elimination' || mode === 'duel' || mode === 'dream' || mode === 'rift'
 // Reality, the wall ride and the broken road are a single three-lap event.
 export const dreamLaps = 3
 export const dreamSetup = (difficulty = 1, course = 0): EventSetup => ({
@@ -522,8 +532,15 @@ export const dreamSetup = (difficulty = 1, course = 0): EventSetup => ({
   difficulty: Number.isInteger(difficulty) && difficultyNames[difficulty] ? difficulty : 1,
 })
 
+export const riftSetup = (difficulty = 1, course = 0, laps = 2): EventSetup => ({
+  mode: 'rift',
+  course: supportsMode(course, 'rift') ? course : 0,
+  laps: Number.isInteger(laps) ? Math.min(3, Math.max(1, laps)) : 2,
+  difficulty: Number.isInteger(difficulty) && difficultyNames[difficulty] ? difficulty : 1,
+})
+
 export function medalFor(setup: EventSetup, value: number) {
-  if (setup.mode === 'dream' || !supportsMode(setup.course, setup.mode)) return 0
+  if (!ranked(setup.mode) || !supportsMode(setup.course, setup.mode)) return 0
   const c = courses[setup.course]
   if (setup.mode === 'duel') return value === 1 ? 3 : 0
   const limits = competitive(setup.mode) ? [1, 2, 3] : setup.mode === 'time' ? c.targets : c.scores

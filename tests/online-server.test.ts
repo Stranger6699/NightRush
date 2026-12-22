@@ -3,6 +3,7 @@ import test from 'node:test'
 import { Lobby } from '../server/lobby'
 import { supportedVersions, versionsForEngine } from '../server/versions'
 import { glows, paints } from '../src/game/catalog'
+import { riftGatesPerLap } from '../src/game/rift'
 import { idleInput } from '../src/game/vehicle'
 import {
   PROTOCOL,
@@ -21,7 +22,7 @@ import {
   type ServerMessage,
   type Setup,
 } from '../src/net/protocol'
-import { raceLimits, Simulation } from '../src/net/simulation'
+import { raceLimits, raceSeed, Simulation } from '../src/net/simulation'
 import { dreamDriver, testDriver } from './driver'
 
 const hello = { type: 'hello', protocol: PROTOCOL, rules: RULES }
@@ -48,7 +49,8 @@ class Pilot {
     readonly car: CarId = 'R7',
     readonly rules: string | false = RULES,
     readonly aurora = rules === RULES,
-    readonly danger = aurora
+    readonly danger = aurora,
+    readonly rift = danger
   ) {
     this.link = lobby.connect(
       'local',
@@ -88,7 +90,7 @@ class Pilot {
 
   act(action: Action, expected?: ErrorCode, requestId = 'p' + ++this.counter) {
     if (this.aurora && (action.type === 'create' || action.type === 'join' || action.type === 'resume'))
-      action = { ...action, aurora: true, danger: this.danger || undefined }
+      action = { ...action, aurora: true, danger: this.danger || undefined, rift: this.rift || undefined }
     this.send({ ...action, requestId })
     const last = this.last!
     assert.ok('requestId' in last && last.requestId === requestId)
@@ -460,6 +462,84 @@ test('Danger Mode needs every seat, resets readiness on a weather change and sur
   assert.ok(reconnect.frame)
 })
 
+test('a legacy seat blocks rift drafts and starts, including while reserved', () => {
+  const s = new Session()
+  const [host, guest] = s.pilots
+  const setup = { ...defaultSetup, mode: 'rift' } as const
+  const change = { type: 'setSetup', setupVersion: 1, setup } as const
+  const pick = { type: 'setPreference', setup } as const
+  const join = { type: 'join', code: host.room.code, car: 'R7', name: 'Clear and storm' } as const
+  assert.ok(host.room.rift)
+  guest.act(pick)
+  assert.deepEqual(host.room.members[1].preference, setup)
+  const old = new Pilot(s.lobby, 'R7', RULES, true, true, false)
+  old.act(join)
+  assert.ok(host.room.aurora && host.room.danger && !host.room.rift)
+  assert.equal(host.room.members[1].preference, undefined)
+  host.act(change, 'incompatible')
+  guest.act(pick, 'incompatible')
+  old.link.disconnect()
+  new Pilot(s.lobby).act({ type: 'resume', token: old.token }, 'incompatible')
+  s.until(14_999)
+  assert.equal(host.room.rift, undefined)
+  s.until(15_000)
+  assert.equal(host.room.rift, true)
+  host.ready()
+  guest.ready()
+  host.act(change)
+  assert.deepEqual(guest.room.setup, setup)
+  assert.ok(guest.room.members.every(m => !m.ready))
+  new Pilot(s.lobby, 'R7', RULES, true, true, false).act(join, 'incompatible')
+  for (const rift of [undefined, false, 1]) {
+    const room = { ...host.room, rift }
+    assert.equal(parseServer(JSON.stringify({ type: 'room', playerId: host.id, room })), undefined)
+  }
+})
+
+test('rift loading waits for all destination scenes and returns to the room on timeout', () => {
+  const s = new Session()
+  const [host] = s.pilots
+  const raceId = s.start({ ...defaultSetup, mode: 'rift' }, false)
+  host.act({ type: 'loaded', raceId })
+  s.until(89_999)
+  assert.equal(host.room.phase, 'loading')
+  s.until(90_000)
+  assert.equal(host.room.phase, 'waiting')
+  assert.deepEqual(host.room.cancelled, ['D1'])
+})
+
+test('a guest resuming after a rift receives the original route and correct car state', () => {
+  const s = new Session()
+  const [host, guest] = s.pilots
+  const setup = { ...defaultSetup, mode: 'rift', laps: 1 } as const
+  const raceId = s.start(setup)
+  const car = new Simulation(setup, guest.car, raceSeed(raceId))
+  const green = guest.room.greenAt! + 100
+  s.until(green)
+  car.step(0)
+  for (let tick = 0; tick < 12000 && !car.race.player.riftStage; tick += 4) {
+    const input = testDriver(car.race)
+    guest.send({
+      type: 'input',
+      raceId,
+      commands: [{ seq: tick / 4 + 1, step: tick + 1, input, assist: 1 }],
+    })
+    car.input(input, 1)
+    for (let i = 1; i <= 4; i++) car.step(tick + i)
+    s.until(green + ((tick + 4) * 1000) / 120)
+  }
+  assert.equal(car.race.player.riftStage, 1)
+  guest.link.disconnect()
+  const resume = { type: 'resume', token: guest.token } as const
+  new Pilot(s.lobby, 'R7', RULES, true, true, false).act(resume, 'incompatible')
+  const restored = new Pilot(s.lobby)
+  restored.act(resume)
+  assert.equal(restored.room.raceId, raceId)
+  assert.equal(restored.frame!.self.drive.car.riftStage, 1)
+  assert.deepEqual(restored.frame!.self.drive, JSON.parse(JSON.stringify(car.race.captureDrive())))
+  assert.equal(host.room.members[1].online, true)
+})
+
 test('room and error car lists reject empty, duplicate, unknown and contradictory entries', () => {
   const [host] = new Session(1).pilots
   const room = (availableCars: unknown) =>
@@ -657,7 +737,7 @@ function drive(s: Session, setup: Setup, rtt = 100, idle = false) {
   const green = host.room.greenAt!
   let resumedRescue = false
   const clients = s.pilots.map((p, i) => {
-    const sim = new Simulation(setup, p.car)
+    const sim = new Simulation(setup, p.car, raceSeed(raceId))
     sim.step(0)
     const driver = setup.mode === 'dream' ? dreamDriver({ falls: i === 2, left: i === 3 }) : testDriver
     return { p, sim, driver }
@@ -709,6 +789,10 @@ function drive(s: Session, setup: Setup, rtt = 100, idle = false) {
     assert.deepEqual(row.lapTimes, sim.race.player.lapTimes)
     assert.equal(row.lapTimes.length, setup.laps)
     assert.equal(row.rescues, sim.race.dream?.rescues ?? 0)
+    if (setup.mode === 'rift') {
+      assert.equal(p.frame!.self.drive.car.riftStage, setup.laps * riftGatesPerLap)
+      assert.equal(sim.race.track.index, clients[0].sim.race.track.index)
+    }
   }
   if (!idle)
     assert.equal(rows.find(r => r.playerId === host.id)!.rank, rows.find(r => r.playerId === s.pilots[1].id)!.rank)
@@ -729,7 +813,7 @@ test('three compatible versions can race, resume during a rescue and play a rema
   for (const p of s.pilots) assert.deepEqual(p.room.availableCars, classic)
 })
 
-test('all 19 legal courses, modes and lap counts, 2–5 drivers, same-room rematches', () => {
+test('circuit and dream courses, lap counts, 2–5 drivers and same-room rematches', () => {
   for (const [index, courseId] of courseIds.entries()) {
     const session = new Session(2 + (index % 4))
     for (const laps of [2, 3, 1] as const) {
@@ -738,6 +822,12 @@ test('all 19 legal courses, modes and lap counts, 2–5 drivers, same-room remat
       if (laps === 2 && isSetup(dreamSetup)) drive(session, dreamSetup)
     }
   }
+})
+
+test('rift races finish over one to three laps and the same room can return to a circuit', () => {
+  const s = new Session(3)
+  for (const laps of [1, 2, 3] as const) drive(s, { ...defaultSetup, mode: 'rift', laps })
+  drive(s, { ...defaultSetup, laps: 1 })
 })
 
 test('five clients at 30 ms and 200 ms RTT and 90 seconds to finish', () => {

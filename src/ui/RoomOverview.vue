@@ -12,7 +12,7 @@ import {
   Users,
   WifiOff,
 } from '@lucide/vue'
-import { cars, courses, trackCover } from '../game/catalog'
+import { cars, courses, modes, trackCover } from '../game/catalog'
 import { two } from '../game/math'
 import { label, lapsText, t } from '../i18n'
 import { describe } from '../net/client'
@@ -21,6 +21,8 @@ import { useSession } from '../session'
 import { roomPaint } from './roomCar'
 import TrackMap from './TrackMap.vue'
 import Flag from './Flag.vue'
+import RiftIcon from './RiftIcon.vue'
+import RiftPreview from './RiftPreview.vue'
 import MenuScroll from './MenuScroll.vue'
 
 const props = defineProps<{ room: Room; me: Member }>()
@@ -30,6 +32,7 @@ const net = game.online
 const s = net.state
 const car = computed(() => cars[carIds.indexOf(props.me.car)])
 const course = computed(() => courseIds.indexOf(props.room.setup.courseId))
+const rift = computed(() => props.room.setup.mode === 'rift')
 const preferences = computed(() => props.room.members.filter(m => !!m.preference).length)
 const inspectId = ref('')
 const canInspect = (m: Member) => net.host && m.playerId !== props.me.playerId
@@ -83,14 +86,16 @@ function inspect(m: Member, event: Event) {
       :style="{ backgroundImage: 'url(' + trackCover(course, room.setup.danger) + ')' }"
       @click="$emit('open', 'rules')"
     >
+      <RiftPreview v-if="rift" />
       <span class="room-choice-tag">
-        <Flag />
+        <RiftIcon v-if="rift" />
+        <Flag v-else />
         {{ t('本场赛事', 'This race') }}
       </span>
-      <TrackMap :index="course" />
-      <span class="room-title">{{ label(courses[course].name) }}</span>
+      <TrackMap v-if="!rift" :index="course" />
+      <span class="room-title">{{ rift ? t('随机赛道', 'Random tracks') : label(courses[course].name) }}</span>
       <span class="room-description">
-        {{ label(room.setup.danger ? '危险模式' : room.setup.mode === 'race' ? '街头竞速' : '梦境赛车') }} ·
+        {{ label(room.setup.danger ? '危险模式' : modes.find(m => m.id === room.setup.mode)?.name) }} ·
         {{ lapsText(room.setup.laps) }}
       </span>
       <span class="room-go">
@@ -198,6 +203,9 @@ function inspect(m: Member, event: Event) {
           }}
         </p>
         <p v-else-if="room.setup.mode === 'dream'">{{ label(courses[course].dreamHint) }}</p>
+        <p v-else-if="rift">
+          {{ t('全员经过同一组裂痕，每圈穿越两次。', 'Everyone crosses the same two rifts per lap.') }}
+        </p>
         <p v-else-if="!net.host && !me.preference">
           {{ t('可以直接准备，也可以向房主推荐赛道。', 'Ready up or suggest a track to the host.') }}
         </p>

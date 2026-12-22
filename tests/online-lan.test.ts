@@ -48,7 +48,10 @@ function android(legacyHost = false) {
     }
     if (q.action === 'send') {
       const message = JSON.parse(q.data)
-      if (legacyHost && message.type === 'hello') delete message.garage
+      if (legacyHost && message.type === 'hello') {
+        delete message.garage
+        delete message.rift
+      }
       nightRace.emit(guest + ':message:' + JSON.stringify(message))
     }
     if (q.action === 'stop') hosting = ''
@@ -119,6 +122,11 @@ test('LAN uses a room code only, without browsing, deploying or replacing saved 
   assert.equal(driver.state.room?.code, code)
   assert.equal(driver.state.challenge, '')
   assert.equal(owner.state.room?.members[1].name, join.name)
+  assert.ok(owner.state.room?.rift && driver.state.room?.rift)
+  const route = { mode: 'rift', courseId: 'night', laps: 2 } as const
+  owner.setSetup(route)
+  await until(() => driver.state.room?.setup.mode === 'rift')
+  assert.deepEqual(driver.state.room?.setup, route)
   assert.equal(env.requests.length, 1)
   const { id } = env.requests[0]
   const tag = createHash('sha256').update(`NightRush/1 find ${id} ${code}`).digest('hex')
@@ -148,6 +156,8 @@ test('a legacy LAN host gets only the car code while the local driver still sees
   await until(() => !!owner.state.room)
   await driver.enterLan({ ...join, code: owner.state.room!.code })
   await until(() => !!driver.me)
+  assert.equal(owner.state.room?.rift, undefined)
+  assert.equal(driver.state.room?.rift, undefined)
   assert.equal(owner.state.room!.members[1].paintJob, undefined)
   assert.deepEqual(driver.me!.paintJob, job)
   driver.act({ type: 'selectCar', car: 'R7' })

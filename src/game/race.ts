@@ -1,5 +1,15 @@
 import type { EventSetup } from './catalog'
-import { competitive, dreamSetup, grids, isDanger, isHoverBike, medalFor, opponents, supportsMode } from './catalog'
+import {
+  competitive,
+  dreamSetup,
+  grids,
+  isDanger,
+  isHoverBike,
+  medalFor,
+  opponents,
+  riftSetup,
+  supportsMode,
+} from './catalog'
 import { hazardAhead, slopeHazards, type HazardWarning } from './auroraDanger'
 import {
   type DreamGap,
@@ -13,6 +23,7 @@ import {
   sweepDreamGap,
 } from './dream'
 import { angleDiff, clamp, damp, mix, mod, smooth } from './math'
+import { RiftRoute, riftStart } from './rift'
 import { trackFor, type Track, type Turn } from './track'
 import { DriftExit, Miss } from './techniques'
 import { wakeStrength } from './strategy'
@@ -43,6 +54,7 @@ export type RaceEvent = {
     | 'elimination'
     | 'impact'
     | 'turn'
+    | 'rift'
     | HazardWarning['kind']
     | 'dreamWall'
     | 'dreamGap'
@@ -118,9 +130,9 @@ export class Race {
   resetCount = 0
   readonly setup: EventSetup
   readonly dream?: DreamState
+  readonly rift?: RiftRoute
   readonly storm: boolean
   readonly powerSeed: number
-  readonly track: Track
   readonly player: Vehicle
   readonly all: Vehicle[]
   readonly active: Vehicle[]
@@ -129,8 +141,18 @@ export class Race {
   readonly elimination: boolean
   keyPass?: RaceEvent
   readonly rivals: Rival[] = []
-  readonly length: number
   readonly laps: number
+  get track(): Track {
+    return this.player.track
+  }
+  // s and length are always in the same coordinate system. Their ratio
+  // stays constant when a gate changes the length of the current track.
+  get length() {
+    return this.elimination ? Infinity : this.laps * this.track.length
+  }
+  distance(car = this.player) {
+    return this.rift ? this.rift.distance(car.s, car.riftStage) : car.s
+  }
   readonly ghost?: Vehicle
   readonly history: number[] = []
   get sectors() {
@@ -183,7 +205,14 @@ export class Race {
     if (
       !this.player.powered &&
       this.player.nitro < 100 &&
-      this.active.some(d => !d.finish && !d.rescueRemaining && d.s > this.player.s + 5 && d.s < this.player.s + 68)
+      this.active.some(
+        d =>
+          d.track === this.track &&
+          !d.finish &&
+          !d.rescueRemaining &&
+          d.s > this.player.s + 5 &&
+          d.s < this.player.s + 68
+      )
     )
       return 'follow'
   }
@@ -220,17 +249,22 @@ export class Race {
   ) {
     this.online = online
     if (setup.mode === 'dream') setup = dreamSetup(setup.difficulty, setup.course)
+    else if (setup.mode === 'rift') setup = riftSetup(setup.difficulty, riftStart(powerSeed), setup.laps)
     else if (!supportsMode(setup.course, setup.mode)) setup = { ...setup, course: 0 }
     this.setup = setup
     this.storm = isDanger(setup)
-    this.powerSeed = this.storm ? powerSeed : 0
-    const t = (this.track = trackFor(setup.course, setup.mode === 'dream'))
+    this.powerSeed = this.storm || setup.mode === 'rift' ? powerSeed : 0
+    const t = trackFor(setup.course, setup.mode === 'dream')
     this.player = new Vehicle(t, model, 0, '你', this.storm)
     if (t.dream) this.dream = new DreamState(t.dream, this.player)
+    if (setup.mode === 'rift') this.rift = new RiftRoute(setup.laps, this.powerSeed)
     this.duel = setup.mode === 'duel'
     this.elimination = setup.mode === 'elimination'
-    this.laps = this.duel ? clamp(setup.laps, 1, 2) : setup.mode === 'race' || this.dream ? setup.laps : 1
-    this.length = this.elimination ? Infinity : this.laps * t.length
+    this.laps = this.duel
+      ? clamp(setup.laps, 1, 2)
+      : setup.mode === 'race' || this.dream || this.rift
+        ? setup.laps
+        : 1
     this.player.place(0, this.duel ? -3.15 : 0)
     this.all = [this.player]
     if (!online && competitive(setup.mode)) {
@@ -265,6 +299,7 @@ export class Race {
         this.ghostProgress.push(i)
       }
     }
+    if (this.rift) for (const car of this.all) this.rift.restore(car, 0)
     this.active = this.all.slice()
   }
 
@@ -294,6 +329,7 @@ export class Race {
     this.started = state.started
     this.wrongWay = state.wrongWay
     this.called = state.called ?? -Infinity
+    this.rift?.restore(this.player, state.car.riftStage!)
     this.player.restoreDrive(state.car)
     this.driftExit.restore(state.driftExit)
     if (this.dream && state.dream) {
@@ -310,7 +346,7 @@ export class Race {
   }
 
   private mark(type: RaceEvent['type'], value = 0, driver = 0, time = this.elapsed) {
-    const event = { type, value, driver, time, distance: this.player.s }
+    const event = { type, value, driver, time, distance: this.distance() }
     this.events.push(event)
     return event
   }
@@ -370,7 +406,8 @@ export class Race {
     if (!bend) return
     const distance = bend.s - local + (bend.s < local ? t.length : 0)
     const at = p.s + distance
-    if (distance > clamp(p.speed * 2.42, 65, 187) || at > this.length) return
+    const gate = this.rift?.gates[p.riftStage]
+    if (distance > clamp(p.speed * 2.42, 65, 187) || at > (gate?.s ?? this.length)) return
     this.turn = { ...bend, s: at, distance }
     if (at > this.called + 0.5) {
       this.called = at
@@ -531,7 +568,8 @@ export class Race {
     if (this.online) return lanes[0]
     return lanes.find(x =>
       this.active.every(other => {
-        if (other === car || other.rescueRemaining || (this.dream && other.finish)) return true
+        if (other === car || other.track !== car.track || other.rescueRemaining || (this.dream && other.finish))
+          return true
         const gap = this.track.trafficDelta(s, other.s)
         return Math.abs(gap) > 6 || Math.abs(other.offset - x) > 2.8
       })
@@ -566,6 +604,7 @@ export class Race {
   }
 
   private contacts() {
+    if (this.rift) for (const car of this.active) car.riftClearance = Math.max(0, car.riftClearance - STEP)
     // Repeat only for cars touching a barrier or multiple opponents.
     for (let pass = 0; pass < 8; pass++) {
       let moved = false
@@ -573,6 +612,7 @@ export class Race {
         for (let j = i + 1; j < this.active.length; j++) {
           const a = this.active[i],
             b = this.active[j]
+          if (a.track !== b.track || a.riftClearance || b.riftClearance) continue
           // Lapped cars can occupy the same XZ position on two different
           // surfaces. Neighbours across the start line still share a road.
           if (
@@ -680,15 +720,15 @@ export class Race {
       target = 0
     for (const r of this.rivals) {
       if (r.eliminatedAt) continue
-      const split = ((r.splits.length + 1) * this.track.length) / 3
+      const split = ((r.splits.length + 1) * r.track.length) / 3
       if (!r.finish && r.s >= split) r.splits.push(this.crossing(this.before[r.id], r.s, split))
-      const nextLap = (r.lapTimes.length + 1) * this.track.length
+      const nextLap = (r.lapTimes.length + 1) * r.track.length
       if (!r.finish && r.s >= nextLap) {
         const time = this.crossing(this.before[r.id], r.s, nextLap)
         r.lapTimes.push(time - r.lapTimes.reduce((a, b) => a + b, 0))
-        if (r.s >= this.length) r.finish = time
+        if (!this.elimination && r.s >= this.laps * r.track.length) r.finish = time
       }
-      const gap = r.s - p.s
+      const gap = this.distance(r) - this.distance(p)
       const ahead = r.finish ? r.finish < finish : gap === 0 ? compareDrivers(r, p) < 0 : gap > 0
       if (this.duel) {
         const winningTime = Math.min(finish, r.finish || Infinity)
@@ -765,9 +805,8 @@ export class Race {
   // free to draw more or fewer frames without changing any of these decisions.
   step(input: Input, assist = 1) {
     if (this.result) return
-    const p = this.player,
-      t = this.track
-    const previousS = p.s
+    const p = this.player
+    let previousS = p.s
     if (this.setup.mode === 'time') this.updateGhost()
     this.frame++
     this.elapsed = this.frame * STEP
@@ -781,13 +820,33 @@ export class Race {
       if (driver.eliminatedAt) continue
       this.before[driver.id] = driver.s
       if (driver.rescueRemaining) continue
-      if (this.storm || (this.dream && driver.s >= 2 * t.length && !driver.finish)) {
+      if (this.storm || (this.dream && driver.s >= 2 * this.track.length && !driver.finish)) {
         this.beforeOffset[driver.id] = driver.offset
         if (this.dream) this.beforeNitro[driver.id] = driver.nitro
       }
       driver.drive(STEP, this.elapsed, this.active, this.setup.difficulty, this.duel)
     }
     if (this.rivals.length) this.contacts()
+    // Sweep after contacts. Convert the previous sample and the anti-reverse
+    // markers too, so changing scale cannot create a split, reset or drift.
+    if (this.rift) {
+      const gate = this.rift.cross(p, this.online ? undefined : this.active)
+      if (gate) {
+        const scale = gate.to.length / gate.from.length
+        previousS *= scale
+        this.maxProgress *= scale
+        this.progressSinceRescue *= scale
+        this.turn = undefined
+        this.called = -Infinity
+        this.mark('rift', gate.to.index)
+        this.emit('rift', gate.to.index)
+      }
+      for (const rival of this.rivals) {
+        const crossing = this.rift.cross(rival, this.active)
+        if (crossing) this.before[rival.id] *= crossing.to.length / crossing.from.length
+      }
+    }
+    const t = this.track
     if (this.storm) {
       // Online opponents are interpolated poses. Their own simulations
       // apply the very same hazards, never the local driver's clock.
@@ -880,6 +939,7 @@ export class Race {
   // Lapped drivers can meet on the flat straights but not across a missing
   // deck. Use the actual laps to compare both roads at the same station.
   surfaceVisibility(other: Vehicle) {
+    if (other.track !== this.track) return 0
     if (!other.online) return 1
     if (other.online.dnf || other.finish) return 0
     if (!this.dream || this.lap === other.online.lap) return 1
@@ -967,9 +1027,11 @@ export class Race {
       score: this.score,
       medal: medalFor(this.setup, value),
       maxSpeed: this.maxSpeed,
-      distance: this.duel
-        ? Math.max(0, this.length - (this.position === 1 ? 0 : this.duelGap))
-        : clamp(p.s, 0, this.length),
+      distance: this.rift
+        ? this.rift.length
+        : this.duel
+          ? Math.max(0, this.length - (this.position === 1 ? 0 : this.duelGap))
+          : clamp(p.s, 0, this.length),
       driftDistance: Math.round(this.driftDistance),
       peakChain: this.peakChain,
       value,
@@ -989,7 +1051,8 @@ export class Race {
 // compare the first crossing of the common sector, then the actual grid.
 function compareDrivers(a: Vehicle, b: Vehicle) {
   if (a.finish || b.finish) return (a.finish || Infinity) - (b.finish || Infinity)
-  if (a.s !== b.s) return b.s - a.s
+  const gap = a.track === b.track ? b.s - a.s : b.s / b.track.length - a.s / a.track.length
+  if (gap) return gap
   const split = Math.floor((a.s * 3) / a.track.length) - 1
   return (a.splits[split] ?? 0) - (b.splits[split] ?? 0) || a.gridSlot - b.gridSlot
 }

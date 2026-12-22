@@ -7,6 +7,7 @@ import { Cues } from './cues'
 import { type AudioPhase, Mixer, type UIAction } from './graph'
 import { Soundtrack } from './music'
 import { Powertrain } from './powertrain'
+import { RiftAudio } from './rift'
 import { StormAudio } from './storm'
 import { CoDriver } from './voice'
 
@@ -17,6 +18,7 @@ export class GameAudio {
   private mixer?: Mixer
   private power?: Powertrain
   private storm?: StormAudio
+  private rift?: RiftAudio
   private cues?: Cues
   private music?: Soundtrack
   private driver?: CoDriver
@@ -103,6 +105,14 @@ export class GameAudio {
     }
     if (!this.ready || !this.active) return
     if (live && phase === 'race') this.driver?.update()
+    if (!race?.rift && this.rift) {
+      this.rift.dispose()
+      this.rift = undefined
+    }
+    if (race?.rift && this.mixer && (phase === 'race' || phase === 'countdown')) {
+      this.rift ??= new RiftAudio(this.mixer)
+      this.rift.update(race, this.settings.minimalMotion)
+    }
     if (!race?.storm && this.storm) {
       this.storm.dispose()
       this.storm = undefined
@@ -119,13 +129,14 @@ export class GameAudio {
   }
 
   event(name: Trigger, value?: number): void {
-    if (name === 'reset' || name === 'dreamFall' || name === 'finish') this.stopVoice()
+    if (name === 'reset' || name === 'dreamFall' || name === 'finish' || name === 'rift') this.stopVoice()
     if (!this.active || this.settings.muted || !this.settings.sound) return
     if (name === 'boost' || name === 'pad' || name === 'exit') this.music?.accent(0.24, 0.117)
     if (name === 'turn' || name === 'warning') this.music?.accent(0.33, 0.149)
     if (name === 'draft') this.music?.accent(0.19, 0.108)
     if (name === 'dreamRadio') this.music?.accent(value === 4 ? 0.7 : 0.51, value === 4 ? 1.04 : 0.54)
     if (name === 'dreamFall') this.music?.accent(0.8, 0.53)
+    if (name === 'rift') this.music?.accent(0.32, 0.21)
     if (name === 'impact' && (value ?? 0) > 0.41) this.music?.accent(0.39, 0.084)
     if (name === 'finish') this.music?.accent(0.64, 1)
     this.cues?.event(name, value, this.race?.player.model, this.race?.player.impactSide)
@@ -166,6 +177,8 @@ export class GameAudio {
     this.driver = undefined
     this.storm?.dispose()
     this.storm = undefined
+    this.rift?.dispose()
+    this.rift = undefined
     this.mixer?.disconnect()
     if (this.context && this.context.state !== 'closed') void this.context.close().catch(() => {})
     this.context = undefined

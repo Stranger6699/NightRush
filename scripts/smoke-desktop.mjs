@@ -1,5 +1,5 @@
 // Exercise the packaged WebView2 app without a test build or fixed debugging port.
-// Usage: node scripts/smoke-desktop.mjs [--exe path/to/NightRush.exe] [--lap] [--car=4] [--aurora | --danger]
+// Usage: node scripts/smoke-desktop.mjs [--exe path/to/NightRush.exe] [--lap] [--car=4] [--aurora | --danger | --rift]
 // Add --docs to --lap with a fresh profile to refresh the Windows screenshots.
 // Add --legacy-fixture .qa/path/to/synthetic-APPDATA to test migration.
 // Add --previous-exe path/to/V1.1/NightRush.exe to create a real isolated
@@ -21,6 +21,7 @@ const { values } = parseArgs({
     lap: { type: 'boolean' },
     aurora: { type: 'boolean' },
     danger: { type: 'boolean' },
+    rift: { type: 'boolean' },
     car: { type: 'string' },
     docs: { type: 'boolean' },
     'legacy-fixture': { type: 'string' },
@@ -414,9 +415,23 @@ async function race(page) {
   await page.getByRole('textbox').fill('极夜车手07')
   await click(page, '保存车手名')
   await page.keyboard.press('Escape')
+  if (values.rift) {
+    assert.ok(!values.aurora && !values.danger, 'Shattered Space draws its own tracks')
+    await click(page, '游戏设置')
+    await page.locator('.tab-list button').last().click()
+    await click(page, '增强')
+    await page.keyboard.press('Escape')
+  }
   await click(page, '开始竞速')
-  await click(page, '街头竞速')
+  await click(page, '娱乐模式')
+  assert.equal(await page.locator('.event-mode .segment button').count(), 3)
+  await click(page, values.rift ? '破碎空间' : '街头竞速')
   await click(page, '1 圈')
+  if (values.rift) {
+    assert.equal(await page.locator('.rift-pool img').count(), 5)
+    assert.equal(await page.locator('.track-button,.danger-switch').count(), 0)
+    await screenshot(page, 'rift-setup')
+  }
   if (values.aurora || values.danger) {
     await click(page, '极光山口')
     if (values.danger) await click(page, '危险模式')
@@ -441,6 +456,19 @@ async function race(page) {
   await visible(page, '.tacho.boost')
   await screenshot(page, 'race')
   if (values.docs) await documentScreen(page, 'sprint')
+  if (values.rift) {
+    const track = page.locator('.rift-lap strong')
+    const from = await track.innerText()
+    const cue = page.locator('.rift-call strong')
+    await cue.waitFor({ timeout: 180000 })
+    const to = await cue.innerText()
+    assert.notEqual(from, to)
+    await screenshot(page, 'rift-approach')
+    await page.locator('.rift-marker.crossed').first().waitFor({ state: 'attached' })
+    assert.equal(await track.innerText(), to)
+    await screenshot(page, 'rift-exit')
+    console.log('PASS desktop crossing', from, '→', to)
+  }
   for (let i = 0; i < 3; i++) await page.keyboard.press('c')
   await visible(page, '.hud.cockpit')
   await page.waitForTimeout(350)
@@ -470,6 +498,8 @@ async function lap(page) {
   if (!(await autoGas.isChecked())) await autoGas.click()
   await page.keyboard.press('Escape')
   await click(page, '开始竞速')
+  await click(page, '训练模式')
+  assert.equal(await page.locator('.event-mode .segment button').count(), 4)
   await click(page, '计时挑战')
   await click(page, '开始比赛')
   await page.locator('.results').waitFor({ timeout: 180000 })

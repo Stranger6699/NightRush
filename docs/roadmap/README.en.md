@@ -2,7 +2,9 @@
 
 [简体中文](README.md) · English · [Back to NightRush](../../README.en.md) · [V1.2 acceptance checklist](v1.2.en.md)
 
-The current stable release is **[V1.2.7 · Co-driver voice and garage sync](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.7)**. Downloads include a portable Windows x64 build, an Android APK and an optional standalone Windows server. Two to five players can race over LAN or on a self-hosted server.
+The current stable release is **[V1.2.8 · Shattered Space](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.8)**. Downloads include a portable Windows x64 build, an Android APK and an optional standalone Windows server. Two to five players can race over LAN or on a self-hosted server.
+
+V1.2.8 adds [Shattered Space](../../README.en.md#how-to-race-in-shattered-space). Each lap has two rifts connecting a random selection of five tracks. Race five AI drivers or share the route with friends. Race Setup now groups the seven modes under Arcade and Training. [Multiplayer guide](../MULTIPLAYER.en.md) · [Screenshots](../ART.en.md)
 
 V1.2.7 adds [offline co-driver calls](../../src/audio/README.en.md) in English and Mandarin. In multiplayer, drivers can see each other’s garage customizations and identify rivals by name and seat number. New profiles start with Auto throttle and Virtual stick. Upgrading preserves saved choices. [Multiplayer test report in Chinese](../MULTIPLAYER-TESTS.md)
 

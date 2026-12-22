@@ -1,8 +1,8 @@
-# NightRush V1.2.7 · Android installation and touch controls
+# NightRush V1.2.8 · Android installation and touch controls
 
 [简体中文](ANDROID.md) · English · [Back to NightRush](../README.en.md)
 
-**[Download the V1.2.7 Android release](https://github.com/Stranger6699/NightRush/releases/download/v1.2.7/NightRush-1.2.7-android.apk)** · [SHA-256 checksum](https://github.com/Stranger6699/NightRush/releases/download/v1.2.7/NightRush-1.2.7-android.apk.sha256)
+**[Download the V1.2.8 Android release](https://github.com/Stranger6699/NightRush/releases/download/v1.2.8/NightRush-1.2.8-android.apk)** · [SHA-256 checksum](https://github.com/Stranger6699/NightRush/releases/download/v1.2.8/NightRush-1.2.8-android.apk.sha256)
 
 You'll need Android 10 or later, Android System WebView 105 or later and graphics hardware that supports WebGL 2. You can race solo offline. All nine vehicles are available immediately, including [two convertibles and the Pulse H1 hoverbike](ART.en.md).
 
@@ -24,13 +24,25 @@ The audio settings and virtual stick screenshots show V1.2.7. The main menu is f
 
 **Upgrading from V1.2.6.** On an Android 16 emulator, installing V1.2.7 over V1.2.6 preserved the selected language, Velora VX, manual throttle and Swipe steering. The new voice volume setting persisted after a restart. Returning from the home screen paused the solo race. The emulator ran without audio output, so the test covered the controls and saved settings only.
 
-To try **Before You Wake**, pick a car and tap **Race → Dream Race**. All four tracks run for three laps. Steer relative to your car, even on the wall or upside down. On the last lap, stay right at the first gap. Pick a side before the second gap and follow the solid lines. To keep the horizon level, enable **Reduce motion** under **Settings → Display**. [See the route for each track](DREAM-RACE.en.md).
+## Race setup and Shattered Space
+
+Tap **Race**. **Arcade** includes Circuit, Dream Race and Shattered Space. **Training** includes Time Attack, Drift, Knockout and Duel. Each category remembers its last setup for the current session.
+
+Under **Arcade → Shattered Space**, choose a difficulty and 1–3 laps, then tap **Start Race**. You and five AI rivals start on one of five tracks at random. Each lap has two rifts. Each one independently picks one of the other four tracks, so the second may lead back to the first track.
+
+Watch for the destination and distance. Drive through the rift across the road to switch tracks automatically. No extra tap is needed. You keep your speed, steering, nitro and lap percentage. Roadside and distant rifts only show scenery. **Settings → Display → Reduce motion** freezes the shards and turns off refraction.
+
+In solo play, press Back and tap **Restart** to retry the same route. At the finish, tap a crossing to replay it or **New Route** for another draw. Shattered Space awards no XP or medals and leaves personal records and Grand Prix standings unchanged.
+
+## Dream Race
+
+To try **Before You Wake**, pick a car and tap **Race → Arcade → Dream Race**. All four tracks run for three laps. Steer relative to your car, even on the wall or upside down. On the last lap, stay right at the first gap. Pick a side before the second gap and follow the solid lines. To keep the horizon level, enable **Reduce motion** under **Settings → Display**. [See the route for each track](DREAM-RACE.en.md).
 
 ![V1.2.2 Dream Race setup with the Raiden GT at Ember Bay on Normal. Start Race is at the bottom right.](screens/android-dream-en.png)
 
 ## Aurora Pass
 
-Open **Race → Circuit** and choose **05 · Aurora Pass**. Try a lap in clear weather first, then enable **Danger Mode**. Watch for ice, falling rocks and a possible avalanche near the summit. Enable **Settings → Display → Reduce motion** to suppress flickering lights, electrical arcs and blowing snow. Road hazards stay active.
+Open **Race → Arcade → Circuit** and choose **05 · Aurora Pass**. Try a lap in clear weather first, then enable **Danger Mode**. Watch for ice, falling rocks and a possible avalanche near the summit. Enable **Settings → Display → Reduce motion** to suppress flickering lights, electrical arcs and blowing snow. Road hazards stay active.
 
 ![Velora VX cockpit and touch controls on the Aurora Pass starting grid in Danger Mode, Android 16 emulator](screens/android-aurora.png)
 
@@ -38,15 +50,17 @@ On an Android 16 emulator, we installed V1.2.6 over the V1.2.5 GitHub release, s
 
 ## Racing with friends
 
-Two to five drivers on Windows and Android can race together in Circuit or Dream Race. If everyone uses the same multiplayer rules, join the same trusted network and open **Multiplayer → LAN**. One player taps **Create room**. Friends enter the six-digit code and tap **Join room**. The host should keep the game in the foreground.
+Two to five drivers on Windows and Android can race together in Circuit, Dream Race or Shattered Space. If everyone uses the same multiplayer rules, join the same trusted network and open **Multiplayer → LAN**. One player taps **Create room**. Friends enter the six-digit code and tap **Join room**. The host should keep the game in the foreground.
 
-Stable releases V1.2.4 through V1.2.7 can share a room. Aurora Pass requires V1.2.6 or later for the host, every driver and any standalone server. To see each other’s garage customizations, update both games and the LAN host or standalone server to V1.2.7. Names and seat numbers above nearby cars help you tell matching vehicles apart.
+Stable releases V1.2.4 through V1.2.8 can share a room with all nine vehicles. For **Shattered Space**, every driver and the LAN host or standalone server need V1.2.8. The host chooses **Race settings → Shattered Space** and a lap count. Everyone follows the same route and crosses each rift on arrival. Before inviting a friend on an older version, switch to a mode and track everyone supports and choose **Apply settings**.
 
-For remote play, connect to the same standalone server. If friends use different rules, use the V1.2.7 standalone server and choose vehicles supported by everyone in the room. See the [multiplayer guide](MULTIPLAYER.en.md) for supported rules and hosting instructions.
+**Aurora Pass** in Circuit requires V1.2.6 or later for every driver and the server. To see each other’s garage customizations, both drivers and the server need V1.2.7 or later. Names and seat numbers above nearby cars help you tell matching vehicles apart.
+
+For remote play, connect to the same standalone server. If friends use different rules, use the V1.2.8 standalone server and choose vehicles supported by everyone in the room. See the [multiplayer guide](MULTIPLAYER.en.md) for supported rules and hosting instructions.
 
 ## Two-thumb controls
 
-New V1.2.7 profiles start with **Auto throttle** on and **Virtual stick** for touch steering. Upgrading keeps your saved choices.
+New profiles start with **Auto throttle** on and **Virtual stick** for touch steering. Upgrading keeps your saved choices.
 
 ![V1.2.7 on Android 16 with the virtual stick on the left and Auto throttle on the right](screens/android-stick-en.png)
 
@@ -85,7 +99,7 @@ npm ci
 npm run apk
 ```
 
-The script builds the Vue and Three.js frontend, then runs the Gradle Wrapper to generate a signed release APK and matching `.sha256` file in `release/android/`. The package name is `com.nightrush.game`. AndroidX WebKit loads the game assets from the APK. The version name comes from `package.json`. The Android `versionCode` for V1.2.7 is `10209`. Increment it in [android/build.gradle](../android/build.gradle) before each release.
+The script builds the Vue and Three.js frontend, then runs the Gradle Wrapper to generate a signed release APK and matching `.sha256` file in `release/android/`. The package name is `com.nightrush.game`. AndroidX WebKit loads the game assets from the APK. The version name comes from `package.json`. The Android `versionCode` for V1.2.8 is `10210`. Increment it in [android/build.gradle](../android/build.gradle) before each release.
 
 **Back up the signing key.** The first build creates `release.p12` and `password.txt` in `.android/nightrush/` under your home directory. Keep an encrypted backup of both files together. Never upload them, commit them or include them with the APK. When changing build machines, restore that directory before building. An APK signed with a new key cannot update an installation signed with the old one.
 
@@ -94,7 +108,7 @@ The script builds the Vue and Three.js frontend, then runs the Gradle Wrapper to
 Run these commands on a Windows development machine with `ANDROID_HOME` set and one test device connected.
 
 ```powershell
-$apk = 'release/android/NightRush-1.2.7-android.apk'
+$apk = 'release/android/NightRush-1.2.8-android.apk'
 if ((Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash -ne ((Get-Content -LiteralPath "$apk.sha256") -split '\s+')[0]) {
     throw 'APK checksum mismatch'
 }
@@ -104,3 +118,5 @@ if ($LASTEXITCODE -ne 0) { throw 'APK signature verification failed' }
 ```
 
 After installing, start the app from a cold launch with the phone upright. Check both landscape orientations, then hold the phone upright again. Adjust and save the touch layout, start a Dream Race, accelerate and steer at the same time, then switch to Cockpit. Press Home and reopen the game from the launcher. It should return to the pause menu for the same race. Check that you can save a photo and that the game remembers your selected car and touch layout after a restart.
+
+For Shattered Space, run one lap and check both crossings. Verify that you can steer continuously, that lap progress carries over and that both crossing cards open replays at the finish.

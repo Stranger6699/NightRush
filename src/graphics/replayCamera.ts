@@ -72,7 +72,12 @@ function frameCar(c: PerspectiveCamera, p: Vehicle, wallRide = false) {
 // on another dream deck or below the gap can never block this camera.
 export function aboveTraffic(race: Race, at: { x: number; z: number }, rise: number) {
   for (const r of race.rivals) {
-    if (r.rescueRemaining || Math.abs(race.track.trafficDelta(race.player.s, r.s)) > race.track.length / 2) continue
+    if (
+      r.track !== race.track ||
+      r.rescueRemaining ||
+      Math.abs(race.track.trafficDelta(race.player.s, r.s)) > race.track.length / 2
+    )
+      continue
     const gapSquared = (r.x - at.x) ** 2 + (r.z - at.z) ** 2
     if (gapSquared < 36) rise = Math.max(rise, 2.9 - 1.9 * smooth(4, 36, gapSquared))
   }
@@ -104,6 +109,11 @@ export function positionReplayCamera(
   const slope = !mode && race.storm ? frameSlope(race) : undefined
   if (!mode && race.storm && reduced) shot = 1
   else if (slope !== undefined) shot = 8
+  if (!mode && race.rift) {
+    const next = race.rift.gates[p.riftStage],
+      last = race.rift.gates[p.riftStage - 1]
+    if (reduced || (next && next.s - p.s < 170) || (last && p.s - last.targetS < 95)) shot = 1
+  }
   const s = race.dream ? dreamMetres(race) : 0
   let rollPhase = 0
   if (!mode && race.dream) {

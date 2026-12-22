@@ -17,11 +17,11 @@ export class FinishDrive {
       powerSeed: race.powerSeed,
     }))
     view.elapsed = race.elapsed
+    view.lap = race.lap
     if (race.player.online) {
       view.player.online = { ...race.player.online }
       view.player.name = race.player.name
       view.position = race.position
-      view.lap = race.lap
     }
     if (race.dream && view.dream) {
       view.dream.restore(race.dream)
@@ -29,6 +29,7 @@ export class FinishDrive {
     }
     for (const [i, car] of view.all.entries()) {
       const source = race.all[i]
+      view.rift?.restore(car, source.riftStage)
       car.place(source.s, source.offset)
       car.speed = Math.max(0, source.speed)
       car.heading = source.heading
@@ -58,7 +59,7 @@ export class FinishDrive {
     let speed = car.speed + clamp((22 - car.speed) * 0.55, -14, 6) * STEP
     let lane = 0
     for (const other of this.view.all) {
-      if (other === car) continue
+      if (other === car || other.track !== track) continue
       const gap = track.trafficDelta(car.s, other.s)
       if (Math.abs(gap) < 10) lane = car.offset
       if (gap > 0 && Math.abs(other.offset - car.offset) < 2.6)

@@ -31,6 +31,35 @@ async function setup(size, hasTouch = false, previous, locale = 'zh-CN') {
   return { page, key, visible, click, text, profile, running }
 }
 
+// Both categories stay accessible. Only the active category's races should
+// exist in the tab order, with one pressed button in each group.
+async function checkEventModes(page, selected) {
+  const categories =
+    (await page.locator('html').getAttribute('lang')) === 'en'
+      ? {
+          Arcade: ['Circuit', 'Dream Race', 'Shattered Space'],
+          Training: ['Time Attack', 'Drift', 'Duel', 'Knockout'],
+        }
+      : {
+          娱乐模式: ['街头竞速', '梦境赛车', '破碎空间'],
+          训练模式: ['计时挑战', '漂移挑战', '宿敌对决', '末位淘汰赛'],
+        }
+  const active = Object.keys(categories).find(category => categories[category].includes(selected))
+  assert.ok(active, selected)
+  for (const [selector, names, pressed] of [
+    ['.mode-categories', Object.keys(categories), active],
+    ['.event-mode .segment', categories[active], selected],
+  ]) {
+    const group = page.locator(selector)
+    assert.equal(await group.locator('button').count(), names.length, selector)
+    for (const name of names) {
+      const button = group.getByRole('button', { name, exact: true })
+      assert.ok(await button.isVisible(), name)
+      assert.equal(await button.getAttribute('aria-pressed'), String(name === pressed), name)
+    }
+  }
+}
+
 // Count slices of the decoded voice bank, excluding UI clicks and looping music.
 function watchVoice(page) {
   return page.evaluateHandle(() => {
@@ -127,10 +156,23 @@ async function languages() {
     await key('Escape')
   }
   await click('Race')
-  for (const mode of ['Circuit', 'Time Attack', 'Drift', 'Knockout', 'Duel']) {
+  await checkEventModes(page, 'Circuit')
+  for (const mode of ['Circuit', 'Dream Race', 'Shattered Space']) {
     await click(mode)
+    await checkEventModes(page, mode)
     await checkEnglish()
   }
+  await click('Training')
+  await checkEventModes(page, 'Time Attack')
+  for (const mode of ['Time Attack', 'Drift', 'Knockout', 'Duel']) {
+    await click(mode)
+    await checkEventModes(page, mode)
+    await checkEnglish()
+  }
+  await click('Arcade')
+  await checkEventModes(page, 'Shattered Space')
+  await click('Training')
+  await checkEventModes(page, 'Duel')
   await click('REI')
   await Promise.all([
     page.waitForFunction(() =>
@@ -383,11 +425,20 @@ async function keyboard() {
   await click('返回赛事选择')
   await visible('.event-screen')
   assert.equal((await profile()).stats.starts, 0)
+  const tracks = page.locator('.track-button')
+  await checkEventModes(page, '街头竞速')
+  await page.getByRole('button', { name: '训练模式', exact: true }).press('Enter')
+  await checkEventModes(page, '计时挑战')
   for (const [i, label] of ['计时挑战', '漂移挑战', '街头竞速'].entries()) {
-    await page
-      .locator('.track-button')
-      .nth(i + 1)
-      .click()
+    if (label === '街头竞速') {
+      // Leave Skyline selected for Training and check that switching
+      // back restores the original Circuit before choosing the same track.
+      await tracks.nth(3).click()
+      await page.getByRole('button', { name: '娱乐模式', exact: true }).press('Enter')
+      await checkEventModes(page, '街头竞速')
+      assert.equal(await tracks.nth(0).getAttribute('aria-pressed'), 'true')
+    }
+    await tracks.nth(i + 1).click()
     await click(label)
     await click('开始比赛')
     await visible('.hud')
@@ -396,7 +447,6 @@ async function keyboard() {
     await click('退出比赛')
     await click('返回赛事选择')
   }
-  const tracks = page.locator('.track-button')
   assert.equal(await tracks.count(), 5)
   await tracks.nth(3).focus()
   await key('ArrowRight')
@@ -417,12 +467,15 @@ async function keyboard() {
   await click('3 圈')
   assert.match(await text('.start-race'), /36\.00 km/)
   for (const mode of ['梦境赛车', '计时挑战', '漂移挑战', '末位淘汰赛', '宿敌对决']) {
+    if (mode !== '梦境赛车') await click('训练模式')
     await click(mode)
+    await checkEventModes(page, mode)
     assert.equal(await tracks.count(), 4)
     assert.equal(await page.locator('.track-button.chosen').getAttribute('aria-label'), '天穹之巅')
+    if (mode !== '梦境赛车') await click('娱乐模式')
     await click('街头竞速')
-    if (mode === '梦境赛车') assert.equal(await tracks.nth(4).getAttribute('aria-pressed'), 'true')
-    else await click('极光山口')
+    assert.equal(await tracks.nth(4).getAttribute('aria-pressed'), 'true')
+    assert.match(await text('.start-race'), /36\.00 km/)
   }
   await click('1 圈')
   await click('开始比赛')
@@ -522,7 +575,23 @@ async function menuTouch() {
   )
   await tap('开始竞速')
   await visible('.event-screen')
-  await checkTargets('.event-car, .track-button, .option-buttons button, .start-race')
+  const modeButtons = '.mode-categories button, .event-mode .segment button'
+  await checkEventModes(page, '街头竞速')
+  await checkTargets(modeButtons + ', .event-car, .track-button, .option-buttons button, .start-race')
+  await tap('破碎空间')
+  await checkEventModes(page, '破碎空间')
+  assert.equal(await page.locator('.track-button, .danger-switch').count(), 0)
+  await checkTargets(modeButtons + ', .option-buttons button, .start-race')
+  await tap('训练模式')
+  await checkEventModes(page, '计时挑战')
+  await checkTargets(modeButtons)
+  await tap('漂移挑战')
+  await tap('娱乐模式')
+  await checkEventModes(page, '破碎空间')
+  await tap('训练模式')
+  await checkEventModes(page, '漂移挑战')
+  await tap('娱乐模式')
+  await tap('街头竞速')
   await tap('极光山口')
   assert.match(await page.locator('.course-title').innerText(), /12\.00 km/)
   await checkTargets('.danger-switch')
@@ -546,10 +615,11 @@ async function menuTouch() {
   await tap('车手档案')
   await tap('经典赛事')
   const mountain = page.locator('.pb-track').last()
-  assert.match(await mountain.innerText(), /极光山口[\s\S]*仅限街头竞速/)
+  assert.match(await mountain.innerText(), /极光山口[\s\S]*仅记录街头竞速/)
   assert.equal(await mountain.locator('button').count(), 1)
   await mountain.locator('button').tap()
   await visible('.event-screen')
+  await checkEventModes(page, '街头竞速')
   assert.equal(await page.locator('.track-button.chosen').getAttribute('aria-label'), '极光山口')
   await key('Escape')
   await visible('.pb-table')
@@ -560,6 +630,7 @@ async function menuTouch() {
   await page.locator('.event-car').tap()
   await tap('完成改装')
   await visible('.event-screen')
+  await checkEventModes(page, '宿敌对决')
   await key('Escape')
   await visible('.pb-table.versus')
   assert.ok(await record.evaluate(el => el === document.activeElement))
@@ -883,6 +954,16 @@ async function controller() {
   }
   await press(0, 650)
   await visible('.event-screen')
+  // Navigate to the last Arcade item, then switch categories without
+  // letting a horizontal press slip into the row underneath.
+  for (const i of [14, 12, 12, 0]) await press(i, 150)
+  await checkEventModes(page, '破碎空间')
+  for (const i of [12, 0]) await press(i, 150)
+  await checkEventModes(page, '计时挑战')
+  for (const i of [14, 0]) await press(i, 150)
+  await checkEventModes(page, '破碎空间')
+  for (const i of [13, 0, 1, 0]) await press(i, 150)
+  await checkEventModes(page, '街头竞速')
   await press(14, 150)
   await press(0, 150)
   await visible('.danger-switch')
@@ -954,6 +1035,7 @@ async function timeTrial() {
   assert.ok(await page.getByRole('switch', { name: '自动油门' }).isChecked())
   await key('Escape')
   await click('开始竞速')
+  await click('训练模式')
   await click('计时挑战')
   const voice = await watchVoice(page)
   await click('开始比赛')
@@ -1053,6 +1135,7 @@ async function formats() {
   await page.getByRole('switch', { name: '自动油门' }).click()
   await key('Escape')
   await click('开始竞速')
+  await click('训练模式')
   await click('末位淘汰赛')
   assert.match(await text('.cut-rules'), /30 · 50 · 70 · 90 · 110/)
   await click('开始比赛')
@@ -1125,6 +1208,7 @@ async function formats() {
   assert.match(await entry.innerText(), /SORA · 标准 · 1 圈/)
   await click('霓虹中环 · 末位淘汰赛 · 第 6 名')
   await visible('.event-screen')
+  await checkEventModes(page, '末位淘汰赛')
   assert.equal((await profile()).event.mode, 'elimination')
   assert.equal((await profile()).event.course, 0)
   assert.deepEqual((await profile()).records, duel.records)

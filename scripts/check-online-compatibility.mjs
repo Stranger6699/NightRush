@@ -83,10 +83,20 @@ function handshake(client) {
   const latest = lobby.connect('current', () => {}, assert.fail)
   latest.receive(JSON.stringify({ type: 'hello', protocol: PROTOCOL, rules: RULES }))
   latest.receive(
-    JSON.stringify({ type: 'join', code: reply.room.code, name: 'B', car: 'R7', aurora: true, requestId: '1' })
+    JSON.stringify({
+      type: 'join',
+      code: reply.room.code,
+      name: 'B',
+      car: 'R7',
+      aurora: true,
+      danger: true,
+      rift: true,
+      requestId: '1',
+    })
   )
   assert.equal(reply?.room?.members.length, 2)
   assert.equal(reply.room.aurora, undefined)
+  assert.equal(reply.room.rift, undefined)
 }
 
 function compare(client, car, setup) {

@@ -1,4 +1,4 @@
-import { BufferGeometry, Float32BufferAttribute, Material, Mesh } from 'three'
+import { BufferGeometry, DataUtils, Float16BufferAttribute, Float32BufferAttribute, Material, Mesh } from 'three'
 import { TAU } from '../game/math'
 
 export type V = [number, number, number]
@@ -21,6 +21,15 @@ export const hex = (n: number, power = 1): V => [
   ((n & 255) * power) / 255,
 ]
 export const fromHex = (s: string) => parseInt(s.slice(1), 16)
+
+// Multiple loaded cities dominate the geometry budget. Store just their
+// unit normals and HDR pigments in half precision. Keep world coordinates
+// and atlas UVs at full precision, even on the long alpine road.
+function half(data: number[], size: number) {
+  const attr = new Float16BufferAttribute(data.length, size)
+  for (let i = 0; i < data.length; i++) attr.array[i] = DataUtils.toHalfFloat(data[i])
+  return attr
+}
 
 /** Static surfaces are joined at build time. One draw per material / city block
  * instead of one draw per lamp, trim strip or window. Coordinates are in metres. */
@@ -195,18 +204,18 @@ export class Batch {
     }
   }
 
-  geometry() {
+  geometry(compact = false) {
     const geo = new BufferGeometry()
     geo.setAttribute('position', new Float32BufferAttribute(this.pos, 3))
-    geo.setAttribute('normal', new Float32BufferAttribute(this.normal, 3))
+    geo.setAttribute('normal', compact ? half(this.normal, 3) : new Float32BufferAttribute(this.normal, 3))
     geo.setAttribute('uv', new Float32BufferAttribute(this.uv, 2))
-    geo.setAttribute('surface', new Float32BufferAttribute(this.surface, 4))
+    geo.setAttribute('surface', compact ? half(this.surface, 4) : new Float32BufferAttribute(this.surface, 4))
     geo.setIndex(this.index)
     geo.computeBoundingSphere()
     return geo
   }
 
-  mesh<T extends Material>(material: T) {
-    return new Mesh(this.geometry(), material)
+  mesh<T extends Material>(material: T, compact = false) {
+    return new Mesh(this.geometry(compact), material)
   }
 }

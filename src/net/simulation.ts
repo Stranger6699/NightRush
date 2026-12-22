@@ -1,19 +1,26 @@
 import { cars, courses } from '../game/catalog'
 import { Race, raceFields, STEP } from '../game/race'
+import { riftGatesPerLap } from '../game/rift'
 import { Miss } from '../game/techniques'
 import { idleInput, type Input, physicsFields, poseFields } from '../game/vehicle'
 import type { CarId, Setup } from './protocol'
 
-// One 12 km lap fits the original ten-minute race budget. Longer circuits
-// need the same allowance per lap, on the host and in client prediction.
+// The race UUID survives reconnects. Host physics, prediction and presentation
+// derive a shared set of portals and lamp failures without trusting client RNG.
+export const raceSeed = (id: string) => parseInt(id.slice(0, 4), 16) || 0
+
 const limits = [1, 2, 3].map(laps => ({
   seconds: 600 * laps,
   ticks: (600 * laps) / STEP,
   metres: Math.max(16_000, 13_000 * laps),
+  riftLaps: 0,
 }))
-// Only a confirmed long circuit may exceed the limits of older clients.
+// A rift may reach the 12 km pass even when the grid is on a short circuit.
+const riftLimits = limits.map((limit, index) => ({ ...limit, riftLaps: index + 1 }))
 export const raceLimits = (setup?: Setup) =>
-  limits[setup?.courseId === 'aurora' && setup.mode === 'race' ? setup.laps - 1 : 0]
+  setup?.mode === 'rift'
+    ? riftLimits[setup.laps - 1]
+    : limits[setup?.courseId === 'aurora' && setup.mode === 'race' ? setup.laps - 1 : 0]
 
 /** Countdown and driving share one timeline. Feed every edge in receive order
  * before stepping the tick that consumes it, including edges at green. */
@@ -105,9 +112,24 @@ const bit = (flag: unknown) => typeof flag === 'boolean'
 const times = (list: number[], max: number, seconds: number) =>
   Array.isArray(list) && list.length <= max && list.every(time => between(time, 0, seconds + 1))
 
-function validPose(pose: ReturnType<Race['player']['capturePose']>, limit: ReturnType<typeof raceLimits>) {
+function validPose(
+  pose: ReturnType<Race['player']['capturePose']>,
+  lap: number,
+  limit: ReturnType<typeof raceLimits>
+) {
+  if (!pose || !integer(lap, 1, limit.riftLaps || 3)) return false
+  // Stage is discrete. Only the local route can translate it into a Track.
+  if (limit.riftLaps) {
+    const stage = pose.riftStage
+    if (
+      stage === undefined ||
+      !integer(stage, (lap - 1) * riftGatesPerLap, lap * riftGatesPerLap) ||
+      (pose.finish && stage !== limit.riftLaps * riftGatesPerLap) ||
+      pose.rescueRemaining !== 0
+    )
+      return false
+  } else if (pose.riftStage !== undefined) return false
   return (
-    !!pose &&
     poseFields.every(key => bounded(pose[key])) &&
     bit(pose.boosting) &&
     between(pose.s, -200, limit.metres) &&
@@ -130,7 +152,9 @@ function validPose(pose: ReturnType<Race['player']['capturePose']>, limit: Retur
 export function isPose(x: unknown, limit = raceLimits()): x is Pose {
   const p = x as Pose
   return (
-    validPose(p, limit) && integer(p.lap, 1, 3) && integer(p.resets, 0, 100000) && integer(p.rescues, 0, p.resets)
+    validPose(p, p?.lap, limit) &&
+    integer(p.resets, 0, 100000) &&
+    integer(p.rescues, 0, limit.riftLaps ? 0 : p.resets)
   )
 }
 
@@ -161,7 +185,6 @@ export function isSimulationState(x: unknown, limit = raceLimits()): x is Simula
   if (
     !raceFields.every(key => bounded(d[key])) ||
     !integer(d.frame, 0, limit.ticks) ||
-    !integer(d.lap, 1, 3) ||
     !between(d.elapsed, 0, limit.seconds + 1) ||
     !between(d.progressSinceRescue, 0, limit.metres) ||
     !between(d.maxProgress, 0, limit.metres) ||
@@ -175,7 +198,7 @@ export function isSimulationState(x: unknown, limit = raceLimits()): x is Simula
   )
     return false
   if (
-    !validPose(car, limit) ||
+    !validPose(car, d.lap, limit) ||
     !physicsFields.every(key => bounded(car[key])) ||
     !bit(car.depleted) ||
     !integer(car.gear, -1, 6) ||
@@ -186,6 +209,7 @@ export function isSimulationState(x: unknown, limit = raceLimits()): x is Simula
     return false
   if (dream === undefined) return car.rescueRemaining === 0
   if (
+    limit.riftLaps ||
     !dream ||
     !integer(dream.rescues, 0, 100000) ||
     !integer(dream.resets, dream.rescues, 100000) ||

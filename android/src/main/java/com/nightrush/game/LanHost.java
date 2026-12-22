@@ -278,7 +278,9 @@ final class LanHost {
             socket.eventLoop().schedule(() -> {
                 if (!peer.open) socket.close();
             }, 5, TimeUnit.SECONDS);
-            socket.pipeline().addLast(new SslHandler(engine), new ReadTimeoutHandler(55),
+            // The lobby enforces idle timeouts. Let a busy WebView use the
+            // entire 90 s Shattered Space preload window before this fallback.
+            socket.pipeline().addLast(new SslHandler(engine), new ReadTimeoutHandler(105),
                     new HttpServerCodec(2048, 8192, 4096), new HttpObjectAggregator(4096),
                     new ChannelInboundHandlerAdapter() {
                         @Override public void channelRead(ChannelHandlerContext ctx, Object data) {

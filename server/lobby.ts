@@ -90,7 +90,10 @@ export class Lobby {
       if (!seat) continue
       room.advance(now)
       if (seat.token === action.token)
-        return seat.version === version && seat.aurora === action.aurora && seat.danger === action.danger
+        return seat.version === version &&
+          seat.aurora === action.aurora &&
+          seat.danger === action.danger &&
+          seat.rift === action.rift
           ? seat
           : 'incompatible'
     }
@@ -134,7 +137,7 @@ class Connection implements Peer {
 
   checkTimeout(now: number) {
     // Compiling a track can block a mobile WebView's JS thread. During
-    // loading the room's 45 s deadline owns liveness. Socket closes still
+    // loading the room's setup-specific deadline owns liveness. Socket closes still
     // cancel the start immediately.
     if (this.seat?.room.loading) this.timeout = now + 10_000
     else if (now >= this.timeout) this.disconnect(true)
@@ -179,7 +182,7 @@ class Connection implements Peer {
       this.version = version
       this.timeout = now + 10_000
       const pass = version.rules === RULES ? true : undefined
-      return this.send({ ...msg, name: this.lobby.name, now, aurora: pass, danger: pass, garage: true })
+      return this.send({ ...msg, name: this.lobby.name, now, aurora: pass, danger: pass, rift: pass, garage: true })
     }
     if (!this.version) return this.error('incompatible')
     this.timeout = now + 10_000

@@ -129,6 +129,7 @@ const english = new Map<string, string>([
   ['末位淘汰赛', 'Knockout'],
   ['宿敌对决', 'Duel'],
   ['梦境赛车', 'Dream Race'],
+  ['破碎空间', 'Shattered Space'],
   ['醒来之前', 'Before You Wake'],
   ['现实', 'Reality'],
   ['失重', 'Weightless'],
@@ -147,6 +148,10 @@ const english = new Map<string, string>([
   [
     '与五名车手争夺第一。第二圈上墙，末圈倒挂，沿实线避开断口。',
     'Race five rivals for first place. Ride the wall on lap two, then go upside down. Follow the solid lines to avoid gaps.',
+  ],
+  [
+    '每道裂痕随机通往其他四条赛道之一，保留车速和本圈进度。',
+    'Each rift picks one of four other tracks. Keep your speed and lap progress.',
   ],
   ['轻松', 'Easy'],
   ['标准', 'Normal'],

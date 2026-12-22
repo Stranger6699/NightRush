@@ -88,7 +88,9 @@ const hint = computed(() => {
   if (host.value)
     return changed.value
       ? t('应用后全员需要重新准备。', 'Everyone must ready up after changes.')
-      : t('选择赛道、模式和圈数后应用。', 'Choose the track, mode and laps, then apply.')
+      : draft.value.mode === 'rift'
+        ? t('开赛时自动抽取起点和穿越路线。', 'The starting track and route are drawn at race start.')
+        : t('选择赛道、模式和圈数后应用。', 'Choose the track, mode and laps, then apply.')
   if (props.me.preference) return t('已发送 · ', 'Sent · ') + describe(props.me.preference)
   return t('仅房主可见，不影响准备。', 'Only the host sees this. Ready status stays unchanged.')
 })
@@ -159,11 +161,16 @@ watch(
     game.toast(t('有旧版车手加入，已恢复当前座驾。', 'An older version joined. Showing your equipped car.'))
   }
 )
-watch([() => props.room.aurora, () => props.room.danger], ([pass, danger]) => {
-  if (panel.value !== 'rules' || draft.value.courseId !== 'aurora' || (pass && (!draft.value.danger || danger)))
-    return
+watch([() => props.room.aurora, () => props.room.danger, () => props.room.rift], ([pass, danger, rift]) => {
+  if (panel.value !== 'rules') return
+  const lostRift = draft.value.mode === 'rift' && !rift
+  if (!lostRift && (draft.value.courseId !== 'aurora' || (pass && (!draft.value.danger || danger)))) return
   draft.value = props.room.setup
-  game.toast(t('有旧版车手加入，已恢复本场赛道。', 'An older version joined. Showing the current track.'))
+  game.toast(
+    lostRift
+      ? t('有车手不支持破碎空间，已恢复本场设置。', 'A driver lacks Shattered Space. Room settings restored.')
+      : t('有旧版车手加入，已恢复本场赛道。', 'An older version joined. Showing the current track.')
+  )
   void nextTick(focusPrimary)
 })
 watch([panel, copied], () => content.value?.scrollTo(0, 0), { flush: 'post' })
@@ -244,6 +251,7 @@ function closeInvite() {
       :setup="draft"
       :aurora="room.aurora"
       :danger="room.danger"
+      :rift="room.rift"
       :official="room.setup"
       :circuit-laps="s.circuitLaps"
       :disabled="s.pending"

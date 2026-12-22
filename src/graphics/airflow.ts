@@ -93,6 +93,7 @@ export class Airflow {
       const { player, track } = race
       const frame = this.world.uniforms.uDreamRoad.value
       for (const r of race.rivals) {
+        if (r.track !== track) continue
         const gap = r.s - player.s
         if (gap <= 4 || gap > 55 || r.online?.dnf || !leadsForward(r)) continue
         const charge = r.id === race.draftTarget ? race.draft : 0

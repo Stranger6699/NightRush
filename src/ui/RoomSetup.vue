@@ -8,6 +8,7 @@ import {
   MountainSnow,
   Orbit,
   Route,
+  Shuffle,
   Sunrise,
   Sunset,
   Undo2,
@@ -25,18 +26,30 @@ import ElevationProfile from './ElevationProfile.vue'
 import Flag from './Flag.vue'
 import DreamSurface from './DreamSurface.vue'
 import DangerSwitch from './DangerSwitch.vue'
+import RiftIcon from './RiftIcon.vue'
+import RiftPreview from './RiftPreview.vue'
+import RiftPool from './RiftPool.vue'
 
 const props = defineProps<{
   setup: Setup
   disabled: boolean
   aurora?: boolean
   danger?: boolean
+  rift?: boolean
   official?: Setup
   circuitLaps?: Setup['laps']
   suggestions?: { setup: Setup; names: string[] }[]
 }>()
 const emit = defineEmits<{ change: [setup: Setup] }>()
-const modes = ['race', 'dream'] as const
+const modes = [
+  { id: 'race', name: '街头竞速', icon: Flag },
+  { id: 'dream', name: '梦境赛车', icon: Orbit },
+  { id: 'rift', name: '破碎空间', icon: RiftIcon },
+] as const
+const locked = computed(() =>
+  t('破碎空间需要服务器和所有车手支持。', 'The server and every driver must support Shattered Space.')
+)
+const shattered = computed(() => props.setup.mode === 'rift')
 const laps = [1, 2, 3] as const
 const weather = [CloudRain, Sunset, Factory, Sunrise, MountainSnow]
 const tracks = computed(() => (props.aurora ? coursesFor(props.setup.mode) : standardCourses))
@@ -49,38 +62,41 @@ const level = computed(
 )
 const changed = computed(() => props.official && !sameSetup(props.setup, props.official))
 
-// Visiting Dream and switching straight back preserves a circuit-only pick.
-// A deliberate change to a different shared track supersedes that pick.
+// Shattered Space has no course picker. Its protocol placeholder must
+// never replace a driver's previous Circuit or Dream selection.
 let lastShared =
   props.official && props.official.courseId !== 'aurora' ? props.official.courseId : defaultSetup.courseId
-let returnToAurora = false
-let returnToDanger = false
-let lastLaps = props.circuitLaps ?? (props.official?.mode === 'race' ? props.official.laps : defaultSetup.laps)
+let circuit = props.official?.mode === 'race' ? props.official : { ...defaultSetup, courseId: lastShared }
+let lastLaps =
+  props.circuitLaps ?? (props.official && props.official.mode !== 'dream' ? props.official.laps : defaultSetup.laps)
 watch(
   () => props.setup,
   setup => {
-    if (setup.mode === 'race') lastLaps = setup.laps
+    if (setup.mode !== 'dream') lastLaps = setup.laps
+    if (setup.mode === 'rift') return
+    if (setup.mode === 'race') circuit = setup
+    // Changing the track in Dream supersedes a previous mountain choice.
+    else if (setup.courseId !== lastShared) circuit = { ...defaultSetup, courseId: setup.courseId }
     if (setup.courseId !== 'aurora') lastShared = setup.courseId
   },
   { immediate: true }
 )
 function choose(pick: Setup) {
-  if (props.disabled || sameSetup(pick, props.setup)) return
-  returnToAurora = pick.mode === 'dream' && pick.courseId === lastShared && props.setup.courseId === 'aurora'
-  returnToDanger = returnToAurora && !!props.setup.danger
+  if (props.disabled || sameSetup(pick, props.setup) || (pick.mode === 'rift' && !props.rift)) return
   const next = { ...pick }
-  if (next.courseId !== 'aurora' || !props.danger) delete next.danger
+  if (next.mode !== 'race' || next.courseId !== 'aurora' || !props.danger) delete next.danger
   emit('change', next)
 }
 function switchMode(mode: Setup['mode']) {
   if (mode === props.setup.mode) return
   if (mode === 'dream') choose({ mode, courseId: lastShared, laps: dreamLaps })
+  else if (mode === 'rift') choose({ mode, courseId: defaultSetup.courseId, laps: lastLaps })
   else
     choose({
       mode,
-      courseId: props.aurora && returnToAurora ? 'aurora' : props.setup.courseId,
+      courseId: !props.aurora && circuit.courseId === 'aurora' ? lastShared : circuit.courseId,
       laps: lastLaps,
-      danger: returnToDanger || undefined,
+      danger: circuit.danger,
     })
 }
 function restore() {
@@ -96,16 +112,28 @@ function restore() {
     <div class="setup-board">
       <section class="setup-preview" :class="{ storm: setup.danger }" aria-live="polite">
         <img :src="trackCover(index, setup.danger)" alt="" draggable="false" />
-        <div class="setup-index" aria-hidden="true">
+        <RiftPreview v-if="shattered" />
+        <div v-if="shattered" class="setup-index" aria-hidden="true">SHATTERED SPACE</div>
+        <div v-else class="setup-index" aria-hidden="true">
           <b>{{ two(index + 1) }}</b>
           / {{ two(tracks.length) }}
           <i></i>
           {{ t(course.en, 'TRACK') }}
         </div>
-        <TrackMap :index="index" />
-        <ElevationProfile v-if="course.id === 'aurora'" :track="track" />
-        <h2>{{ label(course.name) }}</h2>
-        <div class="setup-stats">
+        <TrackMap v-if="!shattered" :index="index" />
+        <ElevationProfile v-if="course.id === 'aurora' && !shattered" :track="track" />
+        <h2>{{ shattered ? t('随机赛道', 'Random tracks') : label(course.name) }}</h2>
+        <div v-if="shattered" class="setup-stats rift-stats">
+          <span>
+            <Shuffle />
+            {{ t('起点与去向随机', 'Random start and destinations') }}
+          </span>
+          <span>
+            <RiftIcon />
+            {{ t('每圈两次穿越', '2 rifts / lap') }}
+          </span>
+        </div>
+        <div v-else class="setup-stats">
           <span>
             <component :is="weather[index]" aria-hidden="true" />
             {{ setup.danger ? t('断电 · 暴雪', 'Blackout · Blizzard') : label(course.label) }}
@@ -118,11 +146,11 @@ function restore() {
             <i v-for="n in 4" :key="n" :class="{ lit: n <= course.level }"></i>
             {{ level }}
           </span>
-          <span v-if="course.id === 'aurora'" class="setup-exclusive">{{ t('仅街头竞速', 'Circuit only') }}</span>
         </div>
       </section>
 
-      <div class="net-tracks" role="group" :aria-label="t('地图', 'Track')">
+      <RiftPool v-if="shattered" class="room-pool" />
+      <div v-else class="net-tracks" role="group" :aria-label="t('地图', 'Track')">
         <button
           v-for="({ id, name }, i) in tracks"
           :key="id"
@@ -158,25 +186,29 @@ function restore() {
         <div class="setup-choices">
           <div class="setup-group">
             <h3>{{ t('比赛模式', 'Race mode') }}</h3>
-            <div class="setup-options" role="group" :aria-label="t('模式', 'Mode')">
+            <div class="setup-options mode-options" role="group" :aria-label="t('模式', 'Mode')">
               <button
-                v-for="mode in modes"
-                :key="mode"
-                :disabled="disabled"
-                :aria-pressed="setup.mode === mode"
-                @click="switchMode(mode)"
+                v-for="{ id, icon, name } in modes"
+                :key="id"
+                :disabled="disabled || (id === 'rift' && !rift)"
+                :aria-pressed="setup.mode === id"
+                :data-default="(shattered && id === 'rift') || undefined"
+                :title="id === 'rift' && !rift ? locked : undefined"
+                :aria-label="label(name)"
+                @click="switchMode(id)"
               >
-                <component :is="mode === 'race' ? Flag : Orbit" aria-hidden="true" />
-                {{ label(mode === 'race' ? '街头竞速' : '梦境赛车') }}
+                <component :is="id === 'rift' && !rift ? LockKeyhole : icon" aria-hidden="true" />
+                {{ label(name) }}
               </button>
             </div>
           </div>
           <div class="setup-group">
             <h3>
               {{ t('比赛圈数', 'Laps') }}
-              <span>{{ t('全程', 'Total') }} {{ ((track.length * setup.laps) / 1000).toFixed(2) }} km</span>
+              <span v-if="shattered">{{ t('每场随机路线', 'Random route each race') }}</span>
+              <span v-else>{{ t('全程', 'Total') }} {{ ((track.length * setup.laps) / 1000).toFixed(2) }} km</span>
             </h3>
-            <div v-if="setup.mode === 'race'" class="setup-options" role="group" :aria-label="t('圈数', 'Laps')">
+            <div v-if="setup.mode !== 'dream'" class="setup-options" role="group" :aria-label="t('圈数', 'Laps')">
               <button
                 v-for="n in laps"
                 :key="n"
@@ -194,6 +226,14 @@ function restore() {
             </div>
           </div>
           <p v-if="setup.mode === 'dream'" class="net-dream-hint">{{ label(course.dreamHint) }}</p>
+          <p v-else-if="shattered" class="net-dream-hint">
+            {{
+              t(
+                '每次从其他四条赛道中随机抽取。全员路线相同，换图保留车速和本圈进度。',
+                'Each rift picks one of the other four tracks for everyone. Keep your speed and lap progress.'
+              )
+            }}
+          </p>
           <DangerSwitch
             v-else-if="course.id === 'aurora'"
             :active="setup.danger"
@@ -209,6 +249,10 @@ function restore() {
                 'Aurora Pass requires support from the server and all drivers.'
               )
             }}
+          </p>
+          <p v-else-if="!rift" class="setup-hint">
+            <LockKeyhole />
+            {{ locked }}
           </p>
           <p v-else class="setup-hint">
             <Zap />
@@ -386,8 +430,8 @@ function restore() {
 .setup-stats .setup-level {
   gap: 3px;
 }
-.setup-exclusive {
-  color: var(--ice);
+.rift-stats {
+  color: var(--rift);
 }
 .setup-level i {
   height: 1em;
@@ -400,6 +444,9 @@ function restore() {
 }
 .setup-level i:last-child {
   margin-right: 0.4em;
+}
+.room-pool {
+  grid-area: tracks;
 }
 .net-tracks {
   grid-area: tracks;
@@ -521,6 +568,22 @@ function restore() {
 .setup-options button[aria-pressed='true'] {
   background: var(--acid);
   color: var(--dark);
+}
+.mode-options button {
+  min-width: 0;
+  text-wrap: balance;
+}
+.mode-options button:lang(en) {
+  font: 700 max(16px, calc(19 * var(--u))) / 1.05 var(--condensed);
+}
+.mode-options button:last-child[aria-pressed='false']:enabled {
+  color: var(--rift);
+  background: #3b285b;
+}
+@container room-setup (max-width: 885px) or (max-height: 414px) {
+  .mode-options button:enabled svg {
+    display: none;
+  }
 }
 .net-lock {
   color: var(--ice);
@@ -646,7 +709,6 @@ function restore() {
     font-size: 13px;
   }
   .setup-stats > span:first-child,
-  .setup-stats:has(.setup-exclusive) .setup-level,
   .setup-group h3 {
     display: none;
   }

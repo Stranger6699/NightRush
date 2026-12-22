@@ -15,6 +15,7 @@ uniform float uBlur;
 uniform float uBloom;
 uniform float uAA;
 uniform float uExposure;
+uniform float uRiftGlow;
 uniform float uMist;
 uniform float uFade;
 uniform float uCockpit;
@@ -80,6 +81,13 @@ void main(){
   if(uMist>.001) {
     float density=.04+.095*smoothstep(.12,.52,radius);
     color=mix(color, vec3(.60,.73,.89)+soft*.32, uMist*glass*density);
+  }
+  // The two sides of the aperture cast different light on the lens. Keep
+  // the centre, mirrors and instrument cluster clear throughout the pass.
+  if(uRiftGlow>.001) {
+    float weight=uRiftGlow*smoothstep(.18,.66,radius)*glass;
+    vec3 rim=mix(vec3(.043,.49,.98),vec3(.65,.18,.98),uv.x);
+    color=mix(color,rim,.107*weight)+rim*.062*weight;
   }
   color*=mix(1.,uExposure,glass);
   color*=1.024-.286*fall;

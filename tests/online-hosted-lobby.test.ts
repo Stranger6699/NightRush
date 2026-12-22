@@ -47,6 +47,31 @@ test('a temporary LAN host accepts only the version it advertises', () => {
   assert.equal(request('old', { ...join, code: '004321' })?.type, 'error')
 })
 
+test('device-hosted rooms negotiate rifts independently of clear Aurora races', () => {
+  const { request, open, replies } = hostGame()
+  const support = { aurora: true, rift: true }
+  const owner = request('', { ...create, ...support })
+  assert.ok(owner?.type === 'room' && owner.room.rift)
+  const code = owner.room.code
+  open('a')
+  const older = request('a', { ...join, code, aurora: true })
+  assert.ok(older?.type === 'room' && older.room.aurora && !older.room.rift)
+  const setup = { mode: 'rift', courseId: 'night', laps: 2 }
+  const pick = { type: 'setSetup', setup, setupVersion: 1 }
+  assert.deepEqual(request('', { ...pick, requestId: '2' }), {
+    type: 'error',
+    requestId: '2',
+    code: 'incompatible',
+  })
+  request('a', { type: 'leave', requestId: '3' })
+  open('b')
+  request('b', { ...join, code, ...support })
+  const confirmed = request('', { ...pick, requestId: '3' })
+  const guest = replies.get('b')
+  assert.ok(confirmed?.type === 'room' && guest?.type === 'room' && guest.room.rift)
+  assert.deepEqual(guest.room.setup, setup)
+})
+
 test('only the in-process host can create a room, and only once per hosted lobby', () => {
   const { lobby, replies, request, open } = hostGame()
   lobby.open('fake', '')

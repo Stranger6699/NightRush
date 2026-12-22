@@ -1,10 +1,10 @@
-# NightRush V1.2.7 · Windows desktop
+# NightRush V1.2.8 · Windows desktop
 
 [简体中文](DESKTOP.md) · English · [Back to NightRush](../README.en.md)
 
 ## Running and upgrading
 
-Download the [V1.2.7 Windows x64 portable ZIP](https://github.com/Stranger6699/NightRush/releases/download/v1.2.7/NightRush-Windows-x64.zip), extract it completely into a new folder and double-click `NightRush-win32-x64/NightRush.exe`. The unsigned executable runs with your current account's permissions. It includes the interface, fonts, artwork, English and Mandarin co-driver calls, three original songs and their final-lap arrangements.
+Download the [V1.2.8 Windows x64 portable ZIP](https://github.com/Stranger6699/NightRush/releases/download/v1.2.8/NightRush-Windows-x64.zip), extract it completely into a new folder and double-click `NightRush-win32-x64/NightRush.exe`. The unsigned executable runs with your current account's permissions. It includes the interface, fonts, artwork, English and Mandarin co-driver calls, three original songs and their final-lap arrangements.
 
 Choose English or 简体中文 on the main menu or under **Settings → Display** (游戏设置 → 显示与画面). The game remembers your choice on this device. To keep your save from an earlier stable V1.2 release, close the old game and launch the new version under the same Windows account.
 
@@ -15,41 +15,53 @@ Choose English or 简体中文 on the main menu or under **Settings → Display*
 - Stable releases save to `%LOCALAPPDATA%\com.nightrush.game` for the current account. The V1.2 release candidate saves to `%LOCALAPPDATA%\com.nightrush.game.rc12`. Both locations are separate from the release folder. Quit the game before replacing a release. The Vite development server and desktop game have separate saves.
 - Press **V** during a solo race or replay to enter Photo Mode. Press **X** to save a PNG without the interface in the `NightRush` folder under Pictures.
 
+### Race setup and Shattered Space
+
+Open **Race**. **Arcade** offers Circuit, Dream Race and Shattered Space. **Training** offers Time Attack, Drift, Knockout and Duel. Use Left or Right on the category row, confirm with **Enter** or gamepad **A**, then press Down to choose a mode. Each category remembers its last setup for the current session.
+
+Open [**Race → Arcade → Shattered Space**](screens/shattered-setup-en.jpg), select a difficulty and 1–3 laps, then choose **Start Race**. You and five AI drivers start on one of five tracks at random. Each lap has two rifts. Each one independently picks one of the other four tracks, so the second may lead back to the first track.
+
+Watch for the destination and distance, then [drive through the rift across the road](screens/shattered-space-en.jpg). You keep your speed, steering and nitro. Enter at 30% of a lap and arrive at 30% on the new track. Roadside and distant rifts only show scenery. Under **Settings → Display**, turn on **Reduce motion** to freeze the shards and disable refraction.
+
+In solo play, press **Esc** and choose **Restart** to retry the same route. At the finish, select a crossing card to replay it or **New Route** for another draw. Shattered Space awards no XP or medals and leaves personal records and Grand Prix standings unchanged.
+
 ### Offline co-driver
 
 The co-driver speaks English or Mandarin to match your interface language. Open **Settings → Audio → Preview call** to hear “One fifty, sharp left.” The distance is 150 meters from the start of the call. **Co-driver voice** defaults to 85%. Set it to 0% to silence the voice while keeping the regular alert tones. Calls stop during replays and in Photo Mode.
 
 ### Aurora Pass
 
-Open **Race → Circuit** and choose **05 · Aurora Pass**. Try a lap in clear weather first, then enable **Danger Mode**. Watch for ice, falling rocks and a possible avalanche near the summit. Enable **Settings → Display → Reduce motion** to suppress flickering lights, electrical arcs and blowing snow. Road hazards stay active.
+Open **Race → Arcade → Circuit** and choose **05 · Aurora Pass**. Try a lap in clear weather first, then enable **Danger Mode**. Watch for ice, falling rocks and a possible avalanche near the summit. Enable **Settings → Display → Reduce motion** to suppress flickering lights, electrical arcs and blowing snow. Road hazards stay active.
 
 ### Racing with friends
 
-On Windows and Android, check that everyone uses the same multiplayer rules. Join the same trusted network and open **Multiplayer → LAN**. One player selects **Create room**. Everyone else enters the six-digit code and selects **Join room**. Two to five drivers can race in Circuit or Dream Race. Pressing Esc opens the menu while the race clock keeps running. The temporary room closes when the host leaves.
+On Windows and Android, check that everyone uses the same multiplayer rules. Join the same trusted network and open **Multiplayer → LAN**. One player selects **Create room**. Everyone else enters the six-digit code and selects **Join room**. Two to five drivers can race in Circuit, Dream Race or Shattered Space. Pressing Esc opens the menu while the race clock keeps running. The temporary room closes when the host leaves.
 
-Stable releases V1.2.4 through V1.2.7 can share a room with all nine vehicles. Aurora Pass requires V1.2.6 or later for the host, every driver and any standalone server. To see each other’s garage customizations, update both games and the LAN host or standalone server to V1.2.7. Names and seat numbers above nearby cars help you tell matching vehicles apart.
+Stable releases V1.2.4 through V1.2.8 can share a room with all nine vehicles. For **Shattered Space**, every driver and the LAN host or standalone server need V1.2.8. The host chooses **Race settings → Shattered Space** and a lap count. Everyone follows the same route and crosses each rift on arrival. Before inviting a friend on an older version, switch to a mode and track everyone supports and choose **Apply settings**.
 
-For remote play, connect to the same self-hosted server. If friends use different rules, use the V1.2.7 standalone server and choose vehicles supported by everyone in the room. See the [multiplayer guide](MULTIPLAYER.en.md).
+**Aurora Pass** in Circuit requires V1.2.6 or later for every driver and the server. To see each other’s garage customizations, both drivers and the server need V1.2.7 or later. Names and seat numbers above nearby cars help you tell matching vehicles apart.
+
+For remote play, connect to the same self-hosted server. If friends use different rules, use the V1.2.8 standalone server and choose vehicles supported by everyone in the room. See the [multiplayer guide](MULTIPLAYER.en.md).
 
 ### Try Before You Wake
 
-Pick a car on the main menu, then choose **Race → Dream Race**. Race five opponents over three laps on any of the four tracks. Steer relative to your car, even on the wall on lap two and upside down on lap three. To keep the horizon level, enable **Reduce motion** under **Settings → Display**. [See how to clear the gaps on each track](DREAM-RACE.en.md).
+Pick a car on the main menu, then choose **Race → Arcade → Dream Race**. Race five opponents over three laps on any of the four tracks. Steer relative to your car, even on the wall on lap two and upside down on lap three. To keep the horizon level, enable **Reduce motion** under **Settings → Display**. [See how to clear the gaps on each track](DREAM-RACE.en.md).
 
 ### Customize driving controls
 
-New V1.2.7 profiles start with **Auto throttle** on. Braking takes priority. For manual control, turn off **Auto throttle** under **Settings → Driving**. Upgrading keeps your saved throttle and steering settings.
+New profiles start with **Auto throttle** on. Braking takes priority. For manual control, turn off **Auto throttle** under **Settings → Driving**. Upgrading keeps your saved throttle and steering settings.
 
 Open **Settings → Controls** from the main menu or the pause menu.
 
 - **Keyboard controls** — Select an action and press a new key, or press **Esc** to cancel. If another driving action uses that key, the two actions swap keys. Arrow keys still work, and menu and replay shortcuts stay the same.
 - **Desktop layout** — Drag the on-screen buttons with the mouse, adjust their size and opacity, then click **Save layout**. The game saves desktop and touch layouts separately on this device.
-- **Touch steering** — New V1.2.7 profiles use **Virtual stick** with a fixed center. You can also choose **Arrows** or **Swipe**. **Swipe** uses the spot where your thumb lands on the swipe pad or a clear area on the left half of the screen. Use **Stick sensitivity** under **Driving** to fine-tune both stick and swipe steering.
+- **Touch steering** — New profiles use **Virtual stick** with a fixed center. You can also choose **Arrows** or **Swipe**. **Swipe** uses the spot where your thumb lands on the swipe pad or a clear area on the left half of the screen. Use **Stick sensitivity** under **Driving** to fine-tune both stick and swipe steering.
 
 ### Upgrading from V1.1
 
 Close the old version and start the new version under the same Windows account. The stable release uses the V1.1 WebView2 save directory. On first launch, check your livery in **Garage**, unfinished season in **Grand Prix** and earlier results in **Driver Profile → Archive**. V1.2.0-rc.1 uses a separate preview profile. Its progress stays separate from the stable release.
 
-The new save uses `nightrush.v1.r12` with `rules: "1.2"`. Ghosts use `nightrush.v1.r12.ghost.0` through `.3`. The original `nightrush.v1` save and old ghost keys remain intact. Complete one Time Attack, then run another to compare against your best ghost under the new rules.
+The new save uses `nightrush.v1.r12` with `rules: "1.2"`. Ghosts use `nightrush.v1.r12.ghost.0` through `.3`. The original `nightrush.v1` save and old ghost keys remain intact. Open **Race → Training → Time Attack**. Finish one run, then start another to compare against your best ghost under the new rules.
 
 ### Migrating from Electron
 
@@ -88,7 +100,7 @@ Packaging and verification read the version from `package.json`. Stable builds g
 - `release/NightRush-Windows-x64.zip` contains `NightRush.exe`, the [English](How%20to%20Play.txt) and [Chinese](游玩说明.txt) player guides, `build.sha256`, the project's MIT License and third-party licenses. Keep the bundled license files with the game.
 - `release/NightRush-Source.zip` contains the frontend, Windows, Android and multiplayer server sources, npm and Cargo lockfiles, the Gradle Wrapper, icons, audio, art, scripts, tests and documentation. Find the third-party license index at `third-party/licenses/INDEX.txt`.
 - `release/SHA256SUMS.txt` lists checksums for both ZIP files. Run `Get-FileHash -Algorithm SHA256 -LiteralPath .\NightRush-Windows-x64.zip` in PowerShell and compare the hash.
-- The optional [standalone Windows server](https://github.com/Stranger6699/NightRush/releases/download/v1.2.7/NightRush-Server-win32-x64.zip) has a [separate checksum file](https://github.com/Stranger6699/NightRush/releases/download/v1.2.7/NightRush-Server-win32-x64.zip.sha256). You can host a LAN room in the game without this download.
+- The optional [standalone Windows server](https://github.com/Stranger6699/NightRush/releases/download/v1.2.8/NightRush-Server-win32-x64.zip) has a [separate checksum file](https://github.com/Stranger6699/NightRush/releases/download/v1.2.8/NightRush-Server-win32-x64.zip.sha256). You can host a LAN room in the game without this download.
 
 Quit the running game before repackaging. The packaging script prepares and checks the new build inside `release` before switching the release directory. If the old folder has extra files or modified content, it stays in a sibling folder named `.nightrush-old-*`. The archive script only replaces a complete set of verified archives marked as belonging to this project.
 
@@ -105,6 +117,8 @@ npm run smoke:desktop -- --lap
 ```
 
 Run `npm run package` before desktop testing. The test launches the release EXE with a temporary WebView2 user directory and a separate legacy test folder. It checks desktop shortcuts, single-instance behavior, all three songs, driving, photos, quitting and reopening a save. The `--lap` option adds a full time trial, replay and ghost verification in the next race. Keep the game window in the foreground throughout the test. Screenshots stay in `.qa/desktop-*/`. The photo test moves only the specific photo it just created and verified.
+
+Run `npm run smoke:desktop -- --rift` to check the five possible starting tracks in Race Setup, the first rift’s destination and the track after crossing. Use `npm run smoke:rift -- --shots` for a three-lap browser run with replay and restart checks.
 
 To test a V1.1 upgrade, save a copy of the V1.1 EXE at `.qa/v1.1.0/NightRush.exe` before packaging. The test uses the old program to write a synthetic driver profile and ghost. It then opens the stable release with the same test directory and checks the garage, season, settings and legacy records. After restarting, it compares the old profile and ghost byte for byte and checks that the new save and ghost are still readable. The test folders are isolated from player saves.
 

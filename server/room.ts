@@ -1,6 +1,8 @@
 import {
   carIds,
   defaultSetup,
+  isSetup,
+  loadingTimeout,
   sameSetup,
   type Action,
   type CarId,
@@ -30,7 +32,8 @@ export class Seat {
     readonly member: Member,
     readonly version: ClientVersion,
     readonly aurora?: true,
-    readonly danger?: true
+    readonly danger?: true,
+    readonly rift?: true
   ) {}
 }
 
@@ -85,13 +88,16 @@ export class RaceRoom {
     return this.seats.every(s => s.danger)
   }
 
+  private get hasRift() {
+    return this.seats.every(s => s.rift)
+  }
+
   add(action: Extract<Action, { type: 'create' | 'join' }>, version: ClientVersion): Seat | RoomError {
-    const { name, car, paintJob, aurora, danger } = action
+    const { name, car, paintJob, aurora, danger, rift } = action
     if (this.phase !== 'waiting') return 'started'
     if (this.seats.length === 5) return 'full'
     if (this.seats.some(s => s.version.family !== version.family)) return 'incompatible'
-    if (!aurora && this.setup.courseId === 'aurora') return 'incompatible'
-    if (!danger && this.setup.danger) return 'incompatible'
+    if (!isSetup(this.setup, !!aurora, !!danger, !!rift)) return 'incompatible'
     const availableCars = this.commonCars(version)
     if (!availableCars.length) return 'incompatible'
     if (!availableCars.includes(car) || this.seats.some(s => !availableCars.includes(s.member.car)))
@@ -112,13 +118,14 @@ export class RaceRoom {
       },
       version,
       aurora,
-      danger
+      danger,
+      rift
     )
     // A new driver may narrow the shared catalog. Never forward a stale
     // suggestion to a legacy client, including after host migration.
     for (const s of this.seats) {
       const pick = s.member.preference
-      if ((!aurora && pick?.courseId === 'aurora') || (!danger && pick?.danger)) delete s.member.preference
+      if (pick && !isSetup(pick, !!aurora, !!danger, !!rift)) delete s.member.preference
     }
     this.seats.push(entry)
     return entry
@@ -201,6 +208,7 @@ export class RaceRoom {
         availableCars: availableCars.length < carIds.length ? availableCars : undefined,
         aurora: this.hasAurora ? true : undefined,
         danger: this.hasDanger ? true : undefined,
+        rift: this.hasRift ? true : undefined,
         raceId: this.raceId,
         greenAt: this.heat?.greenAt,
         returnAt: this.returnAt,
@@ -246,8 +254,8 @@ export class RaceRoom {
       this.wait()
     } else {
       if (this.phase !== 'waiting') return 'phase'
-      if ('setup' in action && action.setup?.courseId === 'aurora' && !this.hasAurora) return 'incompatible'
-      if ('setup' in action && action.setup?.danger && !this.hasDanger) return 'incompatible'
+      if ('setup' in action && action.setup && !isSetup(action.setup, this.hasAurora, this.hasDanger, this.hasRift))
+        return 'incompatible'
       switch (action.type) {
         case 'setSetup': {
           if (seat !== this.host) return 'forbidden'
@@ -280,7 +288,7 @@ export class RaceRoom {
           if (this.seats.length < 2 || !this.seats.every(s => s.peer && s.member.ready)) return 'notReady'
           this.phase = 'loading'
           this.raceId = crypto.randomUUID()
-          this.loadingDeadline = now + 45_000
+          this.loadingDeadline = now + loadingTimeout(this.setup)
           break
         default:
           return 'phase'

@@ -3,7 +3,7 @@ import { once } from 'node:events'
 import { test, type TestContext } from 'node:test'
 import { WebSocket } from 'ws'
 import { startServer } from '../server/host'
-import { OnlineClient, sameSetup } from '../src/net/client'
+import { describe, OnlineClient, sameSetup } from '../src/net/client'
 import { normalizeAddress, localServer, readInvitation } from '../src/net/address'
 import { defaultSetup, parseClient, parseServer, type Room } from '../src/net/protocol'
 
@@ -54,6 +54,12 @@ test('rejects forged player identities and unsupported commands before dispatch'
     { type: 'setPreference', setup: { ...defaultSetup, danger: true }, requestId: 'p10' },
     { type: 'create', name: 'Lin', car: 'R7', danger: true, requestId: 'p11' },
     { type: 'setPreference', setup: { courseId: 'aurora', mode: 'race', laps: 1, danger: 1 }, requestId: 'p12' },
+    { type: 'create', name: 'Lin', car: 'R7', rift: true, requestId: 'p13' },
+    { type: 'resume', token: 'token', aurora: true, rift: 1, requestId: 'p14' },
+    { type: 'setPreference', setup: { courseId: 'aurora', mode: 'rift', laps: 1, danger: true }, requestId: 'p15' },
+    { type: 'setPreference', setup: { ...defaultSetup, mode: 'rift', seed: 42 }, requestId: 'p16' },
+    { type: 'setPreference', setup: { ...defaultSetup, mode: 'rift', courseId: 'sky' }, requestId: 'p17' },
+    { type: 'setPreference', setup: { ...defaultSetup, mode: 'rift', danger: true }, requestId: 'p18' },
     {
       type: 'input',
       raceId: 'race',
@@ -182,6 +188,7 @@ test('no probes on selection, persistent LAN and online choices, handshake, rapi
   assert.deepEqual(net.state.room?.setup, setup)
   assert.equal(net.state.room?.aurora, true)
   assert.equal(net.state.room?.danger, true)
+  assert.equal(net.state.room?.rift, true)
   sockets.at(-1)!.terminate()
   await until(() => net.state.reconnecting)
   await until(() => !net.state.reconnecting)
@@ -192,6 +199,32 @@ test('no probes on selection, persistent LAN and online choices, handshake, rapi
   assert.ok(!storage.get('nightrush.servers.v1')!.includes(me))
   net.act({ type: 'leave' })
   await until(() => !net.state.room)
+})
+
+test('rift support and route setup survive a real guest reconnect', async t => {
+  const { driver, first, sockets } = await browser(t)
+  const host = driver()
+  const guest = driver()
+  host.connect(first, false, { type: 'create', name: 'Lin', car: 'XR' })
+  await until(() => !!host.me)
+  const code = host.state.room!.code
+  guest.connect(first, false, { type: 'join', name: 'Alo', car: 'H1', code })
+  await until(() => !!guest.me)
+  assert.ok(guest.state.room?.rift)
+  const setup = { ...defaultSetup, mode: 'rift', laps: 1 } as const
+  assert.match(describe(setup), /^(破碎空间 · 随机赛道 · 1 圈|Shattered Space · Random tracks · 1 lap)$/)
+  guest.act({ type: 'setPreference', setup })
+  await until(() => !!host.state.room?.members[1].preference)
+  host.setSetup(setup)
+  await until(() => guest.state.room?.setup.mode === 'rift')
+  assert.equal(guest.state.circuitLaps, 1)
+  const id = guest.state.playerId
+  sockets.at(-1)!.terminate()
+  await until(() => guest.state.reconnecting)
+  await until(() => !guest.state.reconnecting)
+  assert.equal(guest.state.playerId, id)
+  assert.deepEqual(guest.state.room?.setup, setup)
+  assert.ok(guest.state.room?.rift)
 })
 
 async function legacyDriver(endpoint: string, rules: string, code?: string) {
@@ -246,6 +279,7 @@ test('a rejected H1 join offers an explicit retry, then the catalog follows the 
   assert.equal(old.room.members[1].playerId, s.playerId)
   assert.deepEqual(s.room?.availableCars, ['R7', 'VX', 'GT'])
   assert.equal(s.room?.aurora, undefined)
+  assert.equal(s.room?.rift, undefined)
   net.act({ type: 'selectCar', car: 'H1' })
   await until(() => !s.pending)
   assert.match(s.error, /R7.*VX.*GT/)
@@ -265,6 +299,7 @@ test('a rejected H1 join offers an explicit retry, then the catalog follows the 
   await until(() => s.room?.members.length === 1)
   assert.equal(s.room?.availableCars, undefined)
   assert.equal(s.room?.aurora, true)
+  assert.equal(s.room?.rift, true)
   net.act({ type: 'selectCar', car: 'H1' })
   await until(() => !s.pending)
   assert.equal(net.me?.car, 'H1')

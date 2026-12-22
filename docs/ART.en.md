@@ -2,6 +2,18 @@
 
 [简体中文](ART.md) · English · [Back to NightRush](../README.en.md)
 
+## V1.2.8 · Shattered Space
+
+Rifts along the roadside and skyline show glimpses of other tracks. The rifts that span the road lead to the next track. Look through the opening to plan your line. **Settings → Display → Reduce motion** freezes the cracks and shards and disables refraction during crossings.
+
+| Roadside view | Crossing from Ember Bay to Neon Central |
+| --- | --- |
+| ![A distant rift reveals another track](screens/shattered-roadside-en.jpg) | ![Shards at the edges of the view during a crossing](screens/shattered-burst-en.jpg) |
+
+[Race Setup](screens/shattered-setup-en.jpg) · [Approaching the rift](screens/shattered-space-en.jpg)
+
+Run `node scripts/covers.mjs --rift` to preview the five [track landmarks](../public/art/) under `.qa/covers/`. Run `npm run smoke:rift -- --docs --en` to update the English screenshots. Omit `--en` for Chinese.
+
 ## V1.2.7 · Garage sync and driver names
 
 The Cinder XR and Pulse H1 below share the Midnight Violet finish. The number and name above the H1 identify the driver as **02 Alo**. The minimap uses the car’s paint color, while the standings use seat colors.

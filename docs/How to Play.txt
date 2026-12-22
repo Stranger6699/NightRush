@@ -1,6 +1,34 @@
 NIGHTRUSH
-V1.2.7  ·  Windows x64 stable release
+V1.2.8  ·  Windows x64 stable release  ·  Shattered Space
 中文版见「游玩说明.txt」。
+
+Race setup
+  Open Race for Arcade (Circuit, Dream Race and Shattered Space) or
+  Training (Time Attack, Drift, Knockout and Duel). On the category row,
+  use Left or Right on the keyboard or D-pad, then press Enter or gamepad
+  A to confirm. Press Down to pick a mode. Each category remembers its
+  last setup for the current session.
+
+Shattered Space
+  Open Race > Arcade > Shattered Space. Choose a difficulty and 1–3 laps
+  to race five AI drivers. Start on a random track out of five. Each lap
+  has two rifts. Each independently picks one of the other four tracks.
+  The second may take you back to the first track.
+  Watch for the destination and distance as you approach. Drive through
+  the opening across the road to switch tracks automatically. You keep
+  your speed, steering and nitro. Enter at 30% of a lap and arrive at 30%.
+  Roadside and skyline rifts only show scenery. Stay on the road.
+  Turn on Reduce motion to freeze the cracks and shards and disable
+  refraction during crossings.
+  Choose Restart from pause to retry the route. At the finish, select a
+  crossing to watch it again or choose New Route to draw a fresh one.
+  The race awards no XP or medals and leaves solo records and Grand Prix
+  standings unchanged.
+  In multiplayer, the host selects Shattered Space and laps in Race settings.
+  Everyone takes the same route and crosses each rift on arrival. All
+  drivers and the LAN host or standalone server need V1.2.8. Before inviting
+  a friend on an older version, select a mode and track everyone supports
+  and choose Apply settings.
 
 Offline co-driver
   Turn calls follow the interface language, English or Mandarin. “One fifty,
@@ -12,7 +40,7 @@ Offline co-driver
   during replays and in Photo Mode.
 
 Aurora Pass (12.00 km per lap)
-  Choose Race > Circuit > 05 Aurora Pass. Learn the descent after the
+  Choose Race > Arcade > Circuit > 05 Aurora Pass. Learn the descent after the
   observatory in clear weather. Press Shift out of a bend to see the
   airflow and exhaust glow as you accelerate.
   In Danger Mode, two beeps signal a hazard. Check the distance and which
@@ -23,8 +51,8 @@ Aurora Pass (12.00 km per lap)
 
 Friends multiplayer (2–5 drivers)
   Temporary LAN rooms require matching multiplayer rules. V1.2.4 through
-  V1.2.7 use the same rules. If friends use different rules, connect to the same
-  V1.2.7 standalone server and choose cars everyone supports. R7, VX and GT
+  V1.2.8 use the same rules. If friends use different rules, connect to the same
+  V1.2.8 standalone server and choose cars everyone supports. R7, VX and GT
   work across all three sets of rules.
   On Windows or Android, join the same trusted network and open Multiplayer
   → LAN. One player selects Create room. Friends enter the six-digit code
@@ -38,7 +66,7 @@ Friends multiplayer (2–5 drivers)
   Choose an original track before inviting a V1.2.4 or V1.2.5 driver.
   In Select car, use the arrows to switch cars and drag to rotate the model.
   To see each other’s garage customizations, update both games and the
-  LAN host or standalone server to V1.2.7. You can use the same car and
+  LAN host or standalone server to V1.2.7 or later. You can use the same car and
   color. Names and seat numbers appear above nearby opponents’ cars.
   Switching cars clears only your ready status. The host can preview
   tracks and suggestions. Applying new settings clears every ready status.
@@ -46,7 +74,7 @@ Friends multiplayer (2–5 drivers)
   after finishing or Last race in the room. Multiplayer has no AI drivers, contact
   between vehicles or slipstream charging. The clock keeps running in
   menus and in the background. Results stay out of your solo profile.
-  https://github.com/Stranger6699/NightRush/blob/v1.2.7/docs/MULTIPLAYER.en.md
+  https://github.com/Stranger6699/NightRush/blob/v1.2.8/docs/MULTIPLAYER.en.md
 
 Getting started
   Extract the entire ZIP. Open NightRush-win32-x64 and run NightRush.exe.
@@ -60,7 +88,7 @@ Getting started
 
   Press Space on the main menu for a Quick Race, or H for How to Play.
   Left and Right change cars. Up and Down move through the menu.
-  For your first race, try Race > Neon Central > Circuit with a Hayate R7
+  For your first race, try Race > Arcade > Circuit > Neon Central with a Hayate R7
   over two laps. New profiles start with Auto throttle on. Braking takes
   priority. Upgrading keeps your saved throttle and steering settings.
   In Settings > Driving, you can turn off Auto throttle or choose Strong
@@ -88,7 +116,7 @@ Solo events
                how far they are from safety. The final cut comes at 110s.
   Duel         Start side by side. First across the line wins.
                Try taking on SORA at Ember Bay.
-  Dream Race   Use the car selected on the home screen. Choose Race >
+  Dream Race   Use the car selected on the home screen. Choose Race > Arcade >
                Dream Race, then pick a track and difficulty. All races
                last three laps. Start sixth against five AI drivers.
                Draft to recharge nitro. If a driver falls, everyone
@@ -154,8 +182,10 @@ Solo replays and photos
   Choose Replay after a finish. Space plays or pauses, Left and Right skip
   five seconds, R rewinds to the start, C cycles cameras and X saves a frame.
   Replays normally keep the last eight minutes. Two and three laps of
-  Aurora Pass keep the last ten and fifteen minutes respectively. Watch
-  before leaving the results. Select Highlights to revisit moves and passes.
+  Aurora Pass keep the last ten and fifteen minutes respectively. Shattered
+  Space keeps the last 8–15 minutes depending on route length. Older
+  crossings appear dimmed. Watch before leaving the results. Select
+  Highlights to revisit moves and passes.
   With a previous ghost in Time Attack, choose the sector where you lost
   the most time to start watching three seconds before that sector.
 
@@ -166,7 +196,7 @@ Solo replays and photos
 Local data
   Look for photos in Pictures\NightRush.
   Close the old version, extract the ZIP into a fresh folder and run the
-  game under the same Windows account. V1.2.7 uses the same saves as earlier
+  game under the same Windows account. V1.2.8 uses the same saves as earlier
   stable V1.2 releases in %LOCALAPPDATA%\com.nightrush.game. Upgrading from V1.1
   keeps your garage, season and settings. Find V1.1 results under Driver
   Profile > Archive. V1.1 records and ghosts stay separate from new ones.

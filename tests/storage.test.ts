@@ -27,6 +27,7 @@ import {
   type LocalData,
 } from '../src/game/profile'
 import { FIELDS, Race } from '../src/game/race'
+import { riftStart } from '../src/game/rift'
 import { trackFor } from '../src/game/track'
 import { idleInput } from '../src/game/vehicle'
 import { testDriver } from './driver'
@@ -41,7 +42,7 @@ function memory(): LocalData {
   }
 }
 
-test('the fifth track is confined to Circuit, including restored and directly supplied events', () => {
+test('Aurora settings survive in Circuit and Shattered Space, whose actual start comes from its seed', () => {
   assert.deepEqual(
     standardCourses.map(c => c.id),
     ['night', 'sunset', 'underground', 'sky']
@@ -49,20 +50,21 @@ test('the fifth track is confined to Circuit, including restored and directly su
   assert.equal(courses[4].id, 'aurora')
   const disk = memory()
   for (const { id } of modes) {
-    const circuit = id === 'race'
-    assert.equal(coursesFor(id).length, circuit ? 5 : 4)
-    assert.equal(supportsMode(4, id), circuit)
+    const available = id === 'race' || id === 'rift'
+    assert.equal(coursesFor(id).length, available ? 5 : 4)
+    assert.equal(supportsMode(4, id), available)
     const setup = { course: 4, mode: id, difficulty: 1, laps: 2 }
     const profile = defaultProfile()
     profile.event = setup
     assert.ok(saveProfile(profile, disk))
     const saved = loadProfile(false, disk)
     assert.equal(saved.event.mode, id)
-    assert.equal(saved.event.course, circuit ? 4 : 0)
+    assert.equal(saved.event.course, available ? 4 : 0)
     const direct = new Race(setup, 0)
-    assert.equal(direct.setup.course, saved.event.course)
-    assert.equal(direct.track.index, saved.event.course)
-    assert.equal(medalFor(setup, 1), circuit ? 3 : 0)
+    const start = id === 'rift' ? riftStart(0) : saved.event.course
+    assert.equal(direct.setup.course, start)
+    assert.equal(direct.track.index, start)
+    assert.equal(medalFor(setup, 1), id === 'race' ? 3 : 0)
   }
   assert.equal(dreamSetup(1, 4).course, 0)
   assert.equal(trackFor(4, true), trackFor(0, true))

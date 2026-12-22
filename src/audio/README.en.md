@@ -26,6 +26,8 @@ An opponent's direction, relative speed and distance determine stereo position, 
 
 On Aurora Pass in Danger Mode, `storm.ts` uses race time and vehicle position to synthesize gusts, tires on ice, electrical arcs, bouncing rocks and avalanches. The wind fades inside tunnels. Electrical crackles come from the side of the failing lamp. **Reduce motion** disables both the arcs and the crackles. A short descending pair of notes in `cues.ts` warns of hazards in the centre of the stereo field, leaving the direction of corner calls clear.
 
+In Shattered Space, `rift.ts` uses speed and distance to sweep filtered air past both sides of the car. It fades when the car stops. A short chord in `cues.ts` marks the crossing. The engine runs continuously as rain fades in or out. The co-driver skips bends beyond the next rift.
+
 ## Co-driver voice
 
 Use **Settings → Audio → Preview call** to check the mix. Voice defaults to 85% and has its own slider. Master volume and mute apply to speech. Calls play in the centre while the music and effects dip, preserving the stereo turn cues. Pausing, switching away or leaving the race stops the call. Replay and Photo Mode stay free of live calls.
