@@ -3,10 +3,10 @@ import { mix, smooth, TAU } from '../game/math'
 import { canopy, sideWindow } from './carCabin'
 import { cabinMounts } from './carProfile'
 import { roadsterTub, shell } from './carShell'
-import { accent, black, carbon, headliner, headlinerDepth, pillars, steel, windowFrame } from './interior'
+import { accent, black, carbon, finish, headliner, headlinerDepth, pillars, steel, windowFrame } from './interior'
 import { sub, type Batch, type Surface, type V } from './mesh'
 
-const rubber: Surface = [black, pillars]
+const rubber: Surface = [0x181a22, pillars + finish.rubber]
 const between = (a: V, b: V, t: number): V => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)]
 
 // Work in the exterior shell's longitudinal and transverse parameters. The
@@ -20,10 +20,10 @@ function rear(batch: Batch, model: number) {
     front = eye[2] + 0.45
   const { start: header, edge } = glass.rear
   const end = glass.rear.end - 0.032
-  const lining: Surface = [headliner[model], pillars]
+  const lining: Surface = [headliner[model], pillars + finish.suede]
   const panel: Surface = [
     [0x303340, 0x302e39, 0x513438, 0x253336, 0x573629, 0x343049][model],
-    windowFrame + (model === 1 || model === 5 ? 2 : 15),
+    windowFrame + (model === 1 || model === 5 ? 2 : model === 2 || model === 4 ? 15 : finish.suede),
   ]
   const at = (p: V) => sub(p, eye)
   const grid = (nx: number, ny: number, point: (u: number, v: number) => V, mat: Surface) =>
@@ -68,8 +68,9 @@ function surround(c: Rear) {
         grid(k, n, (u, v) => inset(mix(t0, t1, u), mix(a, b, v)), s)
     }
     band(0, 0.086, 1, rubber)
-    band(0.086, 0.154, 1, model === 2 || model === 4 ? steel : lining)
-    band(0.154, 1, 7, c.panel)
+    band(0.086, 0.154, 1, [model === 2 || model === 4 ? 0xb6aa9f : 0x596073, pillars + 1])
+    band(0.154, 0.186, 1, [black, pillars + finish.cavity])
+    band(0.186, 1, 7, c.panel)
     const rail = (t: number) => deck(t, d * 0.93)
     const arch = (t: number) => (t < back ? roof(t, d) : inset(t, 1))
     const seal = (t: number, v: number) => frame(t, v, -0.008)
@@ -242,7 +243,7 @@ function speakers(c: Rear) {
     ring(1, 0.977, 0.008, 0.012, steel)
     ring(0.977, 0.896, 0.012, 0.012, classic ? [0x96928a, 1] : [0x424b61, 1])
     ring(0.896, 0.843, 0.012, 0.008, rubber)
-    ring(0.843, 0.001, 0.008, 0.012, [0x171925, windowFrame + 15])
+    ring(0.843, 0.001, 0.008, 0.012, [0x171925, windowFrame + 24])
     const n = classic ? 7 : 13
     for (let j = -n; j <= n; j++) {
       const center = (0.777 * j) / n
@@ -364,14 +365,14 @@ function openBulkhead(b: Batch, model: number) {
   b.grid(32, 1, (u, v) => point(u, 0.032 + 0.007 * v, 0.023), steel)
   const [x, y, z] = point(0.5, 0.107, 0.032)
   if (leather) {
-    b.tube([x, y, z + 0.011], [x, y, z], 0.057, black, 28)
+    b.tube([x, y, z + 0.011], [x, y, z], 0.057, [0x171925, windowFrame + 24], 28)
     b.ring([x, y, z - 0.002], 0.058, 0.054, steel, 32)
     for (let j = -5; j <= 5; j++) {
       const h = 0.008 * j
       b.box(x, y + h, z - 0.002, 2 * Math.sqrt(0.05 ** 2 - h ** 2), 0.003, 0.003, steel)
     }
   } else {
-    b.box(x, y, z, 0.179, 0.091, 0.013, black)
+    b.box(x, y, z, 0.179, 0.091, 0.013, [black, windowFrame + finish.cavity])
     for (let j = -5; j <= 5; j++) {
       const u = x + j * 0.014
       b.beam([u - 0.01, y - 0.037, z - 0.009], [u + 0.01, y + 0.037, z - 0.009], 0.008, 0.005, [0x4f5262, 1])

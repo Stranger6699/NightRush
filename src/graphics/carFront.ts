@@ -1,5 +1,5 @@
 import { mix, smooth, TAU } from '../game/math'
-import { endSection, profiles, sideSteps, sillHeight, topSteps } from './carProfile'
+import { endSection, profiles, sideSteps, sillHeight, span, topSteps } from './carProfile'
 import {
   alloy as steel,
   carbon,
@@ -11,12 +11,12 @@ import {
   paint,
   type Shell,
 } from './carShell'
-import type { Batch, Surface, V } from './mesh'
+import { cross, sub, type Batch, type Surface, type V } from './mesh'
 
 const glass: Surface = [0x0e1623, 2],
   lens: Surface = [0x1a2532, 19],
   mesh: Surface = [0x282b34, 13],
-  diode: Surface = [0xc4efff, 8, 1.25],
+  diode: Surface = [0xc4efff, 8, 1.09],
   amber: Surface = [0xff8a15, 6, 1.48]
 
 type Panel = (u: number, v: number) => V
@@ -29,52 +29,84 @@ const seamLift = 0.0021
 // an even column preserves the join with the bonnet at both detail levels.
 type Headlamp = {
   column: number
+  joint: number
   outline: (u: number, v: number) => [number, number]
+}
+const streetLamp: Headlamp = {
+  column: 8,
+  joint: 8.58,
+  outline: (u, v) => [
+    mix(0.49 - 0.033 * v, 0.873 + 0.084 * v, u),
+    mix(0.617 + 0.124 * u ** 2, 0.914 + 0.061 * u, v),
+  ],
+}
+const hyperLamp: Headlamp = {
+  column: 6,
+  joint: 8.28,
+  outline: (u, v) => [mix(0.461 - 0.113 * v, 0.883 + 0.081 * v, u), mix(0.57 + 0.104 * u, 0.892 + 0.084 * u, v)],
 }
 const rallyLamp: Headlamp = {
   column: 8,
+  joint: 7.36,
   outline: (u, v) => [mix(0.488 - 0.016 * v, 0.949 + 0.019 * v, u), mix(0.603 + 0.042 * u ** 4, 0.937, v)],
 }
 const touringLamp: Headlamp = {
   column: 10,
+  joint: 7.69,
   outline: (u, v) => [
     mix(0.612 - 0.032 * v, 0.911 + 0.053 * v, u),
     mix(0.589 + 0.082 * u ** 4, 0.874 + 0.069 * u, v),
   ],
 }
 const enduranceLamp: Headlamp = {
-  column: 8,
-  outline: (u, v) => [mix(0.569 - 0.109 * v, 0.924 + 0.05 * v, u), mix(0.548 + 0.101 * u, 0.863 + 0.082 * u, v)],
+  column: 10,
+  joint: 7.69,
+  outline: (u, v) => [mix(0.57 + 0.062 * v, 0.888 + 0.077 * v, u), mix(0.53 + 0.046 * u, 0.931 + 0.046 * u, v)],
 }
 const spyderLamp: Headlamp = {
   column: 8,
-  outline: (u, v) => [mix(0.477 + 0.097 * v, 0.849 + 0.131 * v, u), mix(0.549 + 0.071 * u, 0.882 + 0.083 * u, v)],
+  joint: 8.06,
+  outline: (u, v) => [mix(0.469 + 0.111 * v, 0.824 + 0.133 * v, u), mix(0.552 + 0.088 * u, 0.903 + 0.07 * u, v)],
 }
 
-// Each bumper joint has a drop, sag and rise, then an angle and sweep at
-// the wheel arch. Marker and badge heights are measured on the panels.
+// In metres, plan measures projection from the shell, sweep towards the
+// lights and return around the corner. Section sets the lower and upper
+// setbacks and the side inset. Brow gives the drop under the bonnet and
+// fender, and the radius above the lamp. Rake sets the distance from the
+// swept corner to the shell, vertical lift, and the transverse interval
+// of the arch above a low grille. Reach is the exposed splitter.
+// Joint is the bumper parting line: start row, drop and sag.
 const designs = [
   {
-    rake: 0.46,
-    joint: [0.049, 0.082, 0],
-    arch: [1.23, 0.042],
-    marker: [0.748, 0.081],
-    reach: 0.048,
-    badge: [0.819, 0.009],
-    lamp: [0.65, 0.727],
+    plan: [0.456, 0.089, 0.127],
+    section: [0.062, 0.039, 0.055],
+    brow: [0.131, 0.02, 0.049],
+    rake: [0.043, 0.16, 0.347, 0.938],
+    joint: [streetLamp.joint, 0.059, 0.047],
+    arch: [1.185, 0.042],
+    marker: [0.787, 0.033],
+    reach: 0.034,
+    badge: [0.788, 0.009],
+    lamp: streetLamp.outline(0.353, 0.393),
   },
   {
-    rake: 0.62,
-    joint: [0.027, 0.346, 0.015],
-    arch: [1.325, 0.053],
-    marker: [0.727, 0.143],
-    reach: 0.071,
+    plan: [0.394, 0.111, 0.103],
+    section: [0.055, 0.052, 0.055],
+    brow: [0.198, 0.038, 0.05],
+    rake: [0.048, 0.31, 0.126, 0.94],
+    joint: [hyperLamp.joint, 0.041, 0.026],
+    arch: [1.295, 0.053],
+    marker: [0.787, 0.056],
+    reach: 0.043,
     badge: null,
-    lamp: [0.673, 0.76],
+    lamp: hyperLamp.outline(0.533, 0.499),
   },
   {
-    rake: -0.09,
-    joint: [0.006, 0.008, 0.025],
+    plan: [0.252, 0.018, 0.117],
+    section: [0.053, 0.018, 0.027],
+    brow: [0.046, 0.021, 0.029],
+    rake: [0, 0, 0, 0],
+    joint: [5 - parting * sideSteps * 0.5, 0.006, 0.008],
     arch: [1.419, 0.027],
     marker: [0.592, 0.004],
     reach: 0.019,
@@ -82,153 +114,186 @@ const designs = [
     lamp: [0.792, 0.738],
   },
   {
-    rake: 0.21,
-    joint: [0.016, 0.04, 0.008],
+    plan: [0.25, 0.029, 0.103],
+    section: [0.043, 0.019, 0.032],
+    brow: [0.064, 0.036, 0.027],
+    rake: [0, 0, 0, 0],
+    joint: [rallyLamp.joint, 0.063, 0.024],
     arch: [1.29, 0.031],
     marker: [0.704, 0.009],
-    reach: 0.034,
+    reach: 0.027,
     badge: [0.785, 0.009],
     lamp: rallyLamp.outline(0.442, 0.5),
   },
   {
-    rake: -0.13,
-    joint: [0.028, 0.092, 0.03],
+    plan: [0.282, 0.025, 0.113],
+    section: [0.074, 0.026, 0.037],
+    brow: [0.067, 0.035, 0.043],
+    rake: [0.086, 0, 0, 0],
+    joint: [touringLamp.joint, 0.079, 0.015],
     arch: [1.345, 0.038],
     marker: [0.727, 0.052],
-    reach: 0.069,
+    reach: 0.048,
     badge: [0.75, 0.026],
     lamp: touringLamp.outline(0.532, 0.535),
   },
   {
-    rake: 0.72,
-    joint: [-0.132, 0.224, 0.062],
-    arch: [1.471, 0.058],
-    marker: [0.776, 0.119],
-    reach: 0.095,
+    plan: [0.434, 0.142, 0.094],
+    section: [0.051, 0.056, 0.067],
+    brow: [0.241, 0.036, 0.059],
+    rake: [0.059, 0.31, 0.126, 0.94],
+    joint: [enduranceLamp.joint, 0.01, 0.052],
+    arch: [1.231, 0.058],
+    marker: [0.771, 0.059],
+    reach: 0.088,
     badge: null,
-    lamp: enduranceLamp.outline(0.462, 0.523),
+    lamp: enduranceLamp.outline(0.382, 0.52),
   },
   {
-    rake: 0.309,
-    joint: [0.048, 0.121, -0.021],
+    plan: [0.264, 0.076, 0.071],
+    section: [0.06, 0.051, 0.044],
+    brow: [0.156, 0.035, 0.053],
+    rake: [0.048, 0.092, 0.243, 0.92],
+    joint: [7, 0.065, 0.078],
     arch: [1.389, 0.028],
-    marker: [0.522, 0.093],
-    reach: 0.026,
+    marker: [0.661, 0.022],
+    reach: 0.022,
     badge: [0.764, -0.006],
     lamp: [0.749, 0.705],
   },
   {
-    rake: 0.742,
-    joint: [-0.071, 0.215, 0.017],
-    arch: [1.486, 0.07],
-    marker: [0.758, 0.114],
-    reach: 0.094,
+    plan: [0.408, 0.098, 0.099],
+    section: [0.057, 0.049, 0.059],
+    brow: [0.205, 0.039, 0.051],
+    rake: [0.048, 0.31, 0.126, 0.94],
+    joint: [spyderLamp.joint, 0.032, 0.043],
+    arch: [1.263, 0.07],
+    marker: [0.768, 0.067],
+    reach: 0.048,
     badge: null,
     lamp: spyderLamp.outline(0.486, 0.575),
   },
 ] as const
 
-// One half of the nose, from the centre line to the return at the fender.
-// Each face has its own rake, corner radii and bonnet height.
+// One half of the front pressing. Form the bumper around the beam between
+// the optics and brake ducts, with a separate return for the valance.
 function fascia(model: number): Panel {
   const end = endSection(model, -1)
-  if (model === 6) {
-    return (u, v) => [
-      (end.width - 0.061 - 0.039 * (1 - v) ** 3) * u * (1 + 0.076 * (1 - u ** 8)),
-      mix(0.151 + 0.018 * u ** 5, end.height - 0.102 + 0.082 * u ** 2 - 0.053 * u ** 8, v),
-      end.z - 0.301 + 0.104 * (v - 0.416) ** 2 + 0.079 * u ** 2 + 0.122 * u ** 7,
-    ]
-  }
-  if (model === 7) {
-    return (u, v) => [
-      (end.width - 0.059 - 0.019 * (1 - v) ** 2) * u * (1 + 0.086 * (1 - u ** 8)),
-      mix(0.133 + 0.013 * u ** 8, end.height - 0.166 + 0.139 * u ** 2 - 0.041 * u ** 8, v),
-      end.z - 0.355 + 0.119 * v ** 2 + 0.077 * u ** 2 + 0.094 * u ** 8 + 0.049 * smooth(0.09, 0.462, u),
-    ]
-  }
-  if (model === 3) {
-    // The RS has very little overhang. The bumper returns almost square
-    // to the upright wheel arches, above the undertray.
-    return (u, v) => [
-      (end.width - 0.029 - 0.014 * (1 - v) ** 2) * u * (1 + 0.046 * (1 - u ** 8)),
-      mix(0.154 + 0.004 * u ** 6, end.height - 0.058 - 0.025 * u ** 8, v),
-      end.z - 0.286 + 0.024 * (v - 0.34) ** 2 + 0.043 * u * u + 0.13 * u ** 9,
-    ]
-  }
-  if (model === 4) {
-    // A projecting brow, full-width shoulders and tucked lower corners.
-    return (u, v) => [
-      (end.width - 0.032 - 0.035 * (1 - v) ** 2 - 0.009 * v ** 6) * u * (1 + 0.058 * (1 - u ** 8)),
-      mix(0.144 + 0.01 * u ** 6, end.height - 0.095 + 0.049 * u * u - 0.039 * u ** 8, v),
-      end.z - 0.329 + 0.053 * (1 - v) ** 2 - 0.008 * v + 0.022 * u * u + 0.143 * u ** 9 + 0.018 * v ** 4,
-    ]
-  }
-  if (model === 5) {
-    // Sweep the LM lights up along the fenders either side of a low snout.
-    return (u, v) => [
-      (end.width - 0.075 - 0.009 * (1 - v) ** 2 - 0.012 * v ** 4) * u * (1 + 0.102 * (1 - u ** 8)),
-      mix(0.131 + 0.014 * u ** 6, end.height - 0.181 + 0.145 * u * u - 0.052 * u ** 9, v),
-      end.z - 0.374 + 0.084 * v * v + 0.143 * u * u + 0.065 * u ** 8,
-    ]
-  }
-  const wedge = model === 1,
-    classic = model === 2
+  const { plan, section, brow, rake } = designs[model]
+  const [lead, sweep, turn] = plan,
+    [lower, upper, inset] = section,
+    [centre, shoulder, roll] = brow,
+    [rear, lift, inner, outer] = rake
+  const crown = end.height - centre
+  const wing = end.top(1)[1] - shoulder
+  const square = model === 2 || model === 3 || model === 4
+  const wedge = model === 1 || model === 5 || model === 7
+  const roundLamp = model === 6
+  const riseAt = roundLamp ? 0.293 : 0.436
   const skin: Panel = (u, v) => {
-    const w = end.width - (classic ? 0.028 : 0.043) - 0.018 * (1 - v) ** 2 - 0.009 * v ** 5
-    const x = w * u * (1 + (classic ? 0.062 : 0.093) * (1 - u ** 8))
-    const crest = wedge
-      ? 0.416 + 0.109 * u * u - 0.062 * u ** 12
-      : classic
-        ? 0.694 + 0.005 * u * u - 0.021 * u ** 8
-        : 0.594 + 0.051 * u * u - 0.046 * u ** 10
-    const y = mix(sillHeight - (wedge ? 0.013 : 0) + 0.011 * u ** 6, crest, v)
-    const setback = wedge
-      ? 0.093 * v * v + 0.101 * u * u + 0.064 * u ** 7
-      : classic
-        ? 0.032 - 0.025 * v * v + 0.019 * u * u + 0.174 * u ** 10
-        : 0.017 * (1 - v) ** 3 + 0.042 * v ** 5 + 0.076 * u * u + 0.126 * u ** 7
-    return [x, y, end.z - 0.35 + setback]
+    const width = end.width - inset - 0.043 * (1 - v) ** 3 - 0.005 * v ** 5
+    const x = width * u * (1 + (square ? 0.072 : 0.086) * (1 - u ** 8))
+    // Flare the low centre up to the lamp crowns on the sports cars.
+    // On the taller cars, a flatter arch sits over a continuous grille.
+    const rise = lift ? smooth(inner, outer, u) : u * u
+    const arch = mix(crown, wing + roll, rise) - roll * u ** 10
+    const bridge = (wedge ? 0.021 : square ? 0.007 : 0.013) * (1 - u * u) ** 3
+    const y = mix(sillHeight + bridge + 0.012 * u ** 6, arch, v + lift * v * (1 - v))
+    let round = sweep * u * u + turn * u ** (square ? 10 : 8)
+    if (model === 7) round += 0.031 * smooth(0.082, 0.484, u)
+    let setback = lower * (1 - v) ** 3 + upper * v ** (wedge ? 2.5 : 4) + round
+    if (!rear) return [x, y, end.z - lead + setback]
+
+    // Sweep the lamp, its lens and the adjoining skin together. The outer
+    // tip runs back onto the fender while the bottom feeds the brake duct.
+    const run =
+      wedge || roundLamp
+        ? 0.72 * smooth(0.157, 0.964, u) + 0.28 * u ** 3
+        : 0.73 * smooth(0.481, 0.973, u) + 0.27 * u ** 4
+    const slope = Math.max(0, (v - riseAt) / (1 - riseAt)) ** (roundLamp ? 1.48 : 2) * smooth(0.188, 0.623, u)
+    setback += ((lead - upper - rear) * run - round) * slope
+    if (wedge) {
+      const blade = smooth(0.165, 0.014, Math.abs(u - 0.329 - 0.107 * v))
+      setback -= blade * (model === 5 ? 0.019 : 0.013) * smooth(0.12, 0.81, v)
+    }
+    const edge = span(u) * end.width - (model === 0 ? 0.013 : 0.017) * u
+    return [mix(x, edge, slope), y, end.z - lead + setback]
   }
-  if (wedge) return skin
-  // The R7 and GT use odd-height rows around the intakes. Snap their
-  // outermost edge to the same chords as the simplified side panels.
+  if (model !== 0 && model !== 2 && model !== 6) return skin
+  // Snap odd rows and the SP's four-row fog lamps to the same chords as
+  // the simplified side panels. Keep the painted side of each lamp flush.
   const steps = sideSteps / 2
   return (u, v) => {
     const p = skin(u, v)
-    if (u < 0.971 || v <= 0 || v >= 1) return p
+    const edge = model === 6 && u < 0.8 ? 10 / topSteps : 1
+    if (Math.abs(u - edge) > 0.029 || v <= 0 || v >= (model === 6 ? 4 / sideSteps : 1)) return p
     const step = Math.floor(v * steps)
     const a = skin(u, step / steps),
       e = skin(u, (step + 1) / steps)
+    // Match odd samples halfway along the chord while retaining a smooth
+    // tangent through each even row where the next strip starts.
     const t = v * steps - step,
-      weight = smooth(0.971, 1, u)
+      weight = smooth(0.029, 0, Math.abs(u - edge)) * 4 * t * (1 - t)
     p[0] = mix(p[0], mix(a[0], e[0], t), weight)
+    p[1] = mix(p[1], mix(a[1], e[1], t), weight)
     p[2] = mix(p[2], mix(a[2], e[2], t), weight)
     return p
   }
 }
 
-// A Hermite bridge back to the shell. Match the actual fender and hood
-// tangents at the joint so specular highlights cross it continuously.
+// A Hermite bridge between the actual tangent planes of the bumper and
+// shell. At the centre the tangent rolls over the brow. At the outer edge
+// it turns back around the lamp, using the same corner for both panels.
 function nose(s: Shell) {
   const end = endSection(s.m, -1)
   const face = fascia(s.m)
   const step = 0.001,
     next = end.z + step
-  const { rake } = designs[s.m]
-  function finish(a: V, e: V, after: V, corner: number, t: number): V {
+  const wedge = s.m === 1 || s.m === 5 || s.m === 7
+  function finish(u: number, v: number, e: V, after: V, corner: number, t: number): V {
+    const a = face(u, v)
     const length = e[2] - a[2]
-    const run = length * (1.36 - 0.36 * corner)
-    const lead = (e[1] - a[1]) * (s.m === 1 || s.m === 5 || s.m === 7 ? 1.52 : 1.93)
-    const sweep = mix(lead * rake, length, corner)
+    const rise = (e[1] - a[1]) * mix(wedge ? 1.62 : 1.89, 0.68, corner)
+    const adjacent = face(u, v < step ? v + step : v - step)
+    const dx = (a[0] - adjacent[0]) / (a[1] - adjacent[1]),
+      dz = (a[2] - adjacent[2]) / (a[1] - adjacent[1])
+    let across = dx * rise,
+      sweep = dz * rise
+    if (corner > 0) {
+      // Subtract the vertical component of the transverse tangent before
+      // adding its sweep, preserving the chosen rise on a sloping lamp.
+      const left = face(u - step, v)
+      const dy = a[1] - left[1]
+      const run = (length - sweep) * corner
+      across += (run * (a[0] - left[0] - dy * dx)) / (a[2] - left[2] - dy * dz)
+      sweep += run
+    }
+    const run = length * (1.26 - 0.26 * corner)
     const h = t * (1 - t),
       k = t * t * (3 - 2 * t)
     const bridge = (i: number, initial: number) =>
       mix(a[i], e[i], k) + h * mix(initial, (e[i] - after[i]) * (run / step), t)
-    return [bridge(0, length * 0.244 * corner), bridge(1, lead * (1 - corner)), bridge(2, sweep)]
+    return [bridge(0, across), bridge(1, rise), bridge(2, sweep)]
   }
-  const hood: Panel = (u, t) => finish(face(u, 1), end.top(u), s.top(next, u), smooth(0.833, 1, u), t)
+  const deck: Panel = (u, t) => finish(u, 1, end.top(u), s.top(next, u), smooth(0.84, 1, u), t)
   const cheek: Panel = (v, t) =>
-    finish(face(1, v), end.side(v), s.side(next, mix(sillHeight, s.sideHeight(next), v)), 1, t)
+    finish(1, v, end.side(v), s.side(next, mix(sillHeight, s.sideHeight(next), v)), 1, t)
+  // Roll the last two columns of bonnet into the tangent plane of the
+  // cheek. The panels then share a highlight as well as a row of vertices.
+  const hood: Panel = (u, t) => {
+    const p = deck(u, t)
+    if (u > 0.8 && u < 1 && t > 0 && t < 1) {
+      const edge = cheek(1, t)
+      const along = sub(cheek(1, t + step), cheek(1, t - step))
+      const n = cross(sub(edge, cheek(1 - step, t)), along)
+      const [x, y, z] = sub(edge, deck(1 - step, t))
+      const slope = (x + (n[1] * y + n[2] * z) / n[0]) / step
+      // Fade the correction out with zero slope at both end sections.
+      // A residual offset here would break the fender normal at the join.
+      p[0] += slope * (1 - u) * u ** 18 * smooth(0.8, 0.92, u) * smooth(0, 1 / 7, Math.min(t, 1 - t))
+    }
+    return p
+  }
   return { face, hood, cheek }
 }
 
@@ -243,23 +308,27 @@ function recess(
   depth: number,
   back: Surface,
   rim: Surface = graphite,
-  joinFender = false
+  { joint = 0, flank = false } = {}
 ): Opening {
   const nx = right - left,
     ny = top - bottom
+  const centre = left === 0 && !flank
+  const columns = flank ? nx : topSteps
   const mouth = depth > 0.075 ? 0.007 : 0.003
-  const corners = (u: number, v: number, d: number) => {
-    const x = left ? 2 * u - 1 : u,
-      y = 2 * v - 1
-    const bevel = smooth(0, 0.012, d)
-    const r = (x * y) ** 6 + 0.48 * bevel + (0.57 * d) / depth
-    return outline(u - x * r * (0.25 / nx), v - y * r * (0.29 / ny))
-  }
-  const opening: Opening = (u, v, d = 0) => {
-    const p = face(...corners(u, v, d))
-    p[2] += d + mouth
+  const inset = (u: number, v: number, d: number) => {
+    const p = face(u, v)
+    if (flank) p[0] -= d
+    else p[2] += d
     return p
   }
+  const corners = (u: number, v: number, d: number) => {
+    const x = centre ? u : 2 * u - 1,
+      y = 2 * v - 1
+    const bevel = smooth(0, 0.012, d)
+    const r = (x * y) ** 6 * (joint ? 0.72 : 1) + 0.48 * bevel + (0.57 * Math.max(d, 0)) / depth
+    return outline(u - x * r * (0.25 / nx), v - y * r * (0.29 / ny))
+  }
+  const opening: Opening = (u, v, d = 0) => inset(...corners(u, v, d), d + mouth)
   const strip = (edge: 0 | 1, vertical: boolean) => {
     const n = vertical ? ny : nx
     const panel: Panel = (t, f) => {
@@ -268,35 +337,38 @@ function recess(
       // distant mesh. Bow the shared divider around the brake duct.
       const column = left + nx * (vertical ? edge : t)
       const bow = vertical && bottom === 0 && column === 12 ? 1 - (2 * t - 1) ** 4 : 0
-      const p = face(
-        mix((column - bow) / topSteps, q, f),
-        mix((bottom + ny * (vertical ? t : edge)) / sideSteps, h, f)
-      )
-      p[2] += mouth * f * f * (5 * f - 4)
-      return p
+      // Keep the painted panel on the base surface. Rolling the full
+      // patch inwards would leave four diagonal highlights at its corners.
+      return face(mix((column - bow) / columns, q, f), mix((bottom + ny * (vertical ? t : edge)) / sideSteps, h, f))
     }
     b.grid(n, 3, panel, paint)
-    if (joinFender && vertical && edge) {
-      // Start the bumper joint at a sampled row of the lamp surround.
+    if (joint && vertical && edge) {
+      // Sweep the parting line out of the lower lens corner onto the
+      // cheek. Sample the chords of the painted surround at each column.
       b.grid(
         3,
         1,
         (u, v) => {
-          const p = panel((1 + (v - 0.5) * parting * sideSteps) / n, 1 - u)
-          p[0] += Math.sign(p[0]) * seamLift
-          p[2] -= 0.0017 * (1 - u)
-          return p
+          const row = mix(1, joint - bottom, u) + (v - 0.5) * parting * sideSteps
+          const i = Math.floor(row)
+          const a = panel(i / n, 1 - u),
+            e = panel((i + 1) / n, 1 - u)
+          return [
+            mix(a[0], e[0], row - i) + seamLift,
+            mix(a[1], e[1], row - i),
+            mix(a[2], e[2], row - i) - 0.0017 * (1 - u),
+          ]
         },
         dark
       )
     }
     const wall = (t: number, d: number) => (vertical ? opening(edge, along(t), d) : opening(along(t), edge, d))
-    b.grid(n, 1, (u, v) => wall(u, v * 0.012), rim)
+    b.grid(n, 1, (u, v) => wall(u, mix(-mouth, 0.012, v)), rim)
     b.grid(n, 1, (u, v) => wall(u, mix(0.012, depth, v)), carbon)
   }
   strip(0, false)
   strip(1, false)
-  if (left) strip(0, true)
+  if (!centre) strip(0, true)
   strip(1, true)
   b.grid(nx, ny, (u, v) => opening(along(u), along(v), depth), back)
   return opening
@@ -316,8 +388,9 @@ function louvre(b: Batch, vent: Opening, row: number) {
 // Back the narrow leading edge of each strut with a tapered web through
 // the duct. Its depth is especially apparent in the wheel-arch view.
 function strut(b: Batch, vent: Opening, foot: number, rake: number, width: number, depth: number) {
+  const back = Math.max(0.075, depth + 0.029)
   const web = (u: number, v: number, d: number) =>
-    vent(foot + rake * v + width * mix(u, 0.5, d * 0.52), 1.024 * v - 0.012, mix(depth, 0.075, d))
+    vent(foot + rake * v + width * mix(u, 0.5, d * 0.52), 1.024 * v - 0.012, mix(depth, back, d))
   b.grid(1, 6, (u, v) => web(u, v, 0), graphite)
   b.grid(1, 6, (u, v) => web(u, v, 1), dark)
   for (const edge of [0, 1]) b.grid(1, 6, (u, v) => web(edge, v, u), carbon)
@@ -333,9 +406,13 @@ function intakes(b: Batch, m: number, face: Panel) {
     face,
     [0, last, 0, top],
     (u, v) => {
-      const width = wedge ? 0.361 + 0.068 * v : classic ? 0.579 - 0.059 * v : 0.59 - 0.126 * v ** 2
-      const low = wedge ? 0.031 : classic ? 0.044 : 0.064
-      const high = wedge ? 0.442 - 0.071 * (1 - u ** 2) : classic ? 0.351 : 0.546 - 0.065 * u ** 4
+      const width = wedge
+        ? 0.304 + 0.108 * v
+        : classic
+          ? 0.56 - 0.064 * v
+          : 0.494 + 0.044 * v - 0.024 * (2 * v - 1) ** 4
+      const low = wedge ? 0.048 : classic ? 0.044 : 0.067
+      const high = wedge ? 0.462 - 0.036 * u : classic ? 0.351 : 0.541 - 0.022 * u ** 6
       return [u * width, mix(low + 0.024 * u ** 4, high, v)]
     },
     0.102,
@@ -347,9 +424,13 @@ function intakes(b: Batch, m: number, face: Panel) {
     face,
     [last, topSteps, 0, top],
     (u, v) => {
-      if (wedge) return [mix(0.46 + 0.102 * v, 0.921 + 0.041 * v, u), mix(0.035 + 0.013 * u, 0.44 + 0.045 * u, v)]
+      if (wedge)
+        return [mix(0.461 + 0.057 * v, 0.923 + 0.047 * v, u), mix(0.047 + 0.041 * u ** 4, 0.415 + 0.071 * u, v)]
       if (classic) return [mix(0.67 - 0.047 * v, 0.915, u), mix(0.083 + 0.034 * u, 0.313, v)]
-      return [mix(0.645 - 0.025 * v, 0.923 + 0.044 * v, u), mix(0.058 + 0.035 * u, 0.425 + 0.127 * u, v)]
+      return [
+        mix(0.646 + 0.034 * (2 * v - 1) ** 4, 0.91 + 0.063 * v, u),
+        mix(0.068 + 0.071 * u ** 4, 0.456 + 0.107 * u, v),
+      ]
     },
     0.081,
     mesh,
@@ -367,9 +448,10 @@ function intakes(b: Batch, m: number, face: Panel) {
   } else if (classic) {
     // Rounded body-colour impact bar with a polished upper rubbing strip.
     const bar = (u: number, v: number): V => {
-      const p = face(u, (5 + v) / sideSteps)
-      p[2] -= 0.026 * Math.sin(v * Math.PI) * (1 - u ** 12)
-      return p
+      const lower = face(u, 5 / sideSteps),
+        upper = face(u, 6 / sideSteps)
+      const roll = 0.026 * Math.sin(v * Math.PI) ** 2 * (1 - u ** 12) ** 2
+      return [mix(lower[0], upper[0], v), mix(lower[1], upper[1], v), mix(lower[2], upper[2], v) - roll]
     }
     const trim = (u: number, v: number) => 0.7495 + 0.062 * u ** 8 + 0.127 * (v - 0.5) * (1 - 0.93 * u ** 11)
     b.grid(topSteps, 4, (u, v) => bar(u, trim(u, 0) * v), paint)
@@ -386,7 +468,8 @@ function intakes(b: Batch, m: number, face: Panel) {
     for (let j = 0; j < 9; j++)
       b.grid(1, 1, (u, v) => corner(0.124 + 0.084 * j + 0.077 * u, 0.588 + 0.24 * v, 0.011), amber)
   } else {
-    louvre(b, central, 0.34)
+    louvre(b, central, 0.342)
+    strut(b, central, 0.627, 0.054, 0.034, 0.043)
     for (const y of [0.14, 0.39, 0.64]) louvre(b, corner, y)
     strut(b, corner, 0.718, 0.084, 0.067, 0.011)
     b.grid(2, 6, (u, v) => corner(0.737 + 0.035 * u + 0.084 * v, 0.212 + 0.705 * v, 0.008), diode)
@@ -501,27 +584,18 @@ function lighting(b: Batch, m: number, face: Panel, windows: Batch) {
     const upper = recess(
       b,
       face,
-      [0, 6, 7, sideSteps],
-      (u, v) => [u * (0.257 + 0.056 * v), mix(0.719 + 0.046 * u, 0.927 - 0.021 * u, v)],
-      0.054,
+      [0, streetLamp.column, 7, sideSteps],
+      (u, v) => [u * (0.329 + 0.094 * v), mix(0.632 + 0.016 * u ** 6, 0.946 - 0.019 * u, v)],
+      0.084,
       mesh
     )
-    b.grid(9, 2, (u, v) => upper(u, 0.517 + v * 0.109, 0.023 - 0.01 * v), graphite)
+    // The upper grille rises into the lower corners of the lamps.
+    // A brushed leading edge caps the louvre behind the nameplate.
+    louvre(b, upper, 0.459)
+    b.grid(10, 1, (u, v) => upper(u, 0.469 + 0.026 * v, 0.017 - 0.001 * v), steel)
+    strut(b, upper, 0.822, 0.056, 0.038, 0.031)
   }
-  const lamp = recess(
-    b,
-    face,
-    [6, topSteps, wedge ? 6 : 7, sideSteps],
-    (u, v) => {
-      if (wedge) return [mix(0.496 - 0.134 * v, 0.889 + 0.085 * v, u), mix(0.589 + 0.129 * u, 0.829 + 0.135 * u, v)]
-      return [mix(0.426 - 0.082 * v, 0.847 + 0.126 * v, u), mix(0.606 + 0.131 * u ** 2, 0.874 + 0.078 * u, v)]
-    },
-    0.059,
-    glass,
-    graphite,
-    true
-  )
-  lensCover(windows, lamp, 12, wedge ? 6 : 5)
+  const lamp = coveredLamp(b, windows, face, wedge ? hyperLamp : streetLamp, wedge ? 6 : 7)
   if (wedge) {
     // Split light guide and a bank of individually hooded matrix projectors.
     guide(
@@ -539,7 +613,7 @@ function lighting(b: Batch, m: number, face: Panel, windows: Batch) {
       b.grid(2, 2, (u, v) => lamp(x + 0.018 + 0.071 * u, 0.424 + 0.193 * v, 0.026 - 0.013 * v), [0x9ad4ff, 8, 1.1])
     }
   } else {
-    for (const x of [0.27, 0.576]) projector(b, lamp(x, 0.395, 0.024), 0.0385)
+    for (const x of [0.216, 0.489]) projector(b, lamp(x, 0.395, 0.033), 0.0385)
     guide(b, lamp, [0.941, 0.892, 0.925, 0.758], [0.04, 0.892, 0.073, 0.758], [0.042, 0.257, 0.076, 0.28])
     for (const i of [0, 1, 2])
       b.grid(2, 2, (u, v) => lamp(0.746 + 0.057 * i + 0.033 * u, 0.342 + 0.317 * v, 0.021), steel)
@@ -549,9 +623,9 @@ function lighting(b: Batch, m: number, face: Panel, windows: Batch) {
     b.grid(1, 1, (u, v) => lamp(0.804 + 0.034 * i + 0.031 * u, 0.168 + 0.12 * v, 0.018), amber)
 }
 
-function coveredLamp(b: Batch, windows: Batch, face: Panel, { column, outline }: Headlamp) {
-  const lamp = recess(b, face, [column, topSteps, 6, sideSteps], outline, 0.063, glass, graphite, true)
-  lensCover(windows, lamp, topSteps - column, 6)
+function coveredLamp(b: Batch, windows: Batch, face: Panel, { column, joint, outline }: Headlamp, bottom = 6) {
+  const lamp = recess(b, face, [column, topSteps, bottom, sideSteps], outline, 0.063, glass, graphite, { joint })
+  lensCover(windows, lamp, topSteps - column, sideSteps - bottom)
   return lamp
 }
 
@@ -683,7 +757,7 @@ function touring(b: Batch, windows: Batch, face: Panel) {
   for (let i = 0; i < 3; i++) {
     const blade = (u: number, v: number, d: number) =>
       lamp(0.147 + 0.272 * i + 0.138 * v + u * (0.117 - 0.062 * v), 0.273 + v * (0.435 + 0.081 * i), d)
-    b.grid(3, 6, (u, v) => blade(u, v, 0.012), [0xfff1dc, 8, 1.23])
+    b.grid(3, 6, (u, v) => blade(u, v, 0.012), [0xfff1dc, 8, 1.08])
     for (const edge of [0, 1]) {
       b.grid(1, 6, (u, v) => blade(edge + (edge * 2 - 1) * 0.23 * u, v, 0.012 + 0.037 * u), steel)
       b.grid(3, 1, (u, v) => blade(u, edge, 0.012 + 0.045 * v), graphite)
@@ -696,7 +770,7 @@ function endurance(b: Batch, windows: Batch, face: Panel) {
     b,
     face,
     [0, 8, 0, 6],
-    (u, v) => [u * (0.392 - 0.069 * v), mix(0.048 + 0.023 * u ** 4, 0.409 - 0.044 * u, v)],
+    (u, v) => [u * (0.385 - 0.104 * v), mix(0.049 + 0.023 * u ** 4, 0.445 - 0.045 * u ** 2, v)],
     0.115,
     mesh,
     carbon
@@ -706,7 +780,7 @@ function endurance(b: Batch, windows: Batch, face: Panel) {
     b,
     face,
     [8, topSteps, 0, 6],
-    (u, v) => [mix(0.492 + 0.096 * v, 0.963 - 0.011 * v, u), mix(0.041 + 0.049 * u ** 6, 0.414 + 0.063 * u, v)],
+    (u, v) => [mix(0.461 + 0.081 * v, 0.938 + 0.036 * v, u), mix(0.041 + 0.049 * u ** 6, 0.452 + 0.035 * u, v)],
     0.109,
     mesh,
     carbon
@@ -720,7 +794,7 @@ function endurance(b: Batch, windows: Batch, face: Panel) {
       0.024 - 0.022 * u + 0.036 * (1 - Math.cos(TAU * v))
     )
   b.grid(16, 8, foil, paint)
-  b.grid(8, 6, (u, v) => face((u * enduranceLamp.column) / topSteps, 0.5 + 0.5 * v), paint)
+  b.grid(enduranceLamp.column, 6, (u, v) => face((u * enduranceLamp.column) / topSteps, 0.5 + 0.5 * v), paint)
   // A pair of swept metal chevrons follow the point of the nose.
   for (const height of [0.634, 0.743]) {
     b.grid(
@@ -735,13 +809,27 @@ function endurance(b: Batch, windows: Batch, face: Panel) {
     )
   }
   const lamp = coveredLamp(b, windows, face, enduranceLamp)
-  guide(b, lamp, [0.063, 0.213, 0.119, 0.343], [0.613, 0.213, 0.594, 0.343])
-  guide(b, lamp, [0.172, 0.879, 0.225, 0.712], [0.949, 0.879, 0.874, 0.712], [0.779, 0.113, 0.741, 0.223])
-  for (let i = 0; i < 6; i++) {
-    const x = 0.258 + 0.084 * i
-    b.grid(2, 2, (u, v) => lamp(x + 0.074 * u, 0.42 + 0.204 * v, 0.037 - 0.014 * v), steel)
-    b.grid(2, 2, (u, v) => lamp(x + 0.009 + 0.053 * u, 0.453 + 0.14 * v, 0.027 - 0.013 * v), [0x9bd4ff, 8, 1.14])
-  }
+  guide(b, lamp, [0.074, 0.115, 0.104, 0.179], [0.521, 0.115, 0.491, 0.179])
+  guide(b, lamp, [0.143, 0.896, 0.187, 0.832], [0.928, 0.896, 0.863, 0.832], [0.928, 0.219, 0.863, 0.284])
+  // Four separate optics in the deep housing. The machined apertures
+  // follow the fender's rake, including the return around the outer edge.
+  for (const x of [0.307, 0.648])
+    for (const y of [0.348, 0.646]) {
+      const unit = (u: number, radius: number, depth: number) => {
+        const c = Math.cos(TAU * u),
+          s = Math.sin(TAU * u)
+        const r = radius / Math.pow(c ** 4 + s ** 4, 0.25)
+        return lamp(x + 0.138 * r * c, y + 0.105 * r * s, depth)
+      }
+      const ring = (r0: number, r1: number, d0: number, d1: number, mat: Surface) =>
+        b.grid(16, 1, (u, v) => unit(u, mix(r0, r1, v), mix(d0, d1, v)), mat)
+      ring(1, 1, 0.064, 0.02, graphite)
+      ring(1, 0.81, 0.02, 0.016, steel)
+      ring(0.81, 0.67, 0.016, 0.022, dark)
+      ring(0.67, 0.48, 0.022, 0.017, [0x69b3f4, 8, 0.97])
+      for (let i = 0; i < 16; i++)
+        b.tri(unit(i / 16, 0.48, 0.017), unit((i + 1) / 16, 0.48, 0.017), unit(0, 0, 0.013), [0xd9f3ff, 8, 1.21])
+    }
 }
 
 // The SP's round lamp sits in a flared eyebrow. Map each side of an 8x8
@@ -752,17 +840,19 @@ function roadster(b: Batch, windows: Batch, face: Panel) {
     b,
     face,
     [0, 10, 0, sideSteps],
-    (u, v) => [u * (0.517 - 0.068 * (2 * v - 1) ** 4), mix(0.091 + 0.066 * u ** 5, 0.646 - 0.041 * u ** 5, v)],
+    (u, v) => [
+      u * (0.428 + 0.105 * v - 0.046 * (2 * v - 1) ** 6),
+      mix(0.089 + 0.027 * u ** 6, 0.647 - 0.075 * u ** 2, v),
+    ],
     0.095,
     mesh,
     steel
   )
-  for (let i = 0; i < 5; i++) {
-    const y = 0.093 + i * 0.186
+  for (const y of [0.182, 0.456, 0.73]) {
     louvre(b, grille, y)
-    b.grid(10, 1, (u, v) => grille(u, y + 0.017 + 0.024 * v, 0.014), steel)
+    b.grid(10, 1, (u, v) => grille(u, y + 0.009 + 0.028 * v, 0.019 - 0.003 * v), steel)
   }
-  strut(b, grille, 0.439, 0, 0.021, 0.032)
+  for (const x of [0.321, 0.669]) strut(b, grille, x, -0.014, 0.029, 0.047)
   const fog = recess(
     b,
     face,
@@ -775,9 +865,18 @@ function roadster(b: Batch, windows: Batch, face: Panel) {
   for (let i = 0; i < 7; i++)
     b.grid(2, 1, (u, v) => fog(0.057 + i * 0.131 + u * 0.107, 0.403 + 0.195 * v, 0.021), amber)
   const [cx, cy] = designs[6].lamp
+  // Counter the shear of the sloping fender so the bezel stays round in
+  // front elevation. Use its inverse to measure the flare in the pressing.
+  const rx = 0.155,
+    ry = 0.251,
+    shear = 0.116
+  const socket = (a: number, r = 1): [number, number] => {
+    const x = r * Math.cos(a),
+      y = r * Math.sin(a)
+    return [cx + rx * (x - shear * y), cy + ry * (y - shear * x)]
+  }
   const arc = (u: number, r: number, lift: number) => {
-    const a = u * TAU
-    const p = face(cx + 0.155 * r * Math.cos(a), cy + 0.251 * r * Math.sin(a))
+    const p = face(...socket(u * TAU, r))
     p[2] -= lift
     return p
   }
@@ -791,9 +890,18 @@ function roadster(b: Batch, windows: Batch, face: Panel) {
     const [c0, h0] = perimeter[i],
       [c1, h1] = perimeter[(i + 1) % 4]
     const patch = (u: number, v: number): V => {
-      const a = face(mix(c0, c1, u) / topSteps, mix(h0, h1, u) / sideSteps)
-      const e = arc((i + u - 0.5) / 4, 1, 0.016)
-      return [mix(a[0], e[0], v), mix(a[1], e[1], v), mix(a[2], e[2], v) - 0.009 * Math.sin(Math.PI * v)]
+      // The flare is radial in the pressing, so neither the four square
+      // limits nor the diagonals between the quadrants show in the paint.
+      const a = ((i + u - 0.5) * TAU) / 4
+      const [edge, top] = socket(a)
+      const q = mix(mix(c0, c1, u) / topSteps, edge, v)
+      const h = mix(mix(h0, h1, u) / sideSteps, top, v)
+      const p = face(q, h)
+      const x = (q - cx) / rx,
+        y = (h - cy) / ry
+      const radius = Math.hypot(x + shear * y, y + shear * x) / (1 - shear * shear)
+      p[2] -= 0.016 * smooth(1.15, 1, radius)
+      return p
     }
     b.grid(8, 4, patch, paint)
     if (i === 0)
@@ -819,7 +927,9 @@ function roadster(b: Batch, windows: Batch, face: Panel) {
   ring(0.628, 0.476, 0.001, -0.032, graphite)
   ring(0.476, 0.001, -0.032, -0.058, dark)
   projector(b, arc(0, 0, -0.011), 0.054)
-  windows.grid(32, 6, (u, v) => arc(u, 0.907 - v * 0.906, 0.027 + 0.017 * v * (2 - v)), lens)
+  const dome = (u: number, r: number) => arc(u, 0.907 * r, 0.044 - 0.017 * r * r)
+  windows.grid(32, 6, (u, v) => dome(u, 1 - 0.974 * v), lens)
+  for (let i = 0; i < 32; i++) windows.tri(dome(i / 32, 0.026), dome((i + 1) / 32, 0.026), dome(0, 0), lens)
 }
 
 function spyder(b: Batch, windows: Batch, face: Panel) {
@@ -827,7 +937,7 @@ function spyder(b: Batch, windows: Batch, face: Panel) {
     b,
     face,
     [0, 6, 0, 6],
-    (u, v) => [u * (0.317 - 0.116 * v), mix(0.042 + 0.07 * u, 0.451 - 0.056 * u, v)],
+    (u, v) => [u * (0.271 - 0.077 * v), mix(0.042 + 0.059 * u, 0.471 - 0.071 * u, v)],
     0.097,
     mesh,
     carbon
@@ -837,7 +947,7 @@ function spyder(b: Batch, windows: Batch, face: Panel) {
     b,
     face,
     [6, topSteps, 0, 6],
-    (u, v) => [mix(0.398 + 0.116 * v, 0.951 - 0.038 * v, u), mix(0.032 + 0.041 * u, 0.472 - 0.047 * u, v)],
+    (u, v) => [mix(0.359 + 0.105 * v, 0.911 + 0.059 * v, u), mix(0.041 + 0.099 * u ** 4, 0.417 + 0.065 * u, v)],
     0.122,
     mesh,
     carbon
@@ -858,27 +968,27 @@ function spyder(b: Batch, windows: Batch, face: Panel) {
     )
   strut(b, duct, 0.45, -0.298, 0.044, 0.081)
   strut(b, duct, 0.595, -0.071, 0.036, 0.081)
-  b.grid(8, 6, (u, v) => face((u * spyderLamp.column) / topSteps, 0.5 + 0.5 * v), paint)
+  b.grid(spyderLamp.column, 6, (u, v) => face((u * spyderLamp.column) / topSteps, 0.5 + 0.5 * v), paint)
   // Small two-colour crest at the point of the nose.
   for (let j = 0; j < 2; j++)
     b.grid(
       6,
       2,
       (u, v) => {
-        const p = face(u * (0.026 + 0.037 * v), 0.631 + 0.102 * j + 0.091 * u + 0.076 * v)
+        const p = face(u * (0.045 + 0.016 * v), 0.626 + 0.103 * j + 0.091 * u + (0.074 - 0.029 * u) * v)
         p[2] -= 0.004
         return p
       },
       j ? steel : [0xe22116, 5]
     )
   const lamp = coveredLamp(b, windows, face, spyderLamp)
-  guide(b, lamp, [0.956, 0.876, 0.901, 0.713], [0.32, 0.876, 0.366, 0.713], [0.053, 0.144, 0.135, 0.252])
-  guide(b, lamp, [0.053, 0.144, 0.135, 0.252], [0.77, 0.144, 0.706, 0.252])
+  guide(b, lamp, [0.956, 0.876, 0.901, 0.772], [0.32, 0.876, 0.358, 0.772], [0.053, 0.144, 0.135, 0.222])
+  guide(b, lamp, [0.053, 0.144, 0.135, 0.222], [0.77, 0.144, 0.706, 0.222])
   for (let i = 0; i < 4; i++) {
     const guide = (u: number, v: number, d: number) =>
       lamp(0.291 + 0.129 * i + 0.105 * u + 0.107 * v, 0.353 + 0.284 * v, d)
     b.grid(2, 4, (u, v) => guide(u, v, 0.026 - 0.009 * v), steel)
-    b.grid(2, 2, (u, v) => guide(0.109 + 0.692 * u, 0.116 + 0.769 * v, 0.014), [0xade7ff, 8, 1.29])
+    b.grid(2, 2, (u, v) => guide(0.157 + 0.616 * u, 0.142 + 0.711 * v, 0.014), [0xade7ff, 8, 1.16])
   }
   for (let i = 0; i < 3; i++)
     b.grid(2, 2, (u, v) => lamp(0.853 + 0.065 * u + 0.015 * i, 0.166 + 0.169 * i + 0.113 * v, 0.019), amber)
@@ -886,7 +996,8 @@ function spyder(b: Batch, windows: Batch, face: Panel) {
 
 // Continue the bumper joint from the lamps to the rolled lip of the arch.
 function fenderJoint(b: Batch, s: Shell, face: Panel, cheek: Panel) {
-  const base = s.m === 2 ? 5 / sideSteps - parting * 0.5 : (s.m === 0 ? 8 : 7) / sideSteps
+  const [row, drop, sag] = designs[s.m].joint
+  const base = row / sideSteps
   if (s.m === 2) {
     // The chrome bumper on the GT has its own full-width lower edge.
     b.grid(
@@ -901,15 +1012,6 @@ function fenderJoint(b: Batch, s: Shell, face: Panel, cheek: Panel) {
       dark
     )
   }
-  const [drop, sag, rise] = designs[s.m].joint
-  const shoulder = (t: number, v: number) => {
-    const lead = s.m === 1 ? sag + 0.159 * (1 - t) ** 7 : sag
-    const low = base - drop * t * (2 - t) - mix(lead, rise, t) * t * (1 - t)
-    const p = cheek(low + (v - 0.5) * parting, t)
-    p[0] += seamLift
-    return p
-  }
-  b.grid(14, 1, shoulder, dark)
   const [angle, bend] = designs[s.m].arch
   const rim = (t: number, v: number): V => {
     const a = angle + (0.5 - v) * 0.0086 - bend * t
@@ -919,6 +1021,21 @@ function fenderJoint(b: Batch, s: Shell, face: Panel, cheek: Panel) {
     const fold = 0.008 * Math.sin(Math.PI * t) - 0.003 * t ** 4
     return s.side(z, y, fold + seamLift)
   }
+  // Match the tangent of the crease to the straight run towards the arch.
+  // The cheek is already rising here, so account for its own slope too.
+  const join = cheek(base - drop, 1),
+    before = cheek(base - drop, 0.999),
+    wheel = rim(0, 0.5)
+  const slope = (wheel[1] - join[1]) / (wheel[2] - join[2])
+  const rise =
+    (before[1] - join[1] + (join[2] - before[2]) * slope) / (0.001 * (s.sideHeight(s.start) - sillHeight))
+  const shoulder = (t: number, v: number) => {
+    const low = base - drop * t * (2 - t) - mix(sag, rise, t) * t * (1 - t)
+    const p = cheek(low + (v - 0.5) * parting, t)
+    p[0] += seamLift
+    return p
+  }
+  b.grid(14, 1, shoulder, dark)
   b.grid(
     16,
     1,
@@ -935,17 +1052,63 @@ function fenderJoint(b: Batch, s: Shell, face: Panel, cheek: Panel) {
   b.grid(4, 1, rim, dark)
 }
 
+// An air curtain discharges ahead of the wheel. Replace the lower half
+// of the cheek with a real opening. Keep all seven fore/aft stations and
+// the six vertical intervals on the split so both detail levels fit.
+function airCurtain(b: Batch, m: number, cheek: Panel) {
+  const street = m === 0
+  const outlet = recess(
+    b,
+    (u, v) => cheek(v, u),
+    [0, 7, 0, 6],
+    (u, v) => {
+      const left = street ? 0.267 + 0.144 * v : 0.302 + 0.247 * v
+      const right = street ? 0.743 + 0.096 * v : 0.704 + 0.175 * v
+      const top = street ? 0.462 - 0.019 * u : 0.439 + 0.02 * u
+      return [mix(left, right, u), mix(0.193 + 0.047 * u, top, v)]
+    },
+    0.023,
+    [0x272f37, 20],
+    carbon,
+    { flank: true }
+  )
+  if (street) {
+    for (const row of [0.21, 0.469, 0.728]) {
+      b.grid(5, 1, (u, v) => outlet(u, row + 0.043 * v, 0.003), graphite)
+      b.grid(5, 1, (u, v) => outlet(u, row + 0.043 + 0.03 * v, 0.003 + 0.02 * v), carbon)
+    }
+  } else {
+    // A narrow vane tips into the airstream clear of the arched surround.
+    b.grid(1, 6, (u, v) => outlet(0.443 + u * 0.085, v, 0.005), graphite)
+    for (const side of [0, 1])
+      b.grid(1, 6, (u, v) => outlet(0.443 + side * 0.085 + 0.113 * u, v, 0.005 + 0.018 * u), carbon)
+  }
+}
+
 function bonnet(b: Batch, m: number, hood: Panel, cheek: Panel) {
-  // U measures from the main bonnet shut line. Negative V selects the
-  // leading, round-cornered section of the same seam in car.frag.
+  // Cut across the crown between the lamp corners. Measure along the
+  // actual surface so the gap keeps its gauge even on a steep nose.
   const seam = profiles[m].shutLine
-  b.grid(topSteps, 7, hood, deckPaint, [-seam, -1, 1 - seam, -2])
-  b.grid(sideSteps, 7, cheek, paint)
+  const corner = [0.421, 0.371, 0.608, 0.503, 0.562, 0.385, 0.489, 0.454][m]
+  const lip = [0.117, 0.087, 0.215, 0.169, 0.144, 0.181, 0.203, 0.094][m]
+  const radius = m === 6 ? 0.074 : m === 0 || m === 5 ? 0.036 : 0.018
+  b.grid(topSteps, 7, hood, deckPaint, (p, u, v) => {
+    const cut = lip + radius * Math.min(1, u / corner) ** 2
+    const edge = hood(u, cut)
+    const t = (1 - v) / (1 - cut)
+    const side = mix(seam, corner, t * (0.76 + 0.24 * t))
+    const across = Math.sign(cut - v) * Math.hypot(edge[1] - p[1], edge[2] - p[2])
+    return [u - side, across - 1]
+  })
+  if (m === 0 || m === 1) {
+    b.grid(sideSteps / 2, 7, (u, v) => cheek(0.5 + 0.5 * u, v), paint)
+    airCurtain(b, m, cheek)
+  } else b.grid(sideSteps, 7, cheek, paint)
   const [base, angle] = designs[m].marker
-  const height = m === 2 ? 0.069 : 0.045
+  const height = m === 2 ? 0.059 : 0.036
   const marker = (u: number, v: number, depth: number) => {
     const y = base + angle * u + (v - 0.5) * height * (1 - 0.48 * (2 * u - 1) ** 8)
-    const p = cheek(y, 0.184 + 0.687 * u)
+    const p = cheek(y, 0.242 + 0.606 * u)
     p[0] += Math.sign(p[0]) * depth
     return p
   }
@@ -956,22 +1119,29 @@ function bonnet(b: Batch, m: number, hood: Panel, cheek: Panel) {
   }
   b.grid(10, 2, (u, v) => marker(0.035 + 0.93 * u, 0.078 + 0.844 * v, 0.0035), [0x8a370c, 6, 0.85])
   for (let i = 0; i < 6; i++)
-    b.grid(1, 1, (u, v) => marker(0.057 + 0.15 * i + 0.13 * u, 0.218 + 0.564 * v, 0.0048), amber)
+    b.grid(1, 1, (u, v) => marker(0.057 + 0.15 * i + 0.13 * u, 0.218 + 0.564 * v, 0.0048), [0xff8217, 6, 1.16])
 }
 
 function splitter(b: Batch, m: number, face: Panel, cheek: Panel) {
   const { reach } = designs[m]
+  const wedge = m === 1 || m === 5 || m === 7
   const floor: V = [0, 0.13, cheek(0, 1)[2]]
   for (const side of [false, true]) {
     const lip = (t: number, outward: number, down: number): V => {
       const [x, y, z] = side ? cheek(0, t) : face(t, 0)
-      const corner = side ? 1 : smooth(0.663, 1, t)
+      const corner = side ? 1 : smooth(0.659, 1, t)
       const end = side ? smooth(1, 0, t) : 1
-      const wing = 0.025 * corner + 0.031 * corner * end
+      // At the rear of the return the stepped cross-section matches
+      // rockers() exactly, including the 25 mm outer flange.
+      const wing = (0.025 + 0.009 * end) * corner
+      // A shallow cut-in under the radiator separates the corner planes.
+      const centre = side ? 0 : smooth(wedge ? 0.542 : 0.71, 0.17, t)
+      const overhang = 1 - 0.46 * corner - (m === 5 ? 0.138 : wedge ? 0.52 : 0.216) * centre
+      const depth = mix(1, 0.94 - 0.18 * centre, end)
       return [
         x + Math.sign(x) * wing * outward,
-        y - down - end * 0.013 * (1 - corner) * outward,
-        z - reach * (1 - 0.391 * corner) * end * outward,
+        y - down * depth - end * 0.004 * (1 - corner) * outward,
+        z - reach * overhang * end * outward,
       ]
     }
     const n = side ? 7 : topSteps

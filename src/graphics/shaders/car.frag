@@ -67,7 +67,7 @@ float stripe(float v,float center,float radius) {
   return 1.-smoothstep(radius-aa,radius+aa,abs(v-center));
 }
 
-vec3 livery(vec3 c,vec3 p,vec3 n) {
+vec3 livery(vec3 c,vec3 p,vec3 n,bool deck) {
   float dark=step(.53,dot(c,vec3(.3,.56,.14)));
   vec3 vinyl=mix(vec3(.92,.96,1.),vec3(.038,.042,.065),dark);
   float x=abs(p.x);
@@ -111,13 +111,19 @@ vec3 livery(vec3 c,vec3 p,vec3 n) {
     c=mix(c,vinyl,max(tape,accents));
   }
   // Test against the car's contact plane even on a wall or an inverted road.
-  if(uDecals>1.5 && dot(n,uPlane.xyz)>.46) {
+  if(uDecals>1.5 && (deck || dot(n,uPlane.xyz)>.46)) {
     if(uModel==8.) {
       if(p.y>.64) c=mix(c,vinyl,max(stripe(x,.055,.037),stripe(x,.111,.006)));
     } else if(p.y>.39 && (uModel<2.5 || p.z<1.7 || p.y>.74)
               && (uModel!=7. || p.z<0. || p.z>1.59)) {
-      // The XR's twin fairings flank an unpainted engine vent.
-      c=mix(c,vinyl,max(stripe(x,.096,.072),stripe(x,.193,.009)));
+      // Stop at the stamped leading edge, including on a nose that is
+      // almost horizontal. Leave the bumper and recessed ducts unwrapped.
+      float wrap=max(stripe(x,.096,.072),stripe(x,.193,.009));
+      if(deck && vUV.y<0.) {
+        float aa=max(.0005,.5*fwidth(vUV.y));
+        wrap*=1.-smoothstep(-aa,aa,vUV.y+1.);
+      } else if(!deck && p.z<0. && p.y<.78) wrap=0.;
+      c=mix(c,vinyl,wrap);
     }
   }
   return c;
@@ -190,7 +196,7 @@ void main(){
     float ao=.38+.62*smoothstep(.035,.72,dot(vWorld,uPlane.xyz)-uPlane.w);
     if(type==1.) {
       vec3 p=vLocal;
-      c=uDecals>.5 ? livery(uPaint,p,n) : uPaint;
+      c=uDecals>.5 ? livery(uPaint,p,n,deck) : uPaint;
       float glitter=(texture2D(uNoise,p.xz*.74+vec2(p.y*.81,p.y*.3)).a-.5)*.025;
       vec3 base=pow(c,vec3(1.19))*direct*(.59+.19*edge);
       // Bright strip lights skim the clear coat. Roll off highlights on the
@@ -217,21 +223,15 @@ void main(){
           vec2 q=.08-vUV;
           edge=length(max(q,vec2(0.)))+min(0.,max(q.x,q.y))-.08;
         } else if(vUV.y<0.) {
-          // The nose uses a rounded intersection of the tapered side and
-          // curved front edge. At t=1 it meets the bonnet's UV seam exactly.
-          bool wedge=uModel==1. || uModel==5. || uModel==7.;
-          vec3 shape=uModel==0. ? vec3(.124,.626,.376) :
-                     wedge ? vec3(.142,.472,.283) : vec3(.013,-.69,.612);
-          float v=-vUV.y-1., t=(v-.208)/.792;
-          float side=vUV.x+shape.x*(1.-t)*(1.-shape.y*t);
-          float x=sat(1.+(vUV.x+shape.x)/shape.z);
-          float lip=.208-(wedge ? .13 : .024)*(1.-x*x);
-          vec2 q=vec2(side,.27*(lip-v))+.022;
-          edge=length(max(q,vec2(0.)))+min(0.,max(q.x,q.y))-.022;
+          // The pressing supplies distances to both sides of the cut.
+          float radius=uModel==6. ? .064 : uModel==5. ? .037 : .016;
+          vec2 q=vUV+vec2(0.,1.)+radius;
+          edge=length(max(q,vec2(0.)))+min(0.,max(q.x,q.y))-radius;
         }
         float aa=max(.0005,fwidth(edge)*.63);
-        float seam=(1.-smoothstep(0.,aa+.0025,abs(edge)))*min(1.,.0041/aa);
-        c*=1.-.9*seam;
+        float seam=(1.-smoothstep(.00045,aa+.0024,abs(edge)))*min(1.,.0038/aa);
+        float bevel=(1.-smoothstep(.0003,aa+.0016,abs(edge+.0037)))*min(1.,.0017/aa);
+        c=c*(1.-.88*seam)+(.04+.15*coat)*bevel;
       }
       float damage=p.x<0.?uDamage.x:uDamage.y;
       float outerEdge=uModel==8.?.397:.77;

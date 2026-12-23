@@ -1,4 +1,4 @@
-import { clamp, mix } from '../game/math'
+import { clamp, mix, smooth } from '../game/math'
 import { isHoverBike } from '../game/catalog'
 import { cross, sub, unit, type V } from './mesh'
 
@@ -17,11 +17,12 @@ export const profiles = [
     driverZ: 0.185,
     rearMirror: [-0.082, 1.23, -0.293],
     wingMirror: [1.012, 0.966, -0.663],
-    frontWidth: 0.91,
+    frontWidth: 0.931,
     rearWidth: 0.939,
-    hood: 0.69,
+    hood: 0.75,
+    brow: 0.79,
     deck: 0.925,
-    shutLine: 0.5,
+    shutLine: 0.524,
   },
   {
     frontAxle: -1.44,
@@ -35,11 +36,12 @@ export const profiles = [
     driverZ: 0.033,
     rearMirror: [-0.04, 1.065, -0.483],
     wingMirror: [1.037, 0.888, -0.94],
-    frontWidth: 0.95,
+    frontWidth: 0.963,
     rearWidth: 0.98,
-    hood: 0.57,
+    hood: 0.652,
+    brow: 0.73,
     deck: 0.875,
-    shutLine: 0.425,
+    shutLine: 0.454,
   },
   {
     frontAxle: -1.35,
@@ -55,7 +57,8 @@ export const profiles = [
     wingMirror: [1.012, 0.983, -0.502],
     frontWidth: 0.89,
     rearWidth: 0.917,
-    hood: 0.75,
+    hood: 0.768,
+    brow: 0.782,
     deck: 0.95,
     shutLine: 0.625,
   },
@@ -74,7 +77,8 @@ export const profiles = [
     wingMirror: [1.006, 1.046, -0.696],
     frontWidth: 0.905,
     rearWidth: 0.916,
-    hood: 0.775,
+    hood: 0.797,
+    brow: 0.815,
     deck: 0.962,
     shutLine: 0.545,
   },
@@ -93,7 +97,8 @@ export const profiles = [
     wingMirror: [1.03, 0.932, -0.62],
     frontWidth: 0.956,
     rearWidth: 0.965,
-    hood: 0.743,
+    hood: 0.776,
+    brow: 0.802,
     deck: 0.91,
     shutLine: 0.598,
   },
@@ -110,11 +115,12 @@ export const profiles = [
     driverZ: 0.077,
     rearMirror: [-0.043, 1.096, -0.483],
     wingMirror: [1.051, 0.889, -0.877],
-    frontWidth: 0.956,
+    frontWidth: 0.969,
     rearWidth: 0.996,
-    hood: 0.546,
+    hood: 0.637,
+    brow: 0.729,
     deck: 0.853,
-    shutLine: 0.405,
+    shutLine: 0.43,
   },
   // The roadsters keep the windscreen stations but leave the seats exposed.
   {
@@ -131,7 +137,8 @@ export const profiles = [
     wingMirror: [0.974, 0.93, -0.588],
     frontWidth: 0.855,
     rearWidth: 0.882,
-    hood: 0.68,
+    hood: 0.714,
+    brow: 0.742,
     deck: 0.825,
     shutLine: 0.537,
   },
@@ -147,11 +154,12 @@ export const profiles = [
     driverZ: 0.067,
     rearMirror: [-0.054, 1.095, -0.486],
     wingMirror: [1.063, 0.9, -0.849],
-    frontWidth: 0.968,
+    frontWidth: 0.981,
     rearWidth: 0.997,
-    hood: 0.551,
+    hood: 0.642,
+    brow: 0.727,
     deck: 0.842,
-    shutLine: 0.421,
+    shutLine: 0.467,
   },
   // H1: the two axle stations locate the lift pods and their wake.
   {
@@ -169,6 +177,7 @@ export const profiles = [
     frontWidth: 0.482,
     rearWidth: 0.575,
     hood: 0.89,
+    brow: 0.89,
     deck: 1.03,
     shutLine: 0.24,
   },
@@ -240,16 +249,22 @@ export const roll = (u: number) => {
 }
 export const sideTuck = (v: number) => (1 - v) * (0.005 + 0.051 * (1 - v) * (1 - v))
 
-// The front and rear join the quarter panels at a common cross section.
-// One half is described here, from the centre line out and the sill up.
+// Carry the fender crowns forward over the lamps. Use the same transverse
+// section on the bumper and shell so the bonnet never flattens at the join.
 export function endSection(model: number, end: -1 | 1) {
   const p = profiles[model]
   const width = end === -1 ? p.frontWidth : p.rearWidth
   const height = end === -1 ? p.hood : p.deck
-  const z = end * (p.length - 0.2)
-  const top = (u: number): V => [span(u) * width, height - roll(u), z]
-  const side = (v: number): V => [width - sideTuck(v), mix(sillHeight, height - roll(1), v), z]
-  return { width, height, z, side, top }
+  const shoulder = end === -1 ? p.brow : p.deck
+  const low = model === 1 || model === 5 || model === 7
+  const flare = (x: number) => smooth(low ? 0.38 : 0.21, 0.96, x)
+  // Sweep the lamp housings back towards the wheel openings. Move the
+  // mould joint independently of the actual overhang and collision length.
+  const inset = end === 1 ? 0.2 : model === 0 ? 0.36 : low ? 0.3 : 0.2
+  const z = end * (p.length - inset)
+  const top = (u: number): V => [span(u) * width, mix(height, shoulder, flare(span(u))) - roll(u), z]
+  const side = (v: number): V => [width - sideTuck(v), mix(sillHeight, shoulder - roll(1), v), z]
+  return { width, height, z, side, top, flare }
 }
 
 // Physical fixtures, relative to the nominal eye, shared by the cabin and

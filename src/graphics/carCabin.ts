@@ -1,7 +1,8 @@
 import { isRoadster } from '../game/catalog'
 import { clamp, mix, smooth, TAU } from '../game/math'
 import { cabinMounts, helmetRadii, mirrorMount, wheelMount, wheelProfile } from './carProfile'
-import { alloy, carbon, curve, darkMetal, gap, mirror, paint, rubber, type Shell } from './carShell'
+import { alloy, cabinWell, carbon, curve, darkMetal, gap, mirror, paint, rubber, type Shell } from './carShell'
+import { dashboardCowl, dashboardEdge } from './dashboard'
 import { helmetTrim, openInterior, openSeat, suitedDriver } from './roadsterCabin'
 import { windscreen, wiperBlades } from './windscreen'
 import { mul, type Batch, type Surface, type V } from './mesh'
@@ -59,7 +60,13 @@ export function canopy(s: Shell) {
   const gasket = { border: 0.022, columns: 22 }
   const front = { ...gasket, start: wind + 0.051, end: a - 0.026, edge: 0.905 }
   const rear = { ...gasket, start: b + 0.029, end: trunk - 0.049, edge: hatch ? 0.889 : wedge ? 0.641 : 0.844 }
-  return { base, pane, side, shoulder, front, rear }
+  // Locate the same point along the bowed side opening from a vehicle Z.
+  const station = (z: number) => {
+    let t = z
+    for (let i = 0; i < 4; i++) t = z - bow(t)
+    return Math.max(front.start, t)
+  }
+  return { base, pane, side, shoulder, front, rear, station }
 }
 
 function roof(b: Batch, windows: Batch, s: Shell, shape: ReturnType<typeof canopy>) {
@@ -370,8 +377,16 @@ function closedInterior(b: Batch, s: Shell, shape: ReturnType<typeof canopy>) {
       roof: [wind, , , trunk],
     },
   } = s
-  b.grid(30, 20, (u, v) => shape.base(mix(wind + 0.027, trunk - 0.03, u), (v * 2 - 1) * 0.979, 0.004), gap)
-  const dark: Surface = [0x272733, 3]
+  b.grid(
+    32,
+    24,
+    (u, v) => {
+      const z = mix(wind + 0.027, trunk - 0.03, u)
+      const lift = 0.004 + 0.008 * smooth(0.1, 0.6, z) * smooth(trunk - 0.02, trunk - 0.15, z)
+      return cabinWell(s, shape.base(z, (v * 2 - 1) * 0.979, lift), true)
+    },
+    gap
+  )
   const edge = [0x5c6877, 0x9b2636, 0x435899, 0x259080, 0xa54421, 0x7946bf][m]
   for (const d of [-1, 1]) {
     const { point: seat, crown } = seatProfile(s, shape, d)
@@ -393,20 +408,32 @@ function closedInterior(b: Batch, s: Shell, shape: ReturnType<typeof canopy>) {
       rubber
     )
   }
-  const dash = shape.base(wind + 0.228, 0)[1] + 0.034
+  // Only the cap, demisters and rolled instrument hood are visible from
+  // outside. Sample the driver's mould at a lower density through the tint.
+  const { top } = dashboardEdge({ model: m, glass: shape, tub: null })
+  const { cowl, arc } = dashboardCowl(m, shape, top)
+  const pad: Surface = [m === 2 || m === 4 ? 0x462f2b : 0x292c38, 3]
+  b.grid(40, 6, cowl, pad)
+  b.grid(40, 2, arc, pad)
   b.grid(
-    20,
-    6,
+    40,
+    1,
     (u, v) => {
-      const a = 2 * u - 1
-      return [
-        a * 0.701,
-        dash + 0.024 * Math.sin(Math.PI * v) - 0.014 * a * a,
-        wind + 0.084 + v * (-wind - 0.477) + 0.129 * a * a,
-      ]
+      const [x, y, z] = arc(u, 1)
+      return [x, y - v * 0.164, z - v * 0.018]
     },
-    dark
+    rubber
   )
+  for (const d of [-1, 1]) {
+    b.grid(12, 1, (u, v) => cowl(0.5 + d * (0.027 + u * 0.212), 0.15 + v * 0.064, 0.002), gap)
+    for (let i = 0; i < 8; i++)
+      b.grid(
+        1,
+        2,
+        (u, v) => cowl(0.5 + d * (0.362 + 0.01 * i + 0.006 * u - 0.011 * v), 0.227 + 0.126 * v, 0.002),
+        gap
+      )
+  }
 }
 
 function controls(b: Batch, s: Shell, shape: ReturnType<typeof canopy>) {
@@ -418,17 +445,22 @@ function controls(b: Batch, s: Shell, shape: ReturnType<typeof canopy>) {
   const { point, scale } = wheelProfile(m)
   const cos = Math.cos(mount.tilt),
     sin = Math.sin(mount.tilt)
-  b.grid(
-    24,
-    5,
-    (u, v) => {
-      const [px, py, pz] = point(TAU * u, TAU * v)
-      return [eye[0] + px * scale, y + (py * cos - pz * sin) * scale, z + (py * sin + pz * cos) * scale]
-    },
-    rubber
-  )
+  const rim = (u: number, v: number, bias = 0): V => {
+    const [px, py, pz] = point(TAU * u, TAU * v, bias)
+    return [eye[0] + px * scale, y + (py * cos - pz * sin) * scale, z + (py * sin + pz * cos) * scale]
+  }
   const dark: Surface = [0x272733, 3]
   if (isRoadster(m)) {
+    // The open cockpit exposes the wheel in the showroom. Pick up the
+    // leather, grip panels and centre marker on the same physical rim.
+    const classic = m === 6
+    const marker: Surface = classic ? [0xf0c189, 3] : [0xe0ff08, 6, 0.81]
+    b.grid(36, 8, rim, classic ? [0x8b3924, 3] : dark)
+    for (const t of [0, 0.5]) {
+      const span = classic ? 0.151 : 0.226
+      b.grid(8, 8, (u, v) => rim(t + span * (u - 0.5), v, 0.0018), classic ? [0x4a211b, 3] : carbon)
+    }
+    b.grid(2, 8, (u, v) => rim(0.25 + (u - 0.5) * 0.016, v, 0.002), marker)
     const spoke = m === 6 ? alloy : carbon
     const boss: V = [eye[0], y, z - 0.025]
     for (const a of [0.064, Math.PI - 0.064, Math.PI * 1.5]) {
@@ -438,12 +470,21 @@ function controls(b: Batch, s: Shell, shape: ReturnType<typeof canopy>) {
         y + (py * cos - pz * sin) * scale,
         z + (py * sin + pz * cos) * scale,
       ]
-      b.beam(boss, end, 0.024, 0.017, spoke)
+      b.beam(boss, end, 0.031, 0.023, spoke)
+      const insert = (t: number): V => [
+        mix(boss[0], end[0], t),
+        mix(boss[1], end[1], t),
+        mix(boss[2], end[2], t) + 0.015,
+      ]
+      b.beam(insert(0.39), insert(0.85), 0.009, 0.007, classic ? gap : marker)
     }
-    b.tube(boss, [eye[0], y, z + 0.009], 0.054, darkMetal, 12, 0.048)
-    b.tube([eye[0], y, z + 0.009], [eye[0], y, z + 0.017], 0.027, spoke, 12, 0.022)
+    b.tube(boss, [eye[0], y, z + 0.009], 0.054, classic ? [0x632c22, 3] : darkMetal, 16, 0.048)
+    b.ring([eye[0], y, z + 0.01], 0.041, 0.036, spoke, 16)
+    b.tube([eye[0], y, z + 0.009], [eye[0], y, z + 0.017], 0.036, rubber, 16, 0.032)
+    b.ring([eye[0], y, z + 0.018], 0.025, 0.023, marker, 16)
     b.tube(boss, [eye[0], y - 0.071, z - 0.239], 0.039, rubber, 12, 0.061)
   } else {
+    b.grid(24, 5, rim, rubber)
     b.beam([eye[0] - mount.radius, y, z], [eye[0] + mount.radius, y, z], 0.027, 0.029, dark)
     b.box(eye[0], y, z, 0.112, 0.085, 0.044, rubber)
   }

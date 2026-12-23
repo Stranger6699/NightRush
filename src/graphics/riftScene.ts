@@ -71,7 +71,7 @@ export class RiftScene {
     const cars = this.first.cars.map(
       (car, i) => new CarModel(world, car.model, car.paintJob, i ? undefined : 'player', i ? undefined : car.boost)
     )
-    const cockpit = new Cockpit(world, cars[0], track)
+    const cockpit = new Cockpit(world, cars[0], track, this.first.cockpit)
     const layer = { world, city, circuit, road, effects, cars, cockpit }
     this.layers.set(track, layer)
     return layer

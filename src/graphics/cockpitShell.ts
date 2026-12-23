@@ -1,12 +1,14 @@
 import { isRoadster } from '../game/catalog'
 import { clamp, mix, smooth, TAU } from '../game/math'
 import { canopy, rearMirrorMount, sideWindow } from './carCabin'
-import { cabinMounts, floorHeight, instrumentScale } from './carProfile'
+import { cabinMounts, floorHeight } from './carProfile'
 import { mirror, roadsterTub, shell } from './carShell'
 import { wingMount } from './carTrim'
+import { dashboard, dashboardEdge } from './dashboard'
 import {
   accent,
   black,
+  finish,
   headliner as liningColor,
   headlinerDepth,
   leftMirror,
@@ -14,12 +16,14 @@ import {
   rearMirror,
   windowFrame,
 } from './interior'
-import { sub, type Batch, type Surface, type V } from './mesh'
+import { add, cross, mul, sub, unit, type Batch, type Surface, type V } from './mesh'
 
 type Side = -1 | 1
+type Rail = [start: number, end: number, segments: number]
 const paint: Surface = [0xffffff, windowFrame + 25]
-const rubber: Surface = [black, pillars]
-const headliner = (model: number): Surface => [liningColor[model], pillars]
+const rubber: Surface = [0x181a22, pillars + finish.rubber]
+const shadow: Surface = [black, pillars + finish.cavity]
+const headliner = (model: number): Surface => [liningColor[model], pillars + finish.suede]
 const between = (a: V, b: V, t: number): V => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)]
 
 // All points below are in vehicle space (metres). Translate only at the
@@ -47,14 +51,35 @@ function cabin(batch: Batch, model: number) {
     }
     return point
   }
-  const station = (z: number) => {
-    let t = z
-    for (let i = 0; i < 4; i++) t += z - sill(t)[2]
-    return Math.max(start, t)
+  const { station } = glass
+  // The bowed side glass ends further aft in parameter space than it does
+  // on the door. Carry the sill behind the eye even in an oblique view.
+  const doorEnd = station(eye[2] + 0.19)
+  const classic = model === 2 || model === 4 || model === 6
+  const composite = model === 1 || model === 5 || model === 7
+  const track = model === 3 || model === 5 || model === 7
+  return {
+    batch,
+    model,
+    body,
+    glass,
+    at,
+    grid,
+    eye,
+    start,
+    top,
+    header,
+    end,
+    doorEnd,
+    sill,
+    station,
+    tub,
+    classic,
+    composite,
+    track,
   }
-  return { batch, model, body, glass, at, grid, eye, start, top, header, end, sill, station, tub }
 }
-type Cabin = ReturnType<typeof cabin>
+export type Cabin = ReturnType<typeof cabin>
 
 function roof({ model, grid, glass, top, header, end }: Cabin) {
   // The exact front edge of the exterior glazing curls down into the lining.
@@ -68,13 +93,14 @@ function roof({ model, grid, glass, top, header, end }: Cabin) {
     return -headlinerDepth(model, t, q) + pocket
   }
   grid(32, 2, (u, v) => glass.pane(mix(top, top + 0.011, v), edge(u), -0.004 - 0.007 * v), rubber)
-  grid(32, 2, (u, v) => glass.pane(mix(top + 0.011, header, v), edge(u), mix(-0.011, lining(header, edge(u)), v)), [
-    model === 2 ? 0x81808a : 0x383a49,
-    pillars + 1,
-  ])
+  const binding = (u: number, v: number) =>
+    glass.pane(mix(top + 0.011, header, v), edge(u), mix(-0.011, lining(header, edge(u)), v))
+  grid(32, 1, (u, v) => binding(u, 0.24 * v), [0x646877, pillars + 1])
+  grid(32, 1, (u, v) => binding(u, 0.24 + 0.17 * v), shadow)
+  grid(32, 2, (u, v) => binding(u, 0.41 + 0.59 * v), headliner(model))
   grid(
     32,
-    14,
+    10,
     (u, v) => {
       const t = mix(header, end, v),
         q = edge(u)
@@ -94,30 +120,160 @@ function roof({ model, grid, glass, top, header, end }: Cabin) {
       const bevel = 0.027 * Math.max(0, 1 - 6 * Math.min(v, 1 - v)) ** 2
       return glass.pane(hinge + reach * v, d * mix(0.128 + bevel, 0.87 - bevel, u), lift - 0.039)
     }
-    grid(12, 8, (u, v) => visor(u, v), rubber)
-    grid(12, 8, (u, v) => visor(0.011 + 0.978 * u, 0.024 + 0.949 * v, -0.004), [
+    const fabric: Surface = [
       [0x343745, 0x302932, 0x503a3c, 0x293e39, 0x4a3531, 0x2e2b41][model],
-      pillars,
-    ])
+      pillars + finish.suede,
+    ]
+    grid(10, 6, (u, v) => visor(0.011 + 0.978 * u, 0.027 + 0.946 * v, -0.004), fabric)
     for (const side of [0, 1]) {
-      grid(12, 1, (u, v) => visor(u, side, 0.013 * v), rubber)
-      grid(8, 1, (u, v) => visor(side, u, 0.013 * v), rubber)
+      const k = 1 - 2 * side
+      const inset = (a: number, v: number, b: number) => mix(a, 0.5, b * (1 - v))
+      grid(10, 2, (u, v) => visor(inset(u, v, 0.022), side + k * 0.027 * (1 - v), -0.004 + 0.017 * v * v), rubber)
+      grid(6, 2, (u, v) => visor(side + k * 0.011 * (1 - v), inset(u, v, 0.054), -0.004 + 0.017 * v * v), rubber)
     }
-    for (const x of [0.08, 0.874])
-      grid(3, 4, (u, v) => visor(x + 0.044 * u, 0.147 * v - 0.046, -0.007 * Math.sin(v * Math.PI)), [
-        0x5c606e,
-        pillars + 1,
+    const pocket = (u: number, v: number, h: number) => {
+      const radius = 0.015 * (2 * v - 1) ** 4
+      return visor(0.203 + (0.582 - 2 * radius) * u + radius, 0.165 + 0.638 * v, -0.004 - h)
+    }
+    grid(8, 5, (u, v) => pocket(u, v, 0.0006), shadow)
+    grid(8, 5, (u, v) => pocket(0.012 + 0.976 * u, 0.034 + 0.932 * v, 0.0018), fabric)
+    grid(4, 2, (u, v) => pocket(0.439 + 0.122 * u, 0.068 + 0.072 * v, 0.0027), rubber)
+    for (const x of [0.077, 0.87]) {
+      const clip = (u: number, v: number, h: number) =>
+        visor(x + 0.053 * u, 0.176 * v - 0.069, -0.009 * Math.sin(v * Math.PI) + h)
+      grid(2, 6, (u, v) => clip(u, v, 0), rubber)
+      grid(2, 4, (u, v) => clip(0.13 + 0.74 * u, 0.19 + 0.55 * v, -0.0011), [0x747c89, pillars + 1])
+    }
+  }
+}
+
+type Post = (t: number, v: number, lift?: number) => V
+
+// On the roadsters the exposed corners curve forward into the post. Use
+// this path for both sides of the stamping and the matching inner trim.
+function postEdge({ glass, tub, top, header }: Cabin, t: number, q: number, lift = 0) {
+  if (!tub) return glass.pane(t, q, lift)
+  const r = clamp((Math.abs(q) - glass.front.edge) / (1 - glass.front.edge))
+  const turn = smooth(top - 0.04, header, t) * r ** 3
+  const p = glass.pane(t - 0.021 * turn, q, lift - 0.003 * turn)
+  p[0] -= Math.sign(q) * 0.008 * turn
+  return p
+}
+
+// The grille follows the upholstery. Cant the lower edge towards the
+// occupants so the tweeter sits proud of the raked post, inside its bezel.
+function tweeter({ classic, grid, eye }: Cabin, d: Side, pad: Post, t: number) {
+  const outer: Surface = [classic ? 0xbfafa1 : 0x939dab, pillars + 1]
+  const base = pad(t, 0.528)
+  const up = sub(pad(t + 0.023, 0.528), pad(t - 0.023, 0.528))
+  const side = sub(pad(t, 0.73), pad(t, 0.326))
+  const normal = mul(unit(cross(up, side)), -d)
+  const aim = unit(sub(mirror(-d, eye), base))
+  const face = unit(between(normal, aim, 0.64))
+  const across = mul(unit(cross(face, up)), -d)
+  const rise = mul(cross(across, face), -d)
+  const center = add(base, mul(normal, 0.015))
+  const cone = (x: number, y: number, h: number) =>
+    add(add(center, mul(face, h)), add(mul(across, 0.018 * x), mul(rise, 0.018 * y)))
+  const ring = (u: number, r: number, h: number) => cone(r * Math.cos(TAU * u), r * Math.sin(TAU * u), h)
+  grid(
+    24,
+    1,
+    (u, v) =>
+      between(pad(t + Math.sin(TAU * u) * 0.025, 0.528 + Math.cos(TAU * u) * 0.222, -0.002), ring(u, 1, 0.002), v),
+    rubber
+  )
+  grid(24, 2, (u, v) => ring(u, 1 - 0.128 * v, 0.002 + 0.0021 * Math.sin(v * Math.PI)), outer)
+  grid(24, 1, (u, v) => ring(u, 0.872 - 0.048 * v, 0.002 - v * 0.001), shadow)
+  grid(24, 1, (u, v) => ring(u, 0.824 - 0.823 * v, 0.001), [0x181b24, pillars + 24])
+  for (let i = -4; i <= 4; i++) {
+    const y = i * 0.165
+    const span = Math.sqrt(0.59 - y * y)
+    grid(1, 1, (u, v) => cone(span * (2 * u - 1), y + 0.048 * v, 0.0016), [0x545867, pillars + 1])
+  }
+}
+
+// The inner moulding is a return of the glass seal. A rolled welt sits
+// between two recessed channels. Run the same section right into the
+// header and close every strip against the window sill at the other end.
+function pillar(c: Cabin, d: Side, sections: Rail[], foot: V) {
+  const { grid, at, batch, start, top, header, end, glass, model, tub, classic, composite, track } = c
+  const { edge } = glass.front
+  const depth = tub ? 0.022 : 0.027
+  const metal: Surface = [classic ? 0xb6aa9f : 0x697180, pillars + 1]
+  const lining: Surface = [
+    [0x373c4f, 0x302c36, 0x553538, 0x2c4141, 0x523832, 0x312942, 0x703625, 0x292c37][model],
+    pillars + (composite ? 2 : classic ? 15 : finish.suede),
+  ]
+  const post: Post = (t, v, lift = 0) => {
+    const seat = tub
+      ? 0.005 + 0.017 * smooth(top, header, t)
+      : 0.004 + 0.007 * clamp((t - top) / 0.011) + 0.016 * clamp((t - top - 0.011) / 0.015)
+    const round = Math.sin(v * Math.PI)
+    const fade = (tub ? 0.82 : 1) * (1 - smooth(top, header, t))
+    const p = postEdge(c, t, d * mix(edge, 1, v))
+    p[0] -= d * fade * (0.005 * round + 0.62 * lift)
+    p[1] -= mix(seat, depth, v) + fade * (0.004 * round + 0.78 * lift)
+    p[2] += fade * (0.004 * round + 0.47 * lift)
+    return p
+  }
+  const bolster: Post = (t, v, lift = 0) => {
+    const s = (v - 0.244) / 0.57
+    const roll = composite ? 0.004 * (1 - Math.abs(2 * s - 1)) : 0.008 * Math.sin(s * Math.PI)
+    return post(t, v, 0.004 + roll + lift)
+  }
+  const strip = (a: number, b: number, n: number, material: Surface, point: Post) => {
+    for (const [t0, t1, k] of sections) grid(k, n, (u, v) => point(mix(t0, t1, u), mix(a, b, v)), material)
+    if (!tub)
+      grid(
+        10,
+        n,
+        (u, v) => glass.pane(mix(header, end, u), d * mix(edge, 1, mix(a, b, v)), -depth),
+        headliner(model)
+      )
+    for (let j = 0; j < n; j++)
+      batch.tri(foot, at(point(start, mix(a, b, j / n))), at(point(start, mix(a, b, (j + 1) / n))), rubber)
+  }
+  const bead = (a: number, b: number, h0: number, h1: number, s: Surface, roll = 0) =>
+    strip(a, b, roll ? 2 : 1, s, (t, q) => {
+      const f = (q - a) / (b - a)
+      return post(t, q, mix(h0, h1, f) + roll * Math.sin(f * Math.PI))
+    })
+  // The glazing shader already supplies the antialiased ceramic dots.
+  bead(0, 0.112, 0, 0.0015, rubber, 0.0025)
+  bead(0.112, 0.155, 0.0015, 0.0003, shadow)
+  bead(0.155, 0.209, 0.0003, 0.004, metal, 0.001)
+  bead(0.209, 0.244, 0.004, 0.004, shadow)
+  strip(0.244, 0.814, 6, lining, bolster)
+  bead(0.814, 0.864, 0.004, 0.0005, shadow)
+  bead(0.864, 1, 0.0005, 0, tub || classic ? metal : rubber, 0.0038)
+  if (track) {
+    // Fasteners on the removable competition trims sit inside the cups.
+    for (const y of [0.32, 0.72]) {
+      const t = mix(start, top, y)
+      const socket = (u: number, k: number, h: number) =>
+        bolster(t + 0.009 * k * Math.sin(TAU * u), 0.54 + 0.119 * k * Math.cos(TAU * u), h)
+      grid(16, 1, (u, v) => socket(u, 1 - 0.17 * v, 0.002 * v), rubber)
+      grid(16, 2, (u, v) => socket(u, 0.83 - 0.82 * v, 0.002 + 0.0006 * Math.sin(v * Math.PI)), metal)
+      grid(6, 1, (u, v) => socket(u, 0.38 - 0.37 * v, 0.003), shadow)
+    }
+  } else {
+    // Keep the grille below the far mirror sight line on the upright screens.
+    tweeter(c, d, bolster, mix(start, top, model === 1 ? 0.48 : classic ? 0.264 : 0.326))
+    for (let t = start + 0.025; t < top - 0.018; t += 0.009)
+      grid(1, 1, (u, v) => bolster(t + u * 0.005, 0.754 + v * 0.017, 0.0009), [
+        classic ? 0xddb18d : 0x8990a4,
+        pillars + 15,
       ])
   }
+  return post
 }
 
 // The scuttle and roof are connected by the same compound curve as the
 // outside A-pillar. Roll its inner face towards the side window and close
 // the triangular sail where the rising belt line meets the post.
 function cabinSide(c: Cabin, d: Side) {
-  const { model, grid, glass, start, header, end, sill, body } = c
-  const wedge = model === 1 || model === 5,
-    classic = model === 2 || model === 4
+  const { grid, glass, start, header, end, sill, body, composite } = c
   const { start: corner, opening, split, frame, low, high } = sideWindow(body, glass, d)
   const { edge: gasket, border } = glass.front
   // Return the outer gasket into the inner A-pillar trim. Use the same
@@ -128,9 +284,9 @@ function cabinSide(c: Cabin, d: Side) {
     [c.top, header, 2],
   ]) {
     grid(n, 1, (u, v) => glass.pane(mix(a, b, u), d * (gasket + border * v)), rubber)
-    grid(n, 1, (u, v) => glass.pane(mix(a, b, u), d * gasket, -0.005 * v), rubber)
+    grid(n, 1, (u, v) => glass.pane(mix(a, b, u), d * gasket, -0.004 * v), rubber)
   }
-  const sections = [
+  const sections: Rail[] = [
     [start, corner, 6],
     [corner, opening, 1],
     [opening, c.top, 19],
@@ -138,52 +294,20 @@ function cabinSide(c: Cabin, d: Side) {
     [c.top + 0.011, header, 2],
   ]
   const foot = c.at(mirror(d, sill(start)))
-  const edge = (t: number, u: number): V => {
-    const seat = 0.007 * clamp((t - c.top) / 0.011) + 0.016 * clamp((t - c.top - 0.011) / 0.015)
-    const roll = (wedge ? 1 - Math.abs(2 * u - 1) : Math.sin(u * Math.PI)) * (1 - seat / 0.023)
-    const p = glass.pane(t, d * mix(gasket, 1, u))
-    const thickness = mix(0.004 + seat, 0.027, u) + 0.011 * roll
-    p[0] -= d * roll * 0.014
-    p[1] -= thickness
-    p[2] += roll * 0.011
-    return p
-  }
-  const band = (a: number, b: number, color: number, kind = 0, n = 1) => {
-    for (const [t0, t1, k] of sections)
-      grid(k, n, (u, v) => edge(mix(t0, t1, u), mix(a, b, v)), [color, pillars + kind])
-    // Continue each band into the roof with matching seams on both sides.
-    grid(
-      14,
-      n,
-      (u, v) => glass.pane(mix(header, end, u), d * mix(gasket, 1, mix(a, b, v)), -0.027),
-      headliner(model)
-    )
-    for (let i = 0; i < n; i++) {
-      const lo = mix(a, b, i / n),
-        hi = mix(a, b, (i + 1) / n)
-      c.batch.tri(c.at(edge(start, lo)), c.at(edge(start, hi)), foot, rubber)
-    }
-  }
-  band(0, 0.106, black)
-  band(0.106, 0.172, classic ? 0xacadb3 : 0x515567, 1)
-  band(0.172, 0.86, [0x313444, 0x352c36, 0x473033, 0x2b3c3e, 0x4f3931, 0x2e2841][model], wedge ? 2 : 0, 6)
-  band(0.86, 1, classic ? 0x979291 : 0x464958, classic ? 1 : 0, 2)
-  // Fired ceramic dots on the inside of the glass, beside the rubber seal.
-  for (let t = start + 0.038; t < c.top - 0.012; t += 0.009)
-    grid(1, 1, (u, v) => glass.pane(t + u * 0.004, d * (gasket - 0.009 + v * 0.005), -0.003), rubber)
+  const edge = pillar(c, d, sections, foot)
   const line = (t: number, v: number) => frame(t, v, -0.005)
   const lining = (t: number, v: number) => {
     const inner = t < header ? edge(t, 1) : glass.pane(t, d, -0.027)
     return between(inner, line(t, 1), v)
   }
-  const rails = [...sections, [header, end, 14]]
+  const rails: Rail[] = [...sections, [header, end, 10], [end, Math.min(c.doorEnd, split), 4]]
   for (const [t0, t1, n] of rails) {
-    grid(n, 2, (u, v) => lining(mix(t0, t1, u), v), [0x222330, pillars])
+    grid(n, 1, (u, v) => lining(mix(t0, t1, u), v), [0x222330, pillars + finish.suede])
     grid(n, 1, (u, v) => line(mix(t0, t1, u), mix(high, 1, v)), rubber)
     grid(n, 1, (u, v) => line(mix(t0, t1, u), low * v), rubber)
     grid(
       n,
-      2,
+      1,
       (u, v) => {
         const t = mix(t0, t1, u)
         return between(line(t, 0), mirror(d, sill(t)), v)
@@ -196,8 +320,8 @@ function cabinSide(c: Cabin, d: Side) {
   // B-pillar, including the five-millimetre return into the felt seals.
   const bay = (v: number) => mix(low, high, v)
   grid(6, 5, (u, v) => line(mix(start, corner, u), bay(v)), [
-    wedge ? 0x292330 : 0x191d29,
-    pillars + (wedge ? 2 : 0),
+    composite ? 0x292330 : 0x191d29,
+    pillars + (composite ? 2 : 0),
   ])
   grid(1, 5, (u, v) => line(mix(corner, opening, u), bay(v)), rubber)
   grid(1, 5, (u, v) => frame(opening, bay(v), -0.005 * u), rubber)
@@ -225,47 +349,52 @@ function cabinSide(c: Cabin, d: Side) {
 // The roadsters have a self-supporting windscreen frame. Fold the exposed
 // metal back against its seal, leaving both sides and the entire roof open.
 function openFrame(c: Cabin, tub: ReturnType<typeof roadsterTub>) {
-  const { body, glass, top, start, header, end, batch, at, grid, sill, model } = c
+  const { body, glass, top, start, header, doorEnd: end, batch, at, grid, sill, model } = c
   const { edge, columns, border } = glass.front
   const metal: Surface = model === 6 ? [0xc0b4a4, pillars + 1] : [0x30313a, pillars + 2]
   const trim: Surface = model === 6 ? [0x502e27, pillars + 15] : [0x1c1e27, pillars + 2]
   const q = (u: number) => edge * (2 * u - 1)
-  const brow = (u: number, v: number) => glass.pane(mix(top, header, v), q(u), -0.005 - 0.017 * v)
+  const brow = (u: number, v: number) => glass.pane(mix(top, header, v), q(u), -0.005 - 0.017 * smooth(0, 1, v))
   grid(columns, 1, (u, v) => glass.pane(top, q(u), -0.005 * v), rubber)
-  grid(columns, 1, (u, v) => brow(u, v * 0.21), rubber)
-  grid(columns, 3, (u, v) => brow(u, 0.21 + 0.79 * v), trim)
-  grid(columns, 2, (u, v) => glass.pane(header, q(u), -0.022 + 0.026 * v), metal)
+  grid(columns, 1, (u, v) => brow(u, v * 0.25), rubber)
+  grid(columns, 3, (u, v) => brow(u, 0.25 + 0.75 * v), trim)
+  // Roll the cap round the top of the glass. Even the small-radius return
+  // meets the turned sides of the post at the very same corner samples.
+  const cap = (x: number, v: number, h = 0) => {
+    const p = postEdge(c, header, x, -0.022 + 0.026 * v)
+    p[2] += (0.005 * Math.sin(Math.PI * v) + h) * smooth(1, edge, Math.abs(x))
+    return p
+  }
+  const headerTrim = (n: number, x: (u: number) => number) => {
+    grid(n, 1, (u, v) => cap(x(u), v * 0.132), rubber)
+    grid(n, 1, (u, v) => cap(x(u), 0.132 + v * 0.077), [0x7e8186, pillars + 1])
+    grid(n, 3, (u, v) => cap(x(u), 0.209 + v * 0.624), trim)
+    grid(n, 1, (u, v) => cap(x(u), 0.833 + v * 0.167), metal)
+  }
+  headerTrim(columns, q)
   grid(columns, 2, (u, v) => glass.pane(mix(header, top, v), q(u), 0.004 * (1 - v)), metal)
   for (const d of [-1, 1] as const) {
     const foot = at(mirror(d, sill(start)))
-    const post = (t: number, v: number): V => {
-      const p = glass.pane(t, d * mix(edge, 1, v))
-      const round = Math.sin(v * Math.PI) * smooth(header, top, t)
-      const depth = 0.005 + 0.017 * mix(clamp((t - top) / (header - top)), 1, v)
-      return [p[0] - d * 0.006 * round, p[1] - depth - 0.008 * round, p[2] + 0.007 * round]
-    }
-    const sections = [
+    const sections: Rail[] = [
       [start, top, 16],
-      [top, header, 2],
+      [top, header, 4],
     ]
-    const band = (lo: number, hi: number, steps: number, finish: Surface) => {
-      for (const [a, b, n] of sections) grid(n, steps, (u, v) => post(mix(a, b, u), mix(lo, hi, v)), finish)
-      for (let j = 0; j < steps; j++) {
-        const a = mix(lo, hi, j / steps),
-          b = mix(lo, hi, (j + 1) / steps)
-        batch.tri(foot, at(post(start, a)), at(post(start, b)), rubber)
-      }
-    }
-    band(0, 0.12, 1, rubber)
-    band(0.12, 0.19, 1, metal)
-    band(0.19, 0.86, 6, trim)
-    band(0.86, 1, 2, metal)
-    for (const [a, b, n] of sections) grid(n, 2, (u, v) => glass.pane(mix(a, b, u), d, -0.022 + 0.026 * v), metal)
+    const post = pillar(c, d, sections, foot)
+    for (const [a, b, n] of sections) grid(n, 2, (u, v) => postEdge(c, mix(a, b, u), d, -0.022 + 0.026 * v), metal)
     grid(16, 1, (u, v) => glass.pane(mix(start, top, u), d * edge, -0.005 * v), rubber)
-    grid(16, 1, (u, v) => glass.pane(mix(start, top, u), d * (edge + border * v)), rubber)
-    grid(16, 4, (u, v) => glass.pane(mix(start, top, u), d * mix(edge + border, 1, v), 0.004), metal)
-    grid(2, 5, (u, v) => glass.pane(mix(top, header, u), d * mix(edge, 1, v), 0.004 * u), metal)
-    grid(5, 2, (u, v) => glass.pane(header, d * mix(edge, 1, u), -0.022 + 0.026 * v), metal)
+    grid(16, 1, (u, v) => postEdge(c, mix(start, top, u), d * (edge + border * v), 0.004 * v), rubber)
+    grid(16, 4, (u, v) => postEdge(c, mix(start, top, u), d * mix(edge + border, 1, v), 0.004), metal)
+    grid(4, 1, (u, v) => postEdge(c, mix(top, header, u), d * (edge + border * v), 0.004 * mix(v, 1, u)), metal)
+    grid(4, 4, (u, v) => postEdge(c, mix(top, header, u), d * mix(edge + border, 1, v), 0.004), metal)
+    headerTrim(10, u => d * mix(edge, 1, u))
+    // Recessed catches for the removable top.
+    const latch = (u: number, v: number, h: number) =>
+      cap(d * (0.602 + 0.081 * u + 0.004 * (2 * v - 1) ** 4 * (1 - 2 * u)), 0.262 + 0.502 * v, h)
+    grid(6, 4, (u, v) => latch(u, v, 0.001), shadow)
+    grid(6, 3, (u, v) => latch(0.061 + 0.761 * u, 0.195 + 0.601 * v, 0.001 + 0.003 * Math.sin(Math.PI * u)), [
+      0x999a9c,
+      pillars + 1,
+    ])
     // At the foot the outer pillar lands on the painted door shoulder.
     // The inner edge is the same physical rim as the exterior tub cut.
     const lip = (u: number, v: number) => {
@@ -295,7 +424,21 @@ function openFrame(c: Cabin, tub: ReturnType<typeof roadsterTub>) {
       },
       rubber
     )
-    grid(6, 1, (u, v) => between(post(start + 0.073 * u, 1), lip(0.065 * u, 0.29 - 0.22 * u), v), metal)
+    // Close the SP's heel over the step beside the mirror plate. The
+    // XR's higher shoulder already conceals the entire post foot.
+    if (model === 6) {
+      const shoe = (u: number, v: number) => {
+        const t = 0.054
+        const pad = lip((t + 0.039 - 0.042 * u * u) / (end - start), 0.149 * u)
+        pad[1] -= 0.003
+        const p = between(pad, post(start + t, u, 0.002 + 0.013 * Math.sin(u * Math.PI)), v)
+        p[1] += 0.005 * Math.sin(v * Math.PI)
+        return p
+      }
+      grid(10, 3, (u, v) => shoe(u, v * 0.82), rubber)
+      grid(10, 1, (u, v) => shoe(u, 0.82 + 0.18 * v), metal)
+      for (const side of [0, 1]) grid(4, 1, (u, v) => between(shoe(side, u), post(start, side), 0.999 * v), rubber)
+    }
     door(c, d, [[start, end, 32]])
   }
 }
@@ -303,7 +446,7 @@ function openFrame(c: Cabin, tub: ReturnType<typeof roadsterTub>) {
 // Texture coordinates stay centred on the physical mirror regardless of
 // how much of it is visible. Both sides present left-to-right X.
 function mirrors(c: Cabin) {
-  const { batch, body, at, grid, model, glass } = c
+  const { batch, body, at, grid, model, glass, classic } = c
   const lens = (surface: number, section: (u: number, r: number) => V, outline: (u: number) => number[]) => {
     batch.grid(
       40,
@@ -316,13 +459,23 @@ function mirrors(c: Cabin) {
       }
     )
   }
-  const silver = model === 2 || model === 4 || model === 6 ? 0x9698ab : 0x535668
+  const silver = classic ? 0xb6b0a8 : 0x828999
   for (const d of [-1, 1] as const) {
     const g = leftMirror
     const wing = wingMount(body, d)
     const housing: Surface = model === 6 ? [0xb6b4b8, g + 1] : [0x242733, g + 2]
-    grid(14, 6, wing.arm, model === 6 ? housing : [0x252733, g + 2])
-    grid(18, 3, wing.pad, [black, g])
+    grid(14, 6, wing.arm, housing)
+    grid(20, 1, (u, v) => wing.pad(u, 0.226 * v), [black, g + finish.rubber])
+    grid(20, 1, (u, v) => wing.pad(u, 0.226 + 0.063 * v), [silver, g + 1])
+    grid(20, 2, (u, v) => wing.pad(u, 0.289 + 0.749 * v), housing)
+    // The folding joint follows the swept arm instead of a vertical tube.
+    const cuff = (u: number, v: number, relief: number) => {
+      const t = 0.172 + 0.104 * v
+      return between(wing.arm(u, t), wing.arm(u + 0.5, t), -relief)
+    }
+    grid(14, 1, (u, v) => cuff(u, 0, 0.094 * v), rubber)
+    grid(14, 2, (u, v) => cuff(u, 0.74 * v, 0.094 + 0.024 * Math.sin(v * Math.PI)), rubber)
+    grid(14, 1, (u, v) => cuff(u, 0.74 + 0.26 * v, 0.094 * (1 - v)), [silver, g + 1])
     for (const half of [0, 0.5])
       grid(
         20,
@@ -330,184 +483,336 @@ function mirrors(c: Cabin) {
         (u, v) => wing.bowl(half + u * 0.5, v),
         half === 0 && model !== 1 && model !== 5 && model !== 6 ? paint : housing
       )
-    grid(40, 1, (u, v) => wing.rim(u, v * 0.36), [silver, g + 1])
-    grid(40, 2, (u, v) => wing.rim(u, 0.36 + v * 0.64), [black, g])
+    const bead = (u: number) => wing.section(u, 0.959, 0.018)
+    grid(40, 1, (u, v) => between(wing.bowl(u, 1), bead(u), v), [silver, g + 1])
+    grid(40, 1, (u, v) => between(bead(u), wing.rim(u, 0.708), v), [0x22232d, g + finish.rubber])
+    grid(40, 1, (u, v) => wing.rim(u, 0.708 + v * 0.292), [black, g + finish.cavity])
     lens(g + (d < 0 ? 18 : 23), (u, r) => wing.glass(d < 0 ? 0.5 - u : u, r), wing.outline)
   }
   // A bonded shoe follows the actual curvature of the windshield.
   const { t, q, anchor, stem, mount } = rearMirrorMount(glass, model)
   const g = rearMirror
-  batch.tube(at(stem), at(anchor), 0.008, [black, g], 12, 0.009)
-  grid(
-    20,
-    4,
-    (u, v) => {
-      const r = 1 - 0.999 * v
-      return glass.pane(
-        t + 0.018 * r * Math.cos(u * TAU),
-        q + 0.033 * r * Math.sin(u * TAU),
-        -0.014 + 0.013 * r ** 4
-      )
-    },
-    [0x222434, g]
-  )
+  const alloy: Surface = [silver, g + 1]
+  const casework: Surface = [0x212330, g + (model === 5 || model === 7 ? 2 : 0)]
+  batch.tube(at(stem), at(anchor), 0.007, casework, 12, 0.009, false)
+  batch.tube(at(between(stem, anchor, 0.52)), at(anchor), 0.0086, [black, g + finish.rubber], 12, 0.013)
+  batch.tube(at(between(stem, anchor, 0.46)), at(between(stem, anchor, 0.52)), 0.0086, alloy, 12, 0.0086, false)
+  const shoe = (u: number, r: number, inset: number) =>
+    glass.pane(t + 0.018 * r * Math.cos(u * TAU), q + 0.033 * r * Math.sin(u * TAU), -inset)
+  grid(20, 1, (u, v) => shoe(u, 1 - 0.126 * v, 0.001 + 0.002 * v), [black, g + finish.rubber])
+  grid(20, 1, (u, v) => shoe(u, 0.874 - 0.064 * v, 0.003 + 0.002 * v), alloy)
+  grid(20, 3, (u, v) => shoe(u, 0.81 - 0.809 * v, 0.014 - 0.009 * (1 - v) ** 4), casework)
   const exponent = [0.27, 0.27, 0.44, 0.18, 0.35, 0.21, 0.68, 0.14][model]
-  const round = (n: number) => Math.sign(n) * Math.abs(n) ** exponent
+  const round = (n: number) => (Math.abs(n) < 1e-8 ? 0 : Math.sign(n) * Math.abs(n) ** exponent)
   const outline = (u: number) => [round(Math.cos(u * TAU)), round(Math.sin(u * TAU))]
-  const section = (u: number, r: number, depth?: number): V => {
+  // Keep the exact optical surface. Offset the moulding in millimetres,
+  // not by scaling the mirror, so the two ends aren't four times as thick.
+  const section = (u: number, lip: number, dz: number, r = 1): V => {
     const [dx, dy] = outline(u)
-    const x = 0.108 * r * dx,
-      y = 0.028 * r * dy
-    return mount.point(x, y, depth ?? mount.surface(x, y))
+    const x = (0.108 * 0.881 + lip) * r * dx
+    const y = (0.028 * 0.881 + 0.81 * lip) * r * dy
+    return mount.point(x, y, mount.surface(x, y) + dz)
   }
-  grid(40, 4, (u, v) => section(u, 1 - 0.055 * Math.cos(v * Math.PI * 0.5), 0.024 * v - 0.013), [0x1d1e2a, g])
-  grid(40, 1, (u, v) => section(u, 0.945 - 0.944 * v, -0.013), [black, g])
-  grid(40, 1, (u, v) => section(u, 1 - 0.047 * v, 0.011 + 0.001 * v), [silver, g + 1])
-  grid(40, 2, (u, v) => between(section(u, 0.953, 0.012), section(u, 0.881), v), [black, g])
-  lens(g + 19, (u, r) => section(u, 0.881 * r), outline)
-  const tab = at(mount.point(0, -0.03, 0.007))
-  batch.box(...tab, 0.026, 0.008, 0.017, [black, g])
-  batch.box(tab[0], tab[1], tab[2] + 0.009, 0.009, 0.0016, 0.001, [accent[model], g + 3])
+  grid(40, 1, (u, v) => section(u, 0.003, -0.029, 1 - 0.999 * v), [black, g])
+  grid(40, 4, (u, v) => section(u, 0.003 + 0.004 * Math.sin(v * Math.PI * 0.56), -0.029 + 0.028 * v), casework)
+  grid(
+    40,
+    1,
+    (u, v) => section(u, mix(0.003 + 0.004 * Math.sin(Math.PI * 0.56), 0.0054, v), -0.001 + 0.0025 * v),
+    alloy
+  )
+  grid(40, 1, (u, v) => section(u, 0.0054 - 0.0036 * v, 0.0015 - 0.0004 * v), [0x242630, g + finish.rubber])
+  grid(40, 1, (u, v) => section(u, 0.0018 * (1 - v), 0.0011 * (1 - v)), [0x3a4156, g + finish.glass])
+  lens(g + 19, (u, r) => section(u, 0, 0, r), outline)
+  // A chamfered dimming switch with a recessed indicator pivots with the glass.
+  const button = (u: number, v: number, z: number) =>
+    mount.point((0.016 - 0.003 * v ** 3) * (2 * u - 1), -0.029 - 0.007 * v, z)
+  grid(10, 4, (u, v) => button(u, v, 0.011 + 0.002 * Math.sin(v * Math.PI)), casework)
+  grid(10, 1, (u, v) => button(u, 1, 0.011 - 0.009 * v), [black, g])
+  for (const side of [0, 1])
+    grid(4, 1, (u, v) => button(side, u, mix(0.011 + 0.002 * Math.sin(u * Math.PI), 0.002, v)), alloy)
+  grid(6, 1, (u, v) => button(0.292 + u * 0.416, 0.31 + 0.454 * v, 0.0133), [black, g + finish.cavity])
+  grid(5, 1, (u, v) => button(0.377 + u * 0.246, 0.418 + 0.232 * v, 0.0137), [accent[model], g + 3, 0.87])
 }
 
-function door(c: Cabin, d: Side, rails: number[][]) {
-  const { model, start, end, sill, eye, grid } = c
-  const wedge = model === 1 || model === 5 || model === 7,
-    classic = model === 2 || model === 4 || model === 6
+function doorPanel(c: Cabin, d: Side, rails: Rail[]) {
+  const { model, sill, eye, grid, classic, composite } = c
+  const end = rails[rails.length - 1][1]
   const g = windowFrame
   const trim = accent[model]
-  // The interior door skin runs from the actual window base into the sill.
-  // The rolled bolster projects inboard, as do the handle and switch bank.
+  const { top, strip } = dashboardEdge(c)
+  const satin: Surface = [classic ? 0xb3a79a : 0x8e99ad, g + 1]
+  const leather: Surface = [
+    [0x303542, 0x312a33, 0x483437, 0x243437, 0x463029, 0x262638, 0x683126, 0x252833][model],
+    g + (classic ? 15 : finish.suede),
+  ]
+  const inlay: Surface = [
+    [0x323646, 0x312935, 0x613934, 0x284243, 0x70412e, 0x343149, 0x97452f, 0x282c37][model],
+    g + (classic ? 15 : model === 3 ? 24 : 2),
+  ]
+  const liner: Surface = [classic ? 0x34252a : 0x202431, g + finish.rubber]
+  // Resolve the sweep in vehicle space. The cap meets the padded dash,
+  // then turns parallel to the actual sill of each door. Keep the recess
+  // under the light pipe deep enough to catch the shadow of the inlay.
+  const crown = (t: number) => {
+    const [, y, z] = sill(t)
+    const join = 1 - smooth(0.006, composite ? 0.21 : 0.15, Math.abs(z - top[2]))
+    return mix(y + 0.015, top[1] + (composite ? 0.016 : 0.01), join)
+  }
+  const line = (t: number) => {
+    const [, y, z] = sill(t)
+    const blend = clamp((z - strip[2]) / (composite ? 0.327 : 0.222))
+    const waist = y - 0.044 - 0.01 * smooth(strip[2] + 0.18, eye[2], z)
+    return crown(t) - mix(waist, strip[1], (1 - blend) ** 2)
+  }
   const card = (t: number, drop: number, inset = 0): V => {
+    const [x, , z] = sill(t)
+    return [d * (x - 0.081 - inset), crown(t) - drop, z]
+  }
+  const span = (n: number, fn: (t: number, v: number) => V, material: Surface) => {
+    for (const [a, b, k] of rails) grid(k, n, (u, v) => fn(mix(a, b, u), v), material)
+  }
+  const roll = (t: number, v: number): V => {
     const [x, y, z] = sill(t)
-    const crease = wedge ? 0.013 * smooth(0.25, 0.06, drop) : 0.007 * Math.sin(drop * 11)
-    const lip = classic
-      ? mix(0.004, 0.013, smooth(start, start + 0.1, t))
-      : mix(-0.012, 0.013, smooth(start, start + 0.21, t))
-    return [d * (x - 0.073 - crease - inset), y + lip - drop, z]
+    const arc = v * Math.PI * 0.5
+    const height = mix(y, crown(t), smooth(0, 0.59, v)) - 0.02 * (1 - Math.cos(arc))
+    return [d * (x - 0.081 * Math.sin(arc)), height, z]
   }
-  const rail = (top: number, bottom: number, depth: number, roll: number, material: Surface) => {
+  // The wipe seal and the radius on the stitched arm of the door follow
+  // the glass's own samples. No flat shelf ends at the base of the pillar.
+  span(
+    2,
+    (t, v) => {
+      const p = roll(t, 0.116 * v)
+      p[1] += 0.005 * Math.sin(v * Math.PI)
+      return p
+    },
+    rubber
+  )
+  span(7, (t, v) => roll(t, 0.116 + 0.884 * v), leather)
+  span(1, (t, v) => card(t, 0.02 + 0.005 * v, -0.003 * v), shadow)
+  span(
+    3,
+    (t, v) => card(t, mix(0.025, line(t) - 0.01, v), -0.003 + 0.005 * v + 0.002 * Math.sin(v * Math.PI)),
+    inlay
+  )
+  const reveal = (a: number, b: number, x: number, y: number, mat: Surface) =>
+    span(1, (t, v) => card(t, line(t) + mix(a, b, v), mix(x, y, v)), mat)
+  reveal(-0.01, -0.006, 0.002, 0.004, satin)
+  reveal(-0.006, -0.0015, 0.004, 0.001, [0x66717e, g + 1])
+  reveal(-0.0015, 0.0015, 0.001, 0.001, [trim, g + 3, classic ? 0.62 : 0.78])
+  reveal(0.0015, 0.008, 0.001, -0.004, shadow)
+  span(
+    1,
+    (t, v) => {
+      const p = card(t, line(t) + 0.008, -0.004)
+      p[1] = mix(p[1], floorHeight - 0.019, v)
+      return p
+    },
+    liner
+  )
+  for (let t = c.station(top[2]) + 0.01; t < end - 0.008; t += 0.009)
     grid(
-      36,
-      roll ? 5 : 1,
-      (u, v) => card(mix(start, end, u), mix(top, bottom, v), depth + roll * Math.sin(Math.PI * v)),
-      material
-    )
-  }
-  // Share the window's longitudinal samples down to the inner door skin.
-  for (const [t0, t1, n] of rails) {
-    grid(
-      n,
-      5,
+      1,
+      1,
       (u, v) => {
-        const t = mix(t0, t1, u)
-        const p = between(mirror(d, sill(t)), card(t, 0), v)
-        p[1] += 0.008 * Math.sin(v * Math.PI) * smooth(start, start + 0.21, t)
+        const p = roll(t + 0.0055 * u, 0.721 + 0.021 * v)
+        p[0] -= d * 0.00086
+        p[1] += 0.001
         return p
       },
-      [[0x323642, 0x332f39, 0x543638, 0x2d3d3e, 0x493427, 0x2f2b44, 0x823a29, 0x20232d][model], g + (wedge ? 2 : 0)]
+      [classic ? 0xe3b08b : trim, g + 15, classic ? 0.93 : 0.63]
     )
-    grid(
-      n,
-      3,
-      (u, v) => {
-        const t = mix(t0, t1, u)
-        const p = card(t, 0)
-        p[1] = mix(p[1], floorHeight - 0.019, v)
-        return p
-      },
-      [classic ? 0x35242a : 0x202331, g]
+  const handle = c.station(eye[2] - 0.471)
+  return { card, handle, end, satin, leather, liner, inlay }
+}
+type Panel = ReturnType<typeof doorPanel>
+
+// Form a pocket around the opening paddle or the fabric release.
+function doorRelease(
+  { grid, model, classic, composite, track }: Cabin,
+  { card, handle, satin, inlay, liner }: Panel
+) {
+  const g = windowFrame
+  const pull = (u: number, v: number, inset: number) => {
+    const taper = (classic ? 0.077 : 0.038) * (2 * v - 1) ** 4
+    return card(
+      handle + 0.206 * mix(taper, 1 - taper, u) + (composite ? 0.038 : 0.017) * v,
+      0.086 + 0.066 * v,
+      inset
     )
   }
-  rail(0, 0.064, 0.001, 0.007, [
-    [0x343744, 0x3d2e39, 0x513438, 0x364447, 0x593b2b, 0x39364f, 0x9c4c36, 0x2c303b][model],
-    g + (wedge ? 2 : 0),
-  ])
-  rail(0.042, 0.049, 0.012, 0, [classic ? 0xa8a9ab : 0x73798c, g + 1])
-  rail(0.051, 0.0535, 0.011, 0, [trim, g + 3, 0.81])
-  const handle = c.station(eye[2] - 0.537)
-  const pull = (u: number, v: number, inset: number) =>
-    card(handle + 0.188 * u + (wedge ? 0.038 : 0.017) * v, 0.068 + 0.063 * v, inset)
-  grid(8, 2, (u, v) => pull(u, v, 0.012), [0x080911, g])
-  if (model === 3 || model === 5 || model === 7) {
-    // Woven door release held at both ends by brushed clamping plates.
+  grid(10, 6, (u, v) => pull(u, v, -0.001), shadow)
+  for (const side of [0, 1]) {
+    const sign = 1 - 2 * side
+    const edge = (v: number) => -0.005 + 0.015 * Math.sin(v * Math.PI) + 0.005 * v
+    grid(8, 4, (u, v) => pull(mix(0.022 * v, 1 - 0.022 * v, u), side + sign * 0.077 * v, edge(v)), inlay)
+    grid(6, 4, (u, v) => pull(side + sign * 0.022 * v, mix(0.077 * v, 1 - 0.077 * v, u), edge(v)), inlay)
+  }
+  if (track) {
     const strap = (u: number, v: number, lift = 0) => {
       const arch = Math.sin(u * Math.PI)
-      return pull(0.089 + 0.654 * u, 0.233 + 0.414 * v + 0.114 * arch, 0.016 + 0.039 * arch + lift)
+      return pull(0.089 + 0.654 * u, 0.233 + 0.414 * v + 0.114 * arch, 0.004 + 0.044 * arch + lift)
     }
     grid(16, 3, (u, v) => strap(u, v), [model === 3 ? 0x31ba94 : model === 7 ? 0xd42928 : 0xf18a28, g + 15])
     for (const side of [0, 1]) {
-      grid(16, 1, (u, v) => strap(u, side + (1 - 2 * side) * 0.089 * v, 0.001), [0x131522, g])
-      grid(2, 1, (u, v) => strap(side + (1 - 2 * side) * 0.095 * u, 1.24 * v - 0.12, 0.002), [0x8592a0, g + 1])
+      const sign = 1 - 2 * side
+      grid(16, 1, (u, v) => strap(u, side + sign * 0.089 * v, 0.001), liner)
+      grid(3, 1, (u, v) => strap(side + sign * 0.097 * u, 1.24 * v - 0.12, 0.002), satin)
+      grid(
+        8,
+        1,
+        (u, v) => {
+          const r = 0.001 + 0.999 * v
+          return strap(
+            side + sign * 0.05 + 0.013 * r * Math.sin(u * TAU),
+            0.5 + r * 0.139 * Math.cos(u * TAU),
+            0.003
+          )
+        },
+        shadow
+      )
     }
   } else {
-    grid(8, 5, (u, v) => pull(0.056 + 0.731 * u, 0.126 + 0.461 * v, 0.022 + 0.009 * Math.sin(v * Math.PI)), [
-      classic ? 0xb4b3af : 0x8991a2,
-      g + 1,
-    ])
-    grid(7, 1, (u, v) => pull(0.097 + 0.636 * u, 0.482 + 0.069 * v, 0.033), [0x292c3a, g])
-  }
-  grid(2, 2, (u, v) => pull(0.816 + 0.139 * u, 0.182 + 0.431 * v, 0.018), [0x4f535e, g + 1])
-  grid(1, 1, (u, v) => pull(0.84 + 0.083 * u, 0.245 + 0.077 * v, 0.021), [0xff4635, g + 3, 0.79])
-  if (model === 7) {
-    rail(0.063, 0.53, 0.004, 0, [0x24262d, g + 2])
-    for (let j = 0; j < 6; j++) {
-      const start = handle - 0.174 + j * 0.056
-      const rib = (u: number, v: number, h: number) =>
-        card(start + 0.042 * u + 0.141 * v, 0.158 + 0.156 * v, h + 0.006 * Math.sin(Math.PI * u))
-      grid(4, 5, (u, v) => rib(u, v, 0.006), [0x363841, g + 2])
-      grid(1, 5, (u, v) => rib(0.019 + u * 0.081, v, 0.008), [j === 0 ? trim : 0x565869, g + 1])
+    // Thicken the pivot end and roll the free edge back towards the
+    // recess. Keep the bright chrome confined to the upper bevel.
+    const alloy: Surface = [classic ? 0x8c8176 : 0x666f80, g + 1]
+    const lever = (u: number, v: number, back = 0) => {
+      const lift = Math.sin(u * Math.PI)
+      const turn = (2 * v - 1) ** 4
+      const arch = 0.004 * Math.sin(v * Math.PI)
+      const offset = mix(-0.003, 0.025, smooth(0, 0.41, u)) - 0.008 * u ** 8
+      return pull(
+        0.046 + (0.688 - u * 0.027 * turn) * u,
+        0.182 + (0.448 - 0.112 * u) * v - 0.043 * lift,
+        offset + mix(arch, -0.009, back)
+      )
     }
-    return
+    grid(12, 1, (u, v) => lever(u, 0.2 * v), satin)
+    grid(12, 4, (u, v) => lever(u, 0.2 + 0.8 * v), alloy)
+    grid(12, 1, (u, v) => lever(u, 1, v), liner)
+    grid(12, 2, (u, v) => lever(u, v, 1), liner)
+    grid(5, 1, (u, v) => lever(1, u, v), alloy)
+    grid(12, 1, (u, v) => lever(u, 0, v), satin)
   }
-  if (model === 5) {
-    // The LM carries a stiffened carbon panel in place of the padded
-    // armrest, speakers and window switches.
-    rail(0.064, 0.53, 0.004, 0, [0x252636, g + 2])
-    for (const drop of [0.164, 0.211, 0.258]) rail(drop, drop + 0.037, 0.005, 0.011, [0x32344a, g + 2])
-    for (const height of [0.092, 0.33])
+  grid(4, 4, (u, v) => pull(0.801 + 0.139 * u, 0.175 + 0.641 * v, 0.003 + 0.004 * Math.sin(v * Math.PI)), [
+    0x454956,
+    g + 1,
+  ])
+  grid(1, 1, (u, v) => pull(0.83 + 0.082 * u, 0.292 + 0.062 * v, 0.008), [0xff4635, g + 3, 0.71])
+}
+
+function door(c: Cabin, d: Side, rails: Rail[]) {
+  const panel = doorPanel(c, d, rails)
+  doorRelease(c, panel)
+  if (c.model === 5 || c.model === 7) stiffeners(c, panel)
+  else {
+    armrest(c, d, panel)
+    lowerDoor(c, panel)
+  }
+}
+
+// The LM and XR carry stiffened carbon panels in place of the padded
+// armrest, speakers and window switches.
+function stiffeners(c: Cabin, { card, end, handle }: Panel) {
+  const { grid, model, start } = c
+  const g = windowFrame
+  const rail = (a: number, b: number, depth: number, bulge: number, material: Surface) =>
+    grid(
+      21,
+      bulge ? 4 : 1,
+      (u, v) => card(mix(start, end, u), mix(a, b, v), depth + bulge * Math.sin(v * Math.PI)),
+      material
+    )
+  if (model === 7) {
+    rail(0.166, 0.53, 0.002, 0, [0x24262d, g + 2])
+    for (let j = 0; j < 6; j++) {
+      const t = handle - 0.174 + j * 0.056
+      const rib = (u: number, v: number, h: number) =>
+        card(t + 0.042 * u + 0.141 * v, 0.175 + 0.156 * v, h + 0.006 * Math.sin(Math.PI * u))
+      grid(4, 5, (u, v) => rib(u, v, 0.006), [0x363841, g + 2])
+      grid(1, 5, (u, v) => rib(0.019 + u * 0.081, v, 0.008), [j === 0 ? accent[model] : 0x565869, g + 1])
+    }
+  } else {
+    rail(0.166, 0.53, 0.002, 0, [0x252636, g + 2])
+    for (const drop of [0.175, 0.222, 0.269]) rail(drop, drop + 0.037, 0.004, 0.011, [0x32344a, g + 2])
+    for (const height of [0.107, 0.33])
       for (let i = 0; i < 4; i++) {
         const t = handle - 0.057 + 0.119 * i + (i ? 0.166 : 0)
         c.batch.tube(c.at(card(t, height, 0.003)), c.at(card(t, height, 0.008)), 0.005, [0x9a9bae, g + 1], 6)
       }
-    return
   }
-  if (model === 6) {
-    // Pleated saddle leather with a double row of cream stitching.
-    rail(0.063, 0.433, 0.003, 0.005, [0x733423, g + 15])
-    for (let i = 0; i < 42; i++) {
-      const t = handle - 0.184 + 0.014 * i
-      for (const edge of [0.023, 0.029])
-        grid(1, 1, (u, v) => card(t + 0.009 * u, edge + 0.0014 * v, 0.009), [0xf0c189, g + 15])
+}
+
+function armrest(
+  { model, grid, start, classic }: Cabin,
+  d: Side,
+  { handle, end, card, leather, satin, inlay, liner }: Panel
+) {
+  const g = windowFrame
+  if (model === 6 || model === 2) {
+    // Seat the vertical flutes between the waist and the armrest. The
+    // lower bolster sweeps up over the woofer instead of cutting it in two.
+    const bolster = (t: number, v: number, h: number) => {
+      const drop = 0.312 + 0.048 * smooth(handle + 0.087, end, t)
+      return card(t, mix(0.175, drop, v), h + 0.007 * Math.sin(Math.PI * v))
     }
-  } else if (model === 2)
-    for (let i = 0; i < 13; i++) {
-      const t = handle + 0.216 + i * 0.026
-      grid(3, 2, (u, v) => card(t + u * 0.024, 0.07 + v * 0.105, 0.012 + 0.005 * Math.sin(u * Math.PI)), [
-        0x492b2c,
-        g + 15,
-      ])
-    }
-  for (let i = 0; i < 81; i++) {
-    const t = handle + 0.007 * i
-    grid(1, 1, (u, v) => card(t + 0.004 * u, 0.156 + 0.05 * (t - handle) + 0.0014 * v, 0.022), [trim, g + 15])
+    grid(18, 4, (u, v) => bolster(mix(start, end, u), v, 0.001), leather)
+    grid(18, 1, (u, v) => bolster(mix(start, end, u), 1, 0.001 - 0.006 * v), rubber)
+    grid(
+      52,
+      5,
+      (u, v) => {
+        const bevel = 0.017 * (2 * v - 1) ** 4
+        const t = handle + 0.248 + bevel + u * (0.338 - 2 * bevel)
+        const seam = Math.abs(Math.sin(13 * Math.PI * u))
+        const arch = (1 - (2 * v - 1) ** 8) * (1 - (2 * u - 1) ** 24)
+        return card(t, 0.082 + v * 0.12, -0.005 + arch * (0.01 + 0.006 * seam))
+      },
+      inlay
+    )
+  } else {
+    // Padded elbow insert on the wider doors.
+    grid(
+      16,
+      6,
+      (u, v) => {
+        const t = mix(handle + 0.238, end - 0.046, u) + 0.044 * v
+        const pad = (1 - (2 * v - 1) ** 6) * (1 - (2 * u - 1) ** 10)
+        return card(t, 0.081 + 0.121 * v, -0.006 + 0.019 * pad)
+      },
+      [model === 3 ? 0x283f3b : 0x34313c, g + 24]
+    )
   }
-  // Window keys sit on top of the armrest (a 68 mm deep ledge).
+  // Taper the wrist rest into the panel at both ends, supporting the
+  // switch bank on a level shelf before rolling down into the pocket.
   const ledge = (u: number, v: number, lift = 0) => {
-    const t = handle + 0.046 + 0.608 * u
-    const p = card(t, 0.184 + 0.035 * u, 0.004 + 0.068 * v)
-    p[1] += lift - 0.009 * v ** 3
+    const t = mix(handle + 0.008, end, u)
+    const depth = 0.073 * smooth(0, 0.109, u) * smooth(1, 0.83, u)
+    const p = card(t, 0.181 + 0.031 * u, -0.006 + (0.018 + depth) * v)
+    p[1] += lift - 0.011 * v ** 5
     return p
   }
-  grid(18, 5, (u, v) => ledge(u, v), [classic ? 0x422b31 : 0x333744, g])
-  grid(18, 4, (u, v) => between(ledge(u, 1), card(handle + 0.046 + 0.608 * u, 0.27 + 0.035 * u, 0.009), v), [
-    classic ? 0x38282b : 0x292b35,
-    g,
-  ])
-  const foot = c.at(card(handle + 0.046, 0.27, 0.009))
-  for (let j = 0; j < 5; j++) c.batch.tri(c.at(ledge(0, j / 5)), c.at(ledge(0, (j + 1) / 5)), foot, [black, g])
-  for (let i = 0; i < (d > 0 ? 1 : classic ? 2 : 4); i++) {
-    const a = 0.02 + 0.059 * i
+  const skirt = (u: number, v: number) => {
+    const lower = card(mix(handle + 0.008, end, u), 0.286 + 0.019 * u, -0.006)
+    return between(ledge(u, 1), lower, v * v)
+  }
+  grid(24, 5, (u, v) => ledge(u, v), leather)
+  grid(24, 4, skirt, inlay)
+  for (const u of [0, 1]) grid(5, 1, (a, v) => between(ledge(u, a), skirt(u, 1), v * 0.999), liner)
+  const keys = d > 0 ? 1 : classic ? 2 : 4
+  grid(
+    keys * 3,
+    3,
+    (u, v) => {
+      const bevel = 0.006 * (2 * v - 1) ** 4
+      return ledge(0.108 + bevel + (0.059 * keys + 0.015 - 2 * bevel) * u, 0.119 + v * 0.667, 0.001)
+    },
+    rubber
+  )
+  grid(24, 1, (u, v) => ledge(0.041 + 0.918 * u, 0.81 + v * 0.032, 0.001), satin)
+  for (let i = 0; i < keys; i++) {
+    const a = 0.119 + 0.059 * i
     grid(2, 2, (u, v) => ledge(a + u * 0.052, 0.16 + 0.58 * v, 0.003), [black, g])
     grid(5, 2, (u, v) => ledge(a + 0.004 + u * 0.044, 0.21 + v * 0.47, 0.005 + 0.003 * Math.sin(u * Math.PI)), [
       0x464957,
@@ -515,212 +820,40 @@ function door(c: Cabin, d: Side, rails: number[][]) {
     ])
     grid(1, 1, (u, v) => ledge(a + 0.012 + u * 0.004, 0.29 + v * 0.313, 0.009), [0xb9d2df, g + 3])
   }
-  // The 44 mm tweeter and 152 mm woofer are recessed into the door itself.
+}
+
+function lowerDoor(c: Cabin, { handle, end, card, leather, satin, liner }: Panel) {
+  const { grid, eye, composite } = c
+  const g = windowFrame
+  // Rolled lip and perforated grille of the 152 mm door speaker.
   const speaker = (t: number, y: number, r: number) => {
     const grille = (x: number, h: number, depth: number) => card(t + x * r, y + h * r, depth)
     const ring = (u: number, k: number, depth: number) =>
       grille(k * Math.cos(TAU * u), k * Math.sin(TAU * u), depth)
-    grid(32, 1, (u, v) => ring(u, 1 - 0.093 * v, 0.014), [classic ? 0xa6a098 : 0x606878, g + 1])
-    grid(32, 3, (u, v) => ring(u, 0.926 - 0.925 * v, 0.011), [black, g])
-    const n = r > 0.04 ? 7 : 3
+    grid(28, 2, (u, v) => ring(u, 1.078 - 0.096 * v, -0.006 + 0.02 * Math.sin(v * Math.PI * 0.5)), rubber)
+    grid(28, 2, (u, v) => ring(u, 0.982 - 0.07 * v, 0.014 + 0.002 * Math.sin(v * Math.PI)), satin)
+    grid(28, 1, (u, v) => ring(u, 0.912 - 0.024 * v, 0.014 - 0.002 * v), rubber)
+    grid(28, 2, (u, v) => ring(u, 0.888 - 0.887 * v, 0.012), [0x131722, g + 24])
+    const n = 7
     for (let i = -n; i <= n; i++) {
       const h = (0.77 * i) / n
       const width = Math.sqrt(0.76 - h * h)
       grid(3, 1, (u, v) => grille(width * (2 * u - 1), h + (0.21 * v) / n, 0.013), [0x454b5a, g])
     }
   }
-  speaker(c.station(eye[2] - 0.59), 0.091, 0.022)
   speaker(c.station(eye[2] - 0.464), 0.401, 0.076)
-}
-
-// Close the space between the curved bottom of the real windshield and
-// the instrument faces. The GT's outer vents sit 50 mm lower under its
-// shorter screen. Width always follows the actual doors, even on the VX.
-function dashboard(c: Cabin) {
-  const { eye, model, glass, start, grid } = c
-  const { columns, edge: gasket } = glass.front
-  const scale = instrumentScale(model)
-  const wedge = model === 1 || model === 5 || model === 7,
-    classic = model === 2 || model === 4 || model === 6
-  const trim = accent[model]
-  const g = windowFrame
-  const shoulder = (x: number): V => {
-    const outer = smooth(0.456, 0.582, Math.abs(x))
-    const binnacle = 1 - smooth(0.158, 0.218, Math.abs(x - eye[0]))
-    const depth = 0.805 + 0.032 * binnacle - 0.031 * smooth(0.516, 0.59, Math.abs(x))
-    const drop = classic ? 0.011 + 0.05 * outer : 0
-    const roll = wedge ? 0.021 * Math.abs(x + 0.23) : classic ? -0.018 * binnacle : 0.013 * Math.sin(x * 8)
-    return [x, eye[1] - 0.284 * scale - drop - roll, eye[2] - depth * scale]
+  // An open map pocket. Sweep the lip back into the panel beside the
+  // grille and return the bottom edge well clear of the carpet.
+  const bin = (u: number, v: number, h: number) => {
+    const t = mix(handle + 0.11, end - 0.045, u) + 0.027 * v * (1 - 2 * u)
+    const depth = (composite ? 0.062 : 0.078) * smooth(0, 0.128, u) * smooth(1, 0.892, u)
+    const drop = mix(0.402 + 0.033 * (2 * u - 1) ** 4, 0.554, v)
+    return card(t, drop, -0.007 + depth * (1 - v ** 4) + h)
   }
-  const end = c.station(shoulder(0.75)[2])
-  const half = c.sill(end)[0] - (wedge ? 0.078 : 0.065)
-  const span = (u: number) => half * (2 * u - 1)
-  const cowl = (u: number, v: number, lift = 0): V => {
-    const front = glass.pane(start, gasket * (2 * u - 1), -0.004)
-    const back = shoulder(span(u))
-    back[1] += 0.009
-    back[2] -= 0.011
-    const point = between(front, back, v)
-    point[1] += (classic ? 0.006 : 0.012) * Math.sin(v * Math.PI) + lift
-    return point
-  }
-  // The bottom seal bridges the painted scuttle, the actual pane and
-  // the recessed dashboard. The VX has a wider rolled lip under its rake.
-  const steps = 64
-  grid(2, columns, (u, v) => glass.pane(mix(c.body.p.roof[0], start, u), gasket * (2 * v - 1)), rubber)
-  // Join the two actual rows of vertices. Sampling the curve again at a
-  // different resolution would open small cracks on the steeply bowed VX.
-  const outer = (i: number) => c.at(glass.pane(start, gasket * ((2 * i) / columns - 1)))
-  const inner = (j: number) => c.at(cowl(j / steps, 0))
-  let i = 0,
-    j = 0
-  while (i < columns || j < steps) {
-    const a = outer(i),
-      b = inner(j)
-    if ((i + 1) / columns < (j + 1) / steps) c.batch.tri(a, outer(++i), b, rubber)
-    else c.batch.tri(a, inner(++j), b, rubber)
-  }
-  const cover: Surface = [
-    [0x3b4052, 0x38343f, 0x473536, 0x24333a, 0x453632, 0x292939, 0x512924, 0x272934][model],
-    g + (model === 7 ? 2 : 0),
-  ]
-  grid(steps, 8, (u, v) => cowl(u, v), cover)
-  grid(steps, 4, (u, v) => cowl(u, v * (wedge ? 0.12 : 0.069), 0.0015 + 0.003 * Math.sin(Math.PI * v)), rubber)
-  // The padded brow rolls into the fascia, with a sewn seam just below.
-  grid(
-    64,
-    4,
-    (u, v) => {
-      const point = shoulder(span(u)),
-        angle = v * Math.PI * 0.5
-      point[1] += 0.009 * Math.cos(angle)
-      point[2] -= 0.011 * (1 - Math.sin(angle))
-      return point
-    },
-    cover
-  )
-  const stitches = Math.floor((half - 0.014) / 0.007)
-  for (let i = -stitches; i <= stitches; i++)
-    grid(
-      1,
-      1,
-      (u, v) => {
-        const point = shoulder(0.007 * i + 0.004 * u)
-        point[1] -= 0.011 + 0.0013 * v
-        point[2] += 0.0015
-        return point
-      },
-      [model === 6 ? 0xf0c189 : trim, g + 15]
-    )
-  // Two long demister vents and slotted end vents beneath each A-pillar.
-  for (const d of [-1, 1]) {
-    for (let j = 0; j < 13; j++) {
-      const slot = 0.5 + d * (0.309 + 0.008 * j)
-      grid(1, 2, (u, v) => cowl(slot + 0.004 * u, 0.21 + 0.192 * v, 0.0016), [black, g])
-    }
-    grid(12, 1, (u, v) => cowl(0.5 + d * (0.029 + 0.209 * u), 0.145 + 0.06 * v, 0.0018), [black, g])
-  }
-  const line = (x: number) => {
-    const t = x - eye[0]
-    const dip = wedge ? 0.019 * Math.abs(t - 0.317) : classic ? 0.01 * Math.sin(t * 6) : 0.016 * t
-    return eye[1] - 0.421 * scale - dip - (classic ? 0.05 * smooth(0.444, 0.585, Math.abs(x)) : 0)
-  }
-  const panel = (x: number, drop: number, lift = 0): V => {
-    const [, , z] = shoulder(x)
-    return [x, line(x) - drop, z + lift]
-  }
-  grid(
-    64,
-    4,
-    (u, v) => {
-      const x = span(u)
-      return between(shoulder(x), panel(x, 0), v)
-    },
-    [
-      [0x2a2d3b, 0x39262e, 0x532f2c, 0x263336, 0x603927, 0x322d49, 0x9c4c36, 0x242633][model],
-      g + (classic ? 15 : 2),
-    ]
-  )
-  const strip = (top: number, width: number, depth: number, material: Surface) =>
-    grid(64, 1, (u, v) => panel(span(u), top + width * v, depth), material)
-  strip(0, 0.014, 0, [black, g])
-  strip(-0.003, 0.017, 0.0015, [classic ? 0xa3a19c : 0x727a8f, g + 1])
-  strip(0.001, 0.0035, 0.0024, [trim, g + 3, classic ? 0.68 : 0.91])
-  strip(0.01, 0.004, 0.0024, [black, g])
-  // Match the passenger fascia to the air outlet slats and door trim.
-  if (model === 4) {
-    for (let i = 0; i < 3; i++) {
-      const width = 0.212 - 0.022 * i
-      grid(16, 2, (u, v) => panel(0.343 + width * (u - 0.5), -0.076 + 0.017 * i + 0.005 * v, 0.004 - 0.002 * v), [
-        0xa99c8d,
-        g + 1,
-      ])
-    }
-  } else if (model === 5) {
-    for (let i = 0; i < 9; i++) {
-      const slot = (u: number, v: number, depth: number) =>
-        panel(0.259 + 0.019 * i + 0.011 * u + 0.021 * v, -0.087 + 0.058 * v, depth)
-      grid(1, 2, (u, v) => slot(u, v, 0.002), [black, g])
-      grid(1, 2, (u, v) => slot(0.17 * u, v, 0.004), [0x55566b, g + 1])
-    }
-  }
-  // Lower fascia, flush glove compartment and its inset release.
-  const knee = (x: number, v: number, lift = 0) => panel(x, 0.014 + v * 0.152, lift + 0.016 * Math.sin(v * Math.PI))
-  grid(64, 9, (u, v) => knee(span(u), v), [classic ? 0x352429 : 0x212433, g])
-  const door = (u: number, v: number, lift: number) => knee(0.234 + 0.423 * u, 0.08 + v * 0.819, lift)
-  grid(24, 8, (u, v) => door(u, v, 0.004), [black, g])
-  grid(24, 8, (u, v) => door(0.009 + 0.982 * u, 0.028 + 0.942 * v, 0.008), [classic ? 0x462e33 : 0x2e3141, g])
-  grid(8, 2, (u, v) => door(0.344 + 0.312 * u, 0.137 + 0.216 * v, 0.011), [black, g])
-  grid(8, 4, (u, v) => door(0.367 + 0.266 * u, 0.156 + 0.109 * v, 0.014 + 0.006 * Math.sin(v * Math.PI)), [
-    0x7b8395,
-    g + 1,
-  ])
-  for (let j = 0; j < 56; j++)
-    grid(1, 1, (u, v) => door(0.025 + 0.017 * j + 0.01 * u, 0.875 + 0.011 * v, 0.009), [trim, g + 15])
-  for (let i = 0; i < 12; i++)
-    grid(1, 3, (u, v) => knee(-0.668 + 0.009 * i + 0.004 * u + 0.011 * v, 0.173 + 0.189 * v, 0.002), [black, g])
-
-  // Seal the footwell all the way to the carpet behind the pedal arms.
-  // Its side returns overlap the front of each door under the scuttle.
-  const firewall = eye[2] - 0.969
-  const carpet: Surface = [0x14151f, g]
-  grid(
-    64,
-    2,
-    (u, v) => {
-      const x = span(u)
-      return between(knee(x, 1), [x, floorHeight + 0.163, firewall], v)
-    },
-    carpet
-  )
-  grid(1, 1, (u, v) => [1.516 * (u - 0.5), floorHeight + 0.163 * v, firewall], carpet)
-  grid(1, 1, (u, v) => [1.516 * (u - 0.5), floorHeight, mix(firewall, eye[2] + 0.25, v)], carpet)
-  for (const d of [-1, 1]) {
-    const x = d * (half - 0.004)
-    const upper = Math.min(shoulder(x)[1], c.sill(start)[1] - 0.014)
-    grid(2, 2, (u, v) => [x, mix(floorHeight - 0.002, upper, v), mix(firewall, shoulder(x)[2], u)], carpet)
-    grid(8, 2, (u, v) => between(cowl(d < 0 ? 0 : 1, u), mirror(d, c.sill(mix(start, end, u))), v), rubber)
-    grid(
-      3,
-      2,
-      (u, v) => {
-        const p = between(cowl(d < 0 ? 0 : 1, 1), mirror(d, c.sill(end)), u)
-        p[1] -= 0.072 * v
-        return p
-      },
-      rubber
-    )
-    grid(
-      8,
-      2,
-      (u, v) => {
-        const p = cowl(d < 0 ? 0 : 1, u)
-        p[1] -= 0.095 * v
-        return p
-      },
-      [0x222632, g]
-    )
-  }
+  grid(16, 3, (u, v) => bin(u, v, -0.007), shadow)
+  grid(16, 2, (u, v) => bin(u, -0.014 * Math.sin(v * Math.PI), -0.007 + 0.007 * v), rubber)
+  grid(16, 4, (u, v) => bin(u, v, 0), leather)
+  grid(16, 1, (u, v) => bin(u, 0.072 + 0.026 * v, 0.001), liner)
 }
 
 export function cockpitShell(b: Batch, model: number) {

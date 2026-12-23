@@ -5,6 +5,8 @@ import {
   darkMetal,
   gap,
   mirror,
+  outletColumns,
+  outletRows,
   paint,
   roadsterTub,
   rubber,
@@ -40,26 +42,51 @@ function induction(b: Batch, s: Shell) {
   for (const x of [0.29, 0.5, 0.71]) b.grid(1, 2, (u, v) => lip(x + 0.011 * (u - 0.5), v, 0.006), darkMetal)
 }
 
-function extractors(b: Batch, s: Shell) {
-  const vx = s.m === 1
-  const inlet: Vent = (u, v, lift) => {
-    const z = vx ? -1.981 + 0.318 * v + 0.093 * u : -1.837 + 0.336 * v + 0.064 * u
-    const inner = vx ? 0.17 + 0.065 * v : 0.225 + 0.025 * v
-    const width = vx ? 0.126 + 0.096 * v : 0.185 + 0.044 * v
-    return s.top(z, inner + u * width, 0.003 + lift)
+// Return the paint into the cut, then fold a graphite liner down to the
+// heat shield. The grille and blade roots sit inside the stamped bonnet.
+function extractors(b: Batch, s: Shell, opening: NonNullable<Shell['outlet']>) {
+  const depth = s.m === 5 ? 0.078 : 0.049
+  const inlet: Vent = (u, v, height) => {
+    const [x, z] = opening(u, v)
+    return s.top(z, x, height)
   }
-  b.grid(10, 10, (u, v) => inlet(u, v, 0), perforated)
-  ventRim(b, inlet)
-  const n = vx ? 2 : 3
-  for (let j = 0; j < n; j++) {
-    const t = 0.08 + j * (vx ? 0.421 : 0.296)
-    const length = vx ? 0.263 : 0.162
-    const rise = (u: number, v: number) => 0.007 + 0.021 * v * (0.39 + 0.61 * Math.sin(Math.PI * u))
-    const blade = (u: number, v: number, dy = 0): V => inlet(u, t + length * v, rise(u, v) + dy)
-    b.grid(10, 3, blade, carbon)
-    b.grid(10, 1, (u, v) => blade(u, 1, -0.005 * v), [0x909cad, 5])
-    b.grid(10, 1, (u, v) => inlet(u, t + length, mix(0.002, rise(u, 1) - 0.005, v)), gap)
-    for (const e of [0, 1]) b.tri(blade(e, 0), blade(e, 1), inlet(e, t + length, 0), rubber)
+  for (const edge of [0, 1])
+    for (const side of [true, false]) {
+      const wall = (t: number, inset: number, drop: number) => {
+        const u = mix(side ? edge : t, 0.5, 0.124 * inset)
+        const v = mix(side ? t : edge, 0.5, 0.065 * inset)
+        return inlet(u, v, -drop)
+      }
+      const n = side ? outletRows : outletColumns
+      b.grid(n, 2, (u, v) => wall(u, v * 0.43, 0.006 * v * v), paint)
+      b.grid(n, 1, (u, v) => wall(u, 0.43 + 0.42 * v, 0.006 + 0.002 * v), darkMetal)
+      b.grid(n, 1, (u, v) => wall(u, 0.85 + 0.15 * v, mix(0.008, depth, v)), carbon)
+    }
+  b.grid(outletColumns, outletRows, (u, v) => inlet(0.062 + 0.876 * u, 0.0325 + 0.935 * v, -depth), perforated)
+  if (s.m === 5) {
+    // A longer return guides air across the central spine of the prototype.
+    const ramp = (u: number, v: number, drop = 0) =>
+      inlet(0.048 + 0.904 * u, 0.017 + 0.519 * v, -0.006 - 0.048 * (1 - v) ** 2 - drop)
+    b.grid(12, 8, ramp, paint)
+    b.grid(12, 1, (u, v) => ramp(u, 1, 0.006 * v), darkMetal)
+    b.grid(12, 1, (u, v) => ramp(u, 1, 0.006 + 0.05 * v), carbon)
+    for (const x of [0.33, 0.66])
+      b.grid(2, 8, (u, v) => inlet(x + 0.018 * u, 0.51 + 0.46 * v, -0.018 - 0.014 * v), darkMetal)
+    return
+  }
+  const n = s.m === 7 ? 4 : s.m === 1 ? 2 : 3
+  for (let i = 0; i < n; i++) {
+    const blade = (u: number, v: number, drop = 0) => {
+      const t = (0.117 + i + 0.659 * v + (s.m === 7 ? 0.109 * u : 0)) / n
+      const rise = 0.034 * v * (1.27 - 0.33 * (u * 2 - 1) ** 2)
+      return inlet(0.047 + 0.906 * u, t, rise - 0.04 - drop)
+    }
+    // A folded edge catches light from above and in front. Carry it back
+    // under the blade to keep a dark return visible from the driver's seat.
+    b.grid(10, 3, (u, v) => blade(u, 0.89 * v), [0x303847, 4])
+    b.grid(10, 2, (u, v) => blade(u, 0.89 + 0.11 * v, -0.0011 * Math.sin(v * Math.PI)), [0x646d78, 5])
+    b.grid(10, 1, (u, v) => blade(u, 1, 0.004 * v), darkMetal)
+    b.grid(10, 1, (u, v) => blade(u, 1 - 0.092 * v, 0.004 + 0.007 * v), rubber)
   }
 }
 
@@ -192,29 +219,6 @@ function touringDeck(b: Batch, s: Shell) {
 
 function enduranceDeck(b: Batch, s: Shell) {
   const start = b.count
-  // A curved pair of outlets flank the pointed centre spine. The front
-  // wall rises out of the bonnet into the rounded lip over the opening.
-  const duct: Vent = (u, v, lift) => {
-    const z = -2.002 + 0.397 * v + 0.152 * u ** 2 - 0.061 * u * v
-    const x = 0.047 + 0.29 * u + 0.128 * v * (1 - 0.47 * u)
-    return s.top(z, x, 0.006 + lift)
-  }
-  b.grid(12, 12, (u, v) => duct(u, v, 0), perforated)
-  ventRim(b, duct)
-  const ramp = (u: number, v: number, inset = 0) =>
-    duct(u, 0.043 + 0.53 * v, 0.003 + (0.017 + 0.029 * Math.sin(Math.PI * u)) * v * v - inset)
-  b.grid(12, 8, ramp, paint)
-  b.grid(12, 1, (u, v) => ramp(u, 1, 0.006 * v), darkMetal)
-  b.grid(
-    12,
-    2,
-    (u, v) => {
-      const [x, y, z] = ramp(u, 1, 0.006)
-      return [x, mix(y, duct(u, 0.573, 0)[1], v), z]
-    },
-    gap
-  )
-  for (const edge of [0, 1]) b.grid(1, 8, (u, v) => ramp(edge, v, 0.021 * u), carbon)
 
   // Mid-engine service cover: two banks of swept shutters and a narrow
   // dorsal fairing taper away below the rear sightline and wing mounts.
@@ -375,25 +379,13 @@ function spyderDeck(b: Batch, s: Shell) {
   }
   const centre: Vent = (u, v, lift) => s.top(0.964 + 0.986 * v, 0.019 + (0.087 + 0.26 * v ** 2) * u, 0.01 + lift)
   shutters(b, centre, 7, 0.035)
-  // Slit vents flank the low nose. A bright vane separates the channels
-  // without interrupting the two centre stripes of the full livery.
-  const front: Vent = (u, v, lift) =>
-    s.top(-1.936 + 0.46 * v + 0.138 * u, 0.224 + 0.135 * u + 0.154 * v, 0.005 + lift)
-  b.grid(8, 12, (u, v) => front(u, v, 0), perforated)
-  ventRim(b, front, 0.672)
-  b.grid(
-    4,
-    12,
-    (u, v) => front(0.278 + 0.368 * u, v, 0.002 + 0.026 * Math.sin(v * Math.PI) * Math.sin(Math.PI * u)),
-    paint
-  )
   b.mirrorX(start)
 }
 
 export function decks(b: Batch, windows: Batch, s: Shell) {
-  if (s.m === 0 || s.m === 1) {
+  if (s.outlet) {
     const start = b.count
-    extractors(b, s)
+    extractors(b, s, s.outlet)
     b.mirrorX(start)
   }
   if (s.m === 1) engineCover(b, windows, s)

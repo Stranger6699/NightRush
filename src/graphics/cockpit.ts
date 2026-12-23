@@ -1,4 +1,5 @@
 import {
+  type BufferGeometry,
   DoubleSide,
   Group,
   Matrix4,
@@ -20,6 +21,7 @@ import { Batch } from './mesh'
 import { canvasMap } from './textures'
 import type { CarModel, World } from './world'
 import { bonnetGeometry, carGeometry } from './body'
+import { shadeCabin } from './cabinOcclusion'
 import { canopy } from './carCabin'
 import { cabinMounts, instrumentScale, wheelMount } from './carProfile'
 import { shell } from './carShell'
@@ -118,9 +120,10 @@ export class Cockpit {
   private readonly bonnet
   private readonly glazing
   private readonly material
-  private readonly dash
-  private readonly rear
-  private readonly wheel
+  private readonly dash: Mesh<BufferGeometry, ShaderMaterial>
+  private readonly rear: Mesh<BufferGeometry, ShaderMaterial>
+  private readonly wheel: Mesh<BufferGeometry, ShaderMaterial>
+  private readonly ownsGeometry: boolean
   private readonly atlas
   private readonly rightGlass: number[] = []
   private readonly point = new Vector3()
@@ -128,7 +131,8 @@ export class Cockpit {
   constructor(
     private world: World,
     car: CarModel,
-    track: Track
+    track: Track,
+    source?: Cockpit
   ) {
     const { model } = car
     const { eye } = cabinMounts[model]
@@ -195,24 +199,34 @@ export class Cockpit {
         },
       })
     )
-    const cabin = new Batch(),
-      backSeat = new Batch(),
-      rim = new Batch()
-    if (windshield) {
-      cockpitShell(cabin, model)
-      wiperBlades(cabin, windshield, eye)
-      cockpitInstruments(cabin, model)
-      cockpitRear(backSeat, model)
-      bucketSeats(backSeat, model)
-      steering(rim, model)
-    } else hoverCockpit(cabin, backSeat, rim)
-    this.dash = cabin.mesh(this.material)
+    // Rift layers share one car. The first layer owns the static geometry
+    // and outlives the others. Each road still has its own map and uniforms.
+    this.ownsGeometry = !source
+    if (source) {
+      this.dash = new Mesh(source.dash.geometry, this.material)
+      this.rear = new Mesh(source.rear.geometry, this.material)
+      this.wheel = new Mesh(source.wheel.geometry, this.material)
+    } else {
+      const cabin = new Batch(),
+        backSeat = new Batch(),
+        rim = new Batch()
+      if (windshield) {
+        cockpitShell(cabin, model)
+        wiperBlades(cabin, windshield, eye)
+        cockpitInstruments(cabin, model)
+        cockpitRear(backSeat, model)
+        bucketSeats(backSeat, model)
+        steering(rim, model)
+      } else hoverCockpit(cabin, backSeat, rim)
+      this.dash = cabin.mesh(this.material)
+      if (windshield) shadeCabin(this.dash.geometry)
+      this.rear = backSeat.mesh(this.material)
+      this.wheel = rim.mesh(this.material)
+    }
     this.dash.position.set(...eye)
-    this.rear = backSeat.mesh(this.material)
     this.rear.position.set(...eye)
     const surfaces = this.dash.geometry.attributes.surface
     for (let i = 0; i < surfaces.count; i++) if (surfaces.getW(i) === leftMirror + 23) this.rightGlass.push(i)
-    this.wheel = rim.mesh(this.material)
     const mount = wheelMount(model)
     this.wheel.position.set(eye[0], eye[1] + mount.y, eye[2] + mount.z)
     this.wheel.rotation.x = mount.tilt
@@ -328,8 +342,10 @@ export class Cockpit {
     this.material.dispose()
     this.glazing.material.dispose()
     this.root.removeFromParent()
-    this.dash.geometry.dispose()
-    this.rear.geometry.dispose()
-    this.wheel.geometry.dispose()
+    if (this.ownsGeometry) {
+      this.dash.geometry.dispose()
+      this.rear.geometry.dispose()
+      this.wheel.geometry.dispose()
+    }
   }
 }

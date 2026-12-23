@@ -13,7 +13,10 @@ import {
 import { cars, isHoverBike, isRoadster } from '../src/game/catalog'
 import { poseBike } from '../src/graphics/bikePose'
 import { bonnetGeometry, carGeometry, disposeModels, emitters } from '../src/graphics/body'
+import { canopy } from '../src/graphics/carCabin'
 import { cabinMounts, endSection, profiles, sideSteps, topSteps } from '../src/graphics/carProfile'
+import { shell } from '../src/graphics/carShell'
+import { dashboardCowl, dashboardEdge } from '../src/graphics/dashboard'
 import { garageCamera, orbitElevation, showroomFov } from '../src/graphics/garageCamera'
 import type { V } from '../src/graphics/mesh'
 
@@ -145,6 +148,7 @@ test('both bumpers meet the actual shell on both sides at each level of detail',
       if (isHoverBike(m)) continue
       const { body } = carGeometry(m, far)
       const p = body.attributes.position
+      const { normal, surface } = body.attributes
       const vertices = [...new Set(body.index!.array)]
       for (const end of [-1, 1] as const) {
         const section = endSection(m, end)
@@ -161,6 +165,17 @@ test('both bumpers meet the actual shell on both sides at each level of detail',
                 j => Math.abs(p.getX(j) - sign * x) < 1e-6 && Math.abs(p.getY(j) - y) < 1e-6
               )
               assert.ok(matches.length >= 2, cars[m].code + ' gap at ' + [x * sign, y, z])
+              if (end === -1) {
+                // The rolled shoulder and the lamp surround must meet on
+                // the same tangent plane. Mirrored patches reverse winding.
+                const paint = matches.filter(j => [1, 22, 23].includes(surface.getW(j)))
+                assert.ok(paint.length >= 2)
+                const first = new Vector3().fromBufferAttribute(normal, paint[0])
+                for (const j of paint.slice(1)) {
+                  const dot = first.dot(new Vector3().fromBufferAttribute(normal, j))
+                  assert.ok(Math.abs(dot) > Math.cos(Math.PI / 90), cars[m].code + ' crease at ' + [x * sign, y, z])
+                }
+              }
             }
           }
         }
@@ -197,10 +212,39 @@ test('tyres, fixed calipers and visible light and exhaust anchors stay aligned w
   }
 })
 
-test('both reversing lenses are visible from behind at either detail level', () => {
+test('bonnet vents open into recessed ducts in the garage, on the road and from the driver seat', () => {
   const material = new MeshBasicMaterial({ side: DoubleSide })
   const ray = new Raycaster()
-  for (const m of [3, 4, 5, 6, 7, 8]) {
+  for (const m of [0, 1, 5, 7]) {
+    const { outlet, top } = shell(m)
+    assert.ok(outlet)
+    for (const g of [carGeometry(m).body, carGeometry(m, true).body, bonnetGeometry(m)]) {
+      const mesh = new Mesh(g, material)
+      for (const sign of [-1, 1]) {
+        // Sample a blade or ramp and the perforated shield through its gap.
+        const hits = new Set<number>()
+        for (const v of [0.1, 0.3, 0.55, 0.71, 0.875, 0.96]) {
+          const [u, z] = outlet(0.5, v)
+          const [x, y] = top(z, u)
+          ray.set(new Vector3(x * sign, y + 0.1, z), new Vector3(0, -1, 0))
+          const hit = ray.intersectObject(mesh)[0]
+          assert.ok(hit && hit.point.y > y - 0.09, cars[m].code + ' open to the ground')
+          assert.ok(hit.point.y < y + 0.006, cars[m].code + ' protruding blade')
+          const kind = g.attributes.surface.getW(hit.face!.a)
+          if (kind === 21) assert.ok(y - hit.point.y > 0.03, cars[m].code + ' grille on the paint')
+          hits.add(kind)
+        }
+        assert.ok(hits.has(21) && hits.size > 1 && !hits.has(22), cars[m].code + ' blocked vent')
+      }
+    }
+  }
+  material.dispose()
+})
+
+function checkLights(models: number[], lamp: number, end: -1 | 1) {
+  const material = new MeshBasicMaterial({ side: DoubleSide })
+  const ray = new Raycaster()
+  for (const m of models) {
     for (const far of [false, true]) {
       const { body } = carGeometry(m, far)
       const mesh = new Mesh(body, material)
@@ -208,17 +252,54 @@ test('both reversing lenses are visible from behind at either detail level', () 
       const ids = body.index!.array
       const visible = new Set<number>()
       for (let t = 0; t < ids.length && visible.size < 2; t += 3) {
-        if (surface.getW(ids[t]) !== 27) continue
+        if (surface.getW(ids[t]) !== lamp) continue
         const side = Math.sign(position.getX(ids[t]))
         if (visible.has(side)) continue
         // Aim at a cell. The geometric centre of a split lens can be a divider.
         const centre = new Vector3()
         for (let j = t; j < t + 3; j++) centre.add(new Vector3().fromBufferAttribute(position, ids[j]))
-        ray.set(new Vector3(centre.x / 3, centre.y / 3, 4), new Vector3(0, 0, -1))
+        ray.set(new Vector3(centre.x / 3, centre.y / 3, end * 4), new Vector3(0, 0, -end))
         const hit = ray.intersectObject(mesh)[0]
-        if (surface.getW(hit.face!.a) === 27) visible.add(side)
+        if (surface.getW(hit.face!.a) === lamp) visible.add(side)
       }
-      assert.deepEqual(visible, new Set([-1, 1]), cars[m].code + ' obscured reversing light')
+      assert.deepEqual(visible, new Set([-1, 1]), cars[m].code + ' obscured lamp')
+    }
+  }
+  material.dispose()
+}
+
+test('both headlights remain visible through the raked surrounds at either detail level', () => {
+  checkLights(
+    [...cars.keys()].filter(m => !isHoverBike(m)),
+    8,
+    -1
+  )
+})
+
+test('both reversing lenses are visible from behind at either detail level', () => {
+  checkLights([3, 4, 5, 6, 7, 8], 27, 1)
+})
+
+test('the dashboard is visible below the glazing and above the liner in both closed-car meshes', () => {
+  const material = new MeshBasicMaterial({ side: DoubleSide })
+  const ray = new Raycaster()
+  for (const model of cars.keys()) {
+    if (isRoadster(model) || isHoverBike(model)) continue
+    const glass = canopy(shell(model))
+    const { top } = dashboardEdge({ model, glass, tub: null })
+    const { cowl } = dashboardCowl(model, glass, top)
+    for (const far of [false, true]) {
+      const g = carGeometry(model, far)
+      const pane = new Mesh(g.glass, material)
+      const body = new Mesh(g.body, material)
+      for (const u of [0.25, 0.5, 0.75])
+        for (const v of [1 / 3, 2 / 3]) {
+          const [x, y, z] = cowl(u, v)
+          ray.set(new Vector3(x, 2, z), new Vector3(0, -1, 0))
+          const hit = ray.intersectObject(body)[0]
+          assert.ok(Math.abs(hit.point.y - y) < 0.002, cars[model].code + ' buried instrument hood')
+          assert.ok(ray.intersectObject(pane)[0].point.y > hit.point.y, cars[model].code + ' exposed dashboard')
+        }
     }
   }
   material.dispose()

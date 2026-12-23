@@ -1,7 +1,8 @@
 import { mix, smooth, TAU } from '../game/math'
 import type { seatProfile } from './carCabin'
-import { cabinMounts, floorHeight, helmetRadii, wheelMount } from './carProfile'
+import { cabinMounts, floorHeight, helmetRadii, instrumentScale } from './carProfile'
 import { alloy, carbon, darkMetal, gap, roadsterTub, rubber, type Shell } from './carShell'
+import { dashboardShoulder, navigationMount, surround, type Mount } from './dashboard'
 import type { Batch, Surface, V } from './mesh'
 
 // The open cars need a full tub down to the footwells, including in the
@@ -45,70 +46,205 @@ export function openInterior(b: Batch, s: Shell) {
     darkMetal
   )
 
-  // The scuttle moulding extends under the windscreen and turns down at
-  // the passenger shelf. The wheel shaft terminates in this front wall.
-  const { eye } = cabinMounts[s.m]
-  const zDash = eye[2] + wheelMount(s.m).z - 0.149
-  const dash = (u: number, v: number, lift = 0) => {
-    const z = mix(front - 0.011, zDash + 0.062 * u * u, v)
-    const [x, h] = cowl(z, u)
-    return [x, h + 0.021 + 0.024 * Math.sin(v * Math.PI) - 0.015 * u ** 6 + lift, z] as V
-  }
-  b.grid(12, 8, (u, v) => dash(u, v), black)
-  b.grid(12, 1, (u, v) => dash(u, 0, -0.035 * v), rubber)
-  const shelf = (u: number, v: number, lift = 0): V => {
-    const [x, h, z] = dash(u, 1)
-    return [x, h - v * 0.243, z + 0.013 * Math.sin(v * Math.PI) - v ** 4 * 0.092 + lift]
-  }
-  b.grid(12, 8, (u, v) => shelf(u, v), seat)
-  b.grid(12, 2, (u, v) => shelf(u, 0.158 + v * 0.064, 0.003), classic ? alloy : carbon)
-  b.grid(12, 1, (u, v) => shelf(u, 0.248 + v * 0.015, 0.004), stitch)
-  for (const x of [0.138, 0.848]) {
-    const [cx, y, z] = shelf(x, 0.377)
-    b.tube([cx, y, z - 0.024], [cx, y, z + 0.014], 0.051, darkMetal, 12, 0.043, false)
-    b.ring([cx, y, z + 0.015], 0.044, 0.037, classic ? alloy : black, 16)
-    b.tube([cx, y, z + 0.014], [cx, y, z + 0.016], 0.037, gap, 12)
-    for (const h of [-0.013, 0, 0.013]) b.box(cx, y + h, z + 0.018, 0.065, 0.003, 0.006, darkMetal)
-  }
   b.mirrorX(start)
+  roadsterDash(b, s)
+}
 
-  const cy = eye[1] - 0.298
+// The open cars expose the full dash in the garage. Use the driver's
+// instrument hood and display mount, with lighter trim on the outside mesh.
+function roadsterDash(b: Batch, s: Shell) {
+  const classic = s.m === 6
+  const { front, rim } = roadsterTub(s)
+  const { eye } = cabinMounts[s.m]
+  const scale = instrumentScale(s.m)
+  const rail = eye[2] - 0.717 * scale
+  const [half, belt] = rim(rail)
+  const shoulder = dashboardShoulder(s.m, eye, [half, mix(eye[1] - 0.278 * scale, belt + 0.014, 0.58), rail])
+  const cover: Surface = classic ? [0x592e2a, 3] : [0x2c303e, 3]
+  const accent: Surface = [classic ? 0x5be9e3 : 0xe0ff08, 6, 0.82]
+  const zDash = eye[2] - 0.795 * scale
+  const upper = (u: number) => shoulder((2 * u - 1) * half)
+  const radius = scale * (classic ? 0.013 : 0.008)
+  const dash = (u: number, v: number, lift = 0): V => {
+    const [x, y, z] = s.top(front - 0.009, (2 * u - 1) * 0.67, 0.003)
+    const e = upper(u)
+    return [
+      mix(x, e[0], v),
+      mix(y, e[1] + radius, v) + 0.009 * Math.sin(v * Math.PI) + lift,
+      mix(z, e[2] - radius, v),
+    ]
+  }
+  const strip = (u: number, drop: number, lip: number): V => {
+    const [x, y, z] = upper(u)
+    return [x, y - drop, z + lip]
+  }
+  const shelf = (u: number, v: number, lift = 0): V => {
+    const [x, y, z] = upper(u)
+    const edge = smooth(0.36, 0.65, Math.abs(x))
+    return [
+      x,
+      mix(y - 0.013, eye[1] - 0.568 * scale, v),
+      mix(zDash - 0.062, z - 0.022, edge) - 0.074 * v ** 5 + lift,
+    ]
+  }
+  b.grid(40, 6, (u, v) => dash(u, v), cover)
+  b.grid(40, 1, (u, v) => dash(u, 0, -0.027 * v), rubber)
+  b.grid(
+    40,
+    4,
+    (u, v) => strip(u, -radius * Math.cos(v * Math.PI * 0.5), radius * (Math.sin(v * Math.PI * 0.5) - 1)),
+    cover
+  )
+  b.grid(40, 1, (u, v) => strip(u, 0.013 * v, 0), cover)
+  b.grid(40, 1, (u, v) => strip(u, 0.006 + 0.0015 * v, 0.001), classic ? piping : yellow)
+  b.grid(40, 1, (u, v) => strip(u, 0.013, v * (shelf(u, 0)[2] - upper(u)[2])), rubber)
+  b.grid(40, 6, (u, v) => shelf(u, v), classic ? saddle : carbon)
+  b.grid(40, 1, (u, v) => shelf(u, 0.46 + 0.036 * v, 0.003), classic ? alloy : darkMetal)
+  b.grid(40, 1, (u, v) => shelf(u, 0.496 + 0.015 * v, 0.003), accent)
+  for (const d of [-1, 1]) {
+    const u = 0.5 + d * 0.414
+    const [x, y, z] = shelf(u, 0.22)
+    outlet(b, x, y, z + 0.021, classic, accent)
+    for (let i = 0; i < 9; i++) {
+      const t = 0.5 + d * (0.297 + 0.012 * i)
+      b.grid(1, 3, (a, v) => dash(t + a * 0.006, 0.101 + 0.171 * v, 0.003), gap)
+    }
+  }
+
+  // Parked display with the same make mark as the nose badge. It occupies
+  // the same opening as the live race map, without an extra texture.
+  const mount = navigationMount(s.m)
+  const screen: Mount = (x, y, d) => {
+    const p = mount(x, y, d)
+    return [eye[0] + scale * p[0], eye[1] + scale * p[1], eye[2] + scale * p[2]]
+  }
+  surround(
+    b,
+    screen,
+    0.39,
+    0.184,
+    classic ? 0.025 : 0.01,
+    -0.035,
+    [
+      [0.002, -0.006, rubber],
+      [0.006, -0.002, classic ? alloy : darkMetal],
+      [0.013, 0, black],
+      [0.017, -0.001, rubber],
+    ],
+    gap
+  )
+  b.grid(
+    1,
+    1,
+    (u, v) => screen((u - 0.5) * 0.239, (v - 0.5) * 0.043 + 0.008, 0.001),
+    [0xffffff, 10],
+    [0.089, 0.197, 0.911, 0.77]
+  )
+  b.grid(1, 1, (u, v) => screen((u - 0.5) * 0.17, -0.023 + v * 0.003, 0.001), accent)
+  const [cx, cyStack, cz] = screen(0, -0.167, 0.006)
+  surround(
+    b,
+    (x, y, d) => [cx + x, cyStack + y, cz + d - 0.25 * y],
+    0.316,
+    0.126,
+    0.016,
+    -0.088,
+    [
+      [0.004, 0, black],
+      [0.008, 0.001, darkMetal],
+    ],
+    rubber
+  )
+  for (const d of [-1, 1]) outlet(b, cx + d * 0.084, cyStack, cz + 0.017, classic, accent)
+  b.tri(
+    [cx, cyStack + 0.012, cz + 0.01],
+    [cx - 0.01, cyStack - 0.008, cz + 0.01],
+    [cx + 0.01, cyStack - 0.008, cz + 0.01],
+    [0xff4526, 6, 0.8]
+  )
+
+  const cy = eye[1] - 0.304 * scale
   if (classic) {
     for (const i of [-1, 0, 1]) {
-      const x = eye[0] + i * 0.112,
-        r = i === 0 ? 0.072 : 0.052
-      const z = zDash + 0.061
-      b.tube([x, cy, z - 0.171], [x, cy, z], r * 0.915, rubber, 20, r)
+      const x = eye[0] + i * 0.119,
+        r = i === 0 ? 0.067 : 0.048
+      const z = zDash + (i ? 0.009 : 0.021)
+      b.tube([x, cy, zDash - 0.067], [x, cy, z], r * 0.82, rubber, 20, r)
       b.ring([x, cy, z + 0.001], r, r - 0.006, alloy, 20)
       b.ring([x, cy, z + 0.002], r - 0.013, r - 0.015, [0x3abdc8, 6, 0.81], 20)
+      for (let j = 0; j <= 10; j++) {
+        const a = (-0.13 + 0.126 * j) * Math.PI
+        b.grid(
+          1,
+          1,
+          (u, v) => [
+            x + (r - 0.019 - 0.007 * u) * Math.cos(a + 0.038 * v),
+            cy + (r - 0.019 - 0.007 * u) * Math.sin(a + 0.038 * v),
+            z + 0.003,
+          ],
+          piping
+        )
+      }
       b.beam([x, cy, z + 0.004], [x - 0.52 * r, cy + 0.48 * r, z + 0.004], 0.003, 0.004, piping)
     }
   } else {
-    b.box(eye[0], cy, zDash + 0.015, 0.342, 0.137, 0.074, carbon)
-    b.box(eye[0], cy, zDash + 0.054, 0.321, 0.121, 0.009, gap)
+    surround(
+      b,
+      (x, y, d) => [eye[0] + x, cy + y, zDash + d],
+      0.351,
+      0.146,
+      0.022,
+      -0.067,
+      [
+        [0.006, 0.01, carbon],
+        [0.013, 0.014, darkMetal],
+        [0.018, 0.01, rubber],
+      ],
+      gap
+    )
     for (let i = 0; i < 15; i++)
-      b.box(
-        eye[0] - 0.136 + i * 0.019,
-        cy + 0.027,
-        zDash + 0.061,
-        0.014,
-        0.018,
-        0.004,
-        i < 8 ? [0xf8311a, 6, 0.88] : darkMetal
-      )
+      b.box(eye[0] - 0.136 + i * 0.019, cy + 0.027, zDash + 0.014, 0.014, 0.018, 0.004, i < 8 ? accent : darkMetal)
+    b.grid(
+      1,
+      1,
+      (u, v) => [eye[0] + (u - 0.5) * 0.145, cy + (v - 0.5) * 0.027 - 0.012, zDash + 0.014],
+      [0xffffff, 10],
+      [0.089, 0.197, 0.911, 0.77]
+    )
   }
-  consoleTrim(b, classic, zDash, shelf(0, 0.581)[1])
+  consoleTrim(b, classic, cx, cz, cyStack - 0.04)
+}
+
+function outlet(b: Batch, x: number, y: number, z: number, classic: boolean, accent: Surface) {
+  const section = (t: number) => (classic ? t : Math.sign(t) * Math.abs(t) ** 0.36)
+  const rim = (u: number, scale: number, d: number): V => {
+    const a = TAU * u
+    return [
+      x + scale * (classic ? 0.036 : 0.054) * section(Math.cos(a)),
+      y + scale * (classic ? 0.036 : 0.024) * section(Math.sin(a)),
+      z + d,
+    ]
+  }
+  const n = classic ? 16 : 12
+  b.grid(n, 1, (u, v) => rim(u, 1.1 - v * 0.09, -0.042 + 0.042 * v), rubber)
+  b.grid(n, 1, (u, v) => rim(u, 1.01 - v * 0.13, 0.003 * v), classic ? alloy : darkMetal)
+  b.grid(n, 1, (u, v) => rim(u, 0.88 - v * 0.878, 0.002), gap)
+  for (const i of [-1, 0, 1]) {
+    const w = classic ? 0.055 - 0.009 * Math.abs(i) : 0.087
+    b.grid(1, 1, (u, v) => [x + w * (u - 0.5), y + 0.012 * i + 0.003 * v, z + 0.004 + 0.001 * v], darkMetal)
+  }
+  b.box(x, y, z + 0.006, 0.012, 0.005, 0.004, accent)
 }
 
 // The centre stack rolls smoothly into the transmission tunnel. Its top
 // also locates the switch bank, selector boot and trim on both sides.
-function consoleTrim(b: Batch, classic: boolean, zDash: number, height: number) {
+function consoleTrim(b: Batch, classic: boolean, cx: number, zDash: number, height: number) {
   const z = classic ? -0.129 : -0.264
   const leather = classic ? saddle : black
   const top = (t: number, v: number, lift = 0): V => {
     const rise = Math.max(0, 1 - v) ** 2
     return [
-      t * (0.104 + 0.017 * rise),
+      t * (0.104 + 0.037 * rise) + cx * rise,
       0.524 + (height - 0.524) * rise - 0.026 * t ** 6 + lift,
       mix(zDash - 0.015, z - 0.11, v),
     ]

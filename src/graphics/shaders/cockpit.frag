@@ -4,6 +4,8 @@ uniform float uDanger;
 uniform vec4 uWash;
 uniform vec3 uPrimary;
 uniform vec3 uSecondary;
+uniform vec3 uHorizon;
+uniform vec3 uSceneSun;
 uniform vec3 uPaint;
 uniform vec4 uNav;
 uniform vec2 uRivals[5];
@@ -40,56 +42,108 @@ vec3 navigation() {
   float mark=max(max(.95*abs(arrow.x)+.54*arrow.y-.031,-arrow.y-.034),-.017-.5*abs(arrow.x)-arrow.y);
   color=mix(color,vec3(.02,.04,.12),1.-smoothstep(.004,.014,mark));
   color=mix(color,vec3(1.23),1.-smoothstep(-.006,.005,mark));
-  return color;
+  // A quiet falloff under the mask of the LCD. Keep the moving route
+  // and progress graphics on the same side of the glass as the lettering.
+  vec2 border=min(vUV,1.-vUV)*vec2(2.25,1.);
+  float mask=smoothstep(.002,.047,min(border.x,border.y));
+  float glow=smoothstep(.69,1.14,vUV.y-.17*vUV.x);
+  return color*(.68+.32*mask)+vec3(.043,.063,.081)*glow*mask;
+}
+
+// The 2x2 twill alternates the exposed warp and weft every two tows.
+// Resolve the weave only while it covers enough pixels to remain stable.
+float twill(vec2 p,vec3 n) {
+  vec2 q=vec2(p.x+.61*p.y,p.y-.61*p.x)*213.;
+  float detail=1.-smoothstep(.22,.58,max(fwidth(q.x),fwidth(q.y)));
+  vec2 cell=fract(q)-.5;
+  float warp=step(2.,mod(floor(q.x)+floor(q.y),4.));
+  float roll=mix(cell.x,cell.y,warp);
+  float thread=1.-3.7*roll*roll;
+  float sheen=mix(.64+.22*n.x,1.13-.23*n.x,warp);
+  return 1.+detail*(thread*sheen-.61)*.55;
 }
 
 vec3 trim(float kind,vec3 paint) {
   vec3 eye=normalize(-vEye), n=normalize(vNormal);
   if(dot(n,eye)<0.) n=-n;
   float day=float(uTheme==1. || uTheme==3.)*(1.-uTunnel);
-  vec3 rim=mix(uPrimary,uSecondary,smoothstep(-.27,.32,vEye.x));
-  vec3 key=mix(vec3(.73,.81,1.),vec3(1.,.90,.79),day);
-  vec3 light=normalize(vec3(.14,.80,-.43));
-  float top=clamp(n.y*.5+.5,0.,1.);
-  float front=max(0.,dot(n,eye));
-  float edge=1.-front;
-  vec2 coord=vLocal.xy+vLocal.z*vec2(.36,.81);
-  vec3 noise=texture2D(uNoise,coord*2.).rgb;
-  float grain=(noise.g-.5)*.17+(noise.b-.5)*.25;
-  float gloss=.18, sharp=16.;
+  vec3 rim=mix(uPrimary,uSecondary,smoothstep(-.32,.48,vEye.x));
+  vec3 key=mix(vec3(.81,.88,1.),vec3(.99,.94,.88),day);
+  float edge=1.-clamp(dot(n,eye),0.,1.);
+  float aperture=smoothstep(-.8,-.17,vEye.y);
+  float shade=(.85+.16*day-.23*uTunnel+.065*uWash.w)*(.62+.38*aperture);
+  if(uDanger>.5) shade*=.51;
+  // There is no clear coat inside a panel gap or behind a shutter.
+  if(kind==28.) return paint*vec3(.38,.41,.5)*shade;
+  vec2 coord=vLocal.xy+vLocal.z*vec2(-.81,.76);
+  vec4 grain=texture2D(uNoise,coord*1.65)-.5;
+  float fleck=dot(grain.gb,vec2(.19,.11));
+  float gloss=.105, sharp=21., bump=.055;
   if(kind==25.){
-    paint=uPaint;
-    gloss=.52;
-    sharp=57.;
+    // The sill is body colour, partially shaded by the window opening.
+    paint=uPaint*.6;
+    gloss=.33;
+    sharp=64.;
+    bump=0.;
   } else if(kind==1.){
-    gloss=.43;
-    sharp=44.;
-    paint*=.57+.20*noise.r;
-  } else if(kind==2. || kind==24.){
-    // Filter the carbon tow and the tiny grip perforations before they alias.
-    vec2 q=kind==2.?vec2(coord.x+coord.y*.68,coord.y-coord.x*.68)*153.:coord*174.;
-    float detail=1.-smoothstep(.23,.78,max(fwidth(q.x),fwidth(q.y)));
-    vec2 cell=fract(q+vec2(floor(q.y)*.5,0.))-.5;
-    float pattern=kind==2.?step(.0,cell.x):smoothstep(.12,.23,length(cell));
-    paint*=1.+(pattern-.72)*detail*.51;
-    gloss=kind==2.?.24:.09;
-  } else if(kind==15.){
-    gloss=.16;
-    sharp=23.;
-    grain=(noise.b-.5)*.22;
+    float brush=texture2D(uNoise,coord*vec2(.052,1.8)).g-.5;
+    gloss=.58+.22*brush;
+    sharp=52.;
+    paint*=.77+.35*brush;
+    bump=.015;
+  } else if(kind==2.){
+    paint*=twill(coord,n);
+    gloss=.19;
+    sharp=38.;
+    bump=.012;
+  } else if(kind==15. || kind==24.){
+    // Grained leather, with a staggered punch pattern on the grips.
+    bump=.107;
+    gloss=.135;
+    sharp=28.;
+    fleck=dot(grain.gba,vec3(.33,.16,.12));
+    if(kind==24.){
+      vec2 q=coord*179.;
+      float detail=1.-smoothstep(.25,.68,max(fwidth(q.x),fwidth(q.y)));
+      vec2 cell=fract(q+vec2(floor(q.y)*.5,0.))-.5;
+      float hole=(1.-smoothstep(.105,.242,length(cell)))*detail;
+      paint*=1.-.76*hole;
+      gloss*=1.-hole;
+    }
+  } else if(kind==29.){
+    gloss=.036;
+    sharp=10.;
+    paint*=.76;
+  } else if(kind==30.){
+    gloss=.048;
+    sharp=8.;
+    fleck=dot(grain,vec4(.12,.35,.26,.11));
+    paint*=.91+.29*edge;
+  } else if(kind==31.){
+    gloss=.36;
+    sharp=116.;
+    bump=0.;
+    fleck=0.;
   }
-  float shade=.75+.19*day-.24*uTunnel+.09*uWash.w;
-  float lamp=max(dot(n,normalize(light+eye)),0.);
-  vec3 diffuse=paint*key*(.38+.73*top+.18*max(dot(n,light),0.)+grain);
-  vec3 spec=key*(pow(lamp,sharp)+pow(top,16.)*.49);
-  spec+=rim*edge*edge*.83;
-  vec3 color=(diffuse+spec*gloss)*shade;
-  color+=rim*(.012+.030*top+.031*edge+.017*uWash.w)*(1.-.55*uTunnel);
-  // Catch the passing film on the outer trim, clear of the gauges.
-  float side=smoothstep(.23,.79,abs(vEye.x));
+  // Skylight from the windscreen and a narrower reflection from the side
+  // window describe the rolled edges, even on a dark tunnel approach.
+  n=normalize(n+bump*grain.bag);
+  vec3 reflected=reflect(-eye,n);
+  float top=.5+.5*n.y;
+  float side=smoothstep(.12,.74,abs(vEye.x));
+  vec3 sun=mat3(viewMatrix)*uSceneSun;
+  float warm=day*max(0.,dot(n,sun));
+  vec3 light=key*(.31+.72*top+.19*side)+uHorizon*warm*.28;
+  vec3 diffuse=paint*light*(1.+fleck);
+  float sky=pow(max(0.,dot(n,normalize(vec3(.17,.87,-.42)+eye))),sharp);
+  float strip=pow(max(0.,dot(abs(reflected),vec3(.891,.415,.18))),sharp*.65);
+  float horizon=smoothstep(.12,.27,reflected.y)*(1.-smoothstep(.28,.8,reflected.y));
+  vec3 spec=key*(sky*.93+strip*.64+pow(top,12.)*.34+horizon*.22);
+  spec+=rim*edge*edge*.59+uHorizon*day*pow(max(0.,dot(sun,reflected)),sharp)*.81;
+  vec3 color=diffuse+spec*gloss;
+  color+=rim*(.009+.021*top+.022*edge+.013*uWash.w)*(1.-.55*uTunnel);
   color+=uWash.rgb*(.007+.048*edge*edge+.028*top)*(.24+.76*side);
-  if(uDanger>.5) color*=vec3(.38,.43,.53);
-  return color;
+  return color*shade;
 }
 
 void main(){

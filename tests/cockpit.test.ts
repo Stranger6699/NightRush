@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Box3, Ray, Triangle, Vector3 } from 'three'
+import { Box3, DoubleSide, Mesh, MeshBasicMaterial, Ray, Raycaster, Triangle, Vector3 } from 'three'
 import { cars, isHoverBike, isRoadster } from '../src/game/catalog'
+import { shadeCabin } from '../src/graphics/cabinOcclusion'
 import { canopy } from '../src/graphics/carCabin'
 import { cabinMounts, floorHeight, helmetRadii, wheelMount } from '../src/graphics/carProfile'
 import { shell } from '../src/graphics/carShell'
@@ -11,7 +12,15 @@ import { bucketSeats } from '../src/graphics/cockpitSeats'
 import { cockpitShell } from '../src/graphics/cockpitShell'
 import { hoverRearCamera, hoverScreen } from '../src/graphics/hoverBike'
 import { hoverCockpit } from '../src/graphics/hoverCockpit'
-import { cockpitSeats, leftMirror, navigationFrame, pedals, shoulderCheck } from '../src/graphics/interior'
+import {
+  cockpitSeats,
+  finish,
+  leftMirror,
+  navigationFrame,
+  pedals,
+  shoulderCheck,
+  wipers,
+} from '../src/graphics/interior'
 import { Batch, sub } from '../src/graphics/mesh'
 import { mirrorViews } from '../src/graphics/mirrors'
 import { steering } from '../src/graphics/steering'
@@ -19,6 +28,79 @@ import { wiperMotion } from '../src/graphics/weather'
 import { bikeWindscreen, windscreen } from '../src/graphics/windscreen'
 
 const wheeled = Array.from(cars.keys()).filter(m => !isHoverBike(m))
+
+test('only static trim darkens near a fixed neighbouring surface', () => {
+  const sample = (surface: number, cover?: number) => {
+    const b = new Batch()
+    b.grid(2, 2, (u, v) => [u - 0.5, v - 0.5, -0.48], [0xffffff, surface])
+    if (cover !== undefined) b.grid(1, 1, (u, v) => [u * 0.18 - 0.09, v * 0.18 - 0.09, -0.45], [0xffffff, cover])
+    const g = b.geometry()
+    const { position, normal, uv } = g.attributes
+    const original = [position, normal, uv].map(a => a.array.slice())
+    shadeCabin(g)
+    for (const [i, attr] of [position, normal, uv].entries()) assert.deepEqual(attr.array, original[i])
+    const color = g.attributes.surface
+    assert.equal(color.getW(4), surface)
+    assert.equal(color.getX(0), 1)
+    return color.getX(4)
+  }
+  const covered = sample(finish.suede, finish.rubber)
+  assert.ok(covered > 0 && covered < 0.85)
+  assert.equal(sample(finish.suede), 1)
+  for (const id of [wipers, wipers + 32, pedals, pedals + 32, 5, 27]) assert.equal(sample(finish.suede, id), 1)
+  for (const id of [3, 5, navigationFrame + 20, leftMirror + 18, pedals]) assert.equal(sample(id, finish.rubber), 1)
+})
+
+test('the binnacle and steering rim clear the instruments and navigation screen in all seat positions', () => {
+  const material = new MeshBasicMaterial({ side: DoubleSide })
+  const ray = new Raycaster()
+  for (const m of wheeled) {
+    const cabin = new Batch(),
+      rim = new Batch()
+    cockpitShell(cabin, m)
+    cockpitInstruments(cabin, m)
+    steering(rim, m)
+    const dash = new Mesh(cabin.geometry(), material)
+    const wheel = new Mesh(rim.geometry(), material)
+    const { surface, position, uv } = dash.geometry.attributes
+    const { y, z, tilt } = wheelMount(m)
+    wheel.position.set(0, y, z)
+    const digits = Array.from({ length: 8 }, () => new Box3())
+    const glass: Vector3[] = []
+    for (let i = 0; i < position.count; i++) {
+      const id = surface.getW(i)
+      if (id >= 5 && id <= 12) digits[id - 5].expandByPoint(new Vector3().fromBufferAttribute(position, i))
+      if (
+        id === navigationFrame + 20 &&
+        (uv.getX(i) === 0 || uv.getX(i) === 1) &&
+        (uv.getY(i) === 0 || uv.getY(i) === 1)
+      )
+        glass.push(new Vector3().fromBufferAttribute(position, i))
+    }
+    assert.equal(glass.length, 4)
+    assert.ok(digits.every(box => !box.isEmpty()))
+    const centre = new Box3().setFromPoints(glass).getCenter(new Vector3())
+    const targets = [
+      ...digits.map(box => box.getCenter(new Vector3())),
+      centre,
+      ...glass.map(v => v.lerp(centre, 0.005)),
+    ]
+    for (const seat of cockpitSeats)
+      for (const turn of [-1, 0, 1]) {
+        const eye = new Vector3(-0.016 * turn, seat.y + 0.0095 * turn, seat.z + 0.0104 * turn)
+        wheel.rotation.set(tilt, 0, -0.57 * turn)
+        wheel.updateMatrixWorld()
+        for (const [i, target] of targets.entries()) {
+          ray.set(eye, target.clone().sub(eye).normalize())
+          ray.far = eye.distanceTo(target) - 0.00015
+          const hit = ray.intersectObjects([dash, wheel])[0]
+          if (hit)
+            assert.fail(cars[m].code + ' blocked ' + (i < 8 ? 'digit ' + (i + 5) : 'map') + ' at turn ' + turn)
+        }
+      }
+  }
+  material.dispose()
+})
 
 test('wheel, centre display and pedals have physical sizes and clearances in every cabin', () => {
   for (const m of wheeled) {
