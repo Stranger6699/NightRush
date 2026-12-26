@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { X509Certificate } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
@@ -66,6 +66,26 @@ async function rpc(socket: WebSocket, message: object) {
   assert.ok(value)
   return value
 }
+
+test('the LAN client can load the offline track materials with their actual image types', async t => {
+  const dist = await scratch(t)
+  await writeFile(join(dist, 'index.html'), 'NightRush')
+  await mkdir(join(dist, 'art'))
+  const server = await startServer({ ...proxy, webPort: 0, dist })
+  t.after(server.stop)
+  for (const [name, type] of [
+    ['asphalt.jpg', 'image/jpeg'],
+    ['weathering.jpg', 'image/jpeg'],
+    ['alpine.webp', 'image/webp'],
+    ['billboards.png', 'image/png'],
+  ]) {
+    await writeFile(join(dist, 'art', name), name)
+    const response = await fetch(server.webUrl + '/art/' + name)
+    assert.equal(response.status, 200, name)
+    assert.equal(response.headers.get('content-type'), type)
+    assert.equal(await response.text(), name)
+  }
+})
 
 test('native proxy socket and opt-in same-origin web client can race in the same lobby', async t => {
   const dist = await scratch(t)

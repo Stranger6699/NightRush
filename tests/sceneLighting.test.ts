@@ -5,7 +5,7 @@ import { courses } from '../src/game/catalog'
 import { trackFor } from '../src/game/track'
 import { RouteLighting, tubeLight, onGantry, gateLightHeight } from '../src/graphics/routeLighting'
 import { lampOffset, roadLamps, tunnelStride } from '../src/graphics/roadSurface'
-import { sunlightCamera } from '../src/graphics/sunlight'
+import { courseLight, sunlightCamera } from '../src/graphics/sunlight'
 import { portalLight } from '../src/graphics/weather'
 import { place } from '../src/graphics/trackside'
 
@@ -14,12 +14,12 @@ const lights = () => Array.from({ length: 4 }, () => new Vector4())
 
 test('the sun frustum covers both shoulders and the elevated structures over the entire lap', () => {
   const q = new Vector3()
-  for (const [index, x, y] of [
-    [1, 0.317, 0.19],
-    [3, 0.39, 0.28],
-  ]) {
+  for (const index of [1, 3]) {
     const track = trackFor(index)
-    const camera = sunlightCamera(track, new Vector3(x, y, -1).normalize())
+    const light = courseLight(index)
+    close(light.length(), 1)
+    assert.ok(light.y > 0)
+    const camera = sunlightCamera(track, light)
     for (const p of track.nodes)
       for (const d of [-1, 1])
         for (const h of [-2, 39]) {

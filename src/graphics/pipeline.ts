@@ -1,6 +1,7 @@
 import {
   BufferGeometry,
   Color,
+  DepthTexture,
   DoubleSide,
   Float32BufferAttribute,
   HalfFloatType,
@@ -8,9 +9,11 @@ import {
   InstancedBufferGeometry,
   type Matrix4,
   Mesh,
+  NearestFilter,
   OrthographicCamera,
   PerspectiveCamera,
   Points,
+  RGFormat,
   type Scene,
   ShaderMaterial,
   Uniform,
@@ -27,6 +30,7 @@ import { isAndroidApp } from '../android'
 import { clamp, randomSource } from '../game/math'
 import { renderBudget, renderSize, type RenderGrade } from './renderBudget'
 import type { World } from './world'
+import type { City } from './architecture'
 import type { Road } from './road'
 import { seaLevel } from './harbour'
 import { burstGeometry, type riftBurst } from './riftBurst'
@@ -34,6 +38,8 @@ import burstVertex from './shaders/riftBurst.vert?raw'
 import burstFragment from './shaders/riftBurst.frag?raw'
 import windscreen from './shaders/windscreen.glsl?raw'
 import final from './shaders/final.frag?raw'
+import contact from './shaders/contact.frag?raw'
+import wetLights from './shaders/wetLights.frag?raw'
 import dropsVertex from './shaders/drops.vert?raw'
 import dropsFragment from './shaders/drops.frag?raw'
 import streakVertex from './shaders/streaks.vert?raw'
@@ -45,10 +51,14 @@ const filterFrag = `varying vec2 vUv;
   uniform vec2 uPixel;
   uniform sampler2D uSource;
   uniform float uThreshold;
+  uniform float uDay;
   vec3 extract(vec2 offset) {
     vec3 rgb=texture2D(uSource,vUv+offset*uPixel).rgb;
     float peak=max(rgb.r,max(rgb.g,rgb.b));
-    return rgb*mix(1.,smoothstep(.57,1.18,peak)*.84,uThreshold);
+    // Expose the whole cloud field in daylight. Only the sun, lamps and
+    // specular highlights should spill into the adjacent darker silhouettes.
+    float gate=smoothstep(.65+.21*uDay,1.25+.28*uDay,peak);
+    return rgb*mix(1.,gate*(.76-.19*uDay),uThreshold);
   }
   void main() {
     vec3 col=extract(vec2(0.))*.2;
@@ -76,12 +86,28 @@ export class Pipeline {
   private screen: WebGLRenderTarget
   private bloom: WebGLRenderTarget[]
   private mirror: WebGLRenderTarget
+  private readonly ambient = new WebGLRenderTarget(1, 1, {
+    format: RGFormat,
+    minFilter: NearestFilter,
+    magFilter: NearestFilter,
+    depthBuffer: false,
+  })
   private readonly sea = new WebGLRenderTarget(1, 1)
   private readonly seaOrigin = new Vector3()
   private readonly seaNormal = new Vector3()
   private readonly reflectedRay = new Vector3()
   private readonly virtual = new PerspectiveCamera()
   private readonly ortho = new OrthographicCamera(-1, 1, 1, -1, 0, 1)
+  private readonly wetLights = new ShaderMaterial({
+    vertexShader: screenVert,
+    fragmentShader: wetLights,
+    depthTest: false,
+    depthWrite: false,
+    uniforms: {
+      uSource: new Uniform<Texture | null>(null),
+      uSpread: new Uniform(0),
+    },
+  })
   private readonly filter = new ShaderMaterial({
     vertexShader: screenVert,
     fragmentShader: filterFrag,
@@ -91,6 +117,7 @@ export class Pipeline {
       uPixel: new Uniform(new Vector2()),
       uSource: new Uniform<Texture | null>(null),
       uThreshold: new Uniform(1),
+      uDay: new Uniform(0),
     },
   })
   private readonly finish = new ShaderMaterial({
@@ -100,6 +127,11 @@ export class Pipeline {
     depthWrite: false,
     uniforms: {
       uScreen: new Uniform<Texture | null>(null),
+      uDepth: new Uniform<DepthTexture | null>(null),
+      uClip: new Uniform(new Vector2()),
+      uAmbient: new Uniform<Texture | null>(null),
+      uDay: new Uniform(0),
+      uTrack: new Uniform(-1),
       uHalo: new Uniform<Texture | null>(null),
       uGlow: new Uniform<Texture | null>(null),
       uSoft: new Uniform<Texture | null>(null),
@@ -119,6 +151,18 @@ export class Pipeline {
       uMist: new Uniform(0),
       uFade: new Uniform(0),
       uCockpit: new Uniform(0),
+    },
+  })
+  private readonly contacts = new ShaderMaterial({
+    vertexShader: screenVert,
+    fragmentShader: contact,
+    depthTest: false,
+    depthWrite: false,
+    uniforms: {
+      uDepth: this.finish.uniforms.uDepth,
+      uClip: this.finish.uniforms.uClip,
+      uPixel: this.finish.uniforms.uPixel,
+      uFrustum: new Uniform(new Vector4()),
     },
   })
   private readonly tri = new Mesh(new BufferGeometry(), this.filter)
@@ -253,18 +297,24 @@ export class Pipeline {
     this.height = Math.max(1, height)
     const { detail, pixels, samples } = renderBudget(quality, this.android, this.maxMsaa, this.autoMsaa)
     const { w, h } = renderSize(this.width, this.height, devicePixelRatio, pixels, this.maxSide, this.scale)
-    const sizeClass = w + 'x' + h + quality + samples
+    // A depth resolve is only needed by contact shading. Release the
+    // attachment with MSAA if the adaptive meter has to scale down.
+    const contacts =
+      !this.android && (detail === 'high' || detail === 'ultra' || (detail === 'auto' && this.autoMsaa))
+    const sizeClass = w + 'x' + h + quality + samples + Number(contacts)
     if (this.sizeClass === sizeClass) return
     this.sizeClass = sizeClass
     this.detail = detail
     this.widthPx = w
     this.heightPx = h
     this.renderer.setSize(w, h, false)
-    if (this.screen.samples !== samples) {
+    if (this.screen.samples !== samples || !!this.screen.depthTexture !== contacts) {
       this.screen.dispose()
       this.screen.samples = samples
+      this.screen.depthTexture = contacts ? new DepthTexture(w, h) : null
     }
     this.screen.setSize(w, h)
+    this.ambient.setSize(contacts ? w / 2 : 1, contacts ? h / 2 : 1)
     this.mirrorQuality = { low: 0, auto: this.scale < 0.76 ? 0.3 : 0.45, medium: 0.38, high: 0.52, ultra: 0.73 }[
       detail
     ]
@@ -349,16 +399,50 @@ export class Pipeline {
     }
   }
 
-  // The hidden strips, jets and lamp trails would otherwise compile on
-  // the first hard acceleration. Match the destination of each pass and
-  // restore it before yielding to the rest of the track loader.
-  prepareEffects(world: World, camera: PerspectiveCamera, rift = false) {
+  // Reuse two levels of the glow pyramid. Only the wet street reads them,
+  // before present() replaces both with the current screen's highlights.
+  private wetReflection() {
+    this.streaks.visible = this.drops.visible = this.splinters.visible = false
+    this.tri.material = this.wetLights
+    const { uSource, uSpread } = this.wetLights.uniforms
+    uSource.value = this.mirror.texture
+    uSpread.value = 0
+    this.renderer.setRenderTarget(this.bloom[1])
+    this.renderer.render(this.tri, this.ortho)
+    uSource.value = this.bloom[1].texture
+    uSpread.value = 0.013
+    this.renderer.setRenderTarget(this.bloom[2])
+    this.renderer.render(this.tri, this.ortho)
+    return this.bloom[2].texture
+  }
+
+  // First paint needs the city probe, road, sky and both car materials.
+  // Queue them together before any draw waits for a single program.
+  prepareStudio(world: World, camera: PerspectiveCamera) {
     const r = this.renderer
     const previous = r.getRenderTarget()
     try {
       r.setRenderTarget(this.screen)
-      const programs = [r.compileAsync(world.fx, camera)]
-      if (rift) programs.push(r.compileAsync(world.road, camera))
+      return r.compileAsync(world.scene, camera)
+    } finally {
+      r.setRenderTarget(previous)
+    }
+  }
+
+  // The hidden strips, jets and lamp trails would otherwise compile on
+  // the first hard acceleration. Match the destination of each pass and
+  // restore it before yielding to the rest of the track loader.
+  prepareTrack(city: City, camera: PerspectiveCamera, rift = false) {
+    const { world } = city
+    const r = this.renderer
+    const previous = r.getRenderTarget()
+    try {
+      r.setRenderTarget(this.screen)
+      const programs = [
+        city.prepare(r, camera),
+        r.compileAsync(world.road, camera),
+        r.compileAsync(world.fx, camera),
+      ]
       r.setRenderTarget(null)
       programs.push(r.compileAsync(this.streaks, this.ortho))
       // A dry starting grid can lead directly into the rain. The droplet
@@ -382,13 +466,19 @@ export class Pipeline {
     } else world.water.uSea.value = null
     world.water.uSeaActive.value = Number(bay)
     world.uniforms.uPlane.value.set(normal.x, normal.y, normal.z, anchor.dot(normal))
-    road.reflected.value = this.mirrorQuality > 0 ? 1 : 0
-    if (this.mirrorQuality > 0) this.reflect(world, road, camera, anchor, normal)
+    // Dry bitumen has no coherent mirror image. Retain the full planar
+    // pass for rain, polished dream decks, ice and the studio floor.
+    const mirror = this.mirrorQuality > 0 && road.planarReflection
+    road.reflected.value = Number(mirror)
+    if (mirror) this.reflect(world, road, camera, anchor, normal)
     else road.mirror.value = null
+    road.wetLights.value =
+      mirror && world.theme === 0 && !world.uniforms.uStudio.value ? this.wetReflection() : null
     r.setRenderTarget(this.screen)
     world.render(r, camera)
+    road.wetLights.value = null
     world.water.uSeaActive.value = 0
-    this.present(world, fx)
+    this.present(world, fx, world.lens.exposure, camera)
   }
 
   // Static studio lighting is already on the car. Skip the city, road,
@@ -403,12 +493,26 @@ export class Pipeline {
     )
   }
 
-  private present(world: World, fx: Effects, exposure = world.lens.exposure) {
+  private present(world: World, fx: Effects, exposure: number, camera?: PerspectiveCamera) {
     const r = this.renderer
     this.calls = r.info.render.calls
     this.tris = r.info.render.triangles
     const uni = this.finish.uniforms
     this.streaks.visible = this.drops.visible = this.splinters.visible = false
+    uni.uDepth.value = this.screen.depthTexture
+    uni.uAmbient.value = null
+    if (camera && this.screen.depthTexture && !world.uniforms.uStudio.value) {
+      const m = camera.projectionMatrix.elements
+      uni.uClip.value.set(camera.near, 1 - camera.near / camera.far)
+      this.contacts.uniforms.uFrustum.value.set(1 / m[0], 1 / m[5], m[8], m[9])
+      this.tri.material = this.contacts
+      r.setRenderTarget(this.ambient)
+      r.render(this.tri, this.ortho)
+      uni.uAmbient.value = this.ambient.texture
+    } else uni.uClip.value.set(0, 0)
+    uni.uTrack.value = world.uniforms.uStudio.value ? -1 : world.theme
+    uni.uDay.value = this.filter.uniforms.uDay.value =
+      world.theme === 1 || world.theme === 3 ? 1 - world.uniforms.uTunnel.value : 0
     if (fx.bloom > 0.001) {
       this.tri.material = this.filter
       for (let i = 0; i < this.bloom.length; i++) {
@@ -483,6 +587,9 @@ export class Pipeline {
   dispose() {
     this.releaseSea()
     this.screen.dispose()
+    this.ambient.dispose()
+    this.contacts.dispose()
+    this.wetLights.dispose()
     this.bloom.forEach(t => t.dispose())
     this.mirror.dispose()
     this.tri.geometry.dispose()
@@ -494,6 +601,9 @@ export class Pipeline {
     this.streaks.material.dispose()
     this.splinters.geometry.dispose()
     this.splinters.material.dispose()
+    // The canvas keeps its context. A leftover image flip would invalidate the
+    // next renderer's initial 3D texture uploads on that same canvas.
+    this.renderer.resetState()
     this.renderer.dispose()
   }
 }

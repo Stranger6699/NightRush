@@ -7,6 +7,7 @@ import { Vehicle } from '../src/game/vehicle'
 import { emitters } from '../src/graphics/body'
 import { DriveParticles } from '../src/graphics/driveParticles'
 import { jetAxis } from '../src/graphics/vehicleAir'
+import { profiles } from '../src/showroom/models/chassis'
 
 // A uniform puddle keeps the emission rate constant across frame cadences.
 const noise = new DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1)
@@ -83,6 +84,38 @@ test('rain, tunnel and reduced motion switches cut the right layers without adva
   driver.place(0.5 * (start + end) * driver.track.length)
   p.emit(car, driver, 0, 0.1, 1, true, false, 0, false)
   assert.equal(p.count, 0)
+})
+
+test('the thin wet film lifts from each moving shoulder, with no stationary fan', () => {
+  const shallow = new DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1)
+  const p = new DriveParticles(shallow, 192)
+  const dt = 0.19
+  for (let model = 0; model < profiles.length; model++) {
+    const { car, driver } = fixture(0, model)
+    if (car.hovering) continue
+    const { frontAxle, rearAxle, radius, trackHalf, tireHalfWidth } = profiles[model]
+    const contacts = (speed: number) => {
+      p.reset()
+      driver.speed = speed
+      p.emit(car, driver, 0, dt, 1, true, false, 0, false)
+      return new Set(
+        live(p)
+          .filter(f => f.kind >= 4 && f.kind < 5)
+          .map(f => {
+            const x = Math.abs(f.p.x) - trackHalf
+            const z = f.p.z - (dt + f.age) * speed
+            const axle = z < 0 ? frontAxle : rearAxle
+            assert.ok(x > tireHalfWidth / 2 && x < tireHalfWidth)
+            assert.ok(z > axle && z < axle + radius)
+            assert.ok(f.p.y > 0 && f.p.y < radius / 2)
+            return Math.sign(f.p.x) * (z < 0 ? 2 : 1)
+          })
+      )
+    }
+    assert.equal(contacts(0).size, 0)
+    assert.deepEqual(contacts(12), new Set([-1, 1]))
+    assert.deepEqual(contacts(45), new Set([-1, 1, -2, 2]))
+  }
 })
 
 test('only rear spray picks up the emitting car’s own jet light', () => {

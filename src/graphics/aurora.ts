@@ -1,68 +1,30 @@
+import { DataTexture, LinearFilter, LinearMipmapLinearFilter } from 'three'
 import { randomSource, TAU } from '../game/math'
 import type { RoadPoint, Track } from '../game/track'
 import type { City } from './architecture'
-import { AuroraTerrain, tunnelRidge } from './auroraTerrain'
+import { alpineCut } from './alpineCut'
+import { AuroraTerrain, tunnelRidge, type AlpineLight } from './auroraTerrain'
 import { gondola, mountainStations, moveGondola } from './auroraStations'
-import { Batch, type V } from './mesh'
+import { Batch, type Surface, type V } from './mesh'
 import { drawPassSigns } from './passSigns'
-import { canvasMap } from './textures'
 
-// The village firs and the two snow-laden silhouettes share one atlas. As
-// with the city trees, both cards are rooted in the scene, even in a mirror.
-function firAtlas() {
-  const rand = randomSource(6049)
-  return canvasMap(1024, 1024, c => {
-    c.lineCap = 'round'
-    for (let k = 0; k < 4; k++) {
-      c.save()
-      c.translate(128 + k * 256, 0)
-      c.fillStyle = '#322f3f'
-      c.beginPath()
-      c.moveTo(-6, 512)
-      c.lineTo(0, 7)
-      c.lineTo(6, 512)
-      c.fill()
-      for (let i = 58; i > 0; i--) {
-        const y = 7 + 6.8 * i
-        const width = (5 + 96 * (i / 58) ** (k % 2 ? 0.66 : 1.07)) * (k % 2 ? 0.76 : 1)
-        for (const side of [-1, 1]) {
-          if (i > 12 && rand() < 0.23) continue
-          const reach = width * side * (0.42 + rand() * 0.71)
-          const dip = width * (0.13 + rand() * 0.67)
-          c.fillStyle = i % 3 ? '#102b38' : '#163744'
-          c.beginPath()
-          c.moveTo(0, y - 14)
-          c.lineTo(reach, y + dip)
-          c.lineTo(0, y + dip * 0.72 + 5)
-          c.fill()
-          for (let j = 0; j < 14; j++) {
-            const t = j / 14
-            const x = reach * t
-            const h = y + dip * t
-            const ice = k > 1 && rand() < 0.28 + (1 - t) * 0.39
-            c.strokeStyle = ice ? (i % 2 ? '#588398' : '#81b4c5') : i % 2 ? '#1b4551' : '#24505a'
-            c.lineWidth = 1.7 + rand() * 3.8
-            c.beginPath()
-            c.moveTo(x, h)
-            c.lineTo(x + side * (3 + rand() * 9), h - rand() * 14 + t * 10)
-            c.stroke()
-          }
-        }
-      }
-      c.restore()
-    }
-    drawPassSigns(c)
-  })
-}
+// Shared by every alpine block. The top 512 rows hold four rendered
+// firs. The centre is a square light field and the last 512 rows hold
+// the pass signs. The material data survives low / full detail swaps.
+const fieldStart = 1024 * 512 * 4
+const fieldLength = 1024 * 1024 * 4
 
-function fir(b: Batch, x: number, y: number, z: number, height: number, rand: () => number) {
-  const width = height * (0.2 + rand() * 0.16)
-  const cell = (y + rand() * 60 > 137 ? 2 : 0) + Math.floor(rand() * 2)
+function fir(b: Batch, ground: AuroraTerrain, x: number, y: number, z: number, height: number, rand: () => number) {
+  ground.contact(x, z, 2.4 + height * 0.29, 0.89)
+  ground.contact(x + height * 0.1, z + height * 0.24, height * 0.51, 0.48)
+  const width = height * (0.284 + rand() * 0.128)
+  const cell = (y + rand() * 140 > 102 ? 2 : 0) + Math.floor(rand() * 2)
   const turn = TAU * rand()
-  const light = 0.39 + rand() * 0.54
-  const lean = rand() * 0.14 - 0.07
+  const light = 0.49 + rand() * 0.43
+  const lean = rand() * 0.072 - 0.036
   for (let i = 0; i < 2; i++) {
     const a = turn + Math.PI * 0.5 * i
+    const variant = cell ^ i
     const point = (side: number, h: number): V => [
       x + width * Math.cos(a) * side + lean * h,
       y + h,
@@ -74,13 +36,92 @@ function fir(b: Batch, x: number, y: number, z: number, height: number, rand: ()
       point(1, height),
       point(-1, height),
       [0xe1f4ff, 29, light],
-      [cell / 4 + 0.004, 0.516, (cell + 1) / 4 - 0.004, 1]
+      [variant / 4 + 0.004, 0.752, (variant + 1) / 4 - 0.004, 0.999]
+    )
+  }
+  // Complete the crown between the two vertical projections. The upper
+  // layers are visible on a switchback or in an aerial replay. Smaller
+  // trees need just one and the mobile forest keeps its original budget.
+  if (ground.low) return
+  for (let i = 0; i < (height > 12 ? 2 : 1); i++) {
+    const angle = turn + i * 1.71
+    const r = width * (i ? 0.49 : 0.962)
+    const h = height * (i ? 0.674 : 0.337)
+    const dx = r * Math.cos(angle),
+      dz = r * Math.sin(angle)
+    const point = (u: number, v: number): V => [
+      x + lean * h + u * dx - v * dz,
+      y + h,
+      z - 0.6 * lean * h + u * dz + v * dx,
+    ]
+    const variant = cell ^ i
+    b.quad(
+      point(-1, -1),
+      point(1, -1),
+      point(1, 1),
+      point(-1, 1),
+      [0xe1f4ff, 29, light * (i ? 1 : 0.78)],
+      [variant / 4 + 0.003, 0.249, (variant + 1) / 4 - 0.003, 0.126]
     )
   }
 }
 
-export function auroraBlocks(track: Track, low: boolean, emit: (batch: Batch) => void, danger = false) {
-  const ground = new AuroraTerrain(track, low)
+// Lower trees grow on the graded shoulder itself. On the opposite side
+// the cableway has an open wire fence and a clear run under the cabins.
+function villageEdge(b: Batch, t: Track, ground: AuroraTerrain) {
+  for (const [s, side, h] of [
+    [87, -1, 10.6],
+    [92, -1, 4.2],
+    [111, -1, 3.4],
+    [148, -1, 6.1],
+    [155, -1, 3.6],
+    [178, 1, 5.2],
+    [184, 1, 7.3],
+  ]) {
+    const p = t.at(s, side * (t.half + 4.46))
+    fir(b, ground, p.x, p.y + 0.04, p.z, h, randomSource(s + 904))
+  }
+  for (const [start, end, side] of [
+    [96, 133, -1],
+    [140, 166, -1],
+    [105, 146, 1],
+    [152, 169, 1],
+  ]) {
+    const wire = side > 0
+    const sections = Math.ceil((end - start) / 3.6)
+    const post = (i: number, h: number, d = 0): V => {
+      const p = t.at(start + ((end - start) * i) / sections, side * (t.half + 3.89 + d))
+      return [p.x, p.y + h, p.z]
+    }
+    const rail: Surface = wire ? [0x84919c, 15] : 0x493226
+    const top = wire ? 2.67 : 1.83
+    for (let i = 0; i <= sections; i++) {
+      b.quad(
+        post(i, -0.66, -0.071),
+        post(i, -0.66, 0.071),
+        post(i, top + 0.11, 0.071),
+        post(i, top + 0.11, -0.071),
+        rail
+      )
+      if (i === sections) break
+      const panel = (h: number, y: number, d: number, material: Surface, uv?: [number, number, number, number]) =>
+        b.quad(post(i, h, d), post(i + 1, h, d), post(i + 1, y, d), post(i, y, d), material, uv)
+      if (wire) panel(-0.24, top, 0, [0x768495, 21], [0, 0, 3.6, top])
+      else panel(-0.24, top, 0, [0x6a4833, 43], [0, 10, 19, 11])
+      panel(top - 0.078, top + 0.014, -0.02, wire ? rail : 0xaebdcb)
+      panel(0.78, 0.875, 0.05, rail)
+    }
+  }
+}
+
+export function auroraBlocks(
+  track: Track,
+  low: boolean,
+  emit: (batch: Batch) => void,
+  danger = false,
+  light?: AlpineLight
+) {
+  const ground = new AuroraTerrain(track, low, light)
   ground.build(emit)
   for (const [start, end] of track.course.tunnels) {
     const ridge = new Batch()
@@ -99,12 +140,41 @@ export function auroraBlocks(track: Track, low: boolean, emit: (batch: Batch) =>
       road.get(j)!.push(p)
     }
   }
+  const occupied = (x: number, z: number) =>
+    lots.some(q => (x - q.x) ** 2 + (z - q.z) ** 2 < (q.radius + 4) ** 2) ||
+    !!road.get(bucket(x))?.some(q => (x - q.x) ** 2 + (z - q.z) ** 2 < 26 ** 2)
   // Keep gaps between stands of spruce and broad views through the high
   // switchbacks. Tree density changes at the timberline before the summit.
   for (let start = 0; start < track.length; start += 480) {
     const rand = randomSource(6738 + start)
     const b = new Batch()
-    for (let s = start; s < Math.min(start + 480, track.length); s += low ? 5.9 : 3.5) {
+    const end = Math.min(start + 480, track.length)
+    alpineCut(b, track, ground, start, end, occupied)
+    if (!start) villageEdge(b, track, ground)
+    // Keep the village lane and the observatory's windbreak legible at
+    // both detail levels, independently of the thinning above the tree line.
+    for (const [s, d, h] of [
+      [99, -26.4, 15.8],
+      [161, -26.5, 10.2],
+      [167, -27.3, 8.4],
+      [151, 59, 19.3],
+      [155, 65, 17],
+      [166, 44, 22.8],
+      [7744, -58, 17],
+      [7751, -53, 21],
+      [7756, -42, 12],
+      [7763, -49, 18.5],
+      [7769, -39, 9.1],
+      [7791, -56, 11.2],
+      [7797, -82, 13.6],
+      [7806, -45, 15],
+      [7821, -73, 12],
+    ]) {
+      if (s < start || s >= end) continue
+      const p = track.at(s, d)
+      if (!occupied(p.x, p.z)) fir(b, ground, p.x, ground.height(p.x, p.z), p.z, h, randomSource(s + 239))
+    }
+    for (let s = start; s < end; s += low ? 5.9 : 3.5) {
       if (track.inTunnel(s)) continue
       for (const side of [-1, 1]) {
         const p = track.at(s + rand() * 3, side * (26 + rand() ** 1.6 * 179))
@@ -115,10 +185,9 @@ export function auroraBlocks(track: Track, low: boolean, emit: (batch: Batch) =>
           const z = p.z + (i ? rand() * 25 - 12.5 : 0)
           const y = ground.height(x, z)
           if (y > 173 + rand() * 27) continue
-          if (lots.some(q => (x - q.x) ** 2 + (z - q.z) ** 2 < (q.radius + 4) ** 2)) continue
-          if (road.get(bucket(x))?.some(q => (x - q.x) ** 2 + (z - q.z) ** 2 < 26 ** 2)) continue
+          if (occupied(x, z)) continue
           const height = i ? 5 + rand() * 14 : 15 + rand() * 12
-          fir(b, x, y, z, height, rand)
+          fir(b, ground, x, y, z, height, rand)
         }
       }
     }
@@ -127,9 +196,45 @@ export function auroraBlocks(track: Track, low: boolean, emit: (batch: Batch) =>
   return lifts
 }
 
+export async function prepareAurora(city: City) {
+  const source = new Image()
+  source.src = './art/alpine.webp'
+  await source.decode()
+  const canvas = document.createElement('canvas')
+  canvas.width = 1024
+  canvas.height = 2048
+  const c = canvas.getContext('2d', { willReadFrequently: true })!
+  c.drawImage(source, 0, 0)
+  const crown = c.getImageData(0, 1536, 1024, 256).data
+  drawPassSigns(c)
+  // Pack after reading the canvas and upload the buffer directly. Writing
+  // it back to the canvas would premultiply RGB by the snow in alpha.
+  const { data } = c.getImageData(0, 0, 1024, 2048)
+  for (let i = fieldStart; i < fieldStart + fieldLength; i += 4) {
+    data[i + 2] = data[i]
+    data[i + 3] = data[i + 1]
+  }
+  // The sign shader only reads RGB. Store the crown mask and luminance
+  // in the spare alpha channel of the upper and lower sign rows.
+  const signs = fieldStart + fieldLength
+  for (let i = 0; i < crown.length; i += 4) {
+    data[signs + i + 3] = crown[i + 3]
+    data[signs + crown.length + i + 3] = crown[i + 1]
+  }
+  const atlas = new DataTexture(new Uint8Array(data.buffer), 1024, 2048)
+  atlas.flipY = true
+  atlas.generateMipmaps = true
+  atlas.magFilter = LinearFilter
+  atlas.minFilter = LinearMipmapLinearFilter
+  atlas.anisotropy = 4
+  city.world.uniforms.uCurb.value = atlas
+}
+
 export function buildAurora(city: City, track: Track, low: boolean) {
-  city.world.uniforms.uCurb.value ??= firAtlas()
-  const lifts = auroraBlocks(track, low, b => city.batch(b), !!city.world.uniforms.uDanger.value)
+  const atlas = city.world.uniforms.uCurb.value as DataTexture
+  const light = { width: 1024, data: new Uint8Array(atlas.image.data!.buffer, fieldStart, fieldLength) }
+  const lifts = auroraBlocks(track, low, b => city.batch(b), !!city.world.uniforms.uDanger.value, light)
+  atlas.needsUpdate = true
   const cabins = lifts.flatMap(lift =>
     [-1, 1].map(lane => {
       const mesh = city.batch(gondola(lift.key))!

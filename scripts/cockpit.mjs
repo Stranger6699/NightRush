@@ -21,7 +21,7 @@ const sizes = [
 
 async function setup() {
   const { GameRenderer } = await import('/graphics/renderer.ts')
-  const { cabinMounts, mirrorPlane, profiles, wheelMount } = await import('/graphics/carProfile.ts')
+  const { cabinMounts, wheelMount } = await import('/graphics/carProfile.ts')
   const { cockpitSeats, shoulderCheck } = await import('/graphics/interior.ts')
   const { defaultProfile } = await import('/game/profile.ts')
   const { Race } = await import('/game/race.ts')
@@ -41,15 +41,16 @@ async function setup() {
   const target = new WebGLRenderTarget(256, 1, { type: FloatType, depthBuffer: false })
   const mirrors = { 18: 'left', 19: 'rear', 23: 'right', 26: 'tail' }
   const masks = []
+  const glassCenters = new Map()
   let rightPasses = 0
   game.world.scene.onBeforeRender = (renderer, scene, camera, destination) => {
-    if (destination !== game.mirrors?.right) return
+    const side = destination === game.mirrors?.right ? 'right' : destination === game.mirrors?.left ? 'left' : null
+    if (!side) return
     const car = game.cars[0]
     const position = car.frame.worldToLocal(camera.position.clone())
-    const glass = new Vector3(...profiles[car.model].wingMirror)
-    glass.z += mirrorPlane.wing
-    if (position.distanceTo(glass) > 1e-4) throw Error('Passenger mirror camera left the glass')
-    rightPasses++
+    if (position.distanceTo(glassCenters.get(side)) > 1e-4)
+      throw Error(`${cars[car.model].code} ${side} mirror camera left the glass`)
+    if (side === 'right') rightPasses++
   }
   window.start = async model => {
     const race = new Race(profile.event, model)
@@ -83,6 +84,21 @@ async function setup() {
     const car = game.cars[0]
     const { camera } = game
     const eye = new Vector3(...cabinMounts[model].eye)
+    // Each shell lifts the housings to clear its shoulders. Measure the
+    // installed glass directly, independently of the camera mount code.
+    // Both mirror meshes put the innermost ring at the centre of the UVs.
+    const { position, uv } = dash.geometry.attributes
+    for (const kind of [18, 23]) {
+      const center = new Vector3()
+      let count = 0
+      for (let i = 0; i < surface.count; i++) {
+        if (surface.getW(i) % 32 !== kind || uv.getX(i) !== 0.5 || uv.getY(i) !== 0.5) continue
+        center.add(new Vector3().fromBufferAttribute(position, i))
+        count++
+      }
+      if (!count) throw Error(`${code} missing ${mirrors[kind]} mirror center`)
+      glassCenters.set(mirrors[kind], center.divideScalar(count).add(eye))
+    }
     const mount = wheelMount(model)
     const hub = eye.clone().add(new Vector3(0, mount.y, mount.z))
     const origin = new Matrix4().makeTranslation(eye)

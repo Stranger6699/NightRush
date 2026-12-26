@@ -3,7 +3,7 @@ import { iceAt } from '../game/auroraDanger'
 import { clamp, mod, randomSource, smooth } from '../game/math'
 import type { Vehicle } from '../game/vehicle'
 import { emitters } from './body'
-import { profiles } from './carProfile'
+import { profiles } from '../showroom/models/chassis'
 import type { V } from './mesh'
 import { jetAxis, travelVector } from './vehicleAir'
 import { tireWater } from './weather'
@@ -13,9 +13,9 @@ type Model = Pick<CarModel, 'root' | 'frame' | 'footprint' | 'model' | 'hovering
 
 const ember: V = [2.3, 1.28, 0.43]
 const ionKind = 2.125
-const droplet: V = [0.55, 0.76, 1]
+const droplet: V = [0.76, 0.85, 0.97]
 const crystal: V = [0.61, 0.87, 1.1]
-const spray: V = [0.49, 0.66, 0.83]
+const spray: V = [0.676, 0.734, 0.805]
 const snow: V = [0.52, 0.66, 0.81]
 const smoke: V = [0.65, 0.69, 0.82]
 const sunlit: V = [0.77, 0.76, 0.79]
@@ -160,7 +160,10 @@ export class DriveParticles {
     const { track } = driver
     const alpine = track.course.id === 'aurora' && !track.inTunnel(driver.s)
     if (!skid && !alpine && (!rain || track.course.id !== 'night')) return
-    const front = rain && !reduced && level === 1 && track.course.id === 'night' && driver.speed > 24
+    const front = rain && !reduced && level === 1 && track.course.id === 'night' && driver.speed > 16
+    // A rolling tread lifts a thin sheet even at launch. Scale with the
+    // distance swept, reserving peak throughput for the fastest straights.
+    const flow = clamp((driver.speed - 4) / 67)
     const profile = profiles[car.model]
     const day = (track.index === 1 || track.index === 3) && !track.inTunnel(driver.s)
     // Smoked rubber follows distance scrubbed. A fixed rate per second
@@ -172,7 +175,9 @@ export class DriveParticles {
       const x = profile.trackHalf * side
       const at = this.point.set(x, 0.074, z).applyMatrix4(car.footprint)
       const water = tireWater(track, driver.s - z, at.x, at.z, this.noise)
-      if ((water && !rain) || (wheel >= 2 && water < 0.47)) continue
+      // Keep the visible front sheet on the player's car. Distant rivals
+      // need the extra pair of streams only when crossing deeper puddles.
+      if ((water && !rain) || (wheel >= 2 && (!water || (slot !== 0 && water < 0.47)))) continue
       // Snow collects on the shoulder. On an icy bend only the tyres over
       // the actual frozen patch throw crystals, leaving the dry lane clear.
       let frost = 0
@@ -188,11 +193,16 @@ export class DriveParticles {
         amount *
         (wheel >= 2 ? 0.4 : 1) *
         (car.hovering ? 0.69 : 1) *
-        (water ? speed * (121 + 122 * water) + 94 * friction : 124 * friction + 99 * frost * speed)
+        (water ? flow * (121 + 122 * water) + 94 * friction : 124 * friction + 99 * frost * speed)
       const stream = base + wheel
       const count = this.emissions(stream, dt, rate)
       if (!count) continue
-      if (car.footprint !== car.root.matrixWorld) at.set(x, 0.074, z).applyMatrix4(car.root.matrixWorld)
+      // Sample the puddle under the tyre, then release the sheet from the
+      // trailing outer shoulder. Keep the fan off the rim in a side view.
+      if (water && !car.hovering) {
+        const shoulder = side * profile.tireHalfWidth * 0.625
+        at.set(x + shoulder, 0.046, z + profile.radius * 0.5).applyMatrix4(car.root.matrixWorld)
+      } else if (car.footprint !== car.root.matrixWorld) at.set(x, 0.074, z).applyMatrix4(car.root.matrixWorld)
       for (let k = 0; k < count; k++) {
         const f = this.particle()
         const lag = (k + this.phase[stream]) / rate
@@ -207,18 +217,20 @@ export class DriveParticles {
           : loose
             ? 1.6 + 2.15 * speed + 2.9 * this.rng()
             : 0.8 + (layer ? 2.19 : 4.62) * this.rng()
-        const height = fine ? 1.2 + this.rng() * 5.4 : loose ? 1.2 + this.rng() * 2.2 : 1.52 + this.rng() * 2.93
+        let height = fine ? 1.2 + this.rng() * 5.4 : loose ? 1.2 + this.rng() * 2.2 : 1.52 + this.rng() * 2.93
+        if (water) height *= (fine ? 0.73 : 0.48) * (0.67 + 0.33 * flow)
         f.p.copy(at).addScaledVector(this.travel, -lag)
-        if (!fine) f.p.addScaledVector(this.up, loose ? 0.098 : 0.128)
+        if (!fine) f.p.addScaledVector(this.up, water ? 0.054 : powder ? 0.098 : 0.128)
         f.v.set(side * spread, height, 0.67 + this.rng() * 1.7).applyQuaternion(car.root.quaternion)
-        f.v.addScaledVector(this.travel, loose ? 0.7 : 0.56)
+        f.v.addScaledVector(this.travel, water ? 0.66 : powder ? 0.7 : 0.56)
         f.up.copy(this.up)
         f.age = lag - dt
         f.life = ((fine ? 0.14 : loose ? 0.22 : 0.43) + this.rng() * 0.17) * (level < 1 ? 0.68 : 1)
         f.tint = water ? (fine ? droplet : spray) : powder ? (fine ? crystal : snow) : day ? sunlit : smoke
-        f.radius = fine ? 0.014 + this.rng() * 0.024 : loose ? 0.62 : 0.63
+        f.radius = fine ? (0.014 + this.rng() * 0.024) * (water ? 0.53 : 1) : water ? 0.81 : powder ? 0.62 : 0.63
         f.expand = fine ? 0 : loose ? 5.24 : layer ? 4.95 : 6.67
-        f.alpha = (fine ? 1.39 : water ? 0.25 + 0.07 * water : powder ? 0.28 : 0.26 + 0.13 * speed) * car.visibility
+        f.alpha =
+          (fine ? 1.39 : water ? 0.27 + 0.052 * water : powder ? 0.28 : 0.26 + 0.13 * speed) * car.visibility
         f.kind = fine ? 2 : (water ? 4 : powder ? 5 : 3) + this.rng()
         f.gravity = fine ? 13 : loose ? 2 : 0
         f.light = wheel < 2 ? (driver.powered ? slot + 1 : -0.57 * driver.brake) : 0

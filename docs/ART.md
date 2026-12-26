@@ -2,6 +2,30 @@
 
 简体中文 · [English](ART.en.md) · [返回游戏主页](../README.md)
 
+## 赛道材质与天空
+
+下表列出的环境素材来自 [Poly Haven 的 CC0 资源库](https://polyhaven.com/license)。游戏随包提供处理过的纹理，进入比赛和切换赛道均可离线使用。
+
+| 游戏纹理 | 素材与作者 | 用途 |
+| --- | --- | --- |
+| [asphalt.jpg](../public/art/asphalt.jpg) | [Asphalt 01](https://polyhaven.com/a/asphalt_01)，Charlotte Baglioni 与 Dario Barresi | 红、蓝通道保留路面法线的切向分量，绿通道记录石粒和凹坑。 |
+| [clouds.webp](../public/art/clouds.webp) | [Industrial Sunset](https://polyhaven.com/a/industrial_sunset_puresky)，Sergej Majboroda 与 Jarod Guest，以及 [Citrus Orchard](https://polyhaven.com/a/citrus_orchard_puresky)，Dimitrios Savva 与 Jarod Guest | 两层云的亮度和冷暖变化合用一张全景图。赤霞湾和天穹之巅分别调整色调，太阳方向与场景阴影一致。 |
+| [weathering.jpg](../public/art/weathering.jpg) | Rob Tuytel 的 [Concrete](https://polyhaven.com/a/concrete)、[Metal Plate 02](https://polyhaven.com/a/metal_plate_02) 和 [Rusty Metal 02](https://polyhaven.com/a/rusty_metal_02)，Charlotte Baglioni 的 [Concrete Wall 009](https://polyhaven.com/a/concrete_wall_009) | 红、绿、蓝三个通道分别记录混凝土气孔和模板痕迹、钢板磨损、锈蚀。 |
+| [offices.webp](../public/art/offices.webp) | Greg Zaal 的 [Poly Haven Studio](https://polyhaven.com/a/poly_haven_studio)，Sergej Majboroda 的 [Cinema Lobby](https://polyhaven.com/a/cinema_lobby) 和 [Comfy Cafe](https://polyhaven.com/a/comfy_cafe)，Savva Zakharov 的 [Newman Lobby](https://polyhaven.com/a/newman_lobby) | 从室内全景投影出八个视角，校正曝光后用于楼宇幕墙内的房间。 |
+| [alpine.webp](../public/art/alpine.webp) | [Cliff Side](https://polyhaven.com/a/cliff_side) 由 Dario Barresi 和 James Ray Cock 拍摄，Jenelle van Heerden 处理。[Snow 03](https://polyhaven.com/a/snow_03) 由 Rob Tuytel 制作。 | 顶部并排放置四张 256 × 512 的云杉投影，枝叶、积雪和阴影由三维程序生成。下方 1024 × 1024 区域的 R、G 通道分别保存岩层和雪面细节，由颜色、高度、环境遮蔽和法线合成，四周各留 16 像素平铺边缘。加载时将它们移入 B、A 通道，腾出的 R、G 通道记录接触阴影和暖光。图集底部另加 512 行绘制路牌。 |
+
+霓虹中环另有八间虚构商铺。[商铺内景](../public/art/shops.webp) 由内置 ImageGen 生成，详见[原始提示词与合图说明](SHOP-ART.md)。运行时按视角计算橱窗内的透视，货架、灯具和门面单独建模。
+
+普通构建直接使用仓库中的文件。若需重新打包沥青、天空和风化三张纹理，把以下原件放在同一目录，在仓库根目录运行 `node scripts/track-textures.mjs <素材目录>`。
+
+- 沥青需要 `asphalt_01_diff_1k.jpg`、`asphalt_01_disp_1k.jpg` 和 `asphalt_01_nor_gl_1k.jpg`。
+- 天空需要 `industrial_sunset_puresky_4k.hdr` 和 `citrus_orchard_puresky_4k.hdr`。
+- 风化需要 `concrete_diff_1k.jpg`、`concrete_wall_009_diff_1k.jpg`、`metal_plate_02_diff_1k.jpg`、`metal_plate_02_rough_1k.jpg` 和 `rusty_metal_02_diff_1k.jpg`。
+
+单独生成办公室图集时，将 `poly_haven_studio_2k.hdr`、`cinema_lobby_2k.hdr`、`comfy_cafe_2k.hdr` 和 `newman_lobby_2k.hdr` 放在同一目录，运行 `node scripts/track-textures.mjs <素材目录> --offices`。
+
+重建山口图集时，分别准备 `cliff_side` 和 `snow_03` 的 1K JPG，命名为 `<素材名>-Diffuse.jpg`、`<素材名>-AO.jpg`、`<素材名>-Displacement.jpg`、`<素材名>-nor_gl.jpg`。运行 `node --import tsx scripts/alpine-atlas.mjs <素材目录>`。脚本从同一棵三维云杉生成侧面和俯视投影。最下方 256 行储存俯视图，加载时将树冠轮廓和亮度分别放在上下两排路牌区的透明通道中，路牌颜色保留在 RGB 通道中。
+
 ## V1.2.8 正式版 · 破碎空间
 
 路旁、楼群之间和山脊上空的裂痕能看到其他赛道的景色。只有横跨路面的裂痕能让车穿越。入弯前可以透过裂痕观察下一段路的方向。在「游戏设置 → 显示与画面」开启「减少动态效果」，可让裂纹与碎片静止，并关闭穿越时的折射动效。
@@ -78,13 +102,19 @@
 
 五张[赛道封面](../public/covers/)来自游戏渲染器。运行 `node scripts/covers.mjs` 会启动本地 Chrome，用固定的车辆编队和机位生成 `1920 × 1080` 的 WebP 预览。照片保存在 `.qa/covers/`，不会改动游戏资源。需要使用 Edge 时，可先在 PowerShell 中设置 `$env:BROWSER_CHANNEL = 'msedge'`。
 
-确认赛事页的背景和缩略图都能看清主车后，按同名文件更新 `public/covers/`。保留 `track-0` 至 `track-4` 与[赛道目录](../src/game/catalog.ts)的对应关系。为避免画面上出现镜头雨滴，拍封面时关闭了雨滴特效，霓虹中环仍保留湿地反射。
+确认赛事页的背景和缩略图都能看清主车后，按同名文件更新 `public/covers/`。保留 `track-0` 至 `track-4` 与[赛道目录](../src/game/catalog.ts)的对应关系。霓虹中环的封面开启雨滴特效，车队在拍摄点前先行驶 18 帧，让轮胎扬起水雾。裂痕地标图使用空赛道，关闭镜头雨滴，保留湿路反射。
+
+比赛、车库和测试展台共用[九款车的建模代码](../src/showroom/model.ts)。展台为近距离检查增加曲面细分。比赛中的[车身和车轮](../src/graphics/body.ts)使用[两套三角形索引](../src/graphics/vehicleBatch.ts)共用顶点，按投影尺寸切换细节。车轮转动后再按路面位置压平接地处，刹车卡钳固定在轮毂座上。
+
+[城市材质](../src/graphics/architecture.ts)按赛道编号选择专用着色器，车库与霓虹中环共用一套。添加新表面时，请将赛道专用的材质编号放在 [city.frag](../src/graphics/shaders/city.frag) 对应的 `CITY_DISTRICT` 分支，通用护栏、隧道和路牌留在 [trackside.glsl](../src/graphics/shaders/trackside.glsl)。[渲染管线](../src/graphics/pipeline.ts)在生成场景几何体时并行编译材质，随后拍摄车漆反射所用的环境贴图。用 `node scripts/scenes.mjs --shots` 检查五条赛道，再用 `npm run smoke:rift -- --shots` 检查跨赛道时的显示。
 
 | 场景 | 主要入口 | 检查重点 |
 | --- | --- | --- |
-| 雨夜街区与车库 | [街区地块](../src/graphics/streetLots.ts)、[店面](../src/graphics/storefronts.ts)、[人行道](../src/graphics/streetlife.ts) | 检查内弯、首尾地块和招牌净距。橱窗、店招、树叶和站牌纹理由本地代码绘制。 |
-| 海湾与高架 | [海港](../src/graphics/harbour.ts)、[岸线](../src/graphics/coastline.ts)、[水面](../src/graphics/shaders/water.frag) | 岸线与码头入口共用坐标。浪花沿静态几何体与水面的交线分布。「高」和「极致」画质用单独的海面反射，其他档位使用天空和波面光照。 |
-| 隧道与厂区 | [隧道](../src/graphics/tunnel.ts)、[工业设施](../src/graphics/districts.ts)、[雾光与蒸汽](../src/graphics/airLight.ts) | 检查洞口明暗过渡、排风机和灯架净高，以及暂停和回放跳转时的蒸汽位置。 |
+| 霓虹中环 | [高架列车](../src/graphics/metro.ts)、[店面](../src/graphics/storefronts.ts)、[橱窗](../src/graphics/shaders/shopfront.glsl) | 检查列车与桥面、雨棚与招牌的间距。沿弯道观察橱窗深度和积水中的车灯倒影。 |
+| 赤霞湾 | [海港](../src/graphics/harbour.ts)、[岸线](../src/graphics/coastline.ts)、[水面](../src/graphics/shaders/water.frag) | 岸线与码头入口共用坐标。浪花沿静态几何体与水面的交线分布。「高」和「极致」画质用单独的海面反射，其他档位使用天空和波面光照。 |
+| 零号禁区 | [隧道](../src/graphics/tunnel.ts)、[工业设施](../src/graphics/refinery.ts)、[雾光与蒸汽](../src/graphics/airLight.ts) | 检查洞口明暗过渡、排风机和灯架净高，以及暂停和回放跳转时的蒸汽位置。 |
+| 天穹之巅 | [塔楼与连廊](../src/graphics/skyline.ts)、[高架桥墩](../src/graphics/skyPier.ts)、[幕墙](../src/graphics/shaders/skyway.glsl) | 经过灯环时查看玻璃反射和室内视差。回放俯拍时检查高架桥、塔楼与低雾的层次。 |
+| 极光山口 | [山体](../src/graphics/auroraTerrain.ts)、[积雪路肩](../src/graphics/alpineShoulder.ts)、[山间设施](../src/graphics/auroraStations.ts) | 对比追车和俯拍画面中的云杉，检查洞口岩层、缆车和观测站。危险模式断电时检查窗灯和路肩反光。 |
 | 路面与反射 | [路面](../src/graphics/roadSurface.ts)、[沿线灯光](../src/graphics/routeLighting.ts)、[日照](../src/graphics/sunlight.ts) | 日照阴影和车辆周围的环境反射在加载时生成。低画质跳过日照阴影、减少环境采样点，保留车灯与隧道内外的光色变化。 |
 
 ## 广告灯箱

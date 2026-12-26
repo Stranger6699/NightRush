@@ -5,12 +5,14 @@ import { buildingKey } from '../game/auroraPower'
 import { billboard, City, dark, neon, offset, steel, tower, wall } from './architecture'
 import { Batch, fromHex, type Surface, type V } from './mesh'
 import { buildBay, buildSky, buildPlants, buildWater } from './districts'
+import { type PlantDetail, setPlantDetail } from './refinery'
 import { waterfront } from './coastline'
 import { inBridgeSpan } from './harbour'
 import { StreetScene } from './streets'
+import { isMetroCrossing, metroBridge } from './metro'
 import { streets } from './storefronts'
 import { sidewalk, streetAtlas } from './streetlife'
-import { elevatedDeck, fence, lightPole, outsideBend, overpassFractions, place } from './trackside'
+import { boostMarkers, elevatedDeck, fence, lightPole, outsideBend, overpassFractions, place } from './trackside'
 import { lampOffset, lampStride } from './roadSurface'
 import { passUV } from './signs'
 import { gateLightHeight, lampAt, onGantry, RouteLighting } from './routeLighting'
@@ -39,7 +41,7 @@ function roadsideSign(b: Batch, p: RoadPoint, t: Track, side: number, sign: numb
 // The gates carry the 4 and 8 km boards. Choose the other markers' sides
 // for a clear approach past the light poles and the inside of each bend.
 const passBoards = [
-  [91, 'start', -1],
+  [360, 'start', -1],
   [1000, 1, -1],
   [2000, 2, -1],
   [2510, 'climb', -1],
@@ -81,10 +83,18 @@ function gate(b: Batch, t: Track, s: number, id: number, accent: number, danger:
     b.box(...place(p, x, h, z), width, height, depth, surface, p.yaw)
   const isStart = id === 0
   for (const d of [-1, 1]) {
-    const outer = (w + 0.25) * d
-    box(outer, y * 0.5, 0, 0.852, y, 1.047, steel)
-    box(outer, y * 0.5, 0.56, 0.272, y, 0.126, neon(accent, 1.56))
-    box(outer, y * 0.5, -0.58, 0.454, y, 0.126, neon(accent, 0.92))
+    const outer = (w + 0.59) * d
+    // Flanged columns, grouted base and recessed timing lights.
+    box(outer, y * 0.5, 0, 0.266, y, 0.92, steel)
+    box(outer, 0.69, 0, 1.04, 1.53, 1.38, wall)
+    box(outer, 1.514, 0, 0.97, 0.128, 1.26, steel)
+    for (const z of [-1, 1]) {
+      box(outer, y * 0.5, z * 0.479, 0.777, y, 0.079, steel)
+      box(outer, 3.86, z * 0.551, 0.356, 4.17, 0.088, dark)
+      for (let i = 0; i < 6; i++)
+        box(outer, 2.18 + i * 0.661, z * 0.61, 0.159, 0.568, 0.051, neon(accent, z > 0 ? 1.46 : 0.83))
+      for (const x of [-0.328, 0.328]) box(outer + x, 1.608, z * 0.359, 0.111, 0.118, 0.111, steel)
+    }
     b.beam(place(p, outer, 4.48), place(p, outer - d * 3.34, y), 0.537, 0.418, wall)
     b.beam(place(p, outer, 4.18, 0.356), place(p, outer - d * 3.67, y, 0.356), 0.155, 0.13, neon(accent, 1.37))
     box((w - 2.28) * d, y, 0, 5.22, 1.44, 0.772, dark)
@@ -98,8 +108,10 @@ function gate(b: Batch, t: Track, s: number, id: number, accent: number, danger:
       )
   }
   box(0, y, 0, w * 2.21, 1.365, 0.677, wall)
-  box(0, y + 0.832, 0, w * 2.15, 0.105, 0.878, neon(0xebffff, 1.54))
-  box(0, y - 0.732, 0, w * 2.125, 0.076, 0.776, neon(accent, 1.84))
+  box(0, y + 0.776, 0, w * 2.22, 0.213, 1.036, steel)
+  box(0, y + 0.777, 0.52, w * 2.15, 0.068, 0.057, neon(0xebffff, 1.54))
+  box(0, y - 0.718, 0, w * 2.165, 0.114, 0.921, steel)
+  box(0, y - 0.73, 0.467, w * 2.125, 0.052, 0.061, neon(accent, 1.84))
   // Cable tray and lamp housings on the reverse are visible when looking
   // back or following the car from ahead in the replay.
   box(0, y + 0.26, -0.51, w * 2.05, 0.27, 0.29, steel)
@@ -135,6 +147,7 @@ function gate(b: Batch, t: Track, s: number, id: number, accent: number, danger:
 }
 
 function overhead(b: Batch, t: Track, s: number, color: number, wide = false) {
+  if (t.index === 0 && isMetroCrossing(t, s)) return metroBridge(b, t, s, wide)
   const p = t.at(s),
     w = t.half
   const h = 10 + (wide ? 1.3 : 0)
@@ -199,18 +212,18 @@ function clearance(t: Track, x: number, z: number, r: number) {
 
 function districts(city: City, t: Track, dream?: DreamScene) {
   if (t.index === 1) return waterfront(city, t)
-  if (t.index === 0) {
-    const ground = new Batch()
-    const p = (x: number, z: number): V => [t.mapX + x * 1620, -0.37, t.mapZ + z * 1620]
-    ground.quad(p(-1, 1), p(1, 1), p(1, -1), p(-1, -1), 0x292941)
-    const base = city.batch(ground)
-    if (dream) {
-      dream.ground = base
-      return dream.buildSkyline()
-    }
+  // The refinery and the elevated business district build their own horizons.
+  if (t.index !== 0) return
+  const ground = new Batch()
+  const p = (x: number, z: number): V => [t.mapX + x * 1620, -0.37, t.mapZ + z * 1620]
+  ground.quad(p(-1, 1), p(1, 1), p(1, -1), p(-1, -1), 0x292941)
+  const base = city.batch(ground)
+  if (dream) {
+    dream.ground = base
+    return dream.buildSkyline()
   }
-  const rand = randomSource(85 + t.index * 101)
-  const floor = t.index === 3 ? -94 : -22
+  const rand = randomSource(85)
+  const floor = -22
   for (let z = -880; z <= 880; z += 240) {
     const b = new Batch()
     for (let x = -880; x <= 880; x += 80)
@@ -219,7 +232,7 @@ function districts(city: City, t: Track, dream?: DreamScene) {
           zz = t.mapZ + z + j * 80 + rand() * 32
         const w = 20 + rand() * 35
         if (!clearance(t, xx, zz, 50 + w * 0.82)) continue
-        const h = (t.index === 3 ? 133 : 28) + rand() ** 1.72 * (t.index === 2 ? 76 : 177)
+        const h = 28 + rand() ** 1.72 * 177
         tower(
           b,
           xx,
@@ -247,6 +260,7 @@ export class Circuit {
   private arcs?: AuroraArcs
   readonly lighting: RouteLighting
   private readonly sections: { mesh: Mesh; farCount: number }[] = []
+  private readonly plantDetail: PlantDetail[] = []
   private exterior: Mesh[] = []
   private enclosed = false
   private structures: Mesh[] = []
@@ -282,20 +296,7 @@ export class Circuit {
     gate(opening, t, t.length / 3, 1, primary, danger)
     gate(opening, t, (t.length * 2) / 3, 2, secondary, danger)
     if (t.course.id === 'aurora') passMarkers(opening, t)
-    for (const pad of t.pads) {
-      const p = t.at(pad.s)
-      for (const d of [-1, 1]) {
-        for (let i = 0; i < 4; i++)
-          opening.box(
-            ...place(p, d * (t.half + 0.59), 1.24, i * 3 - 4.5),
-            0.23,
-            1.65,
-            0.431,
-            neon(0x24efff, 1.82),
-            p.yaw
-          )
-      }
-    }
+    for (const pad of t.pads) boostMarkers(opening, t, pad.s)
     const gates = city.batch(opening)
     this.dream?.trackside(gates)
     const supports = this.dream && theme !== 0 ? new Batch() : undefined
@@ -353,8 +354,8 @@ export class Circuit {
         const bridge = this.dream ? new Batch() : special
         const rail = overhead(bridge, t, at, rand() < 0.5 ? primary : secondary, rand() > 0.5)
         let train
-        if (theme === 0 && (f === 0.044 || f === 0.425 || f === 0.736))
-          train = this.street.train(bridge, at, rail.origin, rail.yaw, f === 0.425 ? -1 : 1)
+        if (theme === 0 && isMetroCrossing(t, at))
+          train = this.street.train(at, rail.origin, rail.yaw, f === 0.425 ? -1 : 1)
         if (this.dream && theme === 2) this.dream.trackside(city.batch(bridge))
         else this.dream?.crossing(at, bridge, train)
       }
@@ -363,14 +364,15 @@ export class Circuit {
     await report(0.7)
     const attach = this.dream?.trackside
     if (theme === 1) buildBay(city, t, attach)
-    const vents = theme === 2 ? buildPlants(city, t, clearance, attach) : []
-    this.haze = airLight(city.world, this.lighting, vents, this.dream?.layout)
+    const plant = theme === 2 ? buildPlants(city, t, clearance, attach, this.plantDetail) : undefined
+    this.haze = airLight(city.world, this.lighting, plant, this.dream?.layout)
     if (theme === 3) buildSky(city, t, clearance, attach)
     await report(0.82)
     // StreetScene keeps movable meshes hidden until the first simulation frame.
     if (theme === 1 || theme === 3) this.structures = city.meshes.filter(m => m.visible)
     if (t.course.id === 'aurora') {
-      const { buildAurora } = await import('./aurora')
+      const { buildAurora, prepareAurora } = await import('./aurora')
+      await prepareAurora(city)
       // Trees, pylons and buildings sit on the same sampled terrain. Swap
       // them together when crossing the low-detail boundary in Settings.
       this.rebuildPass = low => {
@@ -398,6 +400,7 @@ export class Circuit {
     this.lighting.setQuality(low)
     this.enclosed = false
     for (const m of this.exterior) m.visible = true
+    setPlantDetail(this.plantDetail)
     this.dream?.pose(0, 0, false, low, false, true)
     for (const { mesh } of this.sections) {
       mesh.visible = true
@@ -425,6 +428,7 @@ export class Circuit {
       if (this.water) this.water.visible = !enclosed
     }
     const far = enclosed || this.grid ? 362 : lightRange[this.track.index]
+    if (!enclosed && this.plantDetail.length) setPlantDetail(this.plantDetail, eye, low)
     this.dream?.pose(lap, metres, reduced, low, enclosed)
     this.street.update(progress, this.city.clock.value, low)
     this.moveLifts?.(this.grid ? 0 : this.city.clock.value)

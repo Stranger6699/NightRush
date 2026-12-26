@@ -2,6 +2,7 @@ import { mix, smooth, TAU } from '../../game/math'
 import { mirrorMount, profiles } from '../../graphics/carProfile'
 import { alloy, carbon, darkMetal, deckPaint, fair, gap, paint, rubber } from './carShell'
 import { bikeHub } from '../../graphics/hoverControls'
+import { VehicleBatch } from '../../graphics/vehicleBatch'
 import { add, cross, mul, sub, unit, type Batch, type Surface, type V } from '../../graphics/mesh'
 
 // Roll off the corners of the short windscreen to keep the centre
@@ -1062,6 +1063,13 @@ function intake(b: Batch, windows: Batch) {
 // hexagons inside the bezel so the wire neither pokes through the cheek
 // nor ends in mid-air at an oblique viewing angle.
 function intakeMesh(b: Batch, rim: Skin) {
+  // Use the same swept face and filter individual cells in the fragment
+  // shader when the bike is moving.
+  if (b instanceof VehicleBatch) {
+    const edge = (i: number) => rim((TAU * i) / 32, 0.869, 0.011)
+    for (let i = 0; i < 32; i++) b.tri(rim(0, 0, 0.011), edge(i), edge(i + 1), [0x3f4147, 13])
+    return
+  }
   const border = Array.from({ length: 32 }, (_, i) => rim((TAU * i) / 32, 0.869, 0))
   const face = (vertices: V[], finish: Surface) => {
     for (let j = 0; j < border.length; j++) {

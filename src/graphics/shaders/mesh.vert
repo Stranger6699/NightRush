@@ -9,7 +9,7 @@ varying vec2 vPanel;
 #endif
 #ifdef CAR
 uniform vec2 uDamage;
-uniform vec2 uWheelPhase;
+uniform vec4 uWheelPhase;
 #ifdef DREAM_RIVAL
 uniform float uReflection;
 uniform mat4 uToRoad;
@@ -24,11 +24,26 @@ void main() {
 #ifdef CAR
   // The caliper belongs to the same draw as the spinning wheel. Cancel
   // its rotation about the axle, keeping steering and suspension intact.
+  mat2 phase=mat2(uWheelPhase.x,uWheelPhase.y,-uWheelPhase.y,uWheelPhase.x);
   if (surface.a >= 32.) {
-    mat2 phase=mat2(uWheelPhase.x,uWheelPhase.y,-uWheelPhase.y,uWheelPhase.x);
     local.yz=phase*local.yz;
     n.yz=phase*n.yz;
-    vData.a-=32.;
+  } else if (surface.a==14. || surface.a==15.) {
+    // Compress only the rubber. Work in the non-spinning axle frame so
+    // the contact patch stays under the hub through steering and banking.
+    // This is the same quadratic roll-off as mountedWheel on the stand.
+    vec2 tyre=local.yz*phase;
+    float radius=uWheelPhase.z, squash=uWheelPhase.w;
+    float height=tyre.x+radius;
+    float patchDepth=.58*squash, transition=2.*(squash-patchDepth);
+    if(height<patchDepth+transition) {
+      float slope=max(0.,(height-patchDepth)/transition);
+      tyre.x=-radius+squash+.5*transition*slope*slope;
+      local.yz=phase*tyre;
+      vec2 axleNormal=n.yz*phase;
+      axleNormal.y*=slope;
+      n=normalize(vec3(n.x*slope,phase*axleNormal));
+    }
   }
   // Body and wheel geometry are shared by every copy of this model. Only
   // deform the affected door, in local space, including its reflection normal.
@@ -50,7 +65,7 @@ void main() {
     vec2 d=mat2(c,s,-s,c)*uv-uv;
     local+=vec3(normal.z*d.x,d.y,-normal.x*d.x);
     vData.a=0.;
-  }else if(surface.a>=34.){
+  }else if(surface.a>=34. && surface.a<37.){
     // The crowd's feet stay planted. Each spectator has a phase and a
     // seat height, shared by their clothing, hands and light sticks.
     float h=max(0.,local.y-uv.y);

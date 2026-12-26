@@ -2,12 +2,13 @@ import { type Camera, Matrix4, Mesh, type Texture, Uniform, Vector2, Vector4, ty
 import { glows } from '../game/catalog'
 import { type Track } from '../game/track'
 import { Batch } from './mesh'
-import { profiles } from './carProfile'
+import { profiles } from '../showroom/models/chassis'
 import { emitters } from './body'
 import { boostTints } from './boost'
 import { airGlow } from './vehicleAir'
 import { CarModel, createMaterial, srgb, type World } from './world'
 import roadFrag from './shaders/road.frag?raw'
+import barrierLights from './shaders/barrierLights.glsl?raw'
 import vehicleAir from './shaders/vehicleAir.glsl?raw'
 import auroraIce from './shaders/auroraIce.glsl?raw'
 import {
@@ -36,8 +37,10 @@ export class Road {
   private lamps = Array.from({ length: 6 }, () => new Vector4())
   private shadows = Array.from({ length: 6 }, () => new Vector4())
   readonly mirror = new Uniform<Texture | null>(null)
+  readonly wetLights = new Uniform<Texture | null>(null)
   readonly matrix = new Uniform(new Matrix4())
   readonly reflected = new Uniform(1)
+  readonly planarReflection: boolean
   private mat
   private mesh: Mesh
   private dream?: Awaited<ReturnType<DreamDeck['buildDeck']>>
@@ -48,10 +51,11 @@ export class Road {
     private readonly deck?: DreamDeck
   ) {
     const lamp = roadLamps[track?.index ?? 0]
+    this.planarReflection = !track || track.index === 0 || !!deck || !!world.uniforms.uDanger.value
     const tint = srgb(lamp.color)
     const step = track?.step ?? 1
     const surface = world.uniforms.uDanger.value ? auroraIce : (deck?.dreamSurface ?? '')
-    this.mat = createMaterial(world, surface + vehicleAir + roadFrag, {
+    this.mat = createMaterial(world, surface + vehicleAir + barrierLights + '\n' + roadFrag, {
       uCars: new Uniform(this.cars),
       uGlow: new Uniform(this.glow),
       uLeftJet: new Uniform(this.leftJet),
@@ -67,9 +71,11 @@ export class Road {
         new Vector4(lampStride * step, tunnelStride * step, (track?.half ?? 10) - lampOffset, pierStride * step)
       ),
       uMarkerSpacing: new Uniform(2 * step),
+      uAsphalt: new Uniform(world.textures.asphalt),
       uRoadRain: new Uniform(0),
       uCity: world.carLights.uCity,
       uMirror: this.mirror,
+      uWetLights: this.wetLights,
       uMirrorVP: this.matrix,
       uReflected: this.reflected,
       uWidth: new Uniform(track?.half || 10),
@@ -119,7 +125,7 @@ export class Road {
       const yaw = -root.rotation.y
       const p = profiles[car.model]
       const { front, rear } = emitters[car.model]
-      const beam = i === 0 && this.world.uniforms.uDanger.value ? this.world.uniforms.uBeamMount.value : undefined
+      const beam = i === 0 ? this.world.uniforms.uBeamMount.value : undefined
       this.axles[i].set(p.trackHalf, p.tireHalfWidth, p.frontAxle, p.rearAxle)
       mountCarLights(this.lamps[i], front, rear, beam)
       this.cars[i].set(root.position.x, root.position.z, Math.cos(yaw), Math.sin(yaw))

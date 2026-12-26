@@ -5,7 +5,7 @@ import { cars } from '../src/game/catalog'
 import { Race } from '../src/game/race'
 import { poseBike } from '../src/graphics/bikePose'
 import { airProfile, carGeometry, emitters } from '../src/graphics/body'
-import { profiles } from '../src/graphics/carProfile'
+import { profiles } from '../src/showroom/models/chassis'
 import { airGlow, jetAxis, jetMount, travelVector, windSlope } from '../src/graphics/vehicleAir'
 
 test('the airflow clears the mirrors, cockpit and rear wing of each detailed model', () => {

@@ -1,4 +1,4 @@
-// The lower half of the fir atlas holds sixteen 2:1 light boxes.
+// The bottom quarter of the pass atlas holds sixteen 2:1 light boxes.
 // Distances are per lap, so they read the same on all three visits.
 export function drawPassSigns(c: CanvasRenderingContext2D) {
   const mint = '#79ffdb'
@@ -18,7 +18,7 @@ export function drawPassSigns(c: CanvasRenderingContext2D) {
       ? [String(km).padStart(2, '0') + ' KM', km === 4 ? 'SECTOR   02' : km === 8 ? 'SECTOR   03' : 'AURORA  PASS']
       : boards[i - 11]
     c.save()
-    c.translate((i % 4) * 256, 512 + Math.floor(i / 4) * 128)
+    c.translate((i % 4) * 256, 1536 + Math.floor(i / 4) * 128)
     c.fillStyle = '#061321'
     c.fillRect(0, 0, 256, 128)
     c.fillStyle = '#124151'

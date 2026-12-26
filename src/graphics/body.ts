@@ -1,20 +1,27 @@
-import { BufferGeometry } from 'three'
+import type { BufferGeometry } from 'three'
 import { isHoverBike } from '../game/catalog'
-import { hoverBike, hoverEmitters } from './hoverBike'
-import { cabin } from './carCabin'
-import { decks } from './carDeck'
-import { front, headlight } from './carFront'
-import { profiles } from './carProfile'
-import { exhausts, rear, taillight } from './carRear'
-import { bodyShell, deckPaint, shell } from './carShell'
-import { sideTrim } from './carTrim'
-import { wheel, brakes } from './carWheels'
-import { Batch } from './mesh'
+import { assembleBody, reverseCaliper, wheelAssembly, type Geometry } from '../showroom/model'
+import { profiles } from '../showroom/models/chassis'
+import { groundProfile } from '../showroom/models/clearance'
+import { headlight } from '../showroom/models/carFront'
+import { exhausts, taillight } from '../showroom/models/carRear'
+import { deckPaint, shell } from '../showroom/models/carShell'
+import { hoverEmitters } from '../showroom/models/hoverBike'
+import { jointDistances } from '../showroom/models/panelJoints'
+import { driver } from './carCabin'
+import { hoverRider } from './hoverRider'
+import type { V } from './mesh'
+import { indexed, VehicleBatch } from './vehicleBatch'
 
-type Geometry = { body: BufferGeometry; glass: BufferGeometry; wheel: BufferGeometry | null }
 const models = new Map<
   number,
-  { near: Geometry; far: Geometry; bonnet: BufferGeometry; air: ReturnType<typeof airBounds> }
+  {
+    near: Geometry
+    far: Geometry
+    bonnet: BufferGeometry
+    exterior: BufferGeometry | null
+    air: ReturnType<typeof airBounds>
+  }
 >()
 
 // Measure once on the detailed model. Splitters and mirrors extend past
@@ -38,28 +45,21 @@ function airBounds(model: number, { body, glass }: Geometry) {
   return { length, width, crown, exit }
 }
 
-function indexed(source: BufferGeometry, index: number[]) {
-  const result = new BufferGeometry().setIndex(index)
-  for (const [name, attr] of Object.entries(source.attributes)) result.setAttribute(name, attr)
-  result.boundingSphere = source.boundingSphere
-  return result
-}
-
 // The driver's view uses the very same bonnet, wheel shoulders, seams and
 // vents. Only its index differs, so the exterior's roof and occupant never
 // get between the driver and the road.
-function frontDeck(body: BufferGeometry, model: number, details: number, end: number) {
+function frontDeck(body: BufferGeometry, model: number, panels: ReturnType<typeof assembleBody>) {
   const { surface, position } = body.attributes
   const source = body.getIndex()!.array
   const index: number[] = []
-  const wind = profiles[model].roof[0]
+  const wind = panels?.skin.p.roof[0] ?? 0
   // Match the curve at the foot of the windscreen. The S9 has a flatter
   // cowl, so the outer corners of its bonnet also end farther forward.
   const bow = model === 1 || model === 5 || model === 7 ? 0.36 : model === 4 ? 0.08 : 0.24
   const bike = isHoverBike(model)
   for (let i = 0; i < source.length; i += 3) {
     const a = source[i]
-    if (surface.getW(a) !== deckPaint[1] && (a < details || a >= end)) continue
+    if (surface.getW(a) !== deckPaint[1] && (!panels || a < panels.deckStart || a >= panels.deckEnd)) continue
     const x = position.getX(a)
     // Include the lip underneath the arched lower windscreen seal.
     if (bike || position.getZ(a) < wind + 0.055 + x * x * bow) index.push(a, source[i + 1], source[i + 2])
@@ -69,57 +69,21 @@ function frontDeck(body: BufferGeometry, model: number, details: number, end: nu
 
 // One bank of exhaust pipes casts a single pool on the tarmac. Preserve
 // the mounting height for the reflection of a high or low diffuser.
+function mounts(model: number) {
+  if (isHoverBike(model)) return hoverEmitters
+  const { section } = groundProfile(shell(model))
+  const fit = ([x, y, z]: V): V => [x, section(z, y).height, z]
+  // Start light trails at the lens, closer to the LED than the soft
+  // photographic flare used by the exhibition camera.
+  return { front: fit(headlight(model)), rear: fit(taillight(model, 0.025)), outlets: exhausts(model).map(fit) }
+}
+
 export const emitters = profiles.map((_, m) => {
-  const lamps = isHoverBike(m) ? hoverEmitters : { front: headlight(m), rear: taillight(m), outlets: exhausts(m) }
+  const lamps = mounts(m)
   const { outlets } = lamps
   const center = (axis: number) => outlets.reduce((sum, p) => sum + p[axis], 0) / outlets.length
   return { ...lamps, exhaustX: center(0), exhaustY: center(1), exhaustZ: center(2) }
 })
-
-// The distant mesh uses a sparser index into the same vertex buffers. The
-// material, lighting, wheel motion and damage remain identical at both levels.
-// Take the same samples along adjoining edges, including both end points.
-class CarBatch extends Batch {
-  private patches: { start: number; nx: number; ny: number }[] = []
-  override grid(...args: Parameters<Batch['grid']>) {
-    const [nx, ny] = args
-    if (nx >= 6 || ny >= 6) this.patches.push({ start: this.count, nx, ny })
-    super.grid(...args)
-  }
-
-  override mirrorX(start: number) {
-    const offset = this.count - start
-    const end = this.patches.length
-    for (let i = 0; i < end; i++) {
-      const p = this.patches[i]
-      if (p.start >= start) this.patches.push({ start: p.start + offset, nx: p.nx, ny: p.ny })
-    }
-    super.mirrorX(start)
-  }
-
-  distant(source: BufferGeometry) {
-    const index = source.getIndex()!.array
-    const reduced: number[] = []
-    let cursor = 0
-    const step = (n: number) => (n >= 30 && n % 3 === 0 ? 3 : n >= 6 && n % 2 === 0 ? 2 : 1)
-    for (const { start, nx, ny } of this.patches) {
-      // Quads, triangles, and already small faces stay intact.
-      while (index[cursor] < start) reduced.push(index[cursor++])
-      cursor += 6 * nx * ny
-      const du = step(nx),
-        dv = step(ny)
-      for (let y = 0; y < ny; y += dv)
-        for (let x = 0; x < nx; x += du) {
-          const a = start + y * (nx + 1) + x
-          const b = a + du
-          const row = (nx + 1) * dv
-          reduced.push(a, b, b + row, a, b + row, a + row)
-        }
-    }
-    while (cursor < index.length) reduced.push(index[cursor++])
-    return indexed(source, reduced)
-  }
-}
 
 // Local -Z is forward. The same moulds are used by the showroom, races,
 // opponents, ghosts and replays. Only the finish varies per instance.
@@ -127,40 +91,36 @@ export function carGeometry(model: number, distant = false) {
   const level = distant ? 'far' : 'near'
   const cached = models.get(model)
   if (cached) return cached[level]
-  const b = new CarBatch(),
-    windows = new CarBatch()
-  let details = 0,
-    end = 0
-  let assembly: BufferGeometry | null = null,
-    distantWheel: BufferGeometry | null = null
-  if (isHoverBike(model)) hoverBike(b, windows)
-  else {
-    const skin = shell(model)
-    bodyShell(b, skin)
-    front(b, windows, skin)
-    rear(b, windows, skin)
-    cabin(b, windows, skin)
-    details = b.count
-    decks(b, windows, skin)
-    end = b.count
-    sideTrim(b, skin)
-    const wheels = new CarBatch()
-    wheel(wheels, model)
-    const caliperStart = wheels.count
-    brakes(wheels, model)
-    // Mark the fixed parts for the axle transform in mesh.vert.
-    assembly = wheels.geometry()
-    const surface = assembly.getAttribute('surface')
-    for (let i = caliperStart; i < surface.count; i++) surface.setW(i, surface.getW(i) + 32)
-    distantWheel = wheels.distant(assembly)
+  const b = new VehicleBatch(),
+    windows = new VehicleBatch(),
+    wheels = new VehicleBatch(true)
+  const panels = assembleBody(model, b, windows)
+  if (panels) driver(b, model)
+  else hoverRider(b)
+  const body = b.geometry(),
+    glass = windows.geometry()
+  if (panels) {
+    const { form } = groundProfile(panels.skin)
+    jointDistances(body, panels.skin, panels)
+    form(body)
+    form(glass)
+    body.computeBoundingSphere()
+    glass.computeBoundingSphere()
   }
-  const near = { body: b.geometry(), glass: windows.geometry(), wheel: assembly }
+  // A rolling tyre starts round. Apply the load in axle space after spin,
+  // so the flattened patch always stays in contact with the road.
+  const wheel = panels && wheelAssembly(model, wheels)
+  const rearWheel = wheel && model === 4 ? reverseCaliper(wheel.clone()) : null
+  const near = { body, glass, wheel, rearWheel }
   const far = {
-    body: b.distant(near.body),
-    glass: windows.distant(near.glass),
-    wheel: distantWheel,
+    body: b.distant(body),
+    glass: windows.distant(glass),
+    wheel: wheel && wheels.distant(wheel),
+    rearWheel: rearWheel && wheels.distant(rearWheel),
   }
-  const geometry = { near, far, bonnet: frontDeck(near.body, model, details, end), air: airBounds(model, near) }
+  const exterior = panels ? indexed(body, body.index) : null
+  if (panels) exterior!.setDrawRange(0, panels.exteriorEnd)
+  const geometry = { near, far, exterior, bonnet: frontDeck(body, model, panels), air: airBounds(model, near) }
   models.set(model, geometry)
   return geometry[level]
 }
@@ -170,18 +130,25 @@ export function bonnetGeometry(model: number) {
   return models.get(model)!.bonnet
 }
 
+export function rearViewGeometry(model: number) {
+  const { body } = carGeometry(model)
+  return models.get(model)!.exterior ?? body
+}
+
 export function airProfile(model: number) {
   carGeometry(model)
   return models.get(model)!.air
 }
 
 export function disposeModels() {
-  for (const { near, far, bonnet } of models.values()) {
+  for (const { near, far, exterior, bonnet } of models.values()) {
     bonnet.dispose()
+    exterior?.dispose()
     for (const level of [near, far]) {
       level.body.dispose()
       level.glass.dispose()
       level.wheel?.dispose()
+      level.rearWheel?.dispose()
     }
   }
   models.clear()

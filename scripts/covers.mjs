@@ -14,23 +14,35 @@ const viewport = rift ? { width: 640, height: 480 } : { width: 1920, height: 108
 // Roadside windows may glimpse landmarks on tracks outside the race.
 // Stage an empty road here, with no other rifts or gameplay overlays.
 const vistas = [
-  { at: 27, height: 2.8, aim: 4.7, fov: 62 },
-  { at: 142, height: 3.1, aim: 6.8, fov: 65 },
-  { at: 90, height: 2.9, aim: 3.4, fov: 60 },
-  { at: 82, height: 2.7, aim: 3.9, fov: 64 },
-  { at: 55, height: 2.7, aim: 5.5, fov: 62 },
+  { at: 1128, side: 1, height: 1.76, aim: 4.2, fov: 54 },
+  { at: 862, side: 5, height: 3.7, pan: -22, aim: 6.2, fov: 55 },
+  { at: 673.2, side: -0.4, height: 1.73, aim: 4, fov: 58 },
+  { at: 3149, side: -3, height: 2, pan: 3, aim: 5.7, fov: 61 },
+  { at: 7675, side: 3, height: 1.8, pan: -18, aim: 7, fov: 55 },
 ]
 // Metres in the track's coordinates, roll in radians, field of view in degrees.
 const shots = [
-  { at: 31, lane: 2.1, side: -0.83, back: 7.3, height: 1.5, aim: 1.91, roll: -0.008, fov: 46, pan: 3.96 },
+  { at: 1138, lane: 1.79, side: -0.86, back: 8.19, height: 1.43, aim: 2.77, roll: -0.011, fov: 46, pan: 4.14 },
   { at: 147, lane: 2.4, side: -0.62, back: 7.39, height: 1.47, aim: 1.88, roll: -0.019, fov: 46, pan: 4.1 },
-  { at: 96, lane: -1.8, side: 1.33, back: 7.36, height: 1.45, aim: 2, roll: 0.014, fov: 47, pan: -6.7 },
-  { at: 112, lane: -1.8, side: 0.9, back: 7.45, height: 1.45, aim: 1.89, roll: 0.012, fov: 47, pan: -6 },
-  { at: 65.5, lane: 2.12, side: -0.71, back: 7.38, height: 1.51, aim: 2.24, roll: -0.018, fov: 51, pan: 2.97 },
+  { at: 682.5, lane: -1.8, side: 1.03, back: 7.89, height: 1.51, aim: 2.68, roll: 0.015, fov: 48, pan: -4.93 },
+  { at: 3154, lane: -2.1, side: 0.82, back: 8.3, height: 1.47, aim: 3.16, roll: 0.012, fov: 50, pan: -3.86 },
+  { at: 7682.6, lane: 0.3, side: 3.27, back: 8.48, height: 1.41, aim: 4.01, roll: 0, fov: 54, pan: -6.84 },
 ]
 // The same electrical fault as in play, frozen on the first discharge.
 const dangerShots = [
-  { ...shots[4], course: 4, at: 63, powerSeed: 5688, height: 1.34, aim: 2.08, back: 6.65, roll: -0.042 },
+  {
+    course: 4,
+    at: 63,
+    lane: 2.12,
+    side: -0.71,
+    powerSeed: 5688,
+    height: 1.34,
+    aim: 2.08,
+    back: 6.65,
+    roll: -0.042,
+    fov: 51,
+    pan: 2.97,
+  },
 ]
 // Final-lap landmarks for the route guide. Keep the two lane choices in
 // the driver's frame, and let the horizon frame the inverted bay bridge.
@@ -119,7 +131,12 @@ try {
             undefined,
             { powerSeed: shot.powerSeed }
           )
-          const job = { ...profile.garage[model], paint: [0, 2, 5, 1, 0][course], glow: [1, 3, 3, 1, 4][course] }
+          settings.rain = course === 0 && !rift
+          const job = {
+            ...profile.garage[model],
+            paint: [0, 2, 5, 1, 0][course],
+            glow: guide ? [1, 3, 3, 1, 4][course] : 0,
+          }
           if (danger) job.glow = 1
           await renderer.loadRace(race, job, async () => {})
           if (rift) {
@@ -132,7 +149,7 @@ try {
           const t = race.track
           if (guide) race.lap = 3
           renderer.resetCamera()
-          renderer.time = race.elapsed = 7.96
+          renderer.time = race.elapsed = course === 0 ? 7.26 : 7.96
           // Keep the staged pack on the surviving lanes in final-lap guide shots.
           for (const [i, car] of race.all.entries()) {
             const metres = at + [0, 10.5, 16.4, 25.5, 31.1, 36.79][i]
@@ -164,6 +181,24 @@ try {
             )
             c.lookAt(look.x, look.y + aim, look.z)
             c.rotateZ(roll)
+          }
+          if (settings.rain) {
+            // Roll into the shot so airborne water has time to leave the
+            // tyres. End on the same station and train position every run.
+            const ends = race.all.map(car => [car.s, car.offset])
+            race.elapsed -= 18 / 60
+            renderer.time = race.elapsed
+            for (let f = 17; f >= 0; f--) {
+              race.elapsed += 1 / 60
+              for (const [i, car] of race.all.entries()) {
+                const [s, x] = ends[i]
+                car.place(s - (42 * f) / 60, x)
+                car.speed = 42
+                car.spin = car.s / 0.352
+                car.steering = t.node(car.s).curvature * 39
+              }
+              renderer.draw({ ...view, frozen: false }, settings, 1 / 60)
+            }
           }
           for (let i = 0; i < 3; i++) renderer.draw(view, settings, 0)
           frames.push({ course, data: canvas.toDataURL('image/webp', 0.924).split(',')[1] })

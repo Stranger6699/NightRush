@@ -302,10 +302,26 @@ export function carDecals(i: number) {
   return decals.get(i)!
 }
 
-export async function loadBillboards() {
-  const tex = await new TextureLoader().loadAsync('./art/billboards.png')
-  tex.anisotropy = 4
-  return tex
+export type WorldTextures = Awaited<ReturnType<typeof loadWorldTextures>>
+
+// Linear data for our custom shaders. In the asphalt atlas R/B hold tangent
+// slopes and G holds aggregate detail. Don't run these through sRGB decoding.
+export async function loadWorldTextures() {
+  const loader = new TextureLoader()
+  const [ads, asphalt, clouds, weathering, offices, shops] = await Promise.all([
+    loader.loadAsync('./art/billboards.png'),
+    loader.loadAsync('./art/asphalt.jpg'),
+    loader.loadAsync('./art/clouds.webp'),
+    loader.loadAsync('./art/weathering.jpg'),
+    loader.loadAsync('./art/offices.webp'),
+    loader.loadAsync('./art/shops.webp'),
+  ])
+  ads.anisotropy = 4
+  asphalt.wrapS = asphalt.wrapT = clouds.wrapS = RepeatWrapping
+  asphalt.anisotropy = 8
+  weathering.wrapS = weathering.wrapT = RepeatWrapping
+  weathering.anisotropy = 4
+  return { ads, asphalt, clouds, weathering, offices, shops }
 }
 export function clearDecals() {
   for (const d of decals.values()) d.dispose()

@@ -30,7 +30,13 @@ export function streetLot(t: Track, s: number, side: number, node: number) {
   const p = t.at(s)
   const depth = 12 + rand() * 11
   const elevated = overpassFractions.some(f => Math.abs(t.delta(s, t.length * f)) < 23)
-  const setback = elevated ? 9.94 : 6.55 + rand() * 2.88
+  const business = (block * 3 + (side > 0 ? 4 : 0)) % 8
+  // Recess a handful of shallow transit offices to leave a stopping bay
+  // between their entrances and the fenced pedestrian strip.
+  const apron = Math.abs(p.curvature) < 0.005 || (elevated && p.curvature * side < 0)
+  const depot = business === 5 && depth < 18 && apron && !t.inTunnel(s)
+  const front = elevated ? 9.94 : 6.55 + rand() * 2.88
+  const setback = depot ? 12.13 : front
   const dist = t.half + depth * 0.5 + setback
   // Lots on the inside of a bend narrow towards the back of the building.
   const room = 14 * t.step * (1 - Math.max(0, p.curvature * side) * (dist + depth / 2))
@@ -46,7 +52,8 @@ export function streetLot(t: Track, s: number, side: number, node: number) {
     depth,
     height: rand() * 74 + 24,
     seed: Math.floor(rand() * 45326),
-    business: (block * 3 + (side > 0 ? 4 : 0)) % 8,
+    business,
+    depot,
     ad: -1 - ((block + (side > 0 ? 2 : 0)) % 4),
     elevated,
   }

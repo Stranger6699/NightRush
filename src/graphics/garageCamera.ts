@@ -1,6 +1,6 @@
 import { isHoverBike } from '../game/catalog'
 import { carGeometry } from './body'
-import { profiles } from './carProfile'
+import { profiles } from '../showroom/models/chassis'
 
 export const showroomFov = 33
 export const orbitElevation = 0.18
@@ -50,7 +50,7 @@ export function garageCamera(
         dz = positions.getZ(i)
       if (mesh === wheel) {
         dx += p.trackHalf
-        dy += p.tireRadius + 0.001
+        dy = Math.max(0, dy + p.hubHeight)
         dz = Math.max(Math.abs(dz + p.frontAxle), Math.abs(dz + p.rearAxle))
       }
       const radius = Math.sqrt(dx * dx + dz * dz)

@@ -4,6 +4,7 @@ import { Vector3, Vector4 } from 'three'
 import { courses } from '../src/game/catalog'
 import { trackFor } from '../src/game/track'
 import { projectCarShadow, roadGeometry, roadLamps } from '../src/graphics/roadSurface'
+import { courseLight } from '../src/graphics/sunlight'
 import { portalLight, wetRoad } from '../src/graphics/weather'
 
 function close(actual: number, expected: number, tolerance = 1e-6) {
@@ -51,21 +52,21 @@ test('each road closes at the stripe with continuous distances, headings and slo
 })
 
 test('the car casts a shadow away from the sun on the road plane at every heading', () => {
-  const sun = new Vector3(0.317, 0.19, -1).normalize()
   const shadow = new Vector4()
-  for (const yaw of [0, 2.4, Math.PI, -1.1])
-    for (const pitch of [-0.075, 0, 0.075]) {
-      const c = Math.cos(yaw),
-        s = Math.sin(yaw)
-      projectCarShadow(shadow, sun, c, s, pitch, 2.3, 1.28)
-      // One metre above the road, follow the sunlight to the sloped deck.
-      const ray = new Vector3(
-        c * shadow.x - s * shadow.y,
-        -1 - shadow.y * Math.tan(pitch),
-        s * shadow.x + c * shadow.y
-      )
-      close(ray.normalize().dot(sun), -1)
-      assert.equal(shadow.z, 2.3)
-      assert.equal(shadow.w, 1.28)
-    }
+  for (const sun of [courseLight(1), courseLight(3)])
+    for (const yaw of [0, 2.4, Math.PI, -1.1])
+      for (const pitch of [-0.075, 0, 0.075]) {
+        const c = Math.cos(yaw),
+          s = Math.sin(yaw)
+        projectCarShadow(shadow, sun, c, s, pitch, 2.3, 1.28)
+        // One metre above the road, follow the sunlight to the sloped deck.
+        const ray = new Vector3(
+          c * shadow.x - s * shadow.y,
+          -1 - shadow.y * Math.tan(pitch),
+          s * shadow.x + c * shadow.y
+        )
+        close(ray.normalize().dot(sun), -1)
+        assert.equal(shadow.z, 2.3)
+        assert.equal(shadow.w, 1.28)
+      }
 })

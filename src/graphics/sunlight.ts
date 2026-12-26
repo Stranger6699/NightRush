@@ -19,6 +19,15 @@ import {
 } from 'three'
 import type { Track } from '../game/track'
 
+// World-space key light for each course. Sky discs, reflections, vehicle
+// shadows and the static shadow camera must all use this same direction.
+export function courseLight(index: number, target = new Vector3()) {
+  if (index === 1) return target.set(0.364, 0.119, -1).normalize()
+  if (index === 3) return target.set(-0.49, 0.148, -1).normalize()
+  if (index === 4) return target.set(-0.18, 0.29, -1).normalize()
+  return target.set(0.13, 0.34, -1).normalize()
+}
+
 // Fit in light space. At a low sun angle the entire bridge projects to a
 // narrow strip, so a square enclosing the city would waste most of the map.
 export function sunlightCamera(track: Track, sun: Vector3) {
@@ -67,10 +76,12 @@ export class Sunlight {
       polygonOffset: true,
       polygonOffsetFactor: 1.3,
       polygonOffsetUnits: 2,
-      // Do not leave a fixed silhouette of a moving turbine blade.
+      // Keep turbine blades, crowds and the perforated wire mesh out of
+      // the bake. Higher surface codes belong to static port and city structures.
       vertexShader: `attribute vec4 surface;
         void main() {
-          gl_Position=(surface.a>=32. || surface.a==21.) ? vec4(2.,2.,2.,1.) : projectionMatrix*modelViewMatrix*vec4(position,1.);
+          bool moving=surface.a>=32. && surface.a<37.;
+          gl_Position=(moving || surface.a==21.) ? vec4(2.,2.,2.,1.) : projectionMatrix*modelViewMatrix*vec4(position,1.);
         }`,
       fragmentShader: 'void main(){gl_FragColor=vec4(0.);}',
     })

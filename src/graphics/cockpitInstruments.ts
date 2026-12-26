@@ -1,5 +1,6 @@
 import { mix, smooth, TAU } from '../game/math'
-import { cabinMounts, floorHeight, instrumentScale, profiles, wheelMount } from './carProfile'
+import { cabinMounts, floorHeight, instrumentScale, wheelMount } from './carProfile'
+import { profiles } from '../showroom/models/chassis'
 import { navigationMount, outlet, surround, type Mount } from './dashboard'
 import type { Batch, Surface, V } from './mesh'
 import {

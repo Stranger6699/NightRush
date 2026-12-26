@@ -235,8 +235,7 @@ export function frontSection(m: number) {
 }
 
 export function shell(m: number) {
-  const datum = profiles[m]
-  const p = m === 1 ? { ...datum, roof: [-1.376, -0.365, 0.169, 1.22] as const } : datum
+  const p = profiles[m]
   const { frontAxle: f, rearAxle: r } = p
   const { z: start, width: nose, height: hood, brow, flare } = frontSection(m),
     finish = endSection(m, 1).z

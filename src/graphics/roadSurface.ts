@@ -6,11 +6,11 @@ import { portalLight, wetRoad } from './weather'
 
 // Circuit fittings and their pools of light share one layout in track space.
 export const roadLamps = [
-  { color: 0x91d9ff, height: 8.3 },
-  { color: 0xffcb86, height: 9.34 },
-  { color: 0xff8663, height: 7.28 },
-  { color: 0xe2ceff, height: 8.95 },
-  { color: 0xffd69b, height: 8.7 },
+  { color: 0xd8ebff, height: 8.3 },
+  { color: 0xffce91, height: 9.34 },
+  { color: 0xffbf80, height: 7.28 },
+  { color: 0xffe4bc, height: 8.95 },
+  { color: 0xffc580, height: 8.7 },
 ] as const
 export const lampOffset = 1.32
 export { lampStride, tunnelStride } from '../game/roadLighting'
@@ -92,6 +92,8 @@ export function projectCarShadow(
 ) {
   const right = cos * sun.x + sin * sun.z
   const back = cos * sun.z - sin * sun.x
-  const rise = Math.max(0.09, sun.y + back * Math.tan(pitch))
+  // Uphill approaches at dawn can have a smaller relative elevation than
+  // the sun over level ground. Bound only the near-parallel case.
+  const rise = Math.max(0.031, sun.y + back * Math.tan(pitch))
   return target.set(-right / rise, -back / rise, halfLength, height)
 }

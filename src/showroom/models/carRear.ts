@@ -1,6 +1,7 @@
-import { mix, smooth, TAU } from '../../game/math'
+import { clamp, mix, smooth, TAU } from '../../game/math'
 import { rolledShoulder } from './carFront'
-import { endSection, profiles, sillHeight, topSteps } from '../../graphics/carProfile'
+import { endSection, profiles, sideSteps, sillHeight, topSteps } from '../../graphics/carProfile'
+import { VehicleBatch } from '../../graphics/vehicleBatch'
 import {
   insert,
   lampModules,
@@ -63,9 +64,9 @@ const diffusers = [
 ]
 
 // Positions on the right half of the car. Mirror for the left-hand flares.
-export function taillight(m: number): V {
+export function taillight(m: number, lift = 0.069): V {
   const [x, y] = lightCenters[m]
-  return rearPanel(m).face(x, y, 0.069)
+  return rearPanel(m).face(x, y, lift)
 }
 
 export function exhausts(m: number): V[] {
@@ -345,7 +346,19 @@ function coachwork(b: Batch, s: Skin, body: Shell, lenses: Batch) {
   // of their own part of the sheet metal. No paint spans these openings.
   b.grid(topSteps, crownRows, (u, v) => s.region(u, v, 3), paint)
   b.grid(12, crownRows, (u, v) => s.sideAt(u, v, 3), paint)
-  b.grid(12, bumperRows, (u, v) => s.sideAt(u, v, 1), paint)
+  const flank = (u: number, v: number) => {
+    if (b instanceof VehicleBatch) {
+      // The return has 14 intervals below the lamp but meets 9 on the
+      // quarter. Split the end intervals in half so both race meshes
+      // include every station at the join, above the narrow sill lip.
+      const row = v * bumperRows
+      const station = (row + clamp(row - 4, 0, 4)) / (2 * sideSteps)
+      const start = (station - 0.003 * Math.min(row, 1)) / (18 / 24 - 0.003)
+      v = mix(start, v, smooth(0, 1, u))
+    }
+    return s.sideAt(u, v, 1)
+  }
+  b.grid(12, bumperRows, flank, paint)
   const { face, deck } = s
   const start = body.seam(body.finish)
   const end = m === 6 ? 0.748 : 0.724
@@ -629,7 +642,7 @@ function lighting(b: Batch, s: Skin, m: number, lenses: Batch) {
   // bumper and boot lip. Between them the carrier has its own shallow
   // crown. It must not inherit the sharp undercut of a lip spoiler.
   const low = 0.033,
-    high = 0.965
+    high = b instanceof VehicleBatch ? 1 - low : 0.965
   const seat = 0.01
   const datum = [0.69, 0.692, 0.724, 0.732, 0.699, 0.678, 0, 0.654][m]
   const tilt = [0, 0.046, 0, 0.053, 0, 0.329, 0, 0.308][m]

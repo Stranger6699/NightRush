@@ -16,6 +16,14 @@ function corner(a: number, b: number, r: number) {
   return r - Math.min(0, Math.max(x, y)) - Math.hypot(Math.max(x, 0), Math.max(y, 0))
 }
 
+function deckEnds(s: Shell, z: number, v: number) {
+  const [wind, , , trunk] = s.p.roof
+  const bow = s.m === 1 || s.m === 5 || s.m === 7 ? 0.235 : s.m === 4 ? 0.05 : 0.152
+  const hood = wind - 0.024 + bow * (v / 0.788) ** 2 - z
+  const boot = z - (trunk + 0.011 - 0.138 * (v / 0.786) ** 2)
+  return Math.max(hood, boot)
+}
+
 function distance(s: Shell, p: V, tag: number, u: number, v: number) {
   // A straight shutline wraps onto the rounded door top under the
   // window seal. The two lower corners turn into the sill.
@@ -26,11 +34,7 @@ function distance(s: Shell, p: V, tag: number, u: number, v: number) {
   // The front valance provides its own horizontal and vertical
   // coordinates where the bonnet curves across the width of the nose.
   if (v < 0) return corner(-u, -(v + 1), s.m === 6 ? 0.064 : s.m === 5 ? 0.037 : 0.016)
-  const [wind, , , trunk] = s.p.roof
-  const bow = s.m === 1 || s.m === 5 || s.m === 7 ? 0.235 : s.m === 4 ? 0.05 : 0.152
-  const hood = wind - 0.024 + bow * (v / 0.788) ** 2 - z
-  const boot = z - (trunk + 0.011 - 0.138 * (v / 0.786) ** 2)
-  return Math.max(door, corner(u - v, Math.max(hood, boot), 0.024))
+  return Math.max(door, corner(u - v, deckEnds(s, z, v), 0.024))
 }
 
 type Point = { p: V; n: V; d: number; u: number; v: number; index?: number; source?: number }
@@ -106,6 +110,31 @@ function bumperTool(s: Shell, path: V[], sign: number) {
       const fade = arch ? smooth(0, 0.014, lip) : smooth(0.012, 0.043, end - k)
       return { strength: smooth(0, 0.022, k - start) * fade, axial: 1 - smooth(0.032, 0.068, lip) }
     },
+  }
+}
+
+// Race meshes share their vertices between detail levels. Store the same
+// cuts in the unused pigment channels of the painted faces. The fragment
+// shader rounds the corners and filters the seal to its projected width.
+export function jointDistances(
+  g: BufferGeometry,
+  s: Shell,
+  cuts: { nose: V[]; tail: V[]; bumperVertices: number }
+) {
+  const front = bumperTool(s, cuts.nose, -1)
+  const rear = bumperTool(s, cuts.tail, 1)
+  const { position, surface, uv } = g.attributes
+  for (let i = 0; i < cuts.bumperVertices; i++) {
+    const tag = surface.getW(i)
+    if (tag !== 22 && tag !== 1 && tag !== 23) continue
+    const p: V = [position.getX(i), position.getY(i), position.getZ(i)]
+    if (tag === 22) {
+      const [hinge, sill] = s.door(p)
+      surface.setXYZ(i, hinge, sill, deckEnds(s, p[2], uv.getY(i)))
+      continue
+    }
+    const tool = p[2] < s.p.frontAxle - 0.09 ? front : p[2] > s.p.rearAxle + 0.09 ? rear : null
+    if (tool && tool.near(...p)) surface.setXYZ(i, tool.height(p), tool.fold(p).strength, 0)
   }
 }
 

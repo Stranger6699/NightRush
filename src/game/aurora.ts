@@ -10,9 +10,9 @@ export const aurora: Course = {
   width: 22,
   accent: '#54ffce',
   secondary: '#ffad58',
-  sky: '#081835',
-  horizon: '#46789a',
-  fog: '#315977',
+  sky: '#020a19',
+  horizon: '#223e5e',
+  fog: '#10253b',
   // Horizontal scale accounts for the extra distance along the gradients.
   scale: 0.98,
   points: [

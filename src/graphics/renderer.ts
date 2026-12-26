@@ -24,7 +24,7 @@ import { riftBurst } from './riftBurst'
 import { Road } from './road'
 import { RoomStage, roomCarCover } from './roomStage'
 import { buildShowroom } from './showroom'
-import { clearDecals, loadBillboards } from './textures'
+import { clearDecals, loadWorldTextures } from './textures'
 import { travelVector } from './vehicleAir'
 import { CarModel, World } from './world'
 
@@ -90,10 +90,12 @@ export class GameRenderer {
   private lowPower = false
 
   static async create(canvas: HTMLCanvasElement, profile: Profile) {
-    const ads = await loadBillboards()
-    const renderer = new GameRenderer(canvas, new World(ads))
+    const textures = await loadWorldTextures()
+    const renderer = new GameRenderer(canvas, new World(textures))
     renderer.resize(profile.settings)
-    renderer.showStudio(profile)
+    renderer.buildStudio(profile)
+    await renderer.output.prepareStudio(renderer.world, renderer.camera)
+    renderer.world.captureCity(renderer.output.renderer)
     return renderer
   }
 
@@ -154,6 +156,11 @@ export class GameRenderer {
   }
 
   showStudio(profile: Profile) {
+    this.buildStudio(profile)
+    this.world.captureCity(this.output.renderer)
+  }
+
+  private buildStudio(profile: Profile) {
     this.clear()
     this.race = null
     this.garageBlend = 0
@@ -163,7 +170,6 @@ export class GameRenderer {
     buildShowroom(this.city)
     this.road = new Road(this.world)
     this.showCar(profile)
-    this.world.captureCity(this.output.renderer)
   }
 
   showCar(profile: Profile) {
@@ -275,7 +281,7 @@ export class GameRenderer {
       this.circuit = new Circuit(this.city, race.track, this.lowPower, !!race.dream)
       const weight = race.rift ? 0.78 / race.rift.tracks.length : 0
       await Promise.all([
-        this.output.prepareEffects(this.world, this.camera, !!race.rift),
+        this.output.prepareTrack(this.city, this.camera, !!race.rift),
         this.circuit.build(weight ? v => report(0.03 + weight * v) : report),
       ])
       this.circuit.capture(this.output.renderer, this.lowPower)
@@ -574,8 +580,11 @@ export class GameRenderer {
     }
     const far = cam === 1
     const bike = this.cars[0].hovering
-    const back = view.lookBack ? (bike ? -5.5 : -6.68) : far ? 9.16 : (bike ? 6.12 : 7.22) - v * 0.24
-    const height = view.lookBack ? 2.33 : far ? 4.31 : (bike ? 2.71 : 2.91) - v * 0.28
+    // Leave the high view, narrow screens and the stationary grid orbit
+    // unchanged. A lower chase eye includes more of the road ahead at speed.
+    const chase = cam === 0 && !bike && !view.lookBack ? smooth(0.96, 1.28, c.aspect) * (1 - intro) : 0
+    const back = view.lookBack ? (bike ? -5.5 : -6.68) : far ? 9.16 : (bike ? 6.12 : 7.22 - 0.18 * chase) - v * 0.24
+    const height = view.lookBack ? 2.33 : far ? 4.31 : (bike ? 2.71 : 2.91 - 0.32 * chase) - v * 0.28
     const pan = this.followYaw - 0.69 * intro
     const turnBias = close ? angleDiff(this.followYaw, p.yaw) * 0.63 : angleDiff(this.followYaw, p.heading) * 0.37
     const targetYaw = this.followYaw + turnBias + (view.lookBack ? Math.PI : 0)
@@ -595,7 +604,7 @@ export class GameRenderer {
       c.position.y += kick * 0.31 * Math.sin(this.time * 93)
     }
     const aim = close ? 27 : far ? 14 : 12.3
-    const h = close ? 0.27 : far ? 0.12 : -0.234 + 0.21 * v
+    const h = close ? 0.27 : far ? 0.12 : -0.234 + 0.21 * v + (0.28 - 0.08 * v) * chase
     const goal = this.goal.set(
       p.x + Math.sin(targetYaw) * aim,
       p.y + h + aim * Math.sin(this.followPitch) * (view.lookBack ? -1 : 1),
@@ -605,7 +614,8 @@ export class GameRenderer {
     goal.y += 0.73 * intro * 0.988
     c.lookAt(goal)
     c.rotateZ((-0.64 * this.lean + kick * Math.sin(this.time * 124) * 0.088) * force)
-    const targetFov = (close ? 67 : far ? 57 : 59.5) + (s.minimalMotion ? 0 : v * 4.4 + zoom * 5.9) - intro * 12
+    const targetFov =
+      (close ? 67 : far ? 57 : 59.5 - 1.5 * chase) + (s.minimalMotion ? 0 : v * 4.4 + zoom * 5.9) - intro * 12
     this.lens = instant ? targetFov : damp(this.lens, targetFov, 10, dt)
     c.fov = this.lens + clamp(1 - c.aspect) * 20
     if (c.aspect < 0.96)
@@ -713,6 +723,8 @@ export class GameRenderer {
       this.cockpit?.update(inside, race, this.cars[0], this.camera, settings.minimalMotion, view.lookBack)
     } else this.studio(view, settings, dt)
     this.lastView = view.mode
+    // From the highest switchback the opposite ridgeline is nearly 4 km away.
+    this.camera.far = this.world.theme === 4 && !race?.storm ? 4800 : 1650
     this.camera.updateProjectionMatrix()
     if (this.roomStage) {
       this.output.drawStage(this.world, this.roomStage.scene, this.camera, settings.bloom)

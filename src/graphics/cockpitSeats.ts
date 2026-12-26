@@ -1,8 +1,8 @@
 import { isRoadster } from '../game/catalog'
 import { mix, smooth } from '../game/math'
-import { canopy, seatProfile, sideWindow } from './carCabin'
+import { canopy, seatProfile, sideWindow } from '../showroom/models/carCabin'
 import { cabinMounts, floorHeight } from './carProfile'
-import { roadsterTub, shell } from './carShell'
+import { roadsterTub, shell } from '../showroom/models/carShell'
 import { black, steel } from './interior'
 import { sub, unit, type Batch, type Surface, type V } from './mesh'
 

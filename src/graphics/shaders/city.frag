@@ -5,7 +5,6 @@ varying vec4 vData;
 varying vec2 vUV;
 uniform sampler2D uSigns;
 uniform sampler2D uAds;
-uniform sampler2D uStores;
 uniform float uDreamRoof;
 uniform sampler2D uVoltage;
 
@@ -28,7 +27,7 @@ vec3 failedGrid(float type,vec3 color,vec3 n,vec3 eye) {
   float incidence=.35+.65*abs(dot(n,eye));
   if(type==24.) return color*(.44+.56*beam);
   if(type==4. || type==3.) return color*(.036*passAmbient+.41*beam);
-  if(type==16. || type==17. || type==18. || type==19.) return color;
+  if((type>=16. && type<=19.) || type==37. || type==38.) return color;
   vec3 ambient=vec3(.115,.139,.177)*passAmbient;
   if(type==28. || type==30.) ambient*=.72;
   return color*(ambient+vec3(.84,.94,1.08)*beam*incidence);
@@ -54,10 +53,10 @@ vec3 billboard() {
 vec3 glass(vec3 view,vec3 n,float day,float sun) {
   vec3 r=reflect(-view,n)*uCityFrame;
   float rim=1.-sat(dot(view,n));
-  vec3 sky=mix(uHorizon,uSky,smoothstep(.025,.71,r.y));
+  vec3 sky=mix(horizonLight(r),uSky,smoothstep(.025,.71,r.y));
   vec3 street=mix(uPrimary,uSecondary,smoothstep(-.56,.56,r.x+r.z));
-  vec3 reflected=sky*(.074+.16*day+.18*rim*rim);
-  reflected+=textureLod(uGlassCity,r,2.1).rgb*(.21+.24*rim*rim);
+  vec3 reflected=sky*(.055+.16*day+.18*rim*rim);
+  reflected+=textureLod(uGlassCity,r,1.41).rgb*(.23+.36*rim*rim);
   reflected+=street*(1.-day)*(.023+.092*rim*rim)*exp(-abs(r.y)*8.);
   reflected+=vec3(1.,.73,.48)*day*sun*pow(sat(dot(r,uSun)),87.);
   return reflected;
@@ -65,8 +64,10 @@ vec3 glass(vec3 view,vec3 n,float day,float sun) {
 
 vec3 tower(vec3 base,vec3 view,vec3 n,float home,float day,float sun) {
   vec2 id=floor(vUV), local=fract(vUV)-.5;
-  float seed=hash21(id);
-  float suite=hash21(floor(vUV*vec2(.25,1.)));
+  vec2 district=floor(base.rg*192.);
+  float seed=hash21(id+district);
+  float suite=hash21(floor(vUV*vec2(.25,1.))+district);
+  float floorLevel=hash21(district+vec2(11.,id.y));
   float roll=hash21(id+vec2(21.4,10.7));
   vec2 halfPane=mix(vec2(.471,.391),vec2(.361,.302),home);
   vec2 aa=max(fwidth(vUV),vec2(.003));
@@ -74,7 +75,8 @@ vec3 tower(vec3 base,vec3 view,vec3 n,float home,float day,float sun) {
   vec2 cover=1.-smoothstep(-.55*aa,.55*aa,edge);
   float detail=1.-smoothstep(.21,.83,max(aa.x,aa.y));
   vec3 grain=texture2D(uNoise,vUV*vec2(.14,.26)).rgb;
-  vec3 frame=base*(.54+.09*suite+.15*home+.46*sun+.32*grain.r+.12*grain.g);
+  vec3 frame=base*(.409+.09*suite+.15*home+.46*day*sun+.23*grain.r+.21*grain.g);
+  frame*=mix(vec3(.82,.905,.926),vec3(1.,.931,.923),day);
   frame*=1.-.29*smoothstep(.42,.5,abs(local.y))*detail;
   float jamb=max(edge.x,edge.y);
   float px=edge.x>edge.y?aa.x:aa.y;
@@ -92,19 +94,35 @@ vec3 tower(vec3 base,vec3 view,vec3 n,float home,float day,float sun) {
   vec2 tile=(back+vec2(floor(8.*seed),0.))*.125;
   // Explicit derivatives skip the discontinuity between atlas tiles.
   float room=textureGrad(uStores,tile,dFdx(vUV)*.15,dFdy(vUV)*.15).r;
-  float shade=.55+.45*depth;
-  float blind=smoothstep(.19+roll,.23+roll,entry.y);
+  float shade=.46+.54*depth;
+  float blind=smoothstep(.31+roll,.33+roll,entry.y);
   float slats=cos(entry.y*112.)*(1.-smoothstep(.009,.035,aa.y));
-  room=mix(room*shade,.31+.091*slats,blind);
-  float lit=step(.82+.11*day,mix(suite,seed,.44+.24*home)*1.32);
-  vec3 tint=mix(vec3(.52,.78,1.),vec3(1.,.75,.51),step(.77-.41*home,suite));
-  vec3 pane=base*(.19+.14*roll)+glass(view,n,day,sun)*(.58+.38*seed);
-  pane+=tint*room*(.037+lit*(.52+.36*roll))*(1.-.41*day);
+  // The nearest ceiling grid slides with the eye. Suites sharing a
+  // corridor switch on in groups, while blinds vary per window.
+  float ceiling=step(.968,back.y);
+  float pendant=stripAA(fract(depth*1.78)-.5,.076,max(.017,aa.y));
+  pendant*=1.-stripAA(back.x-.5,.126,aa.x);
+  room=mix(room*shade,.361+.92*pendant,ceiling);
+  room=mix(room,.263+.11*slats,blind*.89);
+  float lit=step(.626+.107*day,mix(suite,seed,.23+.37*home)+.28*(floorLevel-.5));
+  vec3 tungsten=mix(vec3(1.,.647,.343),vec3(1.,.864,.689),roll);
+  vec3 tint=mix(vec3(.609,.825,1.),tungsten,step(.245-.12*home,floorLevel));
+  float edgeLight=stripAA(local.y+halfPane.y+.028,.012,aa.y)*detail;
+  frame+=tint*(.018+.176*lit)*edgeLight;
+  vec3 pane=base*vec3(.17,.237,.233)*(.52+.46*roll);
+  pane+=glass(view,n,day,sun)*(.5+.65*seed);
+  pane+=tint*room*(.033+lit*(.66+.49*roll))*(1.-.44*day);
+  if(uTheme==0. && uStudio<.5) {
+    vec3 rain=texture2D(uNoise,vUV*vec2(1.04,.075)).rgb;
+    float streak=smoothstep(.57,.812,rain.g+.24*(rain.r-.5));
+    pane+=vec3(.065,.083,.101)*streak*detail;
+    pane+=vec3(.033,.044,.048)*sat((grain.r-.4)*3.)*detail;
+  }
   pane*=1.-.24*inset*detail;
   float mullion=min(.034/aa.x,1.-smoothstep(.017-.5*aa.x,.017+.5*aa.x,abs(local.x)));
   pane*=1.-mullion*detail*.76;
   vec3 facade=mix(frame,pane,cover.x*cover.y);
-  vec3 farColor=base*.68+.097*tint*(1.-day*.4)+uHorizon*day*.19;
+  vec3 farColor=base*.56+.091*tint*(1.-day*.4)+uHorizon*day*.19;
   return mix(farColor,facade,detail)*mix(1.,.78,uStudio);
 }
 
@@ -126,7 +144,21 @@ void main() {
   vec3 c=vData.rgb;
   float sun=sat(dot(uSceneSun,n));
   float brightDay=float(uTheme==1. || uTheme==3.);
-  if(type==14. || type>=16.) {
+#if CITY_DISTRICT == 0
+  if(type==55.) c=rainScreen(c,vWorld,n,vUV,dist);
+  else if(type==56.) c=shopWindow(c,vWorld,n,vUV,dist);
+#elif CITY_DISTRICT == 1
+  if(type==31.) c=harbourSurface(c,vLocal,vWorld,n,vUV,dist);
+#elif CITY_DISTRICT == 2
+  if(type==18. || type==19. || (type>=64. && type<=69.))
+    c=refinerySurface(type,c,vWorld,vLocal,n,vUV,dist);
+#elif CITY_DISTRICT == 3
+  if(type>=44. && type<=46.) c=skyway(type,c,vWorld,n,vUV,eye/max(.001,dist));
+#elif CITY_DISTRICT == 4
+  if((type>=28. && type<=30.) || (type>=40. && type<=43.))
+    c=alpineSurface(type,c,vWorld,n,vUV,dist);
+#endif
+  else if(type==14. || type>=16.) {
     vec3 point=type==25. || type==26.?vLocal:vWorld;
     c=trackSurface(type,c,point,n,vUV,dist);
   }else if(type==1. || type==7.) {
@@ -137,7 +169,14 @@ void main() {
     if(type==12.) {
       vec3 view=eye/max(dist,.001);
       float facing=sat(dot(view,n));
-      c=tex*c*(.36+.47*facing)+glass(view,n,brightDay,sun);
+      c=tex*c*(.521+.515*facing)+glass(view,n,brightDay,sun);
+      if(uTheme==0. && uStudio<.5) {
+        vec2 glassUV=vec2(vLocal.x+vLocal.z,vLocal.y);
+        vec2 streak=texture2D(uNoise,glassUV*vec2(.473,.057)).rg;
+        float moisture=smoothstep(.513,.747,streak.y+.31*(streak.x-.5));
+        c+=vec3(.115,.139,.145)*moisture;
+        c*=vec3(1.093,1.025,.93);
+      }
     }else c=tex*c;
     c*=mix(1.,type==12.?.58:.82,uStudio);
   }else if(type==2. || type==9.) {
@@ -148,17 +187,31 @@ void main() {
     float scan=.91+.085*sin(vUV.y*7.+uTime*.8);
     c=tex*c*scan*pixel;
   }else if(type==5.) {
-    float pattern=fract(vUV.x-abs(vUV.y-.5)*.64);
-    float lit=1.-smoothstep(.103,.16,abs(pattern-.5));
-    float a=uDanger>.5?.22:fract(vUV.x*.089-uTime*.6);
-    c=mix(vec3(.046,.058,.105),c*(1.03+.61*smoothstep(.45,.9,a)),lit);
+    // Reflective paint on individual steel boards. The point is always
+    // ahead of the tail, even when the outside of the bend changes side.
+    vec2 q=vec2(fract(vUV.x),vUV.y);
+    vec2 aa=max(fwidth(vUV),vec2(.001));
+    vec2 edge=min(q,1.-q);
+    float border=max(stripAA(edge.x,.019,aa.x),stripAA(edge.y,.018,aa.y));
+    float stripe=stripAA(q.x-.25-.759*abs(q.y-.5),.148,aa.x+aa.y*.76);
+    vec2 grain=texture2D(uNoise,vUV*.476+vLocal.xz*.049).rg;
+    float wear=1.-smoothstep(.66,.882,grain.r+.14*grain.g);
+    float retro=.68+.14*brightDay+.23*sat(dot(n,eye/max(dist,.001)))+.34*headlightSpill(vWorld);
+    float stud=stripAA(length(edge-.079),.025,max(aa.x,aa.y));
+    vec3 plate=mix(vec3(.048,.054,.062),c*retro,stripe*(.72+.28*wear));
+    plate*=.77+.37*grain.g+.09*grain.r;
+    float close=1.-smoothstep(18.,55.,dist);
+    float prism=sin(341.*vUV.x)*cos(347.*vUV.y)*(1.-smoothstep(.004,.009,max(aa.x,aa.y)));
+    float head=stripAA(length(edge-.079),.011,max(aa.x,aa.y));
+    c=mix(plate*(1.+.163*prism),vec3(.47,.435,.37),max(border,stud))*(1.-.66*head);
+    c=agedMetal(c,vUV+vLocal.xz*.126,close*.45);
   }else if(type==11.) {
     // Three rotor blades on each of the aerial camera's four motors.
     vec2 q=vUV*2.-1.;
     if(dot(q,q)>1. || cos(atan(q.y,q.x)*3.+uTime*35.)<.43) discard;
   }else {
     vec3 p=uGravity.y>-.99999?vLocal:vWorld;
-    vec2 st=vec2(p.x+p.z,p.y)*.25;
+    vec2 st=abs(n.y)>.75?p.xz*.25:vec2(abs(n.x)>abs(n.z)?p.z:p.x,p.y)*.25;
     vec3 noise=texture2D(uNoise,st*.34).rgb;
     float light=sat(dot(n,normalize(vec3(-.38,.79,-.51))));
     if(brightDay>.5) {
@@ -166,10 +219,27 @@ void main() {
       light=mix(light,sun,.77);
     }
     float key=sat(.32+light*.5+n.y*.2);
-    c*=mix(vec3(.54,.58,.77),vec3(.82,.78,.92),brightDay)*(key*.68+.45);
+    c*=mix(vec3(.613,.673,.719),vec3(.8,.776,.839),brightDay)*(key*.68+.45);
     c*=.75+.38*noise.r+.12*noise.b;
     c+=vec3(.009,.014,.025)*noise.g;
     c+=vec3(.12,.065,.042)*brightDay*sun;
+    if(dist<114. && uStudio<.5) {
+      float fine=1.-smoothstep(39.,114.,dist);
+      vec3 stains=texture2D(uNoise,st*vec2(1.24,.122)).rgb;
+      float dirt=smoothstep(.417,.754,stains.r+.52*(stains.g-.43));
+      vec3 micro=texture2D(uNoise,st*2.61).rgb;
+      c*=1.+fine*(.371*(micro.b-.5)+.42*(stains.g-.5)-.216*dirt);
+      if(type==15. || type==6. || type==8.) c=agedMetal(c,st*4.,(type==15.?.49:.79)*fine);
+      else if(type==0.) c=agedConcrete(c,st*4.,.63*fine);
+      if(uTheme==0.) {
+        vec3 view=eye/max(.001,dist);
+        float grazing=sq(1.-sat(dot(n,view)));
+        vec3 r=reflect(-view,n)*uCityFrame;
+        vec3 shine=textureLod(uGlassCity,r,2.8).rgb;
+        c+=shine*(.076+.24*grazing)*(.3+.82*dirt)*fine;
+      }
+      c+=vec3(.16,.171,.18)*headlightSpill(vWorld)*fine;
+    }
     if(type==6.) {
       float gate=p.y*6.;
       float slat=.58+.42*smoothstep(.05,.27,fract(gate));

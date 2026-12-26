@@ -50,7 +50,10 @@ test('guardrail cross sections meet through the last sample and street furniture
       const v = g.getAttribute('position')
       const a = new Vector3(),
         c = new Vector3()
-      for (let j = 0; j < 28; j += 4) {
+      // The alpine cross section has six steel strips, three ploughed
+      // faces and three snow-covered surfaces closing the top of the rail.
+      const panels = t.course.id === 'aurora' ? 12 : 7
+      for (let j = 0; j < 4 * panels; j += 4) {
         assert.ok(a.fromBufferAttribute(v, j + 1).equals(c.fromBufferAttribute(v, k + j)))
         assert.ok(a.fromBufferAttribute(v, j + 2).equals(c.fromBufferAttribute(v, k + j + 3)))
       }

@@ -674,17 +674,20 @@ function scuttle(b: Batch, s: Shell, shape: ReturnType<typeof canopy>) {
   }
 }
 
-export function cabin(b: Batch, windows: Batch, s: Shell) {
+export function cabin(b: Batch, windows: Batch, s: Shell, deferInterior = false) {
   const shape = canopy(s)
   roof(b, windows, s, shape)
-  if (isRoadster(s.m)) {
-    scuttle(b, s, shape)
-    openInterior(b, s)
-    for (const d of [-1, 1]) openSeat(b, s.m, seatProfile(s, shape, d))
-  } else {
-    for (const d of [-1, 1]) sideGlass(b, windows, s, shape, d)
-    closedInterior(b, s, shape)
+  const open = isRoadster(s.m)
+  if (open) scuttle(b, s, shape)
+  else for (const d of [-1, 1]) sideGlass(b, windows, s, shape, d)
+  const interior = () => {
+    if (open) {
+      openInterior(b, s)
+      for (const d of [-1, 1]) openSeat(b, s.m, seatProfile(s, shape, d))
+    } else closedInterior(b, s, shape)
+    controls(b, s)
   }
-  controls(b, s)
+  if (!deferInterior) interior()
   exterior(b, s, shape)
+  return interior
 }

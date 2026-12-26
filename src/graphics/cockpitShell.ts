@@ -1,9 +1,9 @@
 import { isRoadster } from '../game/catalog'
 import { clamp, mix, smooth, TAU } from '../game/math'
-import { canopy, rearMirrorMount, sideWindow } from './carCabin'
+import { canopy, rearMirrorMount, sideWindow } from '../showroom/models/carCabin'
 import { cabinMounts, floorHeight } from './carProfile'
-import { mirror, roadsterTub, shell } from './carShell'
-import { wingMount } from './carTrim'
+import { mirror, roadsterTub, shell } from '../showroom/models/carShell'
+import { wingMount } from '../showroom/models/carTrim'
 import { dashboard, dashboardEdge } from './dashboard'
 import {
   accent,

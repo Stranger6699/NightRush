@@ -29,24 +29,26 @@ import {
 import { courses, cars, glows, isHoverBike, paints, stockPaint, type PaintJob } from '../game/catalog'
 import type { Vehicle } from '../game/vehicle'
 import { smooth } from '../game/math'
-import { airProfile, carGeometry, emitters } from './body'
+import { airProfile, carGeometry, emitters, rearViewGeometry } from './body'
 import { poseBike } from './bikePose'
 import { BoostEnvelope, boostTints } from './boost'
 import { jetMount, windSlope } from './vehicleAir'
-import { profiles } from './carProfile'
+import { profiles } from '../showroom/models/chassis'
 import { fallProgress, rivalBank } from './dreamFrame'
 import type { RouteLighting } from './routeLighting'
 import { roadLamps } from './roadSurface'
-import { Sunlight } from './sunlight'
-import { asphaltMap, carDecals, lightMap } from './textures'
+import { courseLight, Sunlight } from './sunlight'
+import { asphaltMap, carDecals, lightMap, type WorldTextures } from './textures'
 import meshVert from './shaders/mesh.vert?raw'
 import dreamRibbon from './shaders/dreamRibbon.glsl?raw'
 import atmosphere from './shaders/atmosphere.glsl?raw'
 import auroraBeam from './shaders/auroraBeam.glsl?raw'
+import carFinish from '../showroom/carFinish.glsl?raw'
 import carFrag from './shaders/car.frag?raw'
 import skyFrag from './shaders/sky.frag?raw'
 
 const vert = dreamRibbon + '\n' + meshVert
+const carSurface = carFinish + '\n' + carFrag
 export const srgb = (color: string | number) => new Color(color).convertLinearToSRGB()
 const u = <T>(value: T) => new Uniform(value)
 export const wheelColors = ['#56576b', '#c9d1db', '#bd8853', '#272737']
@@ -140,14 +142,14 @@ export class World {
   // Sibling circuits share the static atlases. Lighting, weather, probes and
   // their uniforms belong to each scene, including when seen through a rift.
   constructor(
-    readonly ads: Texture,
+    readonly textures: WorldTextures,
     private readonly source?: World
   ) {
     this.uniforms = { ...shared(source?.uniforms.uNoise.value), ...this.sunlight.uniforms }
     this.sky = new Mesh(
       new SphereGeometry(1, 32, 16),
       new ShaderMaterial({
-        uniforms: this.uniforms,
+        uniforms: { ...this.uniforms, uClouds: u(textures.clouds) },
         side: BackSide,
         depthWrite: false,
         vertexShader: `varying vec3 vDirection;
@@ -221,14 +223,12 @@ export class World {
     a.uBeamMount.value.fromArray(emitters[0].front)
     a.uLampColor.value = srgb(roadLamps[id].color)
     a.uPlane.value.set(0, 1, 0, 0)
-    a.uSky.value = srgb(storm ? '#020719' : t.sky)
-    a.uHorizon.value = srgb(storm ? '#102137' : t.horizon)
-    a.uFog.value = srgb(storm ? '#0a182a' : t.fog)
+    a.uSky.value = srgb(storm ? '#020719' : studio ? '#090e34' : t.sky)
+    a.uHorizon.value = srgb(storm ? '#102137' : studio ? '#634480' : t.horizon)
+    a.uFog.value = srgb(storm ? '#0a182a' : studio ? '#413565' : t.fog)
     a.uPrimary.value = srgb(t.accent)
     a.uSecondary.value = srgb(t.secondary)
-    if (id === 4) a.uSun.value.set(-0.18, 0.29, -1)
-    else a.uSun.value.set(id === 1 ? 0.317 : id === 3 ? 0.39 : 0.13, id === 1 ? 0.19 : id === 3 ? 0.28 : 0.34, -1)
-    a.uSun.value.normalize()
+    courseLight(id, a.uSun.value)
     a.uSceneSun.value.copy(a.uSun.value)
   }
   captureCity(renderer: WebGLRenderer, route?: RouteLighting) {
@@ -285,7 +285,7 @@ export class World {
     if (this.source) return
     this.strips.dispose()
     this.uniforms.uNoise.value.dispose()
-    this.ads.dispose()
+    for (const texture of Object.values(this.textures)) texture.dispose()
   }
 }
 export function createMaterial(world: World, frag: string, uniforms: Record<string, Uniform> = {}) {
@@ -336,7 +336,7 @@ export class CarModel {
     this.air = airProfile(model)
     this.wind = new Vector4(this.air.length, this.air.width, 0, 0)
     this.paintJob = job ?? stockPaint(cars[model])
-    this.material = createMaterial(world, carFrag, {
+    this.material = createMaterial(world, carSurface, {
       uDesign: u(carDecals(model)),
       uModel: u(model),
       uBrake: u(0),
@@ -346,11 +346,13 @@ export class CarModel {
       uBodyFade: u(1),
       uBlackout: u(0),
       uDriverView: u(0),
-      uWheelPhase: u(new Vector2(1, 0)),
+      uWheelPhase: u(new Vector4(1, 0, profile.radius, profile.radius - profile.hubHeight)),
       uDamage: u(new Vector2()),
       uDecals: u(0),
       uPaint: u(new Color()),
       uWheels: u(new Color()),
+      uFrontLamp: u(new Vector3().fromArray(emitters[model].front)),
+      uRearLamp: u(new Vector3().fromArray(emitters[model].rear)),
       uGlow: u(new Color()),
       uThrust: u(0),
       uBoostTint: u(this.boostTint),
@@ -393,8 +395,8 @@ export class CarModel {
     if (g.wheel)
       for (const z of [profile.frontAxle, profile.rearAxle])
         for (const d of [-1, 1]) {
-          const wheel = new Mesh(g.wheel, this.material)
-          wheel.position.set(d * profile.trackHalf, profile.tireRadius + 0.001, z)
+          const wheel = new Mesh(z > 0 && g.rearWheel ? g.rearWheel : g.wheel, this.material)
+          wheel.position.set(d * profile.trackHalf, profile.hubHeight, z)
           wheel.scale.x = d
           wheel.rotation.order = 'YXZ'
           this.wheels.push(wheel)
@@ -403,7 +405,11 @@ export class CarModel {
     world.fleet.add(this.root)
   }
   setDriverView(active: boolean, rear: boolean) {
-    this.material.uniforms.uDriverView.value = active ? (rear ? 2 : 1) : 0
+    const driverView = this.material.uniforms.uDriverView
+    const shoulder = active && rear
+    if ((driverView.value === 2) !== shoulder)
+      this.body.geometry = shoulder ? rearViewGeometry(this.model) : carGeometry(this.model, this.distant).body
+    driverView.value = active ? (rear ? 2 : 1) : 0
     // Transparent rear glass must let rain and spray beyond the hatch
     // render. Restore the car's usual depth policy on all other cameras.
     this.glazing.depthWrite = !(active && rear) && this.material.depthWrite
@@ -415,9 +421,10 @@ export class CarModel {
     if (distant === this.distant) return
     this.distant = distant
     const g = carGeometry(this.model, distant)
-    this.body.geometry = g.body
+    this.body.geometry = this.material.uniforms.uDriverView.value === 2 ? rearViewGeometry(this.model) : g.body
     this.glass.geometry = g.glass
-    if (g.wheel) for (const wheel of this.wheels) wheel.geometry = g.wheel
+    if (g.wheel)
+      for (const wheel of this.wheels) wheel.geometry = wheel.position.z > 0 && g.rearWheel ? g.rearWheel : g.wheel
   }
   setPaint(job: PaintJob) {
     this.paintJob = job
@@ -475,13 +482,19 @@ export class CarModel {
     // Remote poses carry signed speed, but only the local car owns a gearbox.
     this.material.uniforms.uReverse.value = Number(driver.speed < -0.4)
     this.material.uniforms.uBlackout.value = Number(driver.rescueRemaining > 0)
-    this.material.uniforms.uWheelPhase.value.set(Math.cos(driver.spin), Math.sin(driver.spin))
+    // Replays and network snapshots store rotation at the original tooling
+    // radius. Recover distance travelled before turning the installed tyre.
+    const { radius, tireRadius } = profiles[this.model]
+    const spin = radius ? driver.spin * (tireRadius / radius) : 0
+    const phase = this.material.uniforms.uWheelPhase.value
+    phase.x = Math.cos(spin)
+    phase.y = Math.sin(spin)
     this.material.uniforms.uDamage.value.set(driver.damageLeft, driver.damageRight)
     const visibility = driver.eliminatedAt ? 1 - smooth(0, 0.72, elapsed - driver.eliminatedAt) : opacity
     this.material.uniforms.uBodyFade.value = visibility
     if (!visibility) this.root.visible = false
     this.wheels.forEach((w, i) => {
-      w.rotation.x = -driver.spin
+      w.rotation.x = -spin
       w.rotation.y = i < 2 ? -driver.steering * 0.31 + driver.slip * 0.77 : 0
     })
   }

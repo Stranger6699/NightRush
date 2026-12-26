@@ -58,7 +58,11 @@ try {
   const files = new Map()
   for (const file of await listFiles(dir)) files.set(name + '/' + file, join(dir, file))
   for (const file of await listFiles(join(base, 'dist'))) {
-    if (!/^(?:icon\.svg|index\.html|(?:assets|covers|art)\/[\w-]+\.(?:svg|webp|png|js|css|ogg|woff2?))$/.test(file))
+    if (
+      !/^(?:icon\.svg|index\.html|(?:assets|covers|art)\/[\w-]+\.(?:svg|webp|png|jpg|js|css|ogg|woff2?))$/.test(
+        file
+      )
+    )
       throw new Error('请核对网页资源 ' + file)
     files.set(name + '/dist/' + file, join(base, 'dist', file))
   }

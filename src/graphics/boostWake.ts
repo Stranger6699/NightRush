@@ -14,7 +14,7 @@ import {
 import { clamp, smooth } from '../game/math'
 import type { Race } from '../game/race'
 import { vehicleRange } from './boost'
-import { profiles } from './carProfile'
+import { profiles } from '../showroom/models/chassis'
 import { airGlow } from './vehicleAir'
 import type { CarModel, World } from './world'
 import vertexShader from './shaders/boostWake.vert?raw'

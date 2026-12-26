@@ -1,9 +1,10 @@
 import { type Mesh, Vector3 } from 'three'
-import { mod, randomSource, TAU } from '../game/math'
+import { randomSource, TAU } from '../game/math'
 import type { Track } from '../game/track'
 import { type City, billboard, dark, neon, offset, steel, wall } from './architecture'
 import { seaLevel } from './harbour'
 import { Batch, type V } from './mesh'
+import { metroTrain } from './metro'
 import type { AttachFixture } from './trackside'
 import { ribbonAngle, roadTangent } from './dreamFrame'
 
@@ -59,86 +60,16 @@ export class StreetScene {
     }
   }
 
-  train(bridge: Batch, at: number, origin: V, yaw: number, direction: number) {
-    const point = (x: number, y: number, z: number) => offset(...origin, yaw, x, y, z)
-    const tunnelCenter = 24
-    for (const d of [-1, 1]) {
-      bridge.box(...point(0, 0.11, d * 0.96), 58, 0.22, 0.17, steel, yaw)
-      // The tunnels hide the ends of the line as the next train arrives.
-      bridge.box(...point(d * tunnelCenter, 4.93, 0), 15, 0.57, 6.2, wall, yaw)
-      // Recess the dark interior behind the portal. Oblique views through
-      // either end must not reveal the headlights switching on or off.
-      for (const end of [-1, 1])
-        bridge.box(...point(d * tunnelCenter + end * 6.4, 2.32, 0), 0.14, 4.74, 5.4, dark, yaw)
-      for (const side of [-1, 1]) {
-        bridge.box(...point(d * tunnelCenter, 2.35, side * 2.88), 15, 4.76, 0.47, wall, yaw)
-        bridge.box(...point(d * 16.42, 2.44, side * 2.59), 0.16, 4.44, 0.16, neon(0x60ddff), yaw)
-        bridge.box(...point(d * tunnelCenter, 4.43, side * 3.14), 15, 0.12, 0.13, neon(0x60ddff), yaw)
-        for (let n = 0; n < 6; n++)
-          bridge.box(...point(d * (17.1 + n * 2.47), 2.68, side * 3.14), 2.13, 1.41, 0.08, [0x526076, 6], yaw)
-      }
-    }
-    const cars = new Batch()
-    const centers = [-12.1, 0, 12.1]
-    const firstVertices: number[] = []
-    for (const x of centers) {
-      const i = Math.sign(x)
-      firstVertices.push(cars.count)
-      cars.box(x, 0.64, 0, 11.74, 0.82, 2.72, dark)
-      cars.box(x, 2.47, 0, 11.89, 3.07, 3.07, 0xe1ecfa)
-      cars.box(x, 4.09, 0, 11.36, 0.24, 2.7, steel)
-      cars.box(x, 4.34, 0, 3.24, 0.26, 1.8, wall)
-      for (const side of [-1, 1]) {
-        cars.box(x, 2.66, side * 1.548, 11.89, 1.58, 0.052, dark)
-        cars.box(x, 1.67, side * 1.574, 11.84, 0.19, 0.04, neon(0xff2d85, 1.76))
-        cars.box(x, 3.68, side * 1.574, 11.84, 0.105, 0.075, neon(0x3eeeff))
-        for (let j = -3; j <= 3; j++) {
-          const windowX = x + j * 1.6
-          const door = Math.abs(j) === 2
-          if (door) cars.box(windowX, 2.34, side * 1.61, 1.52, 2.65, 0.055, 0x687487)
-          cars.box(
-            windowX,
-            2.68,
-            side * 1.68,
-            door ? 1 : 1.38,
-            1.12,
-            0.037,
-            neon(j === 0 ? 0xffde97 : 0x9cdeff, 0.95)
-          )
-          cars.box(windowX, 3.12, side * 1.71, door ? 1 : 1.38, 0.106, 0.024, neon(0xdeffff, 1.71))
-          if (door) cars.box(windowX, 2.33, side * 1.718, 0.07, 2.6, 0.04, dark)
-          else {
-            cars.box(windowX + 0.28, 2.28, side * 1.72, 0.38, 0.35, 0.02, wall)
-            cars.box(windowX + 0.28, 2.55, side * 1.72, 0.21, 0.26, 0.02, wall)
-          }
-        }
-      }
-      if (i < 1) cars.box(x + 6.05, 2.27, 0, 0.31, 2.84, 2.74, steel)
-      if (i) {
-        cars.box(x + 6.03 * i, 2.14, 0, 0.22, 2.39, 2.88, dark)
-        cars.box(x + 6.16 * i, 1.59, 0, 0.13, 0.14, 2.64, neon(i === direction ? 0xc3f9ff : 0xff3456, 2.3))
-      }
-    }
+  train(at: number, origin: V, yaw: number, direction: number) {
+    const { batch, pose } = metroTrain(at, direction)
     const dx = Math.cos(yaw),
       dz = Math.sin(yaw)
-    const train = this.actor(cars, at, (mesh, time) => {
-      const x = direction * (mod(time * 14 + at * 0.051 + 5, 98) - 49)
-      // A coach fits inside the 15 m tunnel at its midpoint. Trim each end
-      // there, keeping all visible coaches contiguous in a single draw.
-      let first = 0,
-        end = centers.length
-      while (first < end && x + centers[first] < -tunnelCenter) first++
-      while (end > first && x + centers[end - 1] > tunnelCenter) end--
-      if (first === end) {
-        mesh.visible = false
-        return
-      }
-      mesh.geometry.setDrawRange(starts[first], starts[end] - starts[first])
+    const train = this.actor(batch, at, (mesh, time) => {
+      const { x, start, count } = pose(time)
+      mesh.visible = count > 0
+      mesh.geometry.setDrawRange(start, count)
       mesh.position.set(origin[0] + dx * x, origin[1], origin[2] + dz * x)
     })
-    const index = train.geometry.getIndex()!
-    const starts = firstVertices.map(vertex => index.array.indexOf(vertex))
-    starts.push(index.count)
     train.rotation.y = -yaw
     return train
   }

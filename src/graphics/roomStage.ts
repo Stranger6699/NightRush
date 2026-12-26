@@ -10,7 +10,7 @@ import {
   WebGLRenderTarget,
   type WebGLRenderer,
 } from 'three'
-import { profiles } from './carProfile'
+import { profiles } from '../showroom/models/chassis'
 import type { CarModel, World } from './world'
 import surface from './shaders/roomStage.frag?raw'
 

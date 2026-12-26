@@ -1,11 +1,24 @@
-import { type Mesh, type ShaderMaterial, type Texture, Uniform } from 'three'
+import { type Camera, Mesh, type ShaderMaterial, type Texture, Uniform, type WebGLRenderer } from 'three'
 import { randomSource, TAU } from '../game/math'
 import { Batch, type Surface, type V } from './mesh'
 import { signalUV, signMap } from './signs'
 import { storeAtlas } from './storeAtlas'
 import { createMaterial, type World } from './world'
+import barrierLights from './shaders/barrierLights.glsl?raw'
 import trackside from './shaders/trackside.glsl?raw'
+import harbour from './shaders/harbour.glsl?raw'
+import skyway from './shaders/skyway.glsl?raw'
+import shelter from './shaders/shelter.glsl?raw'
+import shopfront from './shaders/shopfront.glsl?raw'
+import refinery from './shaders/refinery.glsl?raw'
+import alpine from './shaders/alpine.glsl?raw'
 import cityFrag from './shaders/city.frag?raw'
+
+// Each district uses only its own surface functions. Put the selector in
+// the source so a dream ribbon inherits it along with the fragment shader.
+const cityShaders = [[shelter, shopfront], [harbour], [refinery], [skyway], [alpine]].map((local, theme) =>
+  [barrierLights, trackside, ...local, '#define CITY_DISTRICT ' + theme, cityFrag].join('\n')
+)
 
 export const wall = 0x252b41,
   steel = 0x36384b,
@@ -178,7 +191,7 @@ export function tower(
 
 export class City {
   compact = false
-  readonly material: ShaderMaterial
+  private readonly surfaces = new Map<number, ShaderMaterial>()
   readonly meshes: Mesh[] = []
   readonly clock = new Uniform(0)
   private readonly signs: Texture
@@ -188,15 +201,29 @@ export class City {
     private readonly source?: City
   ) {
     this.signs = source?.signs ?? signMap()
-    this.stores = source?.stores ?? storeAtlas()
+    this.stores = source?.stores ?? storeAtlas(world.textures.offices.image, world.textures.shops.image)
     this.compact = !!source
-    this.material = createMaterial(world, trackside + cityFrag, {
+  }
+  get material() {
+    const { world } = this
+    const stored = this.surfaces.get(world.theme)
+    if (stored) return stored
+    const material = createMaterial(world, cityShaders[world.theme], {
       uTime: this.clock,
-      uAds: new Uniform(world.ads),
+      uAds: new Uniform(world.textures.ads),
+      uClouds: new Uniform(world.textures.clouds),
+      uWeathering: new Uniform(world.textures.weathering),
       uSigns: new Uniform(this.signs),
       uStores: new Uniform(this.stores),
     })
-    this.material.defines.CITY = 1
+    material.defines.CITY = 1
+    this.surfaces.set(world.theme, material)
+    return material
+  }
+  // No batches exist yet. Three can compile the program on an empty mesh
+  // while the CPU builds the district, before we photograph it for the paint.
+  prepare(renderer: WebGLRenderer, camera: Camera) {
+    return renderer.compileAsync(new Mesh(undefined, this.material), camera)
   }
   batch(b: Batch) {
     if (!b.count) return
@@ -237,7 +264,8 @@ export class City {
   }
   dispose() {
     this.clear()
-    this.material.dispose()
+    for (const material of this.surfaces.values()) material.dispose()
+    this.surfaces.clear()
     if (this.source) return
     this.signs.dispose()
     this.stores.dispose()

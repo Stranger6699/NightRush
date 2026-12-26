@@ -32,7 +32,7 @@ export type RiftLayer = {
 // rings and alpine village. Capture from this race's actual loaded worlds.
 const vistas = [
   [27, 143, 88, 82, 56],
-  [1195, 2015, 687, 3153, 7240],
+  [1129, 2015, 673, 3153, 7595],
 ]
 
 export class RiftScene {
@@ -60,7 +60,7 @@ export class RiftScene {
   }
 
   private create(track: Track, low: boolean) {
-    const world = new World(this.first.world.ads, this.first.world)
+    const world = new World(this.first.world.textures, this.first.world)
     world.setWeather(track.index)
     const city = new City(world, this.first.city)
     const circuit = new Circuit(city, track, low)
@@ -106,11 +106,14 @@ export class RiftScene {
     const renderer = this.renderer
     const previous = renderer.getRenderTarget()
     const layers = this.route.tracks.map((track, index) => (index ? this.create(track, low) : this.first))
-    // Each pad count needs a different asphalt program. Start all the
-    // compiles before generating buildings and preparing local light probes.
+    // Start each district and asphalt program while the CPU generates
+    // the other worlds. A probe must wait for its own district to be ready.
     try {
       renderer.setRenderTarget(this.distant)
-      for (const layer of layers) pending.push(renderer.compileAsync(layer.world.road, this.camera))
+      for (const { city, world } of layers)
+        pending.push(
+          Promise.all([city.prepare(renderer, this.camera), renderer.compileAsync(world.road, this.camera)])
+        )
     } finally {
       renderer.setRenderTarget(previous)
     }
@@ -118,9 +121,9 @@ export class RiftScene {
       const layer = layers[index]
       if (index) {
         await layer.circuit.build(v => progress(0.03 + weight * (index + v)))
-        layer.circuit.capture(this.renderer, low)
       }
       await pending[index]
+      if (index) layer.circuit.capture(this.renderer, low)
       const locations = []
       // On a two-world itinerary, alternate landmarks on the same road.
       for (let i = 0; i < (layers.length === 2 ? 2 : 1); i++) {

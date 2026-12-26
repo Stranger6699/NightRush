@@ -744,7 +744,11 @@ export function wingMount(s: Shell, side: -1 | 1) {
     const tip = local(side * (-0.046 + 0.006 * sn), -0.021 - 0.013 * sn, -0.043 + 0.017 * cs)
     const pivot: V = [tip[0] - side * 0.044, tip[1] - 0.007, tip[2] + 0.004 * cs - 0.009]
     const mid = between(elbow, pivot, v)
-    return between(between(between(foot, elbow, v), mid, v), between(mid, between(pivot, tip, v), v), v)
+    const p = between(between(between(foot, elbow, v), mid, v), between(mid, between(pivot, tip, v), v), v)
+    // Sweep the raised shoulder mounts forward between their two fixed
+    // ends so a driver can see the inner corner of the passenger glass.
+    if (m === 3 || m === 7) p[2] -= 0.064 * v * (1 - v)
+    return p
   }
   const outline = (u: number) => {
     const a = u * TAU,

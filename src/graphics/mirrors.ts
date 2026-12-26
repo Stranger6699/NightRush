@@ -1,5 +1,7 @@
 import { PerspectiveCamera, Vector3, Vector4, WebGLRenderTarget, type WebGLRenderer } from 'three'
 import { isHoverBike } from '../game/catalog'
+import { shell } from '../showroom/models/carShell'
+import { wingMount } from '../showroom/models/carTrim'
 import { mirrorMount } from './carProfile'
 import { hoverRearCamera } from './hoverBike'
 import type { RenderGrade } from './pipeline'
@@ -10,7 +12,8 @@ import type { CarModel, World } from './world'
 // world angle, even when a seat change moves the observer off that axis.
 // The two convex side mirrors cover adjacent lanes and the car's own flank.
 export function mirrorViews(model: number) {
-  return [0, -1, 1].map(side => {
+  const body = isHoverBike(model) ? null : shell(model)
+  return ([0, -1, 1] as const).map(side => {
     const mount = mirrorMount(model, side)
     // The motorcycle's centre display is fed by a fixed tail camera.
     // Looking through a normal mirror here would only show the rider.
@@ -18,10 +21,17 @@ export function mirrorViews(model: number) {
     const position = new Vector3(...(tail ? hoverRearCamera : mount.position))
     const center = new Vector4(...mount.offset, mount.curvature)
     const normal = new Vector3(...mount.normal)
+    // The raised shoulders carry each convex mirror a little higher.
+    // Reflect the actual eye ray about the glass at its installed height.
+    if (body && side) {
+      position.fromArray(wingMount(body, side).glass(0, 0))
+      center.y += position.y - mount.position[1]
+    }
     const camera = side
       ? new PerspectiveCamera(27, 2, 0.065, 360)
       : new PerspectiveCamera(model === 2 || model === 4 || model === 6 ? 25.5 : 21, tail ? 3 : 2.4, 0.06, 360)
-    camera.lookAt(...mount.axis)
+    if (body && side) camera.lookAt(new Vector3(center.x, center.y, center.z).normalize().reflect(normal))
+    else camera.lookAt(...mount.axis)
     camera.updateMatrixWorld()
     const project = camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse)
     const rotation = camera.quaternion.clone()

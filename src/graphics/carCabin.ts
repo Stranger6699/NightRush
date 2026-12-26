@@ -255,10 +255,12 @@ export function rearMirrorMount(shape: ReturnType<typeof canopy>, model: number)
 
 // Seen through the external glazing only. The first-person view uses its
 // own cockpit, and the same parked car in the showroom has empty seats.
-function driver(b: Batch, s: Shell, wheelY: number, wheelZ: number) {
-  const { m } = s
+export function driver(b: Batch, m: number) {
   const open = isRoadster(m)
-  const [x, y, z] = cabinMounts[m].helmet
+  const {
+    helmet: [x, y, z],
+    eye,
+  } = cabinMounts[m]
   const [rx, ry, rz] = helmetRadii
   const suit: Surface = [0x1c222e, 24]
   const shell: Surface = [m === 6 ? 0xd9d8c7 : m === 7 ? 0x4b5264 : 0x9aa2ae, 24]
@@ -297,9 +299,11 @@ function driver(b: Batch, s: Shell, wheelY: number, wheelZ: number) {
     b.grid(10, 5, (u, v) => cap((u - 0.5) * 0.32, mix(0.51, 1.479, v), 0.003), stripe)
   }
   // Collar, shoulders and gauntlets follow the wheel and seat in each car.
-  const shoulderZ = cabinMounts[m].eye[2] + 0.025
+  const shoulderZ = eye[2] + 0.025
   if (open) suitedDriver(b, m, shoulderZ, suit, stripe)
-  const { radius, tilt } = wheelMount(m)
+  const { radius, tilt, y: height, z: reach } = wheelMount(m)
+  const wheelY = eye[1] + height
+  const wheelZ = eye[2] + reach
   b.tube([x, y - 0.267, shoulderZ], [x, y - 0.082, z], 0.126, suit, 10, 0.083)
   b.tube([x - 0.158, y - 0.238, shoulderZ], [x + 0.158, y - 0.238, shoulderZ], 0.101, suit, 10)
   for (const d of [-1, 1]) {
@@ -488,7 +492,7 @@ function controls(b: Batch, s: Shell, shape: ReturnType<typeof canopy>) {
     b.beam([eye[0] - mount.radius, y, z], [eye[0] + mount.radius, y, z], 0.027, 0.029, dark)
     b.box(eye[0], y, z, 0.112, 0.085, 0.044, rubber)
   }
-  driver(b, s, y, z)
+  driver(b, m)
   const { stem, anchor, t, q, mount: mirror } = rearMirrorMount(shape, m)
   b.tube(stem, anchor, 0.008, rubber, 12, 0.009)
   b.tube(anchor, shape.pane(t, q, -0.001), 0.012, rubber, 12, 0.018)

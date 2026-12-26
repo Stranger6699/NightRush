@@ -17,5 +17,7 @@ const suspension = [
 export const profiles = game.map((p, m) => {
   if (!suspension[m]) return { ...p, radius: 0, hubHeight: 0 }
   const [frontAxle, rearAxle, trackHalf, radius, compression] = suspension[m]
-  return { ...p, frontAxle, rearAxle, trackHalf, radius, hubHeight: radius - compression }
+  // Keep the VX screen, scuttle and their moving wipers on the same rake.
+  const roof = m === 1 ? ([-1.376, -0.365, 0.169, 1.22] as const) : p.roof
+  return { ...p, roof, frontAxle, rearAxle, trackHalf, radius, hubHeight: radius - compression }
 })

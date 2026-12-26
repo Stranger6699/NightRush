@@ -19,6 +19,33 @@ uniform float uRiftGlow;
 uniform float uMist;
 uniform float uFade;
 uniform float uCockpit;
+uniform float uDay;
+uniform float uTrack;
+uniform highp sampler2D uDepth;
+uniform sampler2D uAmbient;
+uniform vec2 uClip;
+
+// Resolve the half-size contact buffer with a depth-aware filter. The
+// depth of the full-size pixel keeps wheel wells separate from the road.
+float contactShade(vec2 uv){
+  if(uClip.x==0.) return 1.;
+  float depth=uClip.x/(1.-uClip.y*textureLod(uDepth,uv,0.).r);
+  if(depth>138. || depth<1.21) return 1.;
+  float key=log2(depth)*.125;
+  vec2 grid=uv/(2.*uPixel)+.25;
+  vec2 centre=floor(grid)+.5;
+  vec2 delta=centre-grid;
+  float shadow=0.,total=.064;
+  for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) {
+    vec2 shift=vec2(float(x),float(y));
+    vec2 tap=textureLod(uAmbient,(centre+shift)*2.*uPixel,0.).rg;
+    vec2 d=shift+delta;
+    float weight=max(.0,1.-.233*dot(d,d))*(1.-smoothstep(.002,.011,abs(tap.g-key)));
+    shadow+=weight*tap.r;
+    total+=weight;
+  }
+  return 1.-shadow/total;
+}
 
 float luma(vec3 c){return dot(c,vec3(.263,.63,.107));}
 vec3 sampleScreen(vec2 uv){return texture2D(uScreen,uv).rgb;}
@@ -47,6 +74,8 @@ void main(){
   vec4 scene=texture2D(uScreen,uv);
   vec3 color=scene.rgb;
   if(uAA>.5) color=smoothEdges(uv,color);
+  float ambient=contactShade(uv);
+  color*=mix(ambient,1.,smoothstep(.46,.92,max(color.r,max(color.g,color.b))));
   // Interior (0) and the player's bodywork (.5) move with the camera.
   float moving=smoothstep(.52,.92,scene.a);
   float glass=uCockpit>.5 ? moving : 1.;
@@ -90,12 +119,14 @@ void main(){
     color=mix(color,rim,.107*weight)+rim*.062*weight;
   }
   color*=mix(1.,uExposure,glass);
-  color*=1.024-.286*fall;
+  float track=step(-.5,uTrack);
+  color*=1.024-mix(.286,.171+.032*(1.-uDay),track)*fall;
   // Preserve saturated LEDs but compress the shoulder softly.
   color=max(vec3(.0),(color-.063)*1.085+.055);
-  color=mix(vec3(luma(color)),color,1.065);
+  float satLevel=uTrack==3.?.851:uTrack==1.?.916:uTrack==4.?.91:.922;
+  color=mix(vec3(luma(color)),color,mix(1.065,satLevel,track*glass));
   color=min(color,vec3(.78))+.22*(1.-exp(-max(vec3(.0),color-.78)*4.24));
-  color+=vec3(.006,.007,.017);
+  color+=mix(vec3(.006,.007,.017),vec3(.006,.008,.011),track);
   color+=(grain(gl_FragCoord.xy+fract(uTime)*9.)-.5)*.014;
   vec3 night=vec3(.013,.028,.081)+vec3(.017,.036,.082)*(1.-smoothstep(.0,.59,radius));
   gl_FragColor=vec4(mix(color,night,uFade),1.);

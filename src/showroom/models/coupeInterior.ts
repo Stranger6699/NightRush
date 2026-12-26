@@ -281,7 +281,7 @@ function rearSeat(b: Batch, m: number, rear: number, shelfY: number, shape: Cano
 
 // The screen base, door aperture and steering shaft supply the three
 // datums for each dashboard. Only the instrument binnacle needs a brow.
-function dashboard(b: Batch, s: Shell, shape: Canopy, rear: number) {
+export function dashboardProfile(s: Shell, shape: Canopy) {
   const {
     m,
     p: {
@@ -296,7 +296,6 @@ function dashboard(b: Batch, s: Shell, shape: Canopy, rear: number) {
     zWheel = eye[2] + wheel.z
   const racing = m === 1 || m === 5
   const retro = m === 2 || m === 4
-  const pad: Surface = [retro ? 0x2d2b2c : racing ? 0x22252a : 0x282b32, 26]
   const radius = retro ? 0.024 : 0.017
   const faceZ = Math.max(cell.front + 0.039, zWheel - 0.147)
   const half = cell.rim(faceZ)[0] - 0.005
@@ -333,6 +332,16 @@ function dashboard(b: Batch, s: Shell, shape: Canopy, rear: number) {
     const [x, y, z] = edge(u * 2 - 1)
     return [x, y + radius * (Math.cos(a) - 1), z + radius * (Math.sin(a) - 1)]
   }
+  return { cell, xWheel, yWheel, zWheel, racing, retro, radius, half, edge, dash, face, roll }
+}
+
+function dashboard(b: Batch, s: Shell, shape: Canopy, rear: number) {
+  const { m } = s
+  const { cell, xWheel, yWheel, zWheel, racing, retro, radius, half, edge, dash, face, roll } = dashboardProfile(
+    s,
+    shape
+  )
+  const pad: Surface = [retro ? 0x2d2b2c : racing ? 0x22252a : 0x282b32, 26]
   b.grid(40, 14, (u, v) => dash(u, v), pad)
   b.grid(40, 5, roll, pad)
   b.grid(40, 7, (u, v) => face(u, v), racing ? carbon : leather)

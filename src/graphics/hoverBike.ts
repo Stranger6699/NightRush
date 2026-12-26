@@ -1,29 +1,12 @@
 import { mix, TAU } from '../game/math'
-import { profiles } from './carProfile'
+import { hoverEmitters, hoverRearCamera, hoverScreen } from '../showroom/models/hoverBike'
 import { alloy, carbon, darkMetal, deckPaint, gap, paint, rubber } from './carShell'
 import { fairing } from './hoverForm'
 import { bikeMirrors, handlebars, instrumentRack } from './hoverControls'
 import { hoverRider } from './hoverRider'
 import type { Batch, Surface, V } from './mesh'
 
-// The bike's short aero screen curves over the instrument tray. Its
-// geometric parameterisation is also used for wind-driven rain in the visor.
-export function hoverScreen(u: number, v: number): V {
-  const [base, top] = profiles[8].roof
-  const t = 2 * v - 1
-  return [
-    t * (0.226 - 0.037 * u + 0.009 * Math.sin(Math.PI * u)),
-    0.941 + 0.351 * u + 0.024 * Math.sin(Math.PI * u) - (0.054 + 0.033 * u) * t * t,
-    mix(base, top, u) + (0.074 - 0.045 * u) * t * t,
-  ]
-}
-
-export const hoverRearCamera: V = [0, 0.956, 1.342]
-export const hoverEmitters: { front: V; rear: V; outlets: V[] } = {
-  front: [0.279, 0.793, -1.465],
-  rear: [0.154, 1.034, 1.338],
-  outlets: [[0.397, 0.641, 1.578]],
-}
+export { hoverEmitters, hoverRearCamera, hoverScreen }
 
 const iris: Surface = [0xffffff, 11]
 const glass: Surface = [0x192841, 19]

@@ -1,6 +1,6 @@
 import { mix, smooth } from '../game/math'
 import type { Track } from '../game/track'
-import { Batch, type Surface, type V } from './mesh'
+import { Batch, type Surface, unit, type V } from './mesh'
 import { place } from './trackside'
 
 // All the blocks share a single height field, including the road cut. The same
@@ -8,7 +8,8 @@ import { place } from './trackside'
 const block = 480
 const blocks = 12
 const stone: Surface = [0x526479, 28]
-const tunnelRock: Surface = [0x8695a9, 30]
+const tunnelRock: Surface = [0x606b7e, 30]
+export type AlpineLight = { width: number; data: Uint8Array }
 
 function hash(x: number, z: number) {
   let h = Math.imul(x, 1597334677) ^ Math.imul(z, 3812015801)
@@ -24,17 +25,48 @@ function noise(x: number, z: number, size: number) {
   return mix(mix(hash(i, j), hash(i + 1, j), u), mix(hash(i, j + 1), hash(i + 1, j + 1), u), v)
 }
 
-// Wind the ridgelines away from the axes of the grid. Two sharper, unequal
-// summits frame the start straight and the descent back into the village.
-function relief(x: number, z: number) {
-  const u = x + 83 * noise(x, z, 218)
-  const v = z + 97 * noise(x + 458, z, 283)
-  const crag = 1 - Math.abs(noise(u, v, 355))
-  const main = 112 + 144 * noise(u + 396, v + 241, 517) + 100 * crag ** 3
-  const west = 149 - Math.hypot((u + 73) * 0.9, (v + 845) * 0.67)
-  const east = 215 - Math.hypot((u - 316) * 0.77, (v + 887) * 0.82)
+// The first chain frames the village. The second rises across the valley
+// from the observatory, above the road's 198 m high point. Keep both in the
+// terrain itself so the shoulder, side windows and mirrors see real parallax.
+const summits = [
+  [-315, -714, 182, 0.81, 0.57],
+  [-61, -746, 173, 0.97, 0.68],
+  [316, -887, 221, 0.77, 0.82],
+  [1150, 684, 335, 0.82, 0.85],
+  [1385, 813, 376, 0.79, 0.72],
+  [1610, 575, 339, 0.91, 0.71],
+  [1695, 627, 386, 0.85, 0.79],
+  [1766, 639, 426, 0.85, 0.79],
+  [1908, 626, 370, 0.85, 0.96],
+]
+
+function relief(x: number, z: number, radius: number) {
+  const u = x + 64 * noise(x, z, 218)
+  const v = z + 71 * noise(x + 458, z, 283)
+  const crag = 1 - Math.abs(noise(u, v, 317))
   const town = smooth(720, 300, Math.hypot(x, z + 530))
-  return Math.max(main - 58 * town, west, east) + 39 * noise(u, v, 96) + 16 * noise(x, z, 46) + 8 * hash(x, z)
+  let main = 87 + 109 * noise(u + 396, v + 241, 517) + 96 * crag ** 3 - 70 * town
+  for (const [cx, cz, h, sx, sz] of summits) {
+    const dx = Math.abs(u - cx) * sx
+    const dz = Math.abs(v - cz) * sz
+    // The knife edge and its runout have different gradients.
+    main = Math.max(main, h - Math.max(dx, dz) - Math.min(dx, dz) * 0.46)
+  }
+  // The outer chain stays in world space so successive saddles reveal
+  // different sides of it. Broad folds branch into smaller erosion fans.
+  const rise = smooth(1540, 2410, radius) * smooth(3130, 2670, radius)
+  const across = u + v * 0.44 + 61 * noise(u, v, 314)
+  const along = v - u * 0.23
+  if (rise > 0) {
+    const divide = 1 - Math.sqrt(noise(across, along, 768) ** 2 + 0.004)
+    const spurs = 1 - Math.sqrt(noise(across + 1431, along, 320) ** 2 + 0.009)
+    const mass = 197 + 155 * noise(v, u, 956) + 345 * divide ** 2 + 154 * spurs ** 2
+    main = Math.max(main, mass * rise)
+  }
+  const gullies = Math.abs(noise(across, along, 127))
+  const channels = Math.abs(noise(across - 0.12 * along, along + gullies * 38, 53))
+  const fissures = Math.abs(noise(u * 1.14 + channels * 14, v * 0.84, 29))
+  return main + (0.49 - gullies) * (49 + 52 * rise) + (0.4 - channels) * 27 + (0.38 - fissures) * 12
 }
 
 export class AuroraTerrain {
@@ -43,8 +75,13 @@ export class AuroraTerrain {
   private readonly x0: number
   private readonly z0: number
   private readonly heights: Float32Array
-  constructor(track: Track, low: boolean) {
-    const step = (this.step = low ? 24 : 16)
+  private readonly cover: Float32Array
+  constructor(
+    track: Track,
+    readonly low: boolean,
+    private readonly light?: AlpineLight
+  ) {
+    const step = (this.step = low ? 24 : 12)
     const count = (this.count = (blocks * block) / step + 1)
     this.x0 = Math.round(track.mapX / 96) * 96 - (blocks * block) / 2
     this.z0 = Math.round(track.mapZ / 96) * 96 - (blocks * block) / 2
@@ -52,7 +89,11 @@ export class AuroraTerrain {
     // Rasterise nearby road samples once. Looking up the closest branch for
     // every vertex by walking the whole twelve-kilometre lap would be costly.
     const bed = new Float32Array(count * count)
-    const density = new Float32Array(count * count)
+    const density = (this.cover = new Float32Array(count * count))
+    if (light) {
+      // Leave the scanned relief in B/A intact when rebaking R/G.
+      for (let i = 0; i < light.data.length; i += 4) light.data[i] = light.data[i + 1] = 255
+    }
     const distance = new Float32Array(count * count).fill(Infinity)
     const reach = Math.ceil(320 / step)
     for (let k = 0; k < track.count; k += 4) {
@@ -90,16 +131,39 @@ export class AuroraTerrain {
         const z = this.z0 + j * step
         const n = j * count + i
         const d = distance[n]
-        let h = relief(x, z)
+        let h = relief(x, z, Math.hypot(x - track.mapX, z - track.mapZ))
         if (d < 315) {
-          const shape = (d - 22) * 0.29 * noise(x, z, 113) + noise(x, z, 48) * Math.min(9, d / 8)
+          const shape =
+            (d - 22) * 0.29 * noise(x, z, 113) +
+            noise(x, z, 48) * Math.min(9, d / 8) +
+            smooth(31, 134, d) * (9 * hash(x, z) + 13 * noise(x - 0.53 * z, z, 64))
           const shoulder = elevations[n] / density[n] + shape
           // Keep even the diagonal of a low-detail cell beneath the deck.
-          h = mix(Math.min(shoulder, bed[n] + (d - 29) * 0.97), h, smooth(95, 315, d))
+          h = mix(Math.min(shoulder, bed[n] + (d - 29) * 0.97), h, smooth(86, 299, d))
         }
         elevations[n] = Math.max(-11, h)
+        density[n] = smooth(34, 165, d)
       }
     }
+  }
+
+  // A 3.2 km square in the shared atlas stores contact shadows in red and
+  // the inverse of the amber spill in green. Marks come from actual tree
+  // and building sites, not a random pattern drifting beneath their feet.
+  contact(x: number, z: number, radius: number, shadow: number, warmth = 0) {
+    if (!this.light) return
+    const { data, width } = this.light
+    const scale = width / 3200
+    const u = (x + 1200) * scale - 0.5
+    const v = (z + 1920) * scale - 0.5
+    const r = radius * scale
+    for (let j = Math.max(0, Math.ceil(v - r)); j < width && j <= v + r; j++)
+      for (let i = Math.max(0, Math.ceil(u - r)); i < width && i <= u + r; i++) {
+        const strength = Math.max(0, 1 - ((i - u) ** 2 + (j - v) ** 2) / (r * r)) ** 2
+        const k = (j * width + i) * 4
+        data[k] = Math.min(data[k], 255 * (1 - shadow * strength))
+        if (warmth) data[k + 1] = Math.min(data[k + 1], 255 * (1 - warmth * strength))
+      }
   }
 
   height(x: number, z: number) {
@@ -121,6 +185,34 @@ export class AuroraTerrain {
 
   build(emit: (batch: Batch) => void) {
     const size = block / this.step
+    const { count, heights, step, cover } = this
+    // A block's one-sided slope cuts a visible straight line through snow.
+    // Sample both neighbours, including the one in the next block.
+    const normalAt = ([x, , z]: V): V => {
+      const col = Math.round((x - this.x0) / step)
+      const row = Math.round((z - this.z0) / step)
+      const k = row * count + col
+      const left = heights[col === 0 ? k : k - 1]
+      const right = heights[col === count - 1 ? k : k + 1]
+      const near = heights[row === 0 ? k : k - count]
+      const far = heights[row === count - 1 ? k : k + count]
+      return unit([left - right, 2 * step, near - far])
+    }
+    // Ambient occlusion from neighbouring rises and a longer, moonward
+    // horizon. Calculate it once, using shared samples across block joins.
+    const shade = ([x, , z]: V): [number, number] => {
+      const col = Math.round((x - this.x0) / step)
+      const row = Math.round((z - this.z0) / step)
+      const k = row * count + col
+      if (row < 7 || col < 4 || col > count - 5 || row > count - 5) return [1, cover[k]]
+      const y = heights[k]
+      const riseAt = (direction: number) => {
+        return Math.max(0, heights[k + direction] - y, (heights[k + 4 * direction] - y) * 0.25)
+      }
+      const rise = (riseAt(1) + riseAt(-1) + riseAt(count) + riseAt(-count)) / step
+      const shadow = Math.max(heights[k - 3 * count - 1] - y, (heights[k - 7 * count - 1] - y) * 0.43)
+      return [1 - 0.37 * smooth(0.94, 3.6, rise) - 0.33 * smooth(0, 2.1 * step, shadow), cover[k]]
+    }
     for (let j = 0; j < blocks; j++) {
       for (let i = 0; i < blocks; i++) {
         const b = new Batch()
@@ -132,7 +224,9 @@ export class AuroraTerrain {
             const z = this.z0 + (j + v) * block
             return [x, this.height(x, z), z]
           },
-          stone
+          stone,
+          shade,
+          normalAt
         )
         emit(b)
       }
@@ -147,7 +241,7 @@ export function tunnelRidge(b: Batch, t: Track, ground: AuroraTerrain, start: nu
   const last = Math.round((end * t.length) / t.step)
   const rows = Math.ceil((last - first) / 4)
   const half = t.half + 2.75
-  let previous: V[] = []
+  const ridges: V[][] = []
   for (let i = 0; i <= rows; i++) {
     const p = t.nodes[first + Math.round(((last - first) * i) / rows)]
     const rise = Math.sin((Math.PI * i) / rows)
@@ -181,16 +275,62 @@ export function tunnelRidge(b: Batch, t: Track, ground: AuroraTerrain, start: nu
           b.beam(wall(f, h - 1.07), wall(f, h - 0.61), 0.9, 1.01, [0xffba62, 2, 1.21])
         }
       }
-      for (let k = 0; k < 12; k++) {
+      // Weld a corrugated face between the lintel and the first row of
+      // the mountain. Fold the crest back to expose ledges for the snow.
+      b.grid(
+        ground.low ? 40 : 80,
+        ground.low ? 6 : 10,
+        (u, v) => {
+          const col = u * 10
+          const i = Math.min(9, Math.floor(col))
+          const cell = col - i
+          const x = u * 95
+          const envelope = Math.min(1, 10 * u, 10 * (1 - u))
+          const t = mix(v, Math.min(1, v * 1.25), 0.85 * envelope)
+          const axis = (k: number) =>
+            mix(mix(lip[i + 1][k], lip[i + 2][k], cell), mix(ridge[i + 1][k], ridge[i + 2][k], cell), t)
+          const broken = noise(x + first, v * 7, 3.1)
+          const crown = Math.max(0, 1 - Math.abs(v - 0.8) * 5)
+          const outward =
+            face *
+            envelope *
+            (crown * 1.36 + Math.sin(v * Math.PI) * (4.6 + 3.7 * broken + 1.12 * noise(x + first, v * 31, 2)))
+          const height = envelope * crown * (3.8 + 3.1 * broken + 2.42 * noise(x + first, first, 9.7))
+          return [axis(0) - outward * p.rz, axis(1) + height, axis(2) + outward * p.rx]
+        },
+        tunnelRock
+      )
+      for (const k of [0, 11]) {
         b.tri(lip[k], lip[k + 1], ridge[k + 1], tunnelRock)
         b.tri(lip[k], ridge[k], ridge[k + 1], tunnelRock)
       }
     }
-    if (i)
-      for (let k = 0; k < 12; k++) {
-        b.tri(previous[k], ridge[k], ridge[k + 1], tunnelRock)
-        b.tri(previous[k], previous[k + 1], ridge[k + 1], tunnelRock)
-      }
-    previous = ridge
+    ridges.push(ridge)
   }
+  // Use a shared grid for the crest. A hard normal on every diagonal
+  // turned the snow line into a patchwork above the tunnel entrance.
+  // Keep the boundary of each end cap and the skirt in the same place.
+  const cuts = ground.low ? 1 : 3
+  b.grid(
+    12 * cuts,
+    rows * cuts,
+    (u, v) => {
+      const across = 12 * u,
+        along = rows * v
+      const col = Math.min(11, Math.floor(across))
+      const row = Math.min(rows - 1, Math.floor(along))
+      const sample = (k: number) => {
+        const at = (j: number) => mix(ridges[j][col][k], ridges[j][col + 1][k], across - col)
+        return mix(at(row), at(row + 1), along - row)
+      }
+      const x = sample(0),
+        y = sample(1),
+        z = sample(2)
+      const edge = smooth(0, 1, Math.min(across, 12 - across, along, rows - along))
+      const crag = noise(x, z, 11) + 0.43 * noise(x - z, z, 4.6)
+      const lip = edge * (3.2 * crag + 1.6 * Math.abs(noise(x, z + x * 0.33, 6.9)))
+      return [x, y + lip, z]
+    },
+    tunnelRock
+  )
 }

@@ -34,9 +34,9 @@ function half(data: number[], size: number) {
 /** Static surfaces are joined at build time. One draw per material / city block
  * instead of one draw per lamp, trim strip or window. Coordinates are in metres. */
 export class Batch {
-  private pos: number[] = []
+  protected readonly pos: number[] = []
   private uv: number[] = []
-  private normal: number[] = []
+  protected readonly normal: number[] = []
   private surface: number[] = []
   private index: number[] = []
 
@@ -46,6 +46,15 @@ export class Batch {
 
   get indexCount() {
     return this.index.length
+  }
+
+  // An adaptive batch can replace the last patch with a finer grid while
+  // preserving every earlier material boundary and vertex reference.
+  protected rewind(vertexCount: number, indexCount: number) {
+    this.pos.length = this.normal.length = 3 * vertexCount
+    this.uv.length = 2 * vertexCount
+    this.surface.length = 4 * vertexCount
+    this.index.length = indexCount
   }
 
   // Uniform scaling about the local origin preserves all surface normals.
@@ -108,16 +117,27 @@ export class Batch {
     this.index.push(i, i + 1, i + 2)
   }
 
-  grid(nx: number, ny: number, fn: (u: number, v: number) => V, s: Surface, uv: UV | Projection = [0, 0, 1, 1]) {
+  grid(
+    nx: number,
+    ny: number,
+    fn: (u: number, v: number) => V,
+    s: Surface,
+    uv: UV | Projection = [0, 0, 1, 1],
+    normalAt?: (point: V) => V
+  ) {
     const base = this.count
     for (let j = 0; j <= ny; j++)
       for (let i = 0; i <= nx; i++) {
         const u = i / nx,
           v = j / ny
         const p = fn(u, v)
-        const dx = sub(i === nx ? p : fn(u + 0.001, v), i === 0 ? p : fn(u - 0.001, v))
-        const dy = sub(j === ny ? p : fn(u, v + 0.001), j === 0 ? p : fn(u, v - 0.001))
-        const n = unit(cross(dx, dy))
+        let n: V
+        if (normalAt) n = normalAt(p)
+        else {
+          const dx = sub(i === nx ? p : fn(u + 0.001, v), i === 0 ? p : fn(u - 0.001, v))
+          const dy = sub(j === ny ? p : fn(u, v + 0.001), j === 0 ? p : fn(u, v - 0.001))
+          n = unit(cross(dx, dy))
+        }
         if (typeof uv === 'function') this.vertex(p, n, s, ...uv(p, u, v))
         else this.vertex(p, n, s, uv[0] + u * (uv[2] - uv[0]), uv[1] + v * (uv[3] - uv[1]))
         if (i === nx || j === ny) continue
@@ -204,12 +224,15 @@ export class Batch {
     }
   }
 
-  geometry(compact = false) {
+  geometry(compact = false, compactSurface = compact) {
     const geo = new BufferGeometry()
     geo.setAttribute('position', new Float32BufferAttribute(this.pos, 3))
     geo.setAttribute('normal', compact ? half(this.normal, 3) : new Float32BufferAttribute(this.normal, 3))
     geo.setAttribute('uv', new Float32BufferAttribute(this.uv, 2))
-    geo.setAttribute('surface', compact ? half(this.surface, 4) : new Float32BufferAttribute(this.surface, 4))
+    geo.setAttribute(
+      'surface',
+      compactSurface ? half(this.surface, 4) : new Float32BufferAttribute(this.surface, 4)
+    )
     geo.setIndex(this.index)
     geo.computeBoundingSphere()
     return geo

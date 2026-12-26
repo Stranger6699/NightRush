@@ -8,10 +8,11 @@ import { coastEdge, pierGates, quayLevel, segments } from './shoreline'
 // harmonics keep the silhouette continuous where the last sector closes.
 function ridge(a: number, back: number) {
   const phase = a + 0.35 * back
-  const mass = 78 + 43 * Math.sin(phase * 5) + 21 * Math.cos(phase * 9)
+  const mass = 31 + 15 * Math.sin(phase * 5) + 10 * Math.cos(phase * 9)
   const relief =
-    15 * Math.sin(phase * 21) + 9 * Math.cos(phase * 37) + 4 * Math.sin(phase * 77) + 2.7 * Math.cos(phase * 171)
-  return mass + relief + back * 41
+    7 * Math.sin(phase * 21) + 4 * Math.cos(phase * 37) + 3.3 * Math.sin(phase * 77) + 1.9 * Math.cos(phase * 171)
+  const teeth = Math.sin(301 * phase) + 0.61 * Math.sin(423 * phase)
+  return mass + relief + teeth + back * 21
 }
 
 function districtAt(i: number) {
@@ -81,16 +82,19 @@ export function waterfront(city: City, track: Track) {
       }
       for (let layer = 0; layer < 2; layer++) {
         b.grid(
-          8,
-          3,
+          11,
+          4,
           (u, v) => {
             const a = (TAU * (i + u)) / count
             const base = edge[i].radius * (1 - u) + edge[j].radius * u
-            const h = ridge(a + 0.06 * (1 - v), layer)
-            const r = base + (layer ? 285 : 150) + v * (102 + 18 * Math.sin(17 * a + layer))
-            return [track.mapX + Math.sin(a) * r, level + Math.max(18, h) * v, track.mapZ - Math.cos(a) * r]
+            const bend = a + (1 - v) * (0.034 + 0.016 * Math.sin(41 * a + layer))
+            const h = ridge(bend, layer)
+            const spine = Math.sin(73 * bend) + 0.47 * Math.sin(157 * bend)
+            const r = base + (layer ? 282 : 188) + v * (107 + 19 * Math.sin(17 * a + layer) + 12 * spine)
+            const profile = Math.max(6, h) * v + (8 + 6 * spine) * Math.sin(Math.PI * v)
+            return [track.mapX + Math.sin(a) * r, level + profile, track.mapZ - Math.cos(a) * r]
           },
-          [layer ? 0x685378 : 0x312e45, 25]
+          [layer ? 0x493950 : 0x20232e, 25]
         )
       }
       const district = districtAt(i)
@@ -103,14 +107,70 @@ export function waterfront(city: City, track: Track) {
         wall[0] += Math.cos(yaw) * length
         wall[2] += Math.sin(yaw) * length
         b.box(...wall, width, 1.25, 2.8, 0x938096, yaw)
-        b.box(wall[0], wall[1] + 0.8, wall[2], width * 0.94, 0.34, 0.87, neon(0xffb977, 1.24), yaw)
+        // Individual quay lamps leave open water between pools of light.
+        for (let k = -1; k <= 1; k++) {
+          const d = k * width * 0.37
+          b.box(
+            wall[0] + d * Math.cos(yaw),
+            wall[1] + 0.93,
+            wall[2] + d * Math.sin(yaw),
+            0.61,
+            0.63,
+            0.67,
+            neon(0xffba6c, 1.68)
+          )
+        }
       }
+      // Keep the cranes on the skyline. The sparse tall clusters are set
+      // behind low industrial sheds, away from the open approaches at sea.
       for (let row = 0; row < 3; row++) {
-        if (rand() < 0.14 || (gate && row === 0)) continue
+        if (rand() < 0.17 || (gate && row === 0)) continue
         const spacing = (TAU * (Math.min(edge[i].radius, edge[j].radius) + row * 60)) / count
-        const size = Math.min(spacing - 4, (23 + 26 * rand()) * (row === 0 ? 0.69 : 1))
-        const height = row === 0 ? 8 + rand() * 19 : 24 + Math.max(26, 64 + district * 59) * rand() ** 1.5 * row
-        const center = quay([34, 93, 157][row] + rand() * 4, -0.1)
+        const size = Math.min(spacing - 4, (11 + 12 * rand()) * (row === 0 ? 1.43 : 1))
+        const town = smooth(0.51, 1.2, district)
+        const height = row === 0 ? 4 + rand() * 8 : 9 + (7 + 26 * town) * (0.48 + 0.52 * rand()) * row
+        const center = quay([36, 114, 176][row] + rand() * 4, -0.1)
+        if (!row) {
+          const rnd = randomSource(3947 + 117 * i)
+          b.box(
+            center[0],
+            center[1] + height * 0.5,
+            center[2],
+            size,
+            height,
+            size * 0.87,
+            [0x51414a, 0x37384c, 0x605452][i % 3],
+            a
+          )
+          b.box(center[0], center[1] + height, center[2], size + 0.86, 0.62, size * 0.9, 0x292830, a)
+          const wall = (u: number, y: number): V => [
+            center[0] + Math.cos(a) * u - Math.sin(a) * (size * 0.435 + 0.11),
+            center[1] + y,
+            center[2] + Math.sin(a) * u + Math.cos(a) * (size * 0.435 + 0.11),
+          ]
+          const bays = Math.floor(size / 4.11)
+          for (let j = 0; j < bays; j++) {
+            const d = size * ((j + 0.5) / bays - 0.5)
+            const light = rnd() > 0.66 ? neon(0xffb76a, 0.64 + 0.65 * rnd()) : 0x18202e
+            b.quad(
+              wall(d - 1.38, height - 2.12),
+              wall(d + 1.38, height - 2.12),
+              wall(d + 1.38, height - 1.37),
+              wall(d - 1.38, height - 1.37),
+              light
+            )
+          }
+          if (height > 6.2) {
+            const x = size * (rnd() - 0.5) * 0.57
+            b.quad(wall(x - 1.89, 0), wall(x + 1.89, 0), wall(x + 1.89, 3.18), wall(x - 1.89, 3.18), 0x312838)
+            b.box(...wall(x, 3.44), 1.24, 0.29, 0.61, neon(0xffbe77, 1.42), a)
+          }
+          if (rnd() > 0.59) {
+            b.box(center[0], center[1] + height + 1.31, center[2], 2.43, 2.44, 3.83, 0x47434c, a)
+            b.box(center[0], center[1] + height + 3.43, center[2], 0.83, 2.52, 0.84, 0x27242c, a)
+          }
+          continue
+        }
         tower(
           b,
           ...center,
@@ -120,7 +180,7 @@ export function waterfront(city: City, track: Track) {
           a,
           [0x65465a, 0x48405b, 0x303857][row],
           37 * i + row,
-          row ? 1 : 0
+          row === 2 ? 1 : 0
         )
       }
     }

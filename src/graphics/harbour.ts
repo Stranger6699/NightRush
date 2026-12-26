@@ -1,17 +1,13 @@
 import { randomSource, TAU } from '../game/math'
 import type { RoadPoint, Track } from '../game/track'
 import type { City } from './architecture'
-import { Batch, type Surface, type V } from './mesh'
-import { coastGate, pierGates } from './shoreline'
-import { type AttachFixture, bridgeSpans, place } from './trackside'
+import { add, Batch, cross, mul, sub, unit, type Surface, type V } from './mesh'
+import { beacon, coastGate, concrete, frame, lamp, pierSites, seaLevel, steel, yardHeight } from './shoreline'
+import { type AttachFixture, bridgeSpans } from './trackside'
+import { terminal } from './quayside'
 
+export { seaLevel }
 type Site = Pick<City, 'batch'>
-export const seaLevel = -11
-const concrete = 0xc2b7b0
-const steel = 0x46445a
-const lamp: Surface = [0xffde9b, 2, 1.8]
-const beacon: Surface = [0xff5231, 9, 2.1]
-const freight = [0x3a627f, 0x953e37, 0xc38a41, 0x756186, 0x376d69, 0xb4543b]
 
 // Leave room for the spectator canopies at the outer ends, as well as
 // the cable anchorages and pylons along the length of the bridge.
@@ -24,11 +20,78 @@ export function inBridgeSpan(t: Track, s: number) {
   )
 }
 
-// Local X points to the right of the course and local Z back towards the
-// grid. Quays and vessels share a level datum independent of the road pitch.
-function frame(p: RoadPoint, elevation = p.y) {
-  const origin = { ...p, y: elevation }
-  return (x: number, y: number, z = 0) => place(origin, x, y, z)
+// A steel socket pivots about its base. Use the actual line to the crown
+// so both ends stay coaxial on a curve, including the changing road grade.
+function stay(b: Batch, q: RoadPoint, top: V) {
+  const pt = frame(q)
+  const foot = pt(0, 0.81)
+  const span = sub(top, foot)
+  const length = Math.hypot(...span)
+  const axis = unit(span)
+  const right = unit(cross(axis, [0, 1, 0]))
+  const up = cross(right, axis)
+  const jacket = (start: number, end: number, r1: number, r2: number, color: number, twisted = false) =>
+    b.grid(
+      6,
+      1,
+      (u, v) => {
+        const at = add(foot, mul(axis, start + (end - start) * v))
+        const r = r1 + (r2 - r1) * v
+        return add(at, add(mul(right, r * Math.cos(TAU * u)), mul(up, r * Math.sin(TAU * u))))
+      },
+      [color, 31],
+      twisted ? [8, start, 9, end] : [7, start, 7, end]
+    )
+  jacket(0, 1.19, 0.34, 0.204, 0x696468)
+  jacket(0.79, 0.95, 0.268, 0.269, 0xc3b7ae)
+  jacket(1.19, 1.206, 0.204, 0.089, 0x5e5551)
+  jacket(1.17, length, 0.091, 0.089, 0xd6ccc4, true)
+  jacket(length - 0.74, length + 0.04, 0.145, 0.211, steel)
+  b.box(q.x, q.y + 0.22, q.z, 1.02, 0.61, 1.26, concrete, q.yaw)
+  const mount = b.count
+  const metal: Surface = [0x635d5e, 31]
+  // The socket swings on a pin between the gussets. The four hold-down
+  // bolts are shaded on the horizontal flange, never on the cable jacket.
+  for (const d of [-1, 1]) {
+    b.quad(
+      pt(d * 0.32, 0.56, -0.39),
+      pt(d * 0.32, 0.56, 0.39),
+      pt(d * 0.32, 0.996, 0.124),
+      pt(d * 0.32, 0.996, -0.124),
+      metal
+    )
+    b.quad(
+      pt(-0.32, 0.56, d * 0.39),
+      pt(0.32, 0.56, d * 0.39),
+      pt(0.32, 0.996, d * 0.124),
+      pt(-0.32, 0.996, d * 0.124),
+      metal
+    )
+    b.quad(
+      pt(d * 0.464, 0.51, -0.557),
+      pt(d * 0.464, 0.51, 0.557),
+      pt(d * 0.464, 0.596, 0.557),
+      pt(d * 0.464, 0.596, -0.557),
+      metal
+    )
+    b.quad(
+      pt(-0.464, 0.51, d * 0.557),
+      pt(0.464, 0.51, d * 0.557),
+      pt(0.464, 0.596, d * 0.557),
+      pt(-0.464, 0.596, d * 0.557),
+      metal
+    )
+  }
+  b.tube(pt(-0.371, 0.81), pt(0.371, 0.81), 0.107, [0x343034, 31], 6)
+  b.setUVFrom(mount, 7, 0)
+  b.quad(
+    pt(-0.464, 0.596, -0.557),
+    pt(0.464, 0.596, -0.557),
+    pt(0.464, 0.596, 0.557),
+    pt(-0.464, 0.596, 0.557),
+    metal,
+    [12, 0, 13, 1]
+  )
 }
 
 function bridge(b: Batch, t: Track, s: number, span: number, height: number) {
@@ -37,53 +100,89 @@ function bridge(b: Batch, t: Track, s: number, span: number, height: number) {
   const width = t.half + 2.95
   const box = (x: number, y: number, z: number, w: number, h: number, d: number, mat: Surface) =>
     b.box(...pt(x, y, z), w, h, d, mat, p.yaw)
-  for (const side of [-1, 1]) {
-    const x = width * side,
-      crown = 1.13 * side
-    const footing = seaLevel - p.y
-    b.beam(pt(x, footing - 1), pt(x, 5.8), 2.52, 3.08, concrete)
-    box(x, footing + 0.6, 0, 4.5, 2.8, 6.3, steel)
-    box(x, footing + 2.06, 0, 4.58, 0.36, 6.35, 0xe7943b)
-    b.beam(pt(x, 5.42), pt(crown, height), 2.84, 2.26, concrete)
-    box(x, 4.08, 0, 2.88, 0.67, 3.32, steel)
-    box(x, 4.47, 0, 2.9, 0.12, 3.33, lamp)
-    box(crown, height + 0.12, 0, 2.31, 0.85, 3.18, steel)
-    box(crown, height + 0.79, 0, 0.41, 0.57, 0.46, beacon)
-    for (const direction of [-1, 1]) {
-      const face = -direction * 1.45
-      b.beam(pt(x, 5.55, face), pt(crown, height, face), 0.13, 1.45, 0x705d65)
-      b.beam(
-        pt(x - side * 0.83, 5.22, face),
-        pt(crown - side * 0.85, height - 0.24, face),
-        0.18,
-        0.26,
-        [0xffbd6a, 2, 1.49]
-      )
-      // The longest stays end highest on the pylon. A continuous edge
-      // girder follows the bend and slope all the way to the next span.
-      let last = pt(x, -0.32)
-      for (let i = 1; i <= 7; i++) {
-        const distance = (direction * (span * 0.5 * i)) / 7
-        const q = t.at(s + distance, x)
-        const base: V = [q.x, q.y - 0.32, q.z]
-        b.beam(last, base, 4.19, 0.83, steel)
-        last = base
-        if (i === 7) continue
-        const f = 0.39 + 0.09 * i
-        const top = pt(x + (crown - x) * f, 5.42 + (height - 5.42) * f, face)
-        b.beam(top, [q.x, q.y + 0.32, q.z], 0.122, 0.122, 0xf9d6a2)
-        b.box(q.x, q.y + 0.32, q.z, 0.61, 0.66, 1.54, 0x86787a, q.yaw)
-        b.box(q.x, q.y + 0.66, q.z, 0.47, 0.096, 0.89, lamp, q.yaw)
-      }
+  // Chamfered forms catch grazing light on both the inclined legs and
+  // the flared concrete pier rising from a single marine foundation.
+  const section = (x: number, y: number, w: number, z: number) => {
+    const c = 0.21
+    return [
+      pt(x - w, y, z - c),
+      pt(x - w + c, y, z),
+      pt(x + w - c, y, z),
+      pt(x + w, y, z - c),
+      pt(x + w, y, -z + c),
+      pt(x + w - c, y, -z),
+      pt(x - w + c, y, -z),
+      pt(x - w, y, -z + c),
+    ]
+  }
+  const cast = (lower: V[], upper: V[]) => {
+    for (let i = 0; i < lower.length; i++) {
+      const j = (i + 1) % lower.length
+      b.quad(lower[i], lower[j], upper[j], upper[i], concrete)
     }
   }
-  box(0, -1.05, 0, width * 2, 1.57, 3.01, concrete)
-  const truss = width - ((width - 1.13) * (14.72 - 5.42)) / (height - 5.42)
-  box(0, 14.72, 0, truss * 2, 1.02, 1.94, concrete)
-  box(0, 14.23, 0, truss * 2 - 1.8, 0.19, 2.07, [0x72e6fb, 2, 1.45])
-  for (const d of [-1, 1]) {
-    b.beam(pt(d * (truss - 2.8), 14.28), pt(d * truss, 12.15), 1.33, 0.42, concrete)
-    box(d * (truss - 1.17), 15.33, 0, 0.44, 0.25, 1.16, lamp)
+  const footing = seaLevel - p.y
+  box(0, footing + 0.41, 0, 19.6, 3.24, 8.14, concrete)
+  box(0, footing + 2.12, 0, 19.96, 0.35, 8.47, concrete)
+  const shoulder = section(0, -6.4, 8.84, 3.46)
+  cast(section(0, footing + 2.15, 9.18, 3.63), shoulder)
+  cast(shoulder, section(0, -2.3, width + 2.02, 3.46))
+  box(0, -1.83, 0, width * 2 + 4.36, 1.12, 7.27, concrete)
+  box(0, -1.29, 0, width * 2 + 4.4, 0.16, 7.36, steel)
+  const opening = 5.14
+  const crown = 0.92
+  const legAt = (k: number) => width + (crown - width) * k
+  const brace = 15.4
+  const braceWidth = legAt((brace - opening) / (height - opening))
+  box(0, brace, 0, braceWidth * 2, 1.42, 2.44, concrete)
+  box(0, height - 0.64, 0, 3.97, 1.39, 3.14, concrete)
+  box(0, height + 0.15, 0, 4.52, 0.28, 3.51, steel)
+  for (const side of [-1, 1]) {
+    const x = width * side
+    box(side * 9.56, footing + 2.54, 0, 0.41, 0.59, 0.43, beacon)
+    const knee = section(x, opening, 1.63, 2.18)
+    cast(section(x, -1.37, 1.71, 2.25), knee)
+    cast(knee, section(crown * side, height, 1.054, 1.57))
+    box(x, -0.8, 0, 3.98, 1.08, 5.3, concrete)
+    box(x, 4.02, 0, 3.48, 0.19, 4.66, steel)
+    box(x, 4.56, 0, 3.82, 1.04, 4.87, concrete)
+    box(side * 1.69, height + 0.49, 0, 0.29, 0.48, 0.43, beacon)
+    // The cross-head haunches are below the deck of the maintenance walk.
+    b.beam(
+      pt(side * (braceWidth - 3.1), brace - 0.51),
+      pt(side * (braceWidth + 0.29), brace - 2.57),
+      2.23,
+      0.62,
+      concrete
+    )
+    for (const direction of [-1, 1]) {
+      const face = -direction
+      box(x - side * 1.31, opening + 0.03, face * 2.29, 0.37, 0.22, 0.24, lamp)
+      let previous = frame(t.at(s, x))
+      const count = span > 90 ? 9 : 7
+      for (let i = 1; i <= count; i++) {
+        const distance = (direction * span * 0.5 * i) / count
+        const q = t.at(s + distance, x)
+        const next = frame(q)
+        const girder = (dx: number, y: number, ex: number, h: number, surface: Surface) =>
+          b.quad(previous(side * dx, y), next(side * dx, y), next(side * ex, h), previous(side * ex, h), surface)
+        b.quad(
+          previous(-1.89 * side, -0.014),
+          next(-1.89 * side, -0.014),
+          next(1.05 * side, -0.014),
+          previous(1.05 * side, -0.014),
+          concrete,
+          [14, 0, 15, 1]
+        )
+        girder(1.05, -0.014, 1.05, -1.02, concrete)
+        girder(1.05, -1.02, -1.89, -1.02, steel)
+        previous = next
+        if (i === count) continue
+        // The cable fan meets the tower at its actual tapered face.
+        const k = 0.41 + (0.555 * i) / (count - 1)
+        stay(b, q, pt(side * legAt(k), opening + (height - opening) * k, face * (2.16 - 0.61 * k)))
+      }
+    }
   }
 }
 
@@ -91,36 +190,53 @@ function turbine(b: Batch, x: number, z: number, h: number, yaw: number, phase: 
   const c = Math.cos(yaw),
     s = Math.sin(yaw)
   const hub = (u: number, v: number, w: number): V => [x + c * u - s * w, h + v, z + s * u + c * w]
-  b.tube([x, seaLevel - 1, z], [x, seaLevel + 5, z], 2.28, 0xbb8335, 9, 2.18, false)
-  b.tube([x, seaLevel + 5, z], [x, h, z], 1.81, 0xdacbca, 10, 0.72, false)
-  b.tube([x, seaLevel + 4.66, z], [x, seaLevel + 5.28, z], 2.71, steel, 9)
-  b.box(...hub(0, 0, -0.72), 2.49, 2.31, 5.22, 0xddd2cc, yaw)
+  const coat = b.count
+  b.tube([x, seaLevel - 1, z], [x, seaLevel + 5, z], 2.07, [0xe3a432, 31], 9, 1.81, false)
+  b.tube([x, seaLevel - 0.36, z], [x, seaLevel + 0.94, z], 2.14, [0x433834, 31], 9, 2.1, false)
+  b.grid(
+    14,
+    1,
+    (u, v) => {
+      const r = 1.58 - 0.94 * v
+      return hub(r * Math.cos(TAU * u), (seaLevel + 5 - h) * (1 - v), r * Math.sin(TAU * u))
+    },
+    [0xf8eee9, 31, 1.12]
+  )
+  b.tube([x, seaLevel + 4.66, z], [x, seaLevel + 5.28, z], 2.46, steel, 9)
+  for (const dx of [-0.54, 0.54]) {
+    b.beam(hub(dx, seaLevel - h, 2.07), hub(dx, seaLevel - h + 5.88, 2.07), 0.105, 0.1, steel)
+    b.box(...hub(dx, seaLevel - h + 5.89, 2.07), 0.2, 0.17, 0.17, lamp, yaw)
+  }
+  b.box(...hub(0, 0, -0.72), 2.49, 2.31, 5.22, [0xeee2d4, 31], yaw)
   b.box(...hub(0, 0, -3.38), 2.37, 0.74, 0.18, steel, yaw)
   b.box(...hub(0, 1.43, -2.2), 0.5, 0.56, 0.54, beacon, yaw)
-  b.tube(hub(0, 0, 1.76), hub(0, 0, 3.9), 1.42, 0xf9ded0, 10, 0.49)
+  b.tube(hub(0, 0, 1.76), hub(0, 0, 3.17), 1.49, [0xe8ddca, 31], 10, 1.32, false)
+  b.tube(hub(0, 0, 3.17), hub(0, 0, 4.09), 1.32, [0xffece1, 31], 10, 0.38)
+  b.setUVFrom(coat, 6, 0, 31)
   // Store the blade plane in metres, not a 0..1 decal. mesh.vert turns
   // every vertex about its own shaft in the same draw as the static tower.
   const rate = 32 + (rpm * TAU) / 60
-  const radius = h * 0.53
+  const radius = h * 0.56
   for (let blade = 0; blade < 3; blade++) {
     const angle = phase + (blade * TAU) / 3
     const section = (u: number, r: number) => {
-      const chord = (u - 0.5) * (0.46 + 1.83 * Math.min(r * 4.5, (1 - r) * 1.28)) - r * r
+      const chord = (u - 0.5) * (0.31 + 2.13 * Math.min(r * 4.5, (1 - r) * 1.28)) - r * r
       return [
         radius * r * Math.cos(angle) + chord * Math.sin(angle),
         radius * r * Math.sin(angle) - chord * Math.cos(angle),
       ] as const
     }
-    for (const [start, end, steps, color] of [
-      [0.02, 0.9, 4, 0xf6e9df],
-      [0.9, 1, 1, 0xf3482b],
+    for (const [start, end, left, right, steps, color] of [
+      [0.02, 0.976, 0, 0.31, 6, 0xbfb9b9],
+      [0.02, 0.976, 0.31, 1, 6, 0xfff3dc],
+      [0.976, 1, 0, 1, 1, 0xb15539],
     ]) {
       b.grid(
         1,
         steps,
-        (u, v) => hub(...section(u, start + (end - start) * v), 2.77),
+        (u, v) => hub(...section(left + (right - left) * u, start + (end - start) * v), 2.77),
         [color, rate],
-        (_, u, v) => [...section(u, start + (end - start) * v)]
+        (_, u, v) => [...section(left + (right - left) * u, start + (end - start) * v)]
       )
     }
   }
@@ -130,16 +246,19 @@ function windFarms(city: Site) {
   const random = randomSource(7934)
   // Each row follows a surveyed line in open water. Rotors face the same
   // prevailing wind, including across the two sides of a hairpin.
-  for (const [x, z, dx, dz, n] of [
-    [116, -81, 1, -98, 5],
-    [-98, -62, -2, -94, 4],
-    [690, -312, 97, 0, 4],
-    [924, 66, -96, 18, 4],
-    [108, 110, 82, -20, 4],
-    [407, 464, 86, 0, 4],
+  // Batch each lighthouse with its nearest farm. Distant breakwaters can
+  // then be culled without a draw call per rock or one bay-wide bound.
+  for (const { x, z, dx, dz, n, base, tower } of [
+    { x: 116, z: -81, dx: 1, dz: -98, n: 5, base: 41, tower: [68, -423, 33] as const },
+    { x: -124, z: 152, dx: 6, dz: 93, n: 4, base: 50, tower: [88, 356, 27] as const },
+    { x: 715, z: -322, dx: 87, dz: -18, n: 4, base: 35, tower: [830, -176, 32] as const },
+    { x: 924, z: 66, dx: -96, dz: 18, n: 4, base: 46 },
+    { x: 108, z: 110, dx: 82, dz: -20, n: 4, base: 39 },
+    { x: 407, z: 464, dx: 86, dz: 0, n: 4, base: 42 },
   ]) {
     const b = new Batch()
-    const height = 39 + random() * 17
+    if (tower) lighthouse(b, tower[0], tower[1], tower[2])
+    const height = base + random() * 2
     for (let i = 0; i < n; i++) {
       turbine(b, x + dx * i, z + dz * i, height, 0.56 + random() * 0.08, random() * TAU, 7.5 + random() * 2.2)
     }
@@ -153,179 +272,110 @@ function windFarms(city: Site) {
 function lighthouse(b: Batch, x: number, z: number, height: number) {
   const base = (y: number): V => [x, y + seaLevel, z]
   const point = (a: number, y: number, r: number): V => [x + r * Math.cos(a), y + seaLevel, z + r * Math.sin(a)]
-  b.tube(base(-1), base(3.4), 10.8, steel, 14, 8.6)
-  b.tube(base(3.4), base(4.31), 8.78, concrete, 14)
-  for (let i = 0; i < 5; i++) {
-    const y = 4.31 + ((height - 4.31) * i) / 5
-    b.tube(
-      base(y),
-      base(y + (height - 4.31) / 5),
-      4.19 - i * 0.39,
-      i % 2 ? 0xd5422b : 0xe4d8cb,
-      14,
-      4.19 - (i + 1) * 0.39,
-      false
-    )
-  }
-  b.tube(base(height), base(height + 0.63), 3.74, steel, 14)
-  b.tube(base(height + 0.62), base(height + 3.49), 1.81, lamp, 10)
-  b.tube(base(height + 3.49), base(height + 5.03), 2.47, 0xa73827, 10, 0.41)
-  b.tube(base(height + 1.72), base(height + 1.83), 3.63, 0xccb7a4, 14, 3.63, false)
-  for (let i = 0; i < 7; i++) {
-    const a = (i * TAU) / 7
-    b.beam(point(a, height + 0.58, 3.63), point(a, height + 1.77, 3.63), 0.124, 0.124, steel)
-    b.beam(point(a, height + 0.58, 1.87), point(a, height + 3.54, 1.87), 0.206, 0.193, steel)
-  }
-}
-
-// Model corrugations on the outermost load only. Containers behind that
-// row keep their colour blocks without hidden ribs and door hardware.
-function container(b: Batch, p: RoadPoint, x: number, y: number, z: number, color: number, exposed: boolean) {
-  const pt = frame(p, seaLevel)
-  b.box(...pt(x, y, z), 2.53, 2.64, 12.22, color, p.yaw)
-  if (!exposed) return
-  const wall = (u: number, v: number) => pt(x + 1.29, y + v, z + u)
-  for (let i = -5; i <= 5; i++) {
-    const u = i * 0.95
-    b.quad(wall(u - 0.09, -1.14), wall(u + 0.09, -1.14), wall(u + 0.09, 1.14), wall(u - 0.09, 1.14), [
-      color,
-      0,
-      0.63,
-    ])
-  }
-  b.quad(wall(4.96, 0.22), wall(5.86, 0.22), wall(5.86, 0.91), wall(4.96, 0.91), 0xeedcbb)
-}
-
-function ship(b: Batch, p: RoadPoint, index: number, random: () => number) {
-  const pt = frame(p, seaLevel)
-  const x = 21
-  const box = (dx: number, y: number, z: number, w: number, h: number, d: number, mat: Surface) =>
-    b.box(...pt(x + dx, y, z), w, h, d, mat, p.yaw)
-  const hull = [0x223450, 0x5c4148, 0x2d4562][index]
-  const stations = [
-    [-59, 0.28, 11],
-    [-48, 7.84, 9.13],
-    [-34, 9.5, 8],
-    [44, 9.5, 8],
-    [56, 7.2, 8],
-  ]
-  for (let i = 1; i < stations.length; i++) {
-    const [z0, w0, y0] = stations[i - 1]
-    const [z1, w1, y1] = stations[i]
-    for (const side of [-1, 1]) {
-      const a = (u: number, h: number) => pt(x + side * u * w0, h, z0)
-      const c = (u: number, h: number) => pt(x + side * u * w1, h, z1)
-      b.quad(a(0.91, -1), c(0.91, -1), c(0.94, 1.7), a(0.94, 1.7), 0x973e32)
-      b.quad(a(0.94, 1.7), c(0.94, 1.7), c(1, y1), a(1, y0), hull)
-      b.quad(a(1, y0), c(1, y1), c(0, y1), a(0, y0), steel)
-      b.beam(a(1, y0), c(1, y1), 0.17, 0.31, 0xcf9e61)
+  const ring = (y: number, h: number, r: number, material: Surface, r2 = r) =>
+    b.grid(24, 1, (u, v) => point(u * TAU, y + h * v, r + (r2 - r) * v), material)
+  const rail = (y: number, r: number, count: number) => {
+    for (const h of [0.53, 1.05]) ring(y + h, 0.086, r, 0x7e746a)
+    for (let i = 0; i < count; i++) {
+      const a = (TAU * i) / count,
+        w = 0.052 / r
+      b.quad(point(a - w, y, r), point(a + w, y, r), point(a + w, y + 1.14, r), point(a - w, y + 1.14, r), steel)
     }
   }
-  for (const [z, w, y] of [stations[0], stations.at(-1)!]) box(0, y * 0.5 - 0.5, z, w * 2, y + 1, 0.18, hull)
-
-  for (let row = -2; row <= 2; row++)
+  // Each armour block lies half in the berm. Slice the submerged faces
+  // with the rest of the harbour so the surf follows the irregular edge.
+  const rand = randomSource(281 * x + 51 * z)
+  const armour = b.count
+  b.tube(base(-1.4), base(3.2), 15.76, [0x342b26, 31], 22, 11.94, false)
+  for (let i = 0; i < 76; i++) {
+    const outer = i >= 49
+    const a = outer ? (TAU * (i - 49 + rand() * 0.68)) / 27 : (TAU * i) / 49
+    const r = outer ? 16.3 + rand() * 2.05 : (i % 2 === 0 ? 14.91 : 12.77) + rand() * 0.7
+    const h = outer ? 0.26 + rand() ** 2 * 1.39 : (15.6 - r) * 0.69 + rand() * 1.55 + 1.19
+    const rock: Surface = [[0x715547, 0x7f6657, 0x5b5048, 0x5a483e][i % 4], 31]
+    const center = point(a, h, r - 0.58)
+    const lower: V[] = [],
+      upper: V[] = []
     for (let j = 0; j < 5; j++) {
-      const count = 1 + Math.floor(random() * 3)
-      for (let k = 0; k < count; k++)
-        container(
-          b,
-          p,
-          x + row * 2.72,
-          9.32 + k * 2.64,
-          -27 + j * 12.62,
-          freight[Math.floor(random() * freight.length)],
-          row === 2
+      const theta = a + (TAU * (j + 0.32 * rand())) / 5
+      const radius = outer ? 0.66 + rand() * 1.41 : 1.51 + 0.89 * rand()
+      const offset: V = [radius * Math.cos(theta), 0, radius * Math.sin(theta)]
+      lower.push(add(point(a, -0.91, r + 0.43), offset))
+      upper.push(
+        add(
+          point(a, h - (outer ? 0.17 + rand() * 0.42 : 0.38 + 0.98 * rand()), r - 0.34),
+          mul(offset, 0.56 + 0.31 * rand())
         )
+      )
     }
-  // Engine-room casing, funnel, wheelhouse glazing and navigation lights.
-  box(0, 12.8, 38, 12.7, 9.6, 13.7, 0xbcb6ae)
-  box(0, 18.06, 34.85, 17.02, 1.77, 8.52, 0x233749)
-  box(0, 19.12, 34.85, 17.45, 0.39, 8.95, 0xd5c6ae)
-  box(0, 19.82, 43.2, 5.3, 4.74, 4.33, 0xa04030)
-  box(0, 22.16, 43.2, 5.48, 1.03, 4.51, steel)
-  box(0, 23.19, 34.8, 0.31, 7.8, 0.34, 0xccc2ab)
-  box(0, 24.09, 34.8, 4.48, 0.21, 0.22, 0xccc2ab)
-  box(0, 27.15, 34.8, 0.43, 0.49, 0.48, lamp)
-  for (const side of [-1, 1]) {
-    box(side * 8.48, 19.47, 30.8, 0.45, 0.46, 0.44, [side < 0 ? 0xff3321 : 0x4dffb4, 2, 1.6])
-    for (let i = 0; i < 3; i++) box(side * 6.41, 10.13 + i * 2.72, 38, 0.17, 0.72, 11.9, 0x313950)
-    for (let i = 0; i < 6; i++) box(side * 6.52, 12.85, 32.38 + i * 2.26, 0.14, 8.72, 0.29, concrete)
-    b.beam(pt(10.13, 6.12, side * 64), pt(x - 7, 8.12, side * 43), 0.13, 0.13, steel)
-  }
-}
-
-function terminal(b: Batch, p: RoadPoint, index: number) {
-  const pt = frame(p, seaLevel + 5.5)
-  const box = (x: number, y: number, z: number, w: number, h: number, d: number, mat: Surface) =>
-    b.box(...pt(x, y, z), w, h, d, mat, p.yaw)
-  const orange = [0xc85436, 0xe58237, 0xa64933][index]
-  const random = randomSource(3407 + 97 * index)
-  box(-9, -3.52, 0, 38, 7.04, 168, 0x5b5261)
-  for (const d of [-1, 1]) {
-    box(d * 8, 0.13, 0, 0.54, 0.26, 163, steel)
-    box(9.61, 0.42, d * 64, 0.69, 0.84, 0.67, 0xf4bf66)
-    // Port and starboard channel markers, clear of the mooring lines.
-    const buoy = (h: number) => pt(12, h - 5.5, d * 96)
-    b.tube(buoy(-0.84), buoy(1.13), 1.42, steel, 8, 1.1)
-    b.tube(buoy(1.13), buoy(4.13), 0.65, d === 1 ? 0xe0483f : 0x239c83, 8, 0.39, false)
-    b.box(...buoy(4.49), 0.76, 0.76, 0.76, [d === 1 ? 0xff4945 : 0x52ffe1, 9, 2.3])
-  }
-  for (let i = -5; i <= 5; i++) box(10.23, -2.31, i * 14.8, 0.69, 4.53, 1.48, 0x26283a)
-  for (let j = -5; j <= 5; j++)
-    for (let i = 0; i < 2; i++) {
-      const rows = 1 + Math.floor(random() * 4)
-      for (let k = 0; k < rows; k++)
-        container(
-          b,
-          p,
-          -18 + i * 3.2,
-          5.5 + 1.32 + k * 2.64,
-          j * 13.73,
-          freight[Math.floor(random() * freight.length)],
-          i === 1
-        )
+    for (let j = 0; j < 5; j++) {
+      const k = (j + 1) % 5
+      b.quad(lower[j], lower[k], upper[k], upper[j], rock)
+      b.tri(upper[j], upper[k], center, rock)
     }
-  for (const z of index === 1 ? [0, 49] : [-44, 0, 44]) {
-    const trolley = z === 0 ? 21 : -14 - random() * 4
-    const hoist = z === 0 ? 19 : 14 + random() * 6
-    for (const d of [-1, 1]) {
-      const side = z + d * 3.41
-      box(0, 27, side, 1.24, 38, 1.23, orange)
-      box(6, 29, side, 60, 1.39, 1.3, orange)
-      b.beam(pt(-8, 1, side), pt(0, 26, side), 1.53, 1.4, orange)
-      b.beam(pt(8, 1, side), pt(0, 26, side), 1.53, 1.4, orange)
-      b.beam(pt(-21, 29, side), pt(0, 46, side), 0.22, 0.2, steel)
-      b.beam(pt(0, 46, side), pt(34, 29, side), 0.21, 0.23, steel)
-      b.beam(pt(0, 46, side), pt(19, 29, side), 0.15, 0.14, steel)
-      box(d * 8, 1, z, 2.18, 1.64, 11, steel)
-      for (const edge of [-1, 1])
-        box(trolley + edge * 0.91, (hoist + 28) * 0.5, z + 5 * d, 0.13, 28 - hoist, 0.13, steel)
-      box(34, 28.12, side, 0.74, 0.47, 1, lamp)
-      box(18, 31.88, side, 36, 0.42, 0.38, orange)
-      for (let i = 0; i < 9; i++)
-        b.beam(
-          pt(i * 4, i % 2 ? 29.43 : 31.88, side),
-          pt(i * 4 + 4, i % 2 ? 31.88 : 29.43, side),
-          0.32,
-          0.33,
-          orange
-        )
-    }
-    box(0, 46, z, 1.44, 1, 8.11, orange)
-    box(0, 46.77, z, 0.55, 0.67, 0.57, beacon)
-    box(0, 9, z, 12.18, 1.67, 8.1, orange)
-    box(-18.5, 30.91, z, 9.9, 2.54, 8.22, steel)
-    box(trolley, 27.87, z, 3.07, 1.42, 11.48, 0xda9829)
-    box(trolley + 2.1, 26.64, z, 2.38, 2.12, 3.47, 0x192d42)
-    box(trolley + 2.1, 25.54, z, 2.54, 0.32, 3.84, orange)
-    box(trolley, hoist, z, 2.96, 0.86, 11.21, 0xedaf3c)
-    if (z === 0) container(b, p, trolley, 5.5 + hoist - 1.75, z, freight[1 + index], true)
   }
-  ship(b, p, index, random)
+  b.setUVFrom(armour, 10, 0, 31)
+  b.tube(base(2.22), base(3.81), 12.36, concrete, 24)
+  rail(3.76, 11.98, 28)
+  b.tube(base(3.77), base(6.89), 7.24, concrete, 24)
+  rail(6.86, 6.89, 18)
+  const ladder = (d: number, y: number) => point(0.47 + d, y, 7.34)
+  for (const d of [-0.057, 0.057]) b.beam(ladder(d, 3.7), ladder(d, 7.91), 0.072, 0.072, steel)
+  for (let i = 0; i < 11; i++)
+    b.beam(ladder(-0.057, 3.96 + 0.29 * i), ladder(0.057, 3.96 + 0.29 * i), 0.052, 0.051, steel)
+  const coat = b.count
+  const red: Surface = [0xbf2817, 31]
+  const white: Surface = [0xf4e3ce, 31]
+  const radius = (k: number) => 4.87 - 1.83 * k
+  const span = (height - 6.82) / 5
+  for (let i = 0; i < 5; i++) {
+    ring(6.82 + span * i, span, radius(i / 5), i % 2 ? white : red, radius((i + 1) / 5))
+  }
+  b.setUVFrom(coat, 6, 0, 31)
+  // Recessed casement windows and a steel service door on each approach.
+  for (let i = 0; i < 3; i++) {
+    const a = (TAU * i) / 3 + 0.92
+    const yaw = a - Math.PI * 0.5
+    const panel = (y: number, r: number, w: number, h: number, d: number, mat: Surface) =>
+      b.box(...point(a, y, r), w, h, d, mat, yaw)
+    panel(5.09, 7.25, 1.56, 2.65, 0.43, 0xbaab98)
+    panel(5.02, 7.49, 1.21, 2.46, 0.11, 0x373238)
+    panel(6.29, 7.59, 1.29, 0.086, 0.19, lamp)
+    for (const k of [0.31, 0.69, 0.89]) {
+      const y = 6.82 + (height - 6.82) * k
+      const r = radius(k)
+      panel(y, r, 1.14, 1.77, 0.29, 0xc2ac8e)
+      panel(y, r + 0.17, 0.84, 1.48, 0.11, 0x211f25)
+      panel(y, r + 0.23, 0.075, 1.48, 0.049, steel)
+      panel(y - 0.85, r + 0.17, 1.27, 0.182, 0.34, 0x786653)
+    }
+  }
+  // A narrow lens core, open cage, vent cap and lightning conductor leave
+  // the silhouette of the lantern legible even with bloom switched on.
+  b.tube(base(height - 0.24), base(height + 0.39), 3.22, steel, 20, 3.95)
+  rail(height + 0.36, 3.79, 14)
+  b.tube(base(height + 0.38), base(height + 1.36), 2.22, 0x69251a, 16)
+  b.tube(base(height + 1.35), base(height + 3.96), 0.97, [0xffb043, 2, 1.3], 14)
+  b.tube(base(height + 2.17), base(height + 3.12), 1.12, [0xffe296, 2, 2.85], 14)
+  for (const h of [1.34, 2.64, 3.92]) ring(height + h, 0.09, 2.11, 0x594438)
+  for (let i = 0; i < 10; i++) {
+    const a = (TAU * i) / 10
+    b.beam(point(a, height + 1.34, 2.11), point(a, height + 4.19, 2.11), 0.11, 0.123, steel)
+  }
+  b.tube(base(height + 3.96), base(height + 4.21), 2.53, steel, 16)
+  b.tube(base(height + 4.19), base(height + 5.01), 2.44, 0x4d342c, 16, 1.76, false)
+  b.tube(base(height + 5.01), base(height + 5.51), 1.76, 0x4d342c, 16, 0.48, false)
+  for (const a of [0.83, 3.97]) {
+    b.beam(point(a, height + 0.36, 3.67), point(a, height + 3.79, 3.67), 0.075, 0.08, steel)
+    b.beam(point(a, height + 3.79, 3.67), point(a, height + 5.34, 3.67), 0.036, 0.04, 0xbbb6ac)
+  }
+  b.tube(base(height + 5.49), base(height + 5.92), 0.53, steel, 9)
+  b.box(...base(height + 6.96), 0.12, 2.31, 0.12, steel)
+  b.box(...base(height + 8.06), 0.21, 0.32, 0.23, beacon)
 }
 
 function accessBridge(b: Batch, p: RoadPoint, gate: V) {
-  const start = frame(p, seaLevel + 5.5)(-25, 0)
+  const start = frame(p, seaLevel + yardHeight)(-25, 0)
   const dx = gate[0] - start[0],
     dz = gate[2] - start[2]
   const length = Math.hypot(dx, dz)
@@ -354,20 +404,17 @@ function accessBridge(b: Batch, p: RoadPoint, gate: V) {
 export function buildBay(city: Site, t: Track, attach?: AttachFixture) {
   for (const [start, count, span] of bridgeSpans) {
     const b = new Batch()
-    for (let i = 0; i < count; i++) bridge(b, t, start + i * span, span, i === 1 ? 42 : 36)
+    for (let i = 0; i < count; i++) bridge(b, t, start + i * span, span, i === 1 ? 46 : 40)
     const pylons = city.batch(b)
     attach?.(pylons)
   }
   windFarms(city)
   const shore = new Batch()
-  lighthouse(shore, 68, -423, 31)
-  lighthouse(shore, 736, -185, 19)
-  lighthouse(shore, 88, 356, 24)
-  for (const [i, f] of [0.245, 0.44, 0.718].entries()) {
+  for (const [i, { lap, offset, gate }] of pierSites.entries()) {
     const b = new Batch()
-    const p = t.at(f * t.length, -73)
+    const p = t.at(lap * t.length, offset)
     terminal(b, p, i)
-    accessBridge(shore, p, coastGate(t, pierGates[i]))
+    accessBridge(shore, p, coastGate(t, gate))
     city.batch(b)
   }
   city.batch(shore)

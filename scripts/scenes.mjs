@@ -139,7 +139,15 @@ try {
     const file = output + '/' + quality + (reduced ? '-reduced' : '') + '.json'
     await writeFile(file, JSON.stringify({ hardware, results }, null, 2), { flag: baseline ? 'wx' : 'w' })
   }
-  await page.evaluate(() => window.bench.renderer.dispose())
+  await page.evaluate(() => {
+    const { renderer } = window.bench
+    const gl = renderer.output.renderer.getContext()
+    renderer.dispose()
+    const error = gl.getError()
+    if (error !== gl.NO_ERROR) throw new Error('WebGL error after scene playback: ' + error)
+    if (gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL) || gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL))
+      throw new Error('Canvas retains upload flags incompatible with 3D textures')
+  })
 } finally {
   await browser?.close()
   await server.close()

@@ -32,7 +32,9 @@ export function waterline(meshes: readonly Mesh[], level: number, x: number, z: 
     // All static city batches are already expressed in world metres.
     const geo = m.geometry,
       ids = geo.index
-    if (!ids || !m.visible) continue
+    // Dream Race rolls the deck independently of the sea. Its supports
+    // leave the water, so a fixed wake would float below an empty span.
+    if (!ids || !m.visible || geo.hasAttribute('aRibbon')) continue
     const p = geo.getAttribute('position')
     const slice = (a: number, b: number, c: number) => {
       const height = level - p.getY(a)

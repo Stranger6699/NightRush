@@ -3,14 +3,14 @@ import { canvasMap } from './textures'
 // A single atlas supplies the in-world light boxes. The type is rasterised
 // once after local fonts are ready so distance filtering works on thin strokes.
 export const vertical = [
-  ['极夜電装', 'NIGHT TECH', '#2cfcff'],
+  ['极夜电装', 'NIGHT TECH', '#2cfcff'],
   ['雾港大楼', 'FOG PORT', '#ff276c'],
-  ['霓虹中环', 'CENTRAL', '#b179ff'],
+  ['霓虹中环', 'CENTRAL', '#ff429a'],
   ['拉面食堂', 'RAMEN', '#ff7332'],
-  ['自動車屋', 'GARAGE', '#5ebcff'],
+  ['中环车坊', 'GARAGE', '#5ebcff'],
   ['夜行专线', 'EXPRESS', '#ff429e'],
-  ['光速时代', 'VELOCITY', '#4dffd6'],
-  ['空中庭園', 'SKY GARDEN', '#ffcd57'],
+  ['中环书店', 'BOOKS', '#28ebef'],
+  ['空中庭园', 'SKY GARDEN', '#ffcd57'],
 ] as const
 const wide = [
   ['KAIRO', '海路物流', '#12e3ff'],
@@ -48,20 +48,29 @@ export function signMap() {
       c.shadowBlur = 15
       c.shadowColor = color
       c.strokeRect(10, 10, 236, 1004)
+      if (i === 2) {
+        c.shadowBlur = 34
+        c.strokeStyle = '#ffb2d8'
+        c.lineWidth = 3.5
+        c.strokeRect(17, 17, 222, 990)
+      }
       c.font = '900 162px "Noto Sans SC","Microsoft YaHei",sans-serif'
-      c.fillStyle = color
+      c.fillStyle = i === 2 ? '#ff8ac2' : color
       for (let j = 0; j < 4; j++) {
-        c.fillText(text[j], 128, 160 + 208 * j)
+        const y = i === 2 ? 174 + 224 * j : 160 + 208 * j
+        c.fillText(text[j], 128, y)
         c.strokeStyle = '#ffffff8f'
         c.lineWidth = 1.7
-        c.strokeText(text[j], 128, 160 + 208 * j)
+        c.strokeText(text[j], 128, y)
       }
-      c.fillStyle = '#fff'
-      c.font = '900 39px "Barlow Condensed",Impact'
-      c.fillText(en, 128, 943, 210)
-      c.fillStyle = color
-      c.fillRect(36, 49, 186, 9)
-      c.fillRect(36, 878, 186, 5)
+      if (i !== 2) {
+        c.fillStyle = '#fff'
+        c.font = '900 39px "Barlow Condensed",Impact'
+        c.fillText(en, 128, 943, 210)
+        c.fillStyle = color
+        c.fillRect(36, 49, 186, 9)
+        c.fillRect(36, 878, 186, 5)
+      }
       c.restore()
     })
     wide.forEach(([text, subtitle, col], i) => {
@@ -96,12 +105,13 @@ export function signalUV(index: number): [number, number, number, number] {
   return [u + 0.0018, v + 0.0018, u + (index < 8 ? 0.125 : 0.25) - 0.0018, v + (index < 8 ? 0.5 : 0.125) - 0.0018]
 }
 
-// Kilometres 1–11, then the start, two tunnels and two grade warnings.
+// The pass signs occupy the bottom quarter of the 1024 x 2048 atlas,
+// below the spruce silhouettes and the snow's baked contact lighting.
 export function passUV(
   sign: number | 'start' | 'ridge' | 'valley' | 'climb' | 'descent'
 ): [number, number, number, number] {
   const i = typeof sign === 'number' ? sign - 1 : { start: 11, ridge: 12, valley: 13, climb: 14, descent: 15 }[sign]
   const u = (i % 4) / 4
-  const v = 0.375 - Math.floor(i / 4) / 8
-  return [u + 0.003, v + 0.003, u + 0.247, v + 0.122]
+  const v = (3 - Math.floor(i / 4)) / 16
+  return [u + 0.003, v + 0.0015, u + 0.247, v + 0.061]
 }

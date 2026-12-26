@@ -2,6 +2,7 @@ import { mix, TAU } from '../../game/math'
 import { topSteps } from '../../graphics/carProfile'
 import { carbon, darkMetal, gap } from './carShell'
 import type { Batch, Surface, V } from '../../graphics/mesh'
+import { VehicleBatch } from '../../graphics/vehicleBatch'
 
 export type Patch = (u: number, v: number, lift?: number) => V
 export const ruby: Surface = [0x970817, 7, 0.94]
@@ -301,7 +302,19 @@ function roundLamps(tray: Tray) {
       return point(t, 1, 0)
     })
     const lamp = radialOptic(n, point)
-    const band = (r: number, t: number, h: number, k: number, mat: Surface) => lamp.band(b, r, t, h, k, mat)
+    const band = (r: number, t: number, h: number, k: number, mat: Surface) => {
+      if (!(b instanceof VehicleBatch) || typeof mat === 'number' || mat[1] !== 7)
+        return lamp.band(b, r, t, h, k, mat)
+      // Project the whole illuminated section into one continuous disc.
+      // Its tiny prisms become a filtered pattern in the chase camera.
+      b.grid(
+        n,
+        1,
+        (u, v) => point(u, mix(r, t, v), mix(h, k, v)),
+        mat,
+        p => [3 + (p[0] - x) / radius, 3 + (p[1] - y) / radius]
+      )
+    }
     band(1, 0.975, 0, -0.004, gap)
     band(0.975, 0.941, -0.004, 0.009, blackChrome)
     band(0.941, 0.915, 0.009, 0.011, [0x443642, 5])
@@ -319,6 +332,7 @@ function roundLamps(tray: Tray) {
     band(0.333, 0.286, -0.012, -0.008, blackChrome)
     band(0.286, 0.267, -0.008, -0.015, gap)
     lamp.dome(b, 0.267, -0.015, -0.007, [0x1b0d14, 2])
+    if (b instanceof VehicleBatch) continue
     for (let i = 0; i < n; i++) {
       const diode: Patch = (u, v, h = 0) => {
         const [a, c] = roundRect(u, v, 4)
@@ -389,12 +403,10 @@ function verticalLamps(tray: Tray) {
     band(0.278, 0.001, ruby)
     band(0.304, -0.009, claret)
     band(0.327, -0.013, [0x351419, 5])
-    b.grid(
-      nx,
-      trayRows,
-      (u, v) => at(u, v, r, h - 0.003 * Math.sin(Math.PI * u) * Math.sin(Math.PI * v)),
-      [0x340911, 2]
-    )
+    b.grid(nx, trayRows, (u, v) => at(u, v, r, h - 0.003 * Math.sin(Math.PI * u) * Math.sin(Math.PI * v)), [
+      0x340911,
+      j === -1 && b instanceof VehicleBatch ? 27 : 2,
+    ])
   }
 }
 
@@ -524,7 +536,7 @@ function racetrackLamps(tray: Tray) {
     const vane: Patch = (u, v, d = 0) =>
       face(x + u * 0.017 + v * 0.032, cy - 0.039 + 0.078 * v, -0.006 + 0.002 * u + d)
     const tint: Surface = i < 5 ? [0x8d2920, 5] : [0x5a4844, 5]
-    const light: Surface = i < 5 ? [0xff735c, 7, 1.42] : [0xb08072, 5]
+    const light: Surface = i < 5 ? [0xff735c, 7, 1.42] : [0xb08072, b instanceof VehicleBatch ? 27 : 5]
     louvre(b, vane, light, tint)
   }
 }
@@ -604,6 +616,18 @@ function sweptLamps(tray: Tray, m: number) {
     }
     louvre(b, vane, [0xff4539, 7, lm ? 1.56 : 1.32], red)
   }
+  // A reversing projector tucks under the outer end of each swept
+  // guide. VX has separate clear units built into the diffuser.
+  if (!vx && b instanceof VehicleBatch)
+    for (let i = 0; i < 6; i++) {
+      const rib: Patch = (u, v, h = 0) =>
+        optic(
+          0.846 + 0.016 * (i + 0.93 * u) + 0.008 * v,
+          0.098 + 0.148 * v,
+          -0.003 + 0.002 * Math.sin(Math.PI * u) + h
+        )
+      insert(b, rib, 3, 2, 0.016, reverse, darkMetal)
+    }
 }
 
 export function lampModules(b: Batch, lenses: Batch, m: number, face: Patch, panel: Patch) {
@@ -675,7 +699,11 @@ export function stopLamp(
     !full
   )
   for (let i = 0; i < columns * 2; i++) {
-    const material: Surface = clear ? [0xa99da2, 5] : i % 2 ? [0xfd2321, 7, 1.57] : red
+    const material: Surface = clear
+      ? [0xa99da2, b instanceof VehicleBatch ? 27 : 5]
+      : i % 2
+        ? [0xfd2321, 7, 1.57]
+        : red
     b.grid(
       1,
       2,

@@ -14,7 +14,7 @@ import { iceAt } from '../game/auroraDanger'
 import { clamp, damp, mod, randomSource, smooth } from '../game/math'
 import { glows } from '../game/catalog'
 import type { Race } from '../game/race'
-import { profiles } from './carProfile'
+import { profiles } from '../showroom/models/chassis'
 import { emitters } from './body'
 import { Airflow } from './airflow'
 import { boostTints, vehicleRange } from './boost'
@@ -24,18 +24,20 @@ import { Exhaust } from './exhaust'
 import { LightTrails } from './lightTrails'
 import { travelVector } from './vehicleAir'
 import type { ribbonCoordinates } from './dreamFrame'
+import auroraBeam from './shaders/auroraBeam.glsl?raw'
 import dreamRibbon from './shaders/dreamRibbon.glsl?raw'
 import type { CarModel, World } from './world'
 import { fromHex, hex, type V } from './mesh'
 import { portalLight, riftWeather, wetRoad } from './weather'
 
+const rainCount = 5800
 const rainVertex = `attribute float atEnd;
   uniform float uTime;
   uniform vec3 uVelocity;
   uniform mat3 uCityFrame;
   uniform vec4 uHeadlights;
   uniform float uRain;
-  varying float vAlpha;
+  varying vec3 vRain;
   void main(){
     vec3 area=vec3(53.,17.,53.);
     vec3 motion=vec3(-1.8,-14.-position.y*.252,1.);
@@ -45,18 +47,27 @@ const rainVertex = `attribute float atEnd;
     vec3 eye=(cameraPosition-anchor)*uCityFrame+anchor;
     vec3 p=mod(position+motion*uTime-eye+area*.5,area)-area*.5;
     float strength=fract(position.x*.617+position.z*.271);
-    float k=1.-smoothstep(16.,26.,length(p.xz));
-    p=uCityFrame*p+(uCityFrame*motion-uVelocity)*atEnd*(.009+.013*strength);
-    vAlpha=(.092+strength*.177)*k*mix(.91,.23,atEnd)*uRain;
+    float k=1.-smoothstep(17.,26.,length(p.xz));
+    p=uCityFrame*p+(uCityFrame*motion-uVelocity)*atEnd*(.01+.016*strength);
+    // Headlamp backscatter is confined to the cone ahead of the car.
+    // Drops next to the lens would otherwise read as long opaque scratches.
+    vec2 q=cameraPosition.xz+p.xz-uHeadlights.xy;
+    float ahead=dot(q,uHeadlights.zw);
+    float crossRoad=abs(dot(q,vec2(-uHeadlights.w,uHeadlights.z)));
+    float lit=smoothstep(1.,4.,ahead)*(1.-smoothstep(14.,26.,ahead));
+    lit*=1.-smoothstep(1.,2.7+max(0.,ahead)*.12,crossRoad);
+    float exposure=mix(.12,.36,strength)*k*mix(.97,.24,atEnd)*uRain;
+    exposure*=smoothstep(.74,3.62,length(p));
+    vRain=mix(vec3(.674,.793,.914),vec3(1.08,1.19,1.24),lit)*exposure;
     gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+p,1.);
   }`
 // A long streak can start outside the car and end behind the glass. Fade
 // each fragment by its view depth in metres, including over-shoulder views.
-const rainFrag = `varying float vAlpha;
+const rainFrag = `varying vec3 vRain;
   uniform float uCockpit;
   void main(){
     float inside=uCockpit*smoothstep(1./2.1,1./1.7,gl_FragCoord.w);
-    gl_FragColor=vec4(vec3(.59,.75,1.)*(vAlpha*(1.-inside)),0.);
+    gl_FragColor=vec4(vRain*(1.-inside),0.);
   }`
 
 const particleVertex = `
@@ -71,6 +82,7 @@ const particleVertex = `
   varying float vShape;
   varying float vAge;
   varying vec3 vStreak;
+  varying vec3 vFloor;
   void main() {
     vec4 eye=modelViewMatrix*vec4(position,1.);
     vTint=tint;
@@ -78,6 +90,7 @@ const particleVertex = `
     vAge=shape.z*(1.-uReduced);
     float size=shape.x;
     vStreak=vec3(1.,0.,1.);
+    vFloor=vec3(0.,0.,1.);
     if(shape.y>=2.){
       // Fresh spray catches the outer flame. A little of the hot core
       // stays cool-white even on red cars. Older mist returns to ambient.
@@ -104,9 +117,31 @@ const particleVertex = `
       // the fan onto the bank even with a tilted or inverted camera.
       vec2 up=(mat3(viewMatrix)*velocity).xy;
       float tilt=length(up);
-      float squash=shape.y>=4.?.46:.085;
+      bool water=shape.y>=4. && shape.y<5.;
+      float squash=water?1.68:shape.y>=5.?.46:.085;
       if(tilt>.001) vStreak=vec3(up.y,-up.x,0.)/tilt;
       vStreak.z=1.+tilt*squash*(1.-.73*shape.z);
+      if(water){
+        // Let a trailing sheet recede into the vanishing point in chase
+        // view. Straight-on sprites would read as isolated horizontal puffs.
+        vec3 path=mat3(viewMatrix)*uVelocity;
+        vec2 along=path.xy-path.z*eye.xy/min(-.08,eye.z);
+        float projected=length(along);
+        if(projected>.1){
+          along/=projected;
+          float alignment=dot(vStreak.xy,along);
+          float weight=.64*smoothstep(.1,3.,projected)*smoothstep(.0,.25,abs(alignment));
+          vStreak.xy=normalize(mix(vStreak.xy,along*sign(alignment),weight));
+        }
+        vTint.a*=1.-.38*smoothstep(.17,.76,shape.z);
+        // The point has a single depth. Fade its lower edge into the
+        // road before the depth test cuts a hard line through the spray.
+        float lift=clamp(dot(uBeamPlane.xyz,position)-uBeamPlane.w,.059,.46);
+        vFloor=vec3(up*size*.5,lift);
+        // Only the spray ahead can scatter the player's own headlamps.
+        // Evaluate once per puff, following the same beam as the road.
+        vTint.rgb+=vec3(.083,.093,.11)*auroraBeam(position);
+      }
     }
     float pixels=size*uHeight*projectionMatrix[1][1]*.5/max(.04,-eye.z);
     if(shape.y>=2. && shape.y<2.5){
@@ -130,6 +165,7 @@ const particleFrag = `
   varying float vShape;
   varying float vAge;
   varying vec3 vStreak;
+  varying vec3 vFloor;
   void main(){
     vec2 q=2.*gl_PointCoord-1.;
     float r=length(q);
@@ -157,6 +193,7 @@ const particleFrag = `
       float cloud=length(p+curl*.92+detail*.45);
       k=(1.-smoothstep(.078,1.,cloud))*(1.-smoothstep(.66,1.,r));
       k*=smoothstep(-.93,-.14,p.y)*(.91+.17*p.y+.77*detail.x+.32*curl.y);
+      k*=smoothstep(.002,.127+.143*vAge,vFloor.z+dot(vFloor.xy,q));
     }
     // Premultiplied colour keeps vapour translucent, lamps and fire additive.
     float alpha=k*vTint.a;
@@ -222,7 +259,7 @@ export class EffectsSystem {
     this.points = new Points(
       g,
       new ShaderMaterial({
-        vertexShader: particleVertex,
+        vertexShader: auroraBeam + particleVertex,
         fragmentShader: particleFrag,
         transparent: true,
         premultipliedAlpha: true,
@@ -233,13 +270,16 @@ export class EffectsSystem {
           uVelocity: this.motion,
           uJetTint: new Uniform(this.jetTints),
           uReduced: world.uniforms.uReduced,
+          uHeadlights: world.uniforms.uHeadlights,
+          uBeamMount: world.uniforms.uBeamMount,
+          uBeamPlane: world.uniforms.uBeamPlane,
         },
       })
     )
     const rain = new BufferGeometry()
     const pos = [],
       end = []
-    for (let i = 0; i < 2350; i++) {
+    for (let i = 0; i < rainCount; i++) {
       const v = [this.rng() * 53, this.rng() * 17, this.rng() * 53]
       pos.push(...v, ...v)
       end.push(0, 1)
@@ -456,7 +496,7 @@ export class EffectsSystem {
     if (player) travelVector(this.motion.value, player, models[0].root.quaternion)
     else this.motion.value.setScalar(0)
     if (this.rain.visible) {
-      this.rain.geometry.setDrawRange(0, Math.floor(2350 * level) * 2)
+      this.rain.geometry.setDrawRange(0, Math.floor(rainCount * level) * 2)
       this.rain.material.uniforms.uCockpit.value = Number(cockpit)
       this.rain.material.uniforms.uRain.value =
         (1 - this.world.uniforms.uTunnel.value) * glass * (player?.speed ? 0.82 : 0.72)
@@ -488,7 +528,8 @@ export class EffectsSystem {
           !driver.rescueRemaining
         const moving = active && driver.speed > 10
         if (dt > 0) {
-          if (moving) this.particles.emit(car, driver, i, dt, level, rain, reduced, skid, !!race?.storm)
+          if (moving || (active && rain && driver.speed > 4 && wetRoad(driver.track, driver.s)))
+            this.particles.emit(car, driver, i, dt, level, rain, reduced, skid, !!race?.storm)
           // Let the last strip taper to zero as the tyres regain grip.
           if (moving && !car.hovering && (skid > 0.12 || prev.time >= 0) && driver.immunity === 0) {
             const ice = race?.storm ? iceAt(mod(driver.s, driver.track.length), driver.offset) : 0

@@ -1,5 +1,6 @@
 import { mix, smooth, TAU } from '../../game/math'
 import { sub, type Batch, type Surface, type V } from '../../graphics/mesh'
+import { VehicleBatch } from '../../graphics/vehicleBatch'
 import { alloy, carbon, gap, paint } from './carShell'
 
 type Seat = (u: number, v: number) => V
@@ -334,7 +335,14 @@ export function radiatorGrille(
     dv = 0.004 / height
   const inset = (u: number, v: number, t: number, depth: number) =>
     behind(seat(mix(centre ? 0 : du * t, 1 - du * t, u), mix(dv * t, 1 - dv * t, v)), depth)
-  if (woven) braid(b, (u, v) => inset(u, v, 0.5, 0))
+  // Keep the real duct and its retaining lip. At racing distances the
+  // screen's individual wires are subpixel, so filter them in carFinish.
+  if (b instanceof VehicleBatch)
+    b.grid(nx, ny, (u, v) => inset(along(u) * span, along(v), 0.5, 0.002), [
+      subdued ? 0x343742 : 0x595d68,
+      side ? 20 : 13,
+    ])
+  else if (woven) braid(b, (u, v) => inset(u, v, 0.5, 0))
   else honeycomb(b, (u, v) => inset(along(u) * span, along(v), 0.5, 0), nx, ny, centre, subdued, side)
   const depth = side ? 0.024 : 0.034
   const rim = (edge: number, vertical: boolean) => {

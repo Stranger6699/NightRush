@@ -1,5 +1,6 @@
 import { clamp, mix, TAU } from '../../game/math'
 import { type Batch, type Surface, type V } from '../../graphics/mesh'
+import { VehicleBatch } from '../../graphics/vehicleBatch'
 import { profiles } from './chassis'
 
 // Local +X points outboard. The dimensions here are for the unmounted
@@ -45,8 +46,14 @@ function band(b: Batch, x: number, r: number, end: number, radius: number, s: Su
 
 function disc(b: Batch, [x, y, z]: V, radius: number, s: Surface, n: number, phase = -Math.PI * 0.5) {
   // Match Batch.tube on +X, or pass a zero phase to meet a turned band.
+  if (b instanceof VehicleBatch) n = n >= 30 ? VehicleBatch.wheelSegments(n / 2) : Math.min(n, 6)
   const p = (a: number): V => [x, y + radius * Math.cos(a + phase), z + radius * Math.sin(a + phase)]
-  for (let i = 0; i < n; i++) b.tri([x, y, z], p((i * TAU) / n), p(((i + 1) * TAU) / n), s)
+  const draw = () => {
+    for (let i = 0; i < n; i++) b.tri([x, y, z], p((i * TAU) / n), p(((i + 1) * TAU) / n), s)
+  }
+  // Omit the caps of sub-pixel fasteners together with their stems.
+  if (b instanceof VehicleBatch && radius < 0.01) b.nearOnly(draw)
+  else draw()
 }
 
 // Four angular samples per staggered shoulder cut in DisplayBatch. Keep
@@ -85,16 +92,20 @@ function tire(b: Batch, m: number) {
       a || z ? [rubber, 14, a === z ? 0.22 : 0.54] : tread,
       (_, u, v) => [u * n * 0.5, 0.5 + mix(from, to, v)]
     )
-  let cursor = -0.375
-  for (const t of channels) {
-    const base = slot * 0.61
-    strip(cursor, t - slot, 0, 0, cursor < 0 && t > 0 ? 2 : 1)
-    strip(t - slot, t - base, 0, depth)
-    strip(t - base, t + base, depth, depth)
-    strip(t + base, t + slot, depth, 0)
-    cursor = t + slot
+  const runningSurface = () => {
+    let cursor = -0.375
+    for (const t of channels) {
+      const base = slot * 0.61
+      strip(cursor, t - slot, 0, 0, cursor < 0 && t > 0 ? 2 : 1)
+      strip(t - slot, t - base, 0, depth)
+      strip(t - base, t + base, depth, depth)
+      strip(t + base, t + slot, depth, 0)
+      cursor = t + slot
+    }
+    strip(cursor, 0.375, 0, 0)
   }
-  strip(cursor, 0.375, 0, 0)
+  if (b instanceof VehicleBatch) b.tread(n, runningSurface)
+  else runningSurface()
 
   // Carve staggered blocks along the same swept path as the sipes in
   // tyre(). Fade the cut tangentially at both ends of the quarter-circle.
@@ -203,6 +214,17 @@ function rotor(b: Batch, m: number) {
   // the open slots can be seen between the barrel and the swept track.
   const iron: Surface = [0x6c6b70, 5]
   const casting = 0x323337
+  // On a rolling disc the shader filters the rows of drilled holes and
+  // slots. Preserve the swept track, outside diameter and bell profile.
+  if (b instanceof VehicleBatch) {
+    disc(b, [x - 0.026, 0, 0], r, casting, 72)
+    band(b, x - 0.026, r, x - 0.003, r, iron, 36)
+    band(b, x - 0.003, r, x, r - 0.004, iron, 36)
+    band(b, x, r - 0.004, x, r - 0.072, [m === 1 ? 0xaaa8a6 : 0xb5b2b2, 18], 36)
+    band(b, x, r - 0.072, x - 0.003, 0.089, graphite, 36)
+    band(b, x - 0.003, 0.089, x + 0.013, 0.08, graphite, 36)
+    return
+  }
   disc(b, [x - 0.026, 0, 0], r - 0.002, 0x2b2b30, 72)
   band(b, x - 0.026, r - 0.002, x - 0.024, r, graphite, 36)
   band(b, x - 0.024, r, x - 0.019, r, iron, 36)

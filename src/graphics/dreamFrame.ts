@@ -11,7 +11,7 @@ import { dreamLayout, dreamRescueSeconds, dreamRoll, type DreamLayout } from '..
 import { mod, smooth } from '../game/math'
 import type { RoadPoint, Track } from '../game/track'
 import type { Vehicle } from '../game/vehicle'
-import { profiles } from './carProfile'
+import { profiles } from '../showroom/models/chassis'
 
 // The driver and tyre contacts share the road's moving frame.
 // Rotate the city into that frame about the tangent, never about the car's

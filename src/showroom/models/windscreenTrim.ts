@@ -1,6 +1,7 @@
 import { mix, TAU } from '../../game/math'
 import { add, mul, sub, unit, cross, type Batch, type Surface, type V } from '../../graphics/mesh'
-import { windscreen } from '../../graphics/windscreen'
+import { VehicleBatch } from '../../graphics/vehicleBatch'
+import { windscreen, wiperBlades } from '../../graphics/windscreen'
 import { rearMirrorMount, type canopy } from './carCabin'
 import { alloy, carbon, darkMetal, rubber, type Shell } from './carShell'
 
@@ -161,6 +162,7 @@ function rearViewMirror(b: Batch, model: number, shape: Canopy) {
 }
 
 export function windscreenTrim(b: Batch, s: Shell, shape: Canopy) {
-  parkedWipers(b, s.m, shape)
+  if (b instanceof VehicleBatch) wiperBlades(b, windscreen(s.m, shape))
+  else parkedWipers(b, s.m, shape)
   rearViewMirror(b, s.m, shape)
 }

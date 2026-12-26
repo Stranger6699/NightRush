@@ -33,7 +33,8 @@ const faults = []
 // Measure the actual projected route with WebGL. A DOM layout check alone
 // cannot tell whether the drift pedal is hiding the in-car map. Only the
 // private test page ever substitutes the two contrasting calibration patches.
-function checkNavigation() {
+async function checkNavigation() {
+  const { layoutControls } = await import('/game/controlLayout.ts')
   const {
     renderer,
     profile: { settings },
@@ -43,7 +44,15 @@ function checkNavigation() {
   const texture = renderer.cockpit.atlas
   const atlas = texture.image.getContext('2d')
   const { drawingBufferWidth: w, drawingBufferHeight: h } = gl
-  const controls = [...document.querySelectorAll('.touch-controls button')].map(b => b.getBoundingClientRect())
+  // The stick and swipe modes replace the two arrows with one steering pad.
+  // Require the exact active controls before testing the projected route.
+  const expected = layoutControls('touch', settings.touchSteering)
+  const buttons = [...document.querySelectorAll('.touch-controls button')]
+  const actual = buttons.map(b => b.dataset.control)
+  if (actual.length !== expected.length || expected.some(id => !actual.includes(id)))
+    return 'unexpected touch controls for ' + settings.touchSteering + ': ' + actual.join(', ')
+  const controls = buttons.map(b => b.getBoundingClientRect())
+  if (controls.some(r => !r.width || !r.height)) return 'hidden touch controls'
   const car = race.value.player
   const previousSeat = settings.seat,
     previousLean = car.lean
@@ -62,7 +71,6 @@ function checkNavigation() {
     return image
   }
   try {
-    if (controls.length !== 9) return 'missing controls'
     for (const seat of [0, 1, 2]) {
       settings.seat = seat
       // Maximum passenger-side shift, including the offset on the highest seat.

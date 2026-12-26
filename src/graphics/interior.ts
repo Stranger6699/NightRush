@@ -1,5 +1,5 @@
 import { smooth, TAU } from '../game/math'
-import { profiles } from './carProfile'
+import { profiles } from '../showroom/models/chassis'
 import type { Batch, Surface } from './mesh'
 
 // Shared across the front and rear halves of the same cabin.

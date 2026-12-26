@@ -1,8 +1,8 @@
 import { DataTexture, DataUtils, HalfFloatType, LinearFilter, RGBAFormat, Vector4 } from 'three'
 import { clamp, mix, smooth } from '../game/math'
-import type { canopy } from './carCabin'
-import { profiles } from './carProfile'
-import { darkMetal, rubber } from './carShell'
+import type { canopy } from '../showroom/models/carCabin'
+import { profiles } from '../showroom/models/chassis'
+import { darkMetal, rubber } from '../showroom/models/carShell'
 import { hoverScreen } from './hoverBike'
 import { wipers } from './interior'
 import { sub, type Batch, type Surface, type V } from './mesh'
@@ -38,11 +38,11 @@ export function windscreen(model: number, { pane, front }: ReturnType<typeof can
   // Spindle position, parked angle and distance to the blade tip. The
   // passenger blade clears the driver's spindle when both are stowed.
   const spindle = (u: number, angle: number, reach: number) => {
-    const p = pane(wind + 0.031, u)
+    const p = pane(front.start - 0.012, u)
     return new Vector4(p[0], along(p), angle, reach)
   }
   const spindles = [
-    spindle(0.021, [0.124, 0.217, 0.098, 0.122, 0.042, 0.199, 0.134, 0.203][model], model === 6 ? 0.58 : 0.63),
+    spindle(0.021, [0.124, 0.217, 0.105, 0.122, 0.042, 0.225, 0.134, 0.233][model], model === 6 ? 0.58 : 0.63),
     spindle(
       0.727,
       [-0.105, -0.194, -0.078, -0.101, -0.027, -0.18, -0.114, -0.177][model],
