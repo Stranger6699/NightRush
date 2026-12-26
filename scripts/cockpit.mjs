@@ -22,7 +22,8 @@ const sizes = [
 async function setup() {
   const { GameRenderer } = await import('/graphics/renderer.ts')
   const { cabinMounts, wheelMount } = await import('/graphics/carProfile.ts')
-  const { cockpitSeats, shoulderCheck } = await import('/graphics/interior.ts')
+  const { brakeLevers, cockpitSeats, shoulderCheck } = await import('/graphics/interior.ts')
+  const { brakePin } = await import('/graphics/hoverHardware.ts')
   const { defaultProfile } = await import('/game/profile.ts')
   const { Race } = await import('/game/race.ts')
   const { cars, isHoverBike, isRoadster } = await import('/game/catalog.ts')
@@ -31,7 +32,7 @@ async function setup() {
   const profile = defaultProfile()
   const settings = Object.assign(profile.settings, { camera: 3, quality: 'medium', rain: true, shake: true })
   await Promise.all(
-    ['italic 900 32px "Exo 2"', '900 48px "Exo 2"', '900 60px "Barlow Condensed"'].map(font =>
+    ['italic 900 32px "Exo 2"', 'italic 700 48px "Exo 2"', '700 60px "Barlow Condensed"'].map(font =>
       document.fonts.load(font)
     )
   )
@@ -166,6 +167,7 @@ async function setup() {
       else player.place(s, offset)
       player.lean = turn * 0.07
       player.steering = turn
+      if (bike) player.brake = turn < 0 ? 1 : turn > 0 ? 0.42 : 0
       player.suspension = turn * 0.018
       // At the lowest seat, combine braking with the bottom of a camera shake.
       game.time = (1.5 * Math.PI) / 93
@@ -326,12 +328,24 @@ async function setup() {
           if (mesh === dash) uv = Math.max(uv, Math.abs(u - before[k + 2]), Math.abs(v - before[k + 3]))
           const group = Math.floor(surface.getW(i) / 32),
             kind = surface.getW(i) % 32
+          // In the two wider settings, even the deep round touring wheels
+          // should fit at rest. The closest seat can crop the bottom rim.
+          if (mesh === wheel && !bike && !turn && seat !== 2 && Math.abs(data[k + 1]) > 1.0001)
+            throw Error(`${code} wheel cropped at seat ${seat}`)
           if (kind in mirrors) {
             if (!(u >= 0 && u <= 1 && v >= 0 && v <= 1))
               throw Error(`${cars[model].code} ${mirrors[kind]} mirror sampled outside the target at ${u}, ${v}`)
             glass.add(kind)
           }
           point.fromBufferAttribute(position, i)
+          if (group === brakeLevers / 32) {
+            const side = Math.sign(point.x)
+            const angle = side * 0.095 * player.brake
+            const x = point.x - side * brakePin[0]
+            const z = point.z - brakePin[2]
+            point.x = side * brakePin[0] + Math.cos(angle) * x - Math.sin(angle) * z
+            point.z = brakePin[2] + Math.sin(angle) * x + Math.cos(angle) * z
+          }
           if (kind === 27) {
             const scale = material.uniforms.uDigitScale.value
             const centre = new Vector3(u * scale, v * scale, point.z)

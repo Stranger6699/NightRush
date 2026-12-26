@@ -136,7 +136,7 @@ Open **Settings → Controls** from the main menu or while paused. Touch, deskto
 | Pause or resume | Esc or P | Menu |
 
 - Navigate menus with the arrow keys or WASD. Press Enter to confirm and Esc to go back. On the main menu, press left or right to change cars and H to open the guide. On a gamepad, use the D-pad, A to confirm and B to go back.
-- Drag the car left or right on the home screen with a mouse or finger. It stays at the angle you choose. Press C or gamepad Y to turn it 90° at a time. Double-click the car or press R or gamepad View to reset the angle.
+- On the home screen, drag left or right to rotate the car, or up and down to adjust the camera height within a limited range. Release the mouse or lift your finger to keep the view. Press C or gamepad Y to turn the car 90° at a time. Double-click the car or press R or gamepad View to reset the view.
 - On desktop, F, F11 or Alt + Enter toggles fullscreen. Press M to mute or N for the next song. Audio starts with your first input.
 - **Co-driver voice** works offline in English or Mandarin and follows the interface language. “One fifty, easy right” means 150 metres from the start of the call. Listen for “into” on linked bends. Open **Settings → Audio** to preview a call or adjust its volume. Set it to 0% to keep only the regular alert tones.
 - On a touchscreen, steer with your left thumb and use your right thumb for the gas pedal, brake disc, drift and nitro bottle. While holding the throttle, use another finger to change views, reset or pause. A yellow outline around the throttle signals the launch window. A cyan outline around the bottle tells you when to boost during slipstream practice.
@@ -197,6 +197,10 @@ In **[Dream Race](docs/DREAM-RACE.en.md)**, six cars compete over three laps wit
 ![Front, rear and in-race cockpit views of the Kaze RS, Astra S9 and Lumen LM](docs/screens/new-cars.webp)
 
 All nine vehicles are available from the start. The garage saves paint, underglow, rims and decals per vehicle. On the H1, the rim selector changes the thruster housings. Cosmetic changes leave performance unchanged. Switching cars keeps the same track cover in every mode, including Dream Race.
+
+Choose **Garage → Interior** to see the cabin, driver's view, console, door or seats. The Pulse H1 has close-ups of its gauges, gloves and saddle. Use the arrows beside the model name to compare vehicles from the same angle.
+
+Drag to look around, scroll or pinch to zoom, and double-click or press R to reset. Press C to cycle through views and Esc to return to the garage. On a controller, use the right stick to look around, LT and RT to zoom, Y to cycle views and B to go back.
 
 | Car | Drive | Rated top speed | Driving tips |
 | --- | --- | --- | --- |

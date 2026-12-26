@@ -1,7 +1,9 @@
 // All parts are in metres relative to the same driver. Only articulated
 // controls and the gauge glyphs move within this frame.
 attribute vec4 surface;
+attribute float contact;
 uniform float uDigitScale;
+uniform float uModel;
 uniform vec4 uDash;
 uniform float uDraft;
 uniform vec2 uPedals;
@@ -15,6 +17,7 @@ varying vec3 vLocal;
 varying vec3 vNormal;
 varying vec4 vData;
 varying vec2 vUV;
+varying vec2 vFinish;
 
 void main(){
   float group=floor(surface.w/32.);
@@ -22,6 +25,7 @@ void main(){
   vec3 p=position;
   vec3 n=normal;
   vData=vec4(surface.rgb,kind);
+  vFinish=vec2(contact,group);
   vUV=uv;
   vLocal=position;
   if(kind==18. || kind==19. || kind==23.) {
@@ -51,10 +55,7 @@ void main(){
   }
   if((kind>=9. && kind<=12.) || kind==14.)
     vData.rgb=mix(vData.rgb,vec3(1.05,1.5,.12),uDraft);
-  if(kind==13. && uv.x>uDash.w) vData.rgb*=.16;
-#ifdef R7_CLUSTER_Y
-  if(kind==13.) vData.rgb*=.71+.38*uv.y;
-#endif
+  if(kind==13.) vData.rgb*=(uv.x>uDash.w?.115:1.)*(.79+.29*uv.y);
   if(kind==14. && uv.x>uDash.z*.01) vData.rgb*=.13;
   // The SP's mechanical needle has a fixed pivot in the tachometer face.
   if(kind==27.) {
@@ -65,8 +66,19 @@ void main(){
     vData.a=3.;
   }
   if(kind==21. || kind==22.) {
-    if(uv.x>(kind==21.?uPedals.x:uPedals.y)) vData.rgb=vec3(.26,.30,.39);
-    vData.a=3.;
+    bool idle=uv.x>(kind==21.?uPedals.x:uPedals.y);
+    if(idle) vData.rgb=uModel==8.?vec3(.72,.70,.67):vec3(.26,.30,.39);
+    vData.a=idle && uModel==8.?1.:3.;
+  }
+  if(group==15.) {
+    // The H1's paired brake levers move about the pins on the handlebar.
+    float side=sign(p.x);
+    vec2 pin=vec2(side*uv.x,uv.y);
+    float angle=side*.095*uPedals.x;
+    float c=cos(angle),s=sin(angle);
+    mat2 pull=mat2(c,s,-s,c);
+    p.xz=pin+pull*(p.xz-pin);
+    n.xz=pull*n.xz;
   }
   if(group==9. || group==10.) {
     float pressure=group==9.?uPedals.x:uPedals.y;

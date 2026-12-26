@@ -1,12 +1,113 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Vector3 } from 'three'
+import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, RepeatWrapping, Vector3 } from 'three'
+import { cabinGrain } from '../src/graphics/cabinGrain'
+import { hoverCockpit } from '../src/graphics/hoverCockpit'
+import { brakeArm, brakePin } from '../src/graphics/hoverHardware'
 import { Batch } from '../src/graphics/mesh'
 import { steering } from '../src/graphics/steering'
 import { outlet } from '../src/graphics/dashboard'
-import { finish } from '../src/graphics/interior'
+import { brakeLevers, finish } from '../src/graphics/interior'
 import { cockpitInstruments, r7ClusterY } from '../src/graphics/cockpitInstruments'
 import { instrumentScale } from '../src/graphics/carProfile'
+
+test('the GT and SP spokes have open slots and the S9 has filled recesses', () => {
+  const material = new MeshBasicMaterial({ side: DoubleSide })
+  const ray = new Raycaster()
+  const direction = new Vector3(0, 0, -1)
+  for (const model of [2, 4, 6]) {
+    const parts = new Batch()
+    steering(parts, model)
+    const wheel = new Mesh(parts.geometry(), material)
+    const scale = instrumentScale(model)
+    const hit = (x: number, y: number) => {
+      ray.set(new Vector3(x * scale, y * scale, 0.1), direction)
+      return ray.intersectObject(wheel).length > 0
+    }
+    const slope = model === 2 ? 0.114 : model === 4 ? 0.203 : 0.188
+    for (const d of [-1, 1]) {
+      for (const r of model === 2 ? [0.088, 0.116, 0.144] : [0.114]) {
+        const x = d * r * Math.cos(slope)
+        const y = -r * Math.sin(slope)
+        assert.equal(hit(x, y), model === 4)
+        assert.ok(hit(x, y + 0.016) && hit(x, y - 0.016))
+      }
+    }
+    if (model !== 4) {
+      assert.ok(!hit(0, -0.116))
+      assert.ok(hit(-0.017, -0.116) && hit(0.017, -0.116))
+    }
+    wheel.geometry.dispose()
+  }
+  material.dispose()
+})
+
+test('the parked H1 can show the complete bars without the rider in one draw', () => {
+  const bars = new Batch()
+  const count = hoverCockpit(new Batch(), new Batch(), bars, true)
+  const geometry = bars.geometry()
+  const hardware = geometry.index!.array.subarray(0, count)
+  const rider = geometry.index!.array.subarray(count)
+  const { surface, position } = geometry.attributes
+  assert.equal(count % 3, 0)
+  const fingertips = (i: number) => surface.getW(i) === brakeLevers + 15
+  assert.ok(!hardware.some(fingertips))
+  for (const side of [-1, 1]) {
+    assert.ok(rider.some(i => fingertips(i) && side * position.getX(i) > 0.27))
+    assert.ok(hardware.some(i => surface.getW(i) === brakeLevers + 1 && side * position.getX(i) > 0.29))
+  }
+  geometry.dispose()
+})
+
+test('both H1 levers and the fingers resting on them share a pivot, leaving the grip fixed', () => {
+  const bars = new Batch()
+  hoverCockpit(new Batch(), new Batch(), bars)
+  const geometry = bars.geometry()
+  const { surface, uv, position } = geometry.attributes
+  const tip = brakeArm(1)
+  for (const side of [-1, 1]) {
+    let lever = false,
+      fingers = false,
+      grip = false
+    for (let i = 0; i < position.count; i++) {
+      const x = position.getX(i) * side
+      if (x < 0.2) continue
+      const id = surface.getW(i)
+      if (id < brakeLevers || id >= brakeLevers + 32) {
+        if (id % 32 === 24 && x > 0.27) grip = true
+        continue
+      }
+      assert.equal(uv.getX(i), Math.fround(brakePin[0]))
+      assert.equal(uv.getY(i), Math.fround(brakePin[2]))
+      if (id % 32 === 1 && x > tip[0]) lever = true
+      if (id % 32 === 15 && x > 0.27) fingers = true
+    }
+    assert.ok(lever && fingers && grip)
+  }
+  geometry.dispose()
+})
+
+test('cabin grain reuses the tile while each race owns a separately disposable texture', () => {
+  const a = cabinGrain()
+  const b = cabinGrain()
+  assert.notEqual(a, b)
+  assert.equal(a.image.data, b.image.data)
+  assert.ok(a.generateMipmaps && a.wrapS === RepeatWrapping && a.wrapT === RepeatWrapping)
+  a.dispose()
+  const { data, width, height } = b.image
+  assert.ok(data instanceof Uint8Array)
+  assert.equal(data.length, width * height * 4)
+  for (let channel = 0; channel < 4; channel++) {
+    let min = 255,
+      max = 0
+    for (let i = channel; i < data.length; i += 4) {
+      min = Math.min(min, data[i])
+      max = Math.max(max, data[i])
+    }
+    assert.ok(min < 80 && max > 175)
+  }
+  b.dispose()
+})
 
 test('the R7 badge is convex and the LCD lies directly behind all eight live glyphs', () => {
   const wheel = new Batch()

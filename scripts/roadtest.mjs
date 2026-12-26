@@ -651,11 +651,10 @@ try {
   })
   console.log('Checked 3 beat-synced finales, cue ducking, pause, mute, rapid radio changes and restart')
   if (compact) {
-    for (const [model, code] of [
-      [6, 'SP'],
-      [7, 'XR'],
-      [8, 'H1'],
-    ]) {
+    // The R7 ran above. Each remaining car has its own principal point
+    // or display mount, including the separate route screen on the H1.
+    for (const [model, { code }] of engines.entries()) {
+      if (model === 0) continue
       await page.evaluate(model => (game.profile.car = model), model)
       await start('time')
       await run(2.8)

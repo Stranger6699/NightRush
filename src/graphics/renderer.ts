@@ -14,8 +14,9 @@ import { Circuit } from './circuit'
 import { fallProgress, rollDrivingCamera } from './dreamFrame'
 import { projectDriverTags } from './driverTags'
 import { Cockpit } from './cockpit'
+import { CabinViewer, type CabinView } from './cabinViewer'
 import { EffectsSystem } from './effects'
-import { cockpitSeats, cockpitZoom, shoulderCheck } from './interior'
+import { cockpitOffset, cockpitSeats, cockpitZoom, shoulderCheck } from './interior'
 import { RearMirrors } from './mirrors'
 import { Pipeline } from './pipeline'
 import { aboveTraffic, positionReplayCamera } from './replayCamera'
@@ -34,9 +35,12 @@ export interface View {
   lookBack: boolean
   frozen: boolean
   homeYaw?: number
+  homeLift?: number
+  cabin?: CabinView | null
   replay?: { camera: number; time: number; rate: number }
 }
 export type Orbit = { azimuth: number; elevation: number; zoom: number }
+export const defaultHomeLift = 1
 export const orbitDefaults = (): Orbit => ({ azimuth: -0.745, elevation: orbitElevation, zoom: 1 })
 
 const rivalFinishes: PaintJob[] = [
@@ -58,6 +62,7 @@ export class GameRenderer {
   private rift?: RiftScene
   private storm?: AuroraStorm
   private cockpit?: Cockpit
+  private inspection?: CabinViewer
   private mirrors?: RearMirrors
   private apex = 0
   private effects: EffectsSystem
@@ -125,6 +130,7 @@ export class GameRenderer {
   }
 
   private clear() {
+    this.closeInspection()
     this.closeRoomStage()
     if (this.world.theme === 1 || this.rift) this.output.releaseSea()
     if (this.rift) {
@@ -179,11 +185,17 @@ export class GameRenderer {
 
   private setStudioCar(model: number, job: PaintJob) {
     if (this.cars[0]?.model !== model) {
+      this.closeInspection()
       this.cars[0]?.dispose()
       this.cars[0] = new CarModel(this.world, model, job)
     }
     this.cars[0].setPaint(job)
     this.road.update(this.cars)
+  }
+
+  private closeInspection() {
+    this.inspection?.dispose()
+    this.inspection = undefined
   }
 
   roomCarCover(model: number, job: PaintJob, profile: Profile) {
@@ -220,8 +232,10 @@ export class GameRenderer {
 
   // An idle parked car has no animation. Leave its last frame on the
   // canvas until a selection, gesture, or resize makes the view dirty.
-  roomCarMoving(settings: Settings) {
-    if (!this.roomStage || settings.minimalMotion) return false
+  previewMoving(settings: Settings) {
+    if (settings.minimalMotion) return false
+    if (this.inspection) return this.inspection.moving
+    if (!this.roomStage) return false
     return (
       this.cars[0].hovering ||
       Math.abs(angleDiff(this.rotation.azimuth, this.orbit.azimuth)) > 0.0001 ||
@@ -396,6 +410,7 @@ export class GameRenderer {
   }
 
   orbitBy(dx: number, dy: number, zoom = 0) {
+    if (this.inspection) return this.inspection.pan(dx, dy, zoom)
     this.orbit.azimuth += dx
     this.orbit.elevation = clamp(
       this.orbit.elevation + dy,
@@ -409,6 +424,7 @@ export class GameRenderer {
     this.garageView = garageCamera(this.cars[0].model, area, this.width, this.height, this.roomStage?.bounds)
   }
   resetOrbit(view?: 'front' | 'side' | 'rear') {
+    if (this.inspection && !view) return this.inspection.reset()
     this.orbit = orbitDefaults()
     if (!this.race && view) {
       this.orbit.azimuth = { front: -Math.PI * 0.83, side: -Math.PI / 2, rear: 0 }[view]
@@ -439,6 +455,13 @@ export class GameRenderer {
       car.root.rotation.y = yaw
       this.road.update(this.cars)
     }
+    if (garage && view.cabin && !this.roomStage) {
+      if (car.hovering) poseBike(car.frame, 0, true)
+      this.inspection ??= new CabinViewer(this.world, car)
+      this.inspection.draw(view.cabin, c, this.output, this.road, dt, s.minimalMotion)
+      return
+    }
+    if (this.inspection) this.closeInspection()
     if (car.hovering) poseBike(car.frame, this.time, s.minimalMotion)
     const vertical = aspect <= 1.08
     this.studioIdle += dt
@@ -454,14 +477,17 @@ export class GameRenderer {
       (vertical ? clamp(10.1 / aspect, 13.5, 30) : Math.max(8, (compact ? 17.8 : 15.6) / aspect))
     const rad = mix(homeDistance, (frame?.distance ?? homeDistance) * this.rotation.zoom, g)
     const aim = frame?.aim ?? 0.76
+    const lift = view.homeLift ?? defaultHomeLift
+    // Aim lower as the camera rises to keep the near bumper above the car selector.
+    const homeAim = 1.137 - Math.max(0, lift) * 0.25
     const y = mix(
-      1.47 + 0.11 * Math.sin(this.time * 0.22) * motion,
+      1.47 + lift + 0.11 * Math.sin(this.time * 0.22) * motion,
       aim + Math.sin(this.rotation.elevation) * rad,
       g
     )
     const radius = rad * mix(1, Math.cos(this.rotation.elevation), g)
     c.position.set(Math.sin(a) * radius, y, Math.cos(a) * radius)
-    c.lookAt(0, mix(1.137, aim, g), 0)
+    c.lookAt(0, mix(homeAim, aim, g), 0)
     c.fov = showroomFov
     const homeX = vertical ? 0 : compact ? 0.215 : 0.165
     const homeY = vertical ? 0.156 + 0.014 * smooth(0.49, 0.7, aspect) : 0.064 + smooth(1.78, 2.18, aspect) * 0.036
@@ -575,7 +601,8 @@ export class GameRenderer {
       this.apex = instant || s.minimalMotion ? glance : damp(this.apex, glance, 8, dt)
       c.rotateY(-this.apex)
       c.rotateX(-0.048)
-      c.setViewOffset(this.width, this.height, 0, this.height * 0.12 * c.zoom, this.width, this.height)
+      const offset = cockpitOffset(p.model, s.seat)
+      c.setViewOffset(this.width, this.height, 0, this.height * offset * c.zoom, this.width, this.height)
       return
     }
     const far = cam === 1

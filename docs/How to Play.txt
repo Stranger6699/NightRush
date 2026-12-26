@@ -2,6 +2,11 @@ NIGHTRUSH
 V1.2.8  ·  Windows x64 stable release  ·  Shattered Space
 中文版见「游玩说明.txt」。
 
+Home screen
+  Drag left or right to rotate the vehicle. Drag up or down to adjust
+  the camera height within a limited range. Release to keep the view.
+  Double-click the vehicle or press R or gamepad View to reset.
+
 Race setup
   Open Race for Arcade (Circuit, Dream Race and Shattered Space) or
   Training (Time Attack, Drift, Knockout and Duel). On the category row,

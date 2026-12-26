@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Check, ChevronLeft, ChevronRight, Rotate3d, RotateCcw, Ban, Undo2 } from '@lucide/vue'
+import { computed, nextTick, ref, watch, watchPostEffect } from 'vue'
+import { Check, ChevronLeft, ChevronRight, Rotate3d, RotateCcw, Ban, SteeringWheel, Undo2 } from '@lucide/vue'
 import { useSession } from '../session'
 import { isEnglish, label, t } from '../i18n'
 import { cars, paints, glows, isHoverBike, stockPaint, type PaintJob } from '../game/catalog'
@@ -9,6 +9,7 @@ import { wheelColors } from '../graphics/world'
 import { carMetrics } from './carMetrics'
 import TopBar from './TopBar.vue'
 import OrbitSurface from './OrbitSurface.vue'
+import CabinViewer from './CabinViewer.vue'
 const game = useSession()
 const { profile: p } = game
 const car = computed(() => cars[p.car])
@@ -64,19 +65,27 @@ function factory() {
 }
 const viewport = ref<HTMLElement>()
 const controls = ref<HTMLElement>()
+const interiorButton = ref<HTMLButtonElement>()
+const inspecting = computed(() => !!game.cabinView.value)
 function frameCar() {
-  if (!viewport.value || !controls.value) return
+  if (inspecting.value || !viewport.value || !controls.value) return
   const { left, top, width, bottom } = viewport.value.getBoundingClientRect()
   const height = Math.min(bottom, controls.value.getBoundingClientRect().top) - top
   if (width > 0 && height > 0) game.frameGarage({ left, top, width, height })
 }
-const layout = new ResizeObserver(frameCar)
-onMounted(() => {
+// Keep the paint controls and their scroll position, but only frame a visible showroom.
+watchPostEffect(cleanup => {
+  if (inspecting.value) return
+  const layout = new ResizeObserver(frameCar)
   layout.observe(viewport.value!)
   layout.observe(controls.value!)
+  cleanup(() => layout.disconnect())
 })
-onBeforeUnmount(() => layout.disconnect())
 watch(() => p.car, frameCar, { flush: 'post' })
+watch(inspecting, inside => {
+  // Wait for v-show to restore the button before handing back keyboard / pad focus.
+  if (!inside) void nextTick(() => interiorButton.value?.focus({ preventScroll: true }))
+})
 
 const views = ['front', 'side', 'rear'] as const
 let angle = 0
@@ -90,8 +99,18 @@ function resetView() {
 }
 </script>
 <template>
-  <main class="page screen garage" data-page>
+  <CabinViewer v-if="inspecting" />
+  <main v-show="!inspecting" class="page screen garage" :data-page="!inspecting || undefined" :inert="inspecting">
     <TopBar title="我的车库" en="Garage">
+      <button
+        ref="interiorButton"
+        class="text-button garage-interior"
+        data-cabin-open
+        @click="game.inspectCabin('driver')"
+      >
+        <SteeringWheel />
+        {{ t('查看内饰', 'Interior') }}
+      </button>
       <button class="text-button garage-restore" :class="{ acid: previous[p.car] }" @click="factory">
         <Undo2 v-if="previous[p.car]" />
         <RotateCcw v-else />
@@ -232,14 +251,22 @@ function resetView() {
 .garage .topbar {
   grid-area: bar;
 }
-.garage .garage-restore {
+.garage .garage-restore,
+.garage .garage-interior {
   min-height: var(--tap);
   padding-inline: 0.65em;
   background: #0b1328cb;
   border: 1px solid var(--line);
   font-size: max(14px, calc(15 * var(--u)));
+  white-space: nowrap;
 }
-.garage-restore svg {
+.garage .garage-interior {
+  color: var(--acid);
+  border-color: #d4ff207a;
+  background: linear-gradient(120deg, #d4ff2014, transparent), #0b1328eb;
+}
+.garage-restore svg,
+.garage-interior svg {
   width: 1.2em;
   height: 1.2em;
 }
@@ -521,6 +548,10 @@ function resetView() {
   }
 }
 @media (hover: hover) {
+  .garage .garage-interior:hover {
+    color: var(--dark);
+    background: var(--acid);
+  }
   .paint-grid button[aria-pressed='false']:hover::before {
     outline: 2px solid white;
   }
@@ -757,6 +788,11 @@ function resetView() {
     display: none;
   }
 }
+@container swatches (max-width: 195px) {
+  .swatch-label:lang(en) b {
+    font-family: var(--condensed);
+  }
+}
 @container swatches (max-width:164px) {
   .swatch-label:lang(en) b {
     display: none;
@@ -822,16 +858,24 @@ function resetView() {
     padding-inline: 0.72em;
   }
 }
+@media (min-width: 621px) and (max-width: 980px) and (min-aspect-ratio: 27/25) {
+  .garage-model {
+    margin-right: 12vw;
+  }
+}
 @media (max-width: 620px) {
-  .garage .garage-restore {
+  .garage .garage-restore,
+  .garage .garage-interior {
     gap: 4px;
     padding-inline: 0.44em;
   }
   .garage .garage-restore svg,
+  .garage .garage-interior svg,
   .garage-bottom .action svg {
     display: none;
   }
-  .garage .garage-restore:lang(en) {
+  .garage .garage-restore:lang(en),
+  .garage .garage-interior:lang(en) {
     font: 700 16px var(--condensed);
   }
   .garage-bottom .action {
@@ -930,16 +974,28 @@ function resetView() {
   .garage-model {
     grid-area: bar;
     align-self: center;
-    margin-left: 54px;
+    margin-left: clamp(49px, 15.3vw, 54px);
   }
   .garage-model h2 {
-    font-size: 19px;
+    font-size: min(5vw, 19px);
   }
   .viewer-controls {
     grid-area: decals;
   }
   .garage-decals {
     margin-right: calc(2 * var(--tap) + 8px);
+  }
+}
+@media (max-width: 380px) {
+  .garage .topbar {
+    gap: 5px;
+  }
+  .garage .topbar h1 {
+    font-size: 5.6vw;
+  }
+  .garage .garage-interior,
+  .garage .garage-restore {
+    padding-inline: 0.35em;
   }
 }
 </style>

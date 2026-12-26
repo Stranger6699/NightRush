@@ -35,8 +35,23 @@ export function mirrorViews(model: number) {
     camera.updateMatrixWorld()
     const project = camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse)
     const rotation = camera.quaternion.clone()
-    return { position, center, normal, project, camera, rotation }
+    return { position, center, normal, project, camera, rotation, tail }
   })
+}
+
+// In the showroom the viewer can sit a full metre from the driving eye.
+// Re-centre the sampled cone on that reflected ray, keeping the installed
+// mirror plane unchanged. The bike's tail camera is independent of the eye.
+export function aimParkedMirrors(views: ReturnType<typeof mirrorViews>, eye: readonly number[]) {
+  for (const { center, normal, camera, rotation, project, tail } of views) {
+    if (tail) continue
+    const ray = new Vector3(center.x - eye[0], center.y - eye[1], center.z - eye[2])
+    camera.position.set(0, 0, 0)
+    camera.lookAt(ray.normalize().reflect(normal))
+    camera.updateMatrixWorld()
+    rotation.copy(camera.quaternion)
+    project.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+  }
 }
 
 export function positionMirror(view: ReturnType<typeof mirrorViews>[number], car: CarModel) {
@@ -74,7 +89,9 @@ export class RearMirrors {
     layout: ReturnType<typeof mirrorViews>
   ) {
     const low = grade === 'low'
-    const height = low ? 60 : grade === 'ultra' ? 192 : grade === 'high' ? 128 : 96
+    // The convex projection only samples the inner part of the target.
+    // Resolve the lane markings there without extra passes on mobile.
+    const height = low ? 60 : grade === 'ultra' ? 256 : grade === 'high' ? 168 : 96
     const rearWidth = Math.round(layout[0].camera.aspect * 1.5 * height)
     if (height !== this.left.height || rearWidth !== this.rear.width) {
       this.left.setSize(2 * height, height)

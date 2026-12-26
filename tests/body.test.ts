@@ -161,6 +161,33 @@ test('the bonnet visible from the seat is cut from the exterior body', () => {
   }
 })
 
+test('parked vehicles expose both ends of the real body and reserve the cockpit for close-up parts', () => {
+  for (const m of cars.keys()) {
+    const deck = bonnetGeometry(m, true)
+    const race = bonnetGeometry(m)
+    assert.equal(deck, bonnetGeometry(m, true))
+    const { body } = carGeometry(m)
+    assert.equal(deck.attributes.position, body.attributes.position)
+    const { position, surface } = deck.attributes
+    const indices = deck.index!.array.subarray(0, deck.drawRange.count)
+    assert.ok(indices.length > race.index!.count && indices.length < body.index!.count)
+    assert.ok(indices.some(i => position.getZ(i) < -1.25))
+    assert.ok(indices.some(i => position.getZ(i) > 1.25))
+    assert.ok(!indices.some(i => surface.getW(i) === 24))
+    if (isRoadster(m)) {
+      // Roll hoops and raised fairings sit behind and above the driver's eye.
+      const [, y, z] = cabinMounts[m].eye
+      assert.ok(indices.some(i => position.getZ(i) > z && position.getY(i) > y))
+    }
+    if (isHoverBike(m)) assert.equal(deck.index, body.index)
+    else {
+      // The additional triangles must not restore the closed door skins.
+      for (const i of indices.subarray(race.index!.count))
+        assert.ok(position.getZ(i) >= profiles[m].roof[2] - 0.025)
+    }
+  }
+})
+
 test('rear cockpit views share the skin without drawing the showroom seats or the driver twice', () => {
   for (const m of cars.keys()) {
     const { body } = carGeometry(m)

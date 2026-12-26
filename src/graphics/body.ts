@@ -6,7 +6,7 @@ import { groundProfile } from '../showroom/models/clearance'
 import { headlight } from '../showroom/models/carFront'
 import { exhausts, taillight } from '../showroom/models/carRear'
 import { deckPaint, shell } from '../showroom/models/carShell'
-import { hoverEmitters } from '../showroom/models/hoverBike'
+import { hoverBike, hoverEmitters } from '../showroom/models/hoverBike'
 import { jointDistances } from '../showroom/models/panelJoints'
 import { driver } from './carCabin'
 import { hoverRider } from './hoverRider'
@@ -19,7 +19,8 @@ const models = new Map<
     near: Geometry
     far: Geometry
     bonnet: BufferGeometry
-    exterior: BufferGeometry | null
+    parked?: BufferGeometry
+    exterior: BufferGeometry
     air: ReturnType<typeof airBounds>
   }
 >()
@@ -67,6 +68,26 @@ function frontDeck(body: BufferGeometry, model: number, panels: ReturnType<typeo
   return indexed(body, index)
 }
 
+// A side view can see both ends of the car at once. Carry the rear
+// screen surround, wing, roll hoops and fairings across from the exact
+// exterior. Stop at the rear header so its door skins cannot cover the
+// detailed door cards. Build only the index, on first inspection.
+function parkedDeck(model: number, bonnet: BufferGeometry, exterior: BufferGeometry) {
+  const { roof, deck } = profiles[model]
+  const start = roof[2] - 0.025
+  const { position } = exterior.attributes
+  const source = exterior.getIndex()!.array
+  const visible = Array.from(bonnet.getIndex()!.array)
+  for (let i = 0; i < exterior.drawRange.count; i += 3) {
+    const a = source[i],
+      b = source[i + 1],
+      c = source[i + 2]
+    if (position.getY(a) < deck - 0.12) continue
+    if (position.getZ(a) >= start && position.getZ(b) >= start && position.getZ(c) >= start) visible.push(a, b, c)
+  }
+  return indexed(exterior, visible)
+}
+
 // One bank of exhaust pipes casts a single pool on the tarmac. Preserve
 // the mounting height for the reflection of a high or low diffuser.
 function mounts(model: number) {
@@ -94,7 +115,8 @@ export function carGeometry(model: number, distant = false) {
   const b = new VehicleBatch(),
     windows = new VehicleBatch(),
     wheels = new VehicleBatch(true)
-  const panels = assembleBody(model, b, windows)
+  const panels = isHoverBike(model) ? null : assembleBody(model, b, windows)
+  const exteriorEnd = panels?.exteriorEnd ?? hoverBike(b, windows)
   if (panels) driver(b, model)
   else hoverRider(b)
   const body = b.geometry(),
@@ -118,21 +140,25 @@ export function carGeometry(model: number, distant = false) {
     wheel: wheel && wheels.distant(wheel),
     rearWheel: rearWheel && wheels.distant(rearWheel),
   }
-  const exterior = panels ? indexed(body, body.index) : null
-  if (panels) exterior!.setDrawRange(0, panels.exteriorEnd)
+  const exterior = indexed(body, body.index)
+  exterior.setDrawRange(0, exteriorEnd)
   const geometry = { near, far, exterior, bonnet: frontDeck(body, model, panels), air: airBounds(model, near) }
   models.set(model, geometry)
   return geometry[level]
 }
 
-export function bonnetGeometry(model: number) {
+export function bonnetGeometry(model: number, parked = false) {
   carGeometry(model)
-  return models.get(model)!.bonnet
+  const parts = models.get(model)!
+  if (!parked) return parts.bonnet
+  if (isHoverBike(model)) return parts.exterior
+  parts.parked ??= parkedDeck(model, parts.bonnet, parts.exterior)
+  return parts.parked
 }
 
 export function rearViewGeometry(model: number) {
   const { body } = carGeometry(model)
-  return models.get(model)!.exterior ?? body
+  return isHoverBike(model) ? body : models.get(model)!.exterior
 }
 
 export function airProfile(model: number) {
@@ -141,9 +167,10 @@ export function airProfile(model: number) {
 }
 
 export function disposeModels() {
-  for (const { near, far, exterior, bonnet } of models.values()) {
+  for (const { near, far, exterior, bonnet, parked } of models.values()) {
     bonnet.dispose()
-    exterior?.dispose()
+    parked?.dispose()
+    exterior.dispose()
     for (const level of [near, far]) {
       level.body.dispose()
       level.glass.dispose()

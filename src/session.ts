@@ -40,8 +40,9 @@ import { Miss } from './game/techniques'
 import { RaceTape } from './game/replay'
 import { replayCameras } from './graphics/replayCamera'
 import type { Trigger } from './game/vehicle'
-import { GameRenderer, type View } from './graphics/renderer'
+import { defaultHomeLift, GameRenderer, type View } from './graphics/renderer'
 import type { GarageArea } from './graphics/garageCamera'
+import { cabinViews, type CabinView } from './graphics/cabinViewer'
 
 export type RecordTab = 'stats' | 'standard' | 'versus' | 'archive'
 export type Screen =
@@ -94,6 +95,7 @@ export class Session {
   readonly profile = reactive(loadProfile(window.matchMedia('(prefers-reduced-motion: reduce)').matches))
   readonly race = shallowRef<Race | null>(null)
   readonly previewTarget = shallowRef<HTMLElement | null>(null)
+  readonly cabinView = ref<CabinView | null>(null)
   readonly rewards = shallowRef<Rewards | null>(null)
   readonly pulse = ref(0)
   readonly held = reactive<Record<Button, boolean>>({
@@ -155,6 +157,7 @@ export class Session {
   private controls!: Controls
   private renderer?: GameRenderer
   private homeYaw = 0
+  private homeLift = defaultHomeLift
   private raf = 0
   private currentTime = 0
   private frameTime = 0
@@ -278,6 +281,7 @@ export class Session {
       await this.loading(0.12, t('载入车库', 'Loading garage'))
       await Promise.all([
         document.fonts.load('italic 900 32px "Exo 2"'),
+        document.fonts.load('italic 700 32px "Exo 2"'),
         document.fonts.load('900 48px "Exo 2"'),
         document.fonts.load('700 60px "Barlow Condensed"'),
         document.fonts.load('900 60px "Barlow Condensed"'),
@@ -434,7 +438,12 @@ export class Session {
           )
         break
       case 'reset':
-        if (!r.dream || !value) this.hint(t('已复位', 'Reset'), t('回到赛道', 'Back on track'), 1.48, 4)
+        if (!r.dream || !value) {
+          // Reset ends the manoeuvre. A previous drift call occupies the
+          // same HUD slot and could hide the entire confirmation.
+          delete this.state.messages.skill
+          this.hint(t('已复位', 'Reset'), t('回到赛道', 'Back on track'), 1.48, 4)
+        }
         this.renderer?.resetCamera()
         break
       case 'dreamFall':
@@ -444,6 +453,7 @@ export class Session {
   }
 
   private open(screen: Screen, effect = true) {
+    if (screen !== 'garage') this.cabinView.value = null
     if (screen !== this.state.screen) this.stopVoice()
     if (this.state.screen === 'playing' && screen !== 'playing' && !this.race.value?.result) this.clock?.pause()
     if (screen === 'home' || screen === 'loading') this.recordOrigin = undefined
@@ -474,6 +484,11 @@ export class Session {
     if (now === 'loading' || now === 'error') return
     this.sound('back')
     if (now !== 'playing' && cancelPrompt()) return
+    if (now === 'garage' && this.cabinView.value) {
+      this.cabinView.value = null
+      this.dirty = true
+      return
+    }
     if (now === 'playing') {
       this.pause()
       return
@@ -905,12 +920,21 @@ export class Session {
     this.controls.touchSteer(e, axis)
   }
   orbit(dx: number, dy: number, delta = 0) {
-    if (this.state.screen === 'home') this.homeYaw -= dx
-    else this.renderer?.orbitBy(dx, dy, delta)
+    if (this.state.screen === 'home') {
+      this.homeYaw -= dx
+      this.homeLift = clamp(this.homeLift + dy * 4, -1, 2.6)
+    } else this.renderer?.orbitBy(dx, dy, delta)
     this.dirty = true
   }
   frameGarage(area: GarageArea) {
     this.renderer?.frameGarage(area)
+    this.dirty = true
+  }
+  inspectCabin(view: CabinView) {
+    if (this.state.screen !== 'garage') return
+    if (this.cabinView.value === view) this.resetOrbit()
+    this.sound(this.cabinView.value ? 'change' : 'select')
+    this.cabinView.value = view
     this.dirty = true
   }
   roomCarCover(car: CarId) {
@@ -936,8 +960,10 @@ export class Session {
     })
   }
   resetOrbit(view?: 'front' | 'side' | 'rear') {
-    if (this.state.screen === 'home') this.homeYaw = 0
-    else this.renderer?.resetOrbit(view ?? (this.previewTarget.value ? 'front' : undefined))
+    if (this.state.screen === 'home') {
+      this.homeYaw = 0
+      this.homeLift = defaultHomeLift
+    } else this.renderer?.resetOrbit(view ?? (this.previewTarget.value ? 'front' : undefined))
     this.dirty = true
   }
   async snapshot() {
@@ -995,6 +1021,17 @@ export class Session {
       this.back()
       return
     }
+    if (page === 'garage' && this.cabinView.value) {
+      if (action === 'camera') {
+        const index = cabinViews.indexOf(this.cabinView.value)
+        this.inspectCabin(cabinViews[(index + 1) % cabinViews.length])
+        return
+      }
+      if (action === 'reset') {
+        this.resetOrbit()
+        return
+      }
+    }
     if (page === 'online' && this.previewTarget.value && (action === 'left' || action === 'right')) {
       const step = action === 'left' ? -1 : 1
       const button = document.querySelector<HTMLButtonElement>(`[data-page] [data-car-step="${step}"]:enabled`)
@@ -1008,7 +1045,12 @@ export class Session {
       else this.resetOrbit()
       return
     }
-    if (this.previewTarget.value || page === 'photo' || (page === 'replay' && this.playback.camera === 4)) {
+    if (
+      this.previewTarget.value ||
+      this.cabinView.value ||
+      page === 'photo' ||
+      (page === 'replay' && this.playback.camera === 4)
+    ) {
       if (action === 'zoomIn' || action === 'zoomOut') {
         this.orbit(0, 0, action === 'zoomIn' ? -0.065 : 0.065)
         return
@@ -1176,7 +1218,16 @@ export class Session {
     const replay = screen === 'replay' ? this.playback : undefined
     const frozen = replay ? !replay.playing : !!r && screen !== 'playing' && !inFinish(screen)
     this.renderer?.draw(
-      { mode, countdown, lookBack: this.controls.rear, frozen, replay, homeYaw: this.homeYaw },
+      {
+        mode,
+        countdown,
+        lookBack: this.controls.rear,
+        frozen,
+        replay,
+        homeYaw: this.homeYaw,
+        homeLift: this.homeLift,
+        cabin: this.cabinView.value,
+      },
       this.profile.settings,
       dt
     )
@@ -1192,6 +1243,10 @@ export class Session {
         if (inFinish(this.state.screen)) this.finishDrive?.advance(dt)
         else this.simulate(time)
         const screen = this.state.screen
+        if (screen === 'garage' && this.cabinView.value) {
+          const motion = this.controls.cabinCamera
+          if (motion) this.orbit(motion.x * dt * 2.2, motion.y * dt * 1.75, motion.zoom * dt * 0.9)
+        }
         if (screen === 'replay') this.advanceReplay(dt)
         const replaying = screen === 'replay' && this.playback.playing
         const active = screen === 'playing' || replaying
@@ -1219,9 +1274,10 @@ export class Session {
             : screen === 'home' || screen === 'result' || this.previewTarget.value
               ? 1 / 39
               : 1 / 12
-        const visible = this.previewTarget.value
-          ? this.dirty || this.renderer?.roomCarMoving(this.profile.settings)
-          : !opaqueMenus.has(screen)
+        const visible =
+          this.previewTarget.value || this.cabinView.value
+            ? this.dirty || this.renderer?.previewMoving(this.profile.settings)
+            : !opaqueMenus.has(screen)
         if (visible && (this.dirty || delta >= interval)) {
           this.render(active ? dt : Math.min(0.12, delta))
           this.frameTime = this.currentTime

@@ -1557,15 +1557,21 @@ export function hoverBike(b: Batch, windows: Batch) {
   frame(b)
   nose(b, windows)
   tail(b, windows)
-  instrumentPod(b)
-  handlebars(b)
   const start = b.count,
     glassStart = windows.count
-  mirror(b)
   intake(b, windows)
   nacelle(b)
   liftPod(b, -1.011, 0.309, 0.281, 0.148, 0.39)
   liftPod(b, 0.997, 0.386, 0.29, 0.181, 0.37)
   b.mirrorX(start)
   windows.mirrorX(glassStart)
+  // In the garage the close-up controls and the live mirrors replace
+  // these parts. Keep the complete painted frame in one index range.
+  const frameEnd = b.indexCount
+  instrumentPod(b)
+  handlebars(b)
+  const post = b.count
+  mirror(b)
+  b.mirrorX(post)
+  return frameEnd
 }

@@ -268,9 +268,9 @@ async function checkRearView(page) {
   assert.ok(rear > 3 && returned < rear * 0.65, 'Rear view and cockpit differences: ' + rear + ', ' + returned)
 }
 
-// Turn the R7 from rear three-quarter to head-on. Compare the car itself,
-// leaving room for the slight camera sway on the home screen.
-async function checkHomeTurn(page, drag, reset) {
+// Compare a detail-rich area of the car, leaving room for the slight
+// camera sway on the home screen and easing in the garage.
+async function checkViewReset(page, drag, reset) {
   const { width, height } = page.viewportSize()
   const clip = { x: width * 0.5, y: height * 0.4, width: width * 0.4, height: height * 0.3 }
   async function car() {
@@ -284,12 +284,12 @@ async function checkHomeTurn(page, drag, reset) {
   const turned = difference(await car())
   await reset()
   const restored = difference(await car())
-  assert.ok(turned > 10 && restored < turned * 0.5, 'Home car rotation and reset: ' + turned + ', ' + restored)
+  assert.ok(turned > 10 && restored < turned * 0.5, 'Car camera movement and reset: ' + turned + ', ' + restored)
 }
 
 async function keyboard() {
   const { page, key, visible, click, text, profile, running } = await setup([1280, 720])
-  await checkHomeTurn(
+  await checkViewReset(
     page,
     async () => {
       await page.mouse.move(740, 410)
@@ -303,6 +303,24 @@ async function keyboard() {
   await key('ArrowDown')
   await key('Enter')
   await visible('.garage')
+  await click('查看内饰')
+  await visible('[data-cabin-view="driver"][aria-pressed="true"]')
+  await key('c')
+  await visible('[data-cabin-view="console"][aria-pressed="true"]')
+  await click('座椅')
+  await click('上一辆')
+  await visible('[data-cabin-view="seats"][aria-pressed="true"]')
+  assert.match(await text('[data-cabin-viewer] h1'), /H1/)
+  assert.equal(await text('[data-cabin-view="seats"]'), '鞍座')
+  await click('手套')
+  await key('r')
+  await click('下一辆')
+  await visible('[data-cabin-view="door"][aria-pressed="true"]')
+  assert.equal(await text('[data-cabin-view="door"]'), '车门')
+  await key('Escape')
+  await visible('[data-cabin-open]:focus')
+  assert.equal(await page.locator('[data-cabin-viewer]').count(), 0)
+  console.log('PASS parked cabin camera cycle, bike controls, car switch and garage focus')
   await click('下一辆')
   await click('幻夜紫')
   await click('底盘灯 青柠黄')
@@ -564,7 +582,7 @@ async function menuTouch() {
     widths.push(logo.width)
   }
   assert.ok(widths[0] < widths[2] && widths[2] < widths[1], 'Logo should scale with available space')
-  await checkHomeTurn(
+  await checkViewReset(
     page,
     async () => {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 450, y: 200 }] })
@@ -603,10 +621,16 @@ async function menuTouch() {
   await key('Escape')
   await tap('我的车库')
   await checkTargets(
-    '.paint-grid button, .garage-decals button, .car-tab, .garage-bottom .action, .viewer-controls button'
+    '.paint-grid button, .garage-decals button, .car-tab, .garage-bottom .action, .viewer-controls button, [data-cabin-open]'
   )
   await tap('幻夜紫')
   await tap('恢复原厂')
+  await tap('查看内饰')
+  await checkTargets('[data-cabin-viewer] button')
+  await tap('全景')
+  await visible('[data-cabin-view="overview"][aria-pressed="true"]')
+  await tap('重置视角')
+  await tap('返回')
   await tap('撤销恢复')
   await tap('切换视角')
   await tap('完成改装')
@@ -793,8 +817,10 @@ async function touch() {
   points.length = 0
   assert.equal(await page.locator('.touch-controls .held').count(), 0)
   await hold(6, '油门')
+  const resetAt = seconds(await text('.race-clock'))
   await tapWhileHeld(8, '复位')
   await page.locator('.notice').filter({ hasText: '已复位' }).waitFor()
+  assert.ok(seconds(await text('.race-clock')) - resetAt < 1, 'Reset must displace the previous drift call')
   await visible('.touch-controls .accelerate.held')
   await tapWhileHeld(7, '暂停')
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
@@ -937,7 +963,7 @@ async function customControls() {
 }
 
 async function controller() {
-  const { page, visible, running, profile, text } = await setup([1060, 640])
+  const { page, visible, running, profile, text, click } = await setup([1060, 640])
   await page.evaluate(() => {
     const pad = { connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ value: 0 })) }
     Object.defineProperty(navigator, 'getGamepads', { value: () => [pad, null, null, null] })
@@ -952,6 +978,29 @@ async function controller() {
     }, index)
     await page.waitForTimeout(130)
   }
+  await click('我的车库')
+  await click('查看内饰')
+  await visible('[data-cabin-view="driver"]:focus')
+  await checkViewReset(
+    page,
+    async () => {
+      await page.evaluate(async () => {
+        const pad = navigator.getGamepads()[0]
+        pad.axes[2] = 0.8
+        pad.buttons[7].value = 0.85
+        await new Promise(resolve => setTimeout(resolve, 650))
+        pad.axes[2] = pad.buttons[7].value = 0
+      })
+    },
+    () => press(8, 280)
+  )
+  await press(3, 220)
+  await visible('[data-cabin-view="console"][aria-pressed="true"]')
+  await press(1, 200)
+  await visible('[data-cabin-open]:focus')
+  await press(1, 200)
+  await visible('.home')
+  console.log('PASS right stick, trigger zoom, reset and Y view cycle in the garage')
   await press(0, 650)
   await visible('.event-screen')
   // Navigate to the last Arcade item, then switch categories without

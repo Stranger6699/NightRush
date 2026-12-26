@@ -12,10 +12,21 @@ export const steel: Surface = [0x8994ac, 1],
 export const light = (color: number, power = 1): Surface => [color, 3, power]
 
 // Material IDs within each assembly, shared with cockpit.frag.
-export const finish = { cluster: 16, badge: 17, cavity: 28, rubber: 29, suede: 30, glass: 31 } as const
+export const finish = {
+  cluster: 16,
+  badge: 17,
+  cavity: 28,
+  rubber: 29,
+  suede: 30,
+  glass: 31,
+  // Leather in group 11 has panel-space UVs in metres for diamond stitching.
+  quilt: 11 * 32 + 15,
+  grille: 12 * 32 + 1,
+  webbing: 12 * 32 + 30,
+} as const
 
-// The low five bits select the surface finish. Group IDs identify assemblies,
-// including the two independently hinged wipers. All share the same lens.
+// The low five bits select the surface finish. Higher bits distinguish
+// moving assemblies and panels with a dedicated material projection.
 export const windowFrame = 32,
   consoleFrame = 64,
   leftMirror = 96,
@@ -23,15 +34,27 @@ export const windowFrame = 32,
   pillars = 160,
   wipers = 192,
   navigationFrame = 256,
-  pedals = 288
+  pedals = 288,
+  embroideredCap = 13 * 32,
+  panelWrap = 14 * 32,
+  brakeLevers = 15 * 32
 
 // Metres from the driver's nominal eye, plus the lens's vertical angle.
 // The seat moves the observer only. All fittings stay bolted to the car.
 export const cockpitSeats = [
-  { y: 0.012, z: 0.017, fov: 65.5 },
-  { y: 0, z: 0, fov: 63.2 },
-  { y: -0.017, z: -0.026, fov: 60.5 },
+  { y: 0.012, z: 0.017, fov: 67 },
+  { y: 0, z: 0, fov: 65 },
+  { y: -0.017, z: -0.026, fov: 62 },
 ] as const
+
+// The touring cars have deep round rims, the coupes flatter ones. Account
+// for that drop at the principal point, keeping the eye and glass fixed.
+export function cockpitOffset(model: number, seat: number) {
+  if (seat === 2) return model === 1 ? 0.084 : 0.111
+  if (model === 2 || model === 4 || model === 6) return seat === 1 ? 0.18 : 0.152
+  if (model === 3) return seat === 1 ? 0.157 : 0.145
+  return model === 0 ? 0.135 : 0.12
+}
 
 // Lean into the space between the front buckets and turn over the right
 // shoulder. Sit up to see over the engine covers, duck beneath the

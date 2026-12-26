@@ -1,13 +1,16 @@
-import type { BufferGeometry } from 'three'
-import { finish, navigationFrame, pedals, wipers } from './interior'
+import { Uint8BufferAttribute, type BufferGeometry } from 'three'
+import { brakeLevers, finish, pedals, wipers } from './interior'
+import type { V } from './mesh'
 
-// The dashboard, door cards and pillars never move relative to one another.
-// Bake their short-range contact shadows into the existing pigments at build
-// time, independent of resolution, the driver's seat and the camera angle.
-export function shadeCabin(geometry: BufferGeometry) {
+// The dash, steering wheel and rear trim each form a rigid assembly.
+// Bake their short-range shadows separately, in their own local spaces.
+// A byte per vertex also keeps reflections out of the shaded crevices.
+export function shadeCabin(geometry: BufferGeometry, eye: V = [0, 0, 0], density = 128) {
   const { position: p, normal: n, surface } = geometry.attributes
   const indices = geometry.index!.array
-  const density = 128
+  const contact = new Uint8BufferAttribute(p.count, 1, true)
+  contact.array.fill(255)
+  geometry.setAttribute('contact', contact)
   const steps = 7
   const pad = steps + 3
   geometry.computeBoundingBox()
@@ -20,14 +23,15 @@ export function shadeCabin(geometry: BufferGeometry) {
     Math.floor(x) + pad + (Math.floor(y) + pad) * row + (Math.floor(z) + pad) * layer
   // One bit per voxel. Sample the actual triangles, including the walls of
   // the recessed openings. Leave moving pedals and wiper arms out of the bake.
-  const fixed = (id: number) => id < wipers || (id >= navigationFrame && id < pedals)
+  const fixed = (id: number) =>
+    (id < wipers || id >= wipers + 64) && (id < pedals || id >= pedals + 64) && id < brakeLevers
   for (let i = 0; i < indices.length; i += 3) {
     const a = indices[i],
       b = indices[i + 1],
       c = indices[i + 2]
     const id = surface.getW(a),
       kind = id % 32
-    if (!fixed(id) || (kind >= 5 && kind <= 12) || kind === 27) continue
+    if (!fixed(id) || (kind >= 4 && kind <= 14) || kind === 27) continue
     const x = (p.getX(a) - min.x) * density
     const y = (p.getY(a) - min.y) * density
     const z = (p.getZ(a) - min.z) * density
@@ -67,7 +71,7 @@ export function shadeCabin(geometry: BufferGeometry) {
     const nx = n.getX(i),
       ny = n.getY(i),
       nz = n.getZ(i)
-    const side = x * nx + y * ny + z * nz > 0 ? -1 : 1
+    const side = (x - eye[0]) * nx + (y - eye[1]) * ny + (z - eye[2]) * nz > 0 ? -1 : 1
     const start = cell(
       (x - min.x) * density + nx * side,
       (y - min.y) * density + ny * side,
@@ -91,6 +95,7 @@ export function shadeCabin(geometry: BufferGeometry) {
       }
     }
     const factor = 1 - (0.86 * blocked) / (sum || 1)
+    contact.setX(i, factor)
     surface.setXYZ(i, surface.getX(i) * factor, surface.getY(i) * factor, surface.getZ(i) * factor)
   }
 }

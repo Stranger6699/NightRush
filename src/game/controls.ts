@@ -216,6 +216,21 @@ export class Controls {
   get rear() {
     return this.on('rear') || this.button(5) > 0.5
   }
+  // The left stick and D-pad still navigate the garage toolbar. Keep
+  // slight drift on the right stick from moving a close-up on its own.
+  get cabinCamera() {
+    if (!this.active || !this.pad) return
+    const x = this.axis(2),
+      y = this.axis(3)
+    const distance = Math.hypot(x, y)
+    const travel = smooth(0.16, 1, distance)
+    const zoom = this.button(6) - this.button(7)
+    const focus = Math.sign(zoom) * smooth(0.04, 1, Math.abs(zoom))
+    if (!travel && !focus) return
+    this.device('pad')
+    const scale = travel ? travel / distance : 0
+    return { x: x * scale, y: -y * scale, zoom: focus }
+  }
   read(cfg: Settings): Input {
     const keyboard =
       Number(this.on('right') || this.button(15) > 0.5) - Number(this.on('left') || this.button(14) > 0.5)

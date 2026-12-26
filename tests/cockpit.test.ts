@@ -13,6 +13,7 @@ import { cockpitShell } from '../src/graphics/cockpitShell'
 import { hoverRearCamera, hoverScreen } from '../src/graphics/hoverBike'
 import { hoverCockpit } from '../src/graphics/hoverCockpit'
 import {
+  brakeLevers,
   cockpitSeats,
   finish,
   leftMirror,
@@ -22,7 +23,7 @@ import {
   wipers,
 } from '../src/graphics/interior'
 import { Batch, sub } from '../src/graphics/mesh'
-import { mirrorViews } from '../src/graphics/mirrors'
+import { aimParkedMirrors, mirrorViews } from '../src/graphics/mirrors'
 import { steering } from '../src/graphics/steering'
 import { wiperMotion } from '../src/graphics/weather'
 import { bikeWindscreen, windscreen } from '../src/graphics/windscreen'
@@ -40,6 +41,9 @@ test('only static trim darkens near a fixed neighbouring surface', () => {
     shadeCabin(g)
     for (const [i, attr] of [position, normal, uv].entries()) assert.deepEqual(attr.array, original[i])
     const color = g.attributes.surface
+    const contact = g.attributes.contact
+    assert.ok(contact.normalized && contact.array instanceof Uint8Array)
+    assert.ok(Math.abs(contact.getX(4) - color.getX(4)) < 1 / 255)
     assert.equal(color.getW(4), surface)
     assert.equal(color.getX(0), 1)
     return color.getX(4)
@@ -47,8 +51,10 @@ test('only static trim darkens near a fixed neighbouring surface', () => {
   const covered = sample(finish.suede, finish.rubber)
   assert.ok(covered > 0 && covered < 0.85)
   assert.equal(sample(finish.suede), 1)
-  for (const id of [wipers, wipers + 32, pedals, pedals + 32, 5, 27]) assert.equal(sample(finish.suede, id), 1)
-  for (const id of [3, 5, navigationFrame + 20, leftMirror + 18, pedals]) assert.equal(sample(id, finish.rubber), 1)
+  for (const id of [wipers, wipers + 32, pedals, pedals + 32, brakeLevers + 1, 5, 27])
+    assert.equal(sample(finish.suede, id), 1)
+  for (const id of [3, 5, navigationFrame + 20, leftMirror + 18, pedals, brakeLevers + 15])
+    assert.equal(sample(id, finish.rubber), 1)
 })
 
 test('the binnacle and steering rim clear the instruments and navigation screen in all seat positions', () => {
@@ -294,6 +300,36 @@ test('reflection rays match the glass and the outside mirror arms stay behind it
         }
       }
       assert.ok(samples > 0)
+    }
+  }
+})
+
+test('glass follows the parked viewing eye while the H1 tail camera stays fixed', () => {
+  for (const model of cars.keys()) {
+    const layout = mirrorViews(model)
+    const original = layout.map(view => view.project.clone())
+    for (const eye of [
+      [1.035, 0.008, 0.074],
+      [0.176, -0.137, -0.019],
+      [0, 0, 0],
+    ]) {
+      // Each capture leaves the virtual camera at a world-space mirror mount.
+      for (const view of layout) view.camera.position.set(54, 3, -200)
+      aimParkedMirrors(layout, eye)
+      for (const [i, view] of layout.entries()) {
+        const { center, normal, tail, project, rotation } = view
+        if (tail) {
+          assert.ok(project.equals(original[i]))
+          continue
+        }
+        const ray = new Vector3(center.x, center.y, center.z)
+          .sub(new Vector3(...eye))
+          .normalize()
+          .reflect(normal)
+        assert.ok(ray.distanceTo(new Vector3(0, 0, -1).applyQuaternion(rotation)) < 1e-6)
+        const uv = ray.applyMatrix4(project)
+        assert.ok(Math.hypot(uv.x, uv.y) < 1e-6 && Math.abs(uv.z) < 1, cars[model].code)
+      }
     }
   }
 })

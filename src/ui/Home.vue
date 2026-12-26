@@ -68,7 +68,7 @@ const menu = computed(() =>
       <OrbitSurface @pointerdown.prevent />
       <span class="home-rotate-hint">
         <Rotate3d aria-hidden="true" />
-        {{ state.device === 'pad' ? t('Y 切换视角', 'Y Cycle view') : t('拖动旋转', 'Drag to rotate') }}
+        {{ state.device === 'pad' ? t('Y 切换视角', 'Y Cycle view') : t('拖动调整视角', 'Drag to rotate or tilt') }}
       </span>
     </div>
     <header class="home-header">
