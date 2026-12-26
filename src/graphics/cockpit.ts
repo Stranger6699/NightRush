@@ -17,7 +17,7 @@ import { cars, isHoverBike, isRoadster } from '../game/catalog'
 import { mod } from '../game/math'
 import type { Race } from '../game/race'
 import type { Track } from '../game/track'
-import { Batch } from './mesh'
+import { Batch, hex } from './mesh'
 import { canvasMap } from './textures'
 import type { CarModel, World } from './world'
 import { bonnetGeometry, carGeometry } from './body'
@@ -28,9 +28,9 @@ import { shell } from './carShell'
 import { cockpitShell } from './cockpitShell'
 import { cockpitRear } from './cockpitRear'
 import { bucketSeats } from './cockpitSeats'
-import { cockpitInstruments } from './cockpitInstruments'
+import { cockpitInstruments, r7ClusterY } from './cockpitInstruments'
 import { hoverCockpit } from './hoverCockpit'
-import { leftMirror } from './interior'
+import { accent as interiorAccent, leftMirror } from './interior'
 import { mirrorViews } from './mirrors'
 import { steering } from './steering'
 import { bikeWindscreen, paneTexture, rearWindow, windscreen, wiperBlades } from './windscreen'
@@ -54,7 +54,7 @@ function atlas(model: number, track: Track) {
     c.fillStyle = '#fff'
     c.textAlign = 'center'
     c.textBaseline = 'middle'
-    c.font = '900 126px "Barlow Condensed", sans-serif'
+    c.font = model === 0 ? '700 126px "Barlow Condensed", sans-serif' : '900 126px "Barlow Condensed", sans-serif'
     for (const [i, ch] of [...'0123456789RD'].entries()) c.fillText(ch, 48 + i * 96, 65, 92)
     c.font = '700 75px "Exo 2", sans-serif'
     for (const [i, label] of ['GEAR', 'KM/H', 'NITRO', '%'].entries()) c.fillText(label, i * 288 + 144, 192, 258)
@@ -73,38 +73,92 @@ function atlas(model: number, track: Track) {
       '#ec68ef',
     ][model]
     c.translate(0, 512)
-    const glow = c.createRadialGradient(mapX, mapY, 45, mapX, mapY, 550)
-    glow.addColorStop(0, '#182738')
-    glow.addColorStop(1, '#060813')
-    c.fillStyle = glow
+    const glass = c.createLinearGradient(650, 0, 756, 512)
+    glass.addColorStop(0, '#182231')
+    glass.addColorStop(0.42, '#0b121e')
+    glass.addColorStop(1, '#050913')
+    c.fillStyle = glass
     c.fillRect(0, 0, 1152, 512)
-    c.fillStyle = '#849eb01f'
-    for (let i = 0; i < 28; i++) for (let j = 0; j < 12; j++) c.fillRect(10 + 42 * i, 9 + 42 * j, 4, 4)
+    // Etch a plotting grid behind the route, clipped to the driver's side.
+    // Its origin and the live positions use the same metres-to-pixels scale.
+    c.save()
+    const inset = new Path2D('M0 0 H575 L518 512 H0 Z')
+    const panel = c.createRadialGradient(mapX, mapY, 30, mapX, mapY, 360)
+    panel.addColorStop(0, '#213448')
+    panel.addColorStop(1, '#0b1522')
+    c.fillStyle = panel
+    c.fill(inset)
+    c.strokeStyle = accent + '70'
+    c.lineWidth = 4
+    c.stroke(inset)
+    c.clip(inset)
+    c.translate(mapX, mapY)
+    const grid = 100 * track.mapScale * zoom
+    c.strokeStyle = '#85b9db26'
+    c.lineWidth = 2
+    c.beginPath()
+    for (let i = -Math.ceil(300 / grid); i <= 300 / grid; i++) {
+      const d = i * grid
+      c.moveTo(d, -270)
+      c.lineTo(d, 270)
+      c.moveTo(-300, d)
+      c.lineTo(300, d)
+    }
+    c.stroke()
+    c.strokeStyle = '#b4d7ed36'
+    c.lineWidth = 3
+    for (const radius of [100, 200]) {
+      c.beginPath()
+      c.arc(0, 0, radius, 0, Math.PI * 2)
+      c.stroke()
+    }
+    c.restore()
     c.textAlign = 'left'
     c.fillStyle = accent
-    c.font = '700 44px "Exo 2", sans-serif'
-    c.fillText(spec.make + '   /   ' + spec.code, 612, 91)
-    c.fillStyle = '#ecf4ff'
-    c.font = '900 104px "Barlow Condensed", sans-serif'
-    c.fillText(track.course.en, 608, 209, 485)
-    c.fillStyle = '#98b2c2'
-    c.font = '700 48px "Exo 2", sans-serif'
-    c.fillText((track.length / 1000).toFixed(2) + ' KM    /    ' + spec.drive, 612, 306)
-    c.fillStyle = '#3a4357'
+    c.font = 'italic 900 46px "Exo 2", sans-serif'
+    c.fillText(spec.make + '   /   ' + spec.code, 612, 93, 395)
+    for (let i = 0; i < 3; i++) {
+      c.fillStyle = accent + ['53', '99', 'ff'][i]
+      const x = 1010 + i * 26
+      c.fill(new Path2D(`M${x} 112 l12 -40 h16 l-12 40 Z`))
+    }
+    c.fillStyle = '#deeaf6'
+    c.font = '700 97px "Barlow Condensed", sans-serif'
+    c.fillText(track.course.en, 608, 211, 481)
+    c.fillStyle = '#a7bdcf'
+    c.font = '700 49px "Exo 2", sans-serif'
+    c.fillText((track.length / 1000).toFixed(2) + ' KM    /    ' + spec.drive, 612, 310, 462)
+    c.fillStyle = '#36485c'
     c.fillRect(612, 399, 456, 15)
+    c.fillStyle = '#677f94'
+    for (let i = 0; i <= 8; i++) c.fillRect(612 + 57 * i, 421, 4, i % 2 ? 6 : 13)
     c.translate(mapX - 100 * zoom, mapY - 100 * zoom)
     c.scale(zoom, zoom)
     const route = new Path2D(track.path)
     c.lineJoin = 'round'
-    c.strokeStyle = accent + '38'
-    c.lineWidth = 13
+    c.strokeStyle = '#050e1c'
+    c.lineWidth = 12
     c.stroke(route)
     c.strokeStyle = accent
-    c.lineWidth = 4
+    c.lineWidth = 5.5
     c.stroke(route)
-    c.fillStyle = '#fff'
+    c.strokeStyle = '#e2faff'
+    c.lineWidth = 1.4
+    c.stroke(route)
+    for (const pad of track.pads) {
+      const p = track.map(track.at(pad.s))
+      c.fillStyle = '#091626'
+      c.fillRect(p.x - 4, p.y - 4, 8, 8)
+      c.fillStyle = accent
+      c.fillRect(p.x - 2.5, p.y - 2.5, 5, 5)
+    }
     const start = track.map(track.nodes[0])
-    c.fillRect(start.x - 3, start.y - 3, 6, 6)
+    for (let i = 0; i < 8; i++) {
+      const x = i % 4
+      const y = Math.floor(i / 4)
+      c.fillStyle = (x + y) % 2 ? '#081222' : '#f7fcff'
+      c.fillRect(start.x + (x - 2) * 5, start.y + (y - 1) * 5, 5, 5)
+    }
   })
 }
 
@@ -150,6 +204,7 @@ export class Cockpit {
     this.material = new ShaderMaterial({
       vertexShader: screenShader + vertexShader,
       fragmentShader,
+      defines: model === 0 ? { R7_CLUSTER_Y: r7ClusterY } : {},
       side: DoubleSide,
       uniforms: {
         ...world.uniforms,
@@ -168,6 +223,7 @@ export class Cockpit {
         uGlass: new Uniform(screen.glass),
         uSpindles: new Uniform(screen.spindles),
         uWash: new Uniform(new Vector4()),
+        uCabinAccent: new Uniform(new Vector3(...hex(interiorAccent[model]))),
         uDraft: new Uniform(0),
         uPedals: new Uniform(new Vector2()),
         uNav: new Uniform(new Vector4()),

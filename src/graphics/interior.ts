@@ -12,7 +12,7 @@ export const steel: Surface = [0x8994ac, 1],
 export const light = (color: number, power = 1): Surface => [color, 3, power]
 
 // Material IDs within each assembly, shared with cockpit.frag.
-export const finish = { cavity: 28, rubber: 29, suede: 30, glass: 31 } as const
+export const finish = { cluster: 16, badge: 17, cavity: 28, rubber: 29, suede: 30, glass: 31 } as const
 
 // The low five bits select the surface finish. Group IDs identify assemblies,
 // including the two independently hinged wipers. All share the same lens.

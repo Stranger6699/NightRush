@@ -19,8 +19,9 @@ import {
 
 // The instrument height keeps the digits in the opening of each wheel
 // through a full turn. Offsets align the gear and boost with the side pods.
+export const r7ClusterY = -0.326
 const clusters = [
-  { y: -0.326, left: -0.08, right: 0.082, segments: 27 },
+  { y: r7ClusterY, left: -0.08, right: 0.082, segments: 27 },
   { y: -0.303, left: -0.08, right: 0.082, segments: 27 },
   { y: -0.321, left: -0.096, right: 0.096, segments: 21, drop: 0.004 },
   { y: -0.316, left: -0.08, right: 0.082, segments: 18, drop: 0.006 },
@@ -89,7 +90,7 @@ function housing(b: Batch, model: number, y: number, z: number) {
       [0.013, 0.0025, smoked],
       [0.016, 0, seal],
     ],
-    lcd
+    model === 0 ? [0x05070c, finish.cluster] : lcd
   )
 }
 
@@ -244,7 +245,11 @@ function tachometer(b: Batch, model: number, y: number, z: number) {
     const t = (i + 0.5) / n
     const color =
       model === 7 ? (t < 0.58 ? 0xff5331 : 0xffaa36) : model === 3 && t > 0.63 ? 0xeaff56 : accent[model]
-    const paint: Surface = [t > 0.81 ? 0xff3248 : color, 13, 1.25]
+    const paint: Surface = [
+      t > 0.81 ? 0xff3248 : model === 0 && t > 0.7 ? 0xffb04c : color,
+      13,
+      model === 0 ? 1 : 1.25,
+    ]
     if (model === 5) {
       for (const d of [-1, 1])
         face(b, d * (0.109 - 0.056 * t), y + 0.021 + 0.007 * t, z, 0.0054, 0.007, paint, [t, 0, t, 1])
@@ -264,7 +269,7 @@ function tachometer(b: Batch, model: number, y: number, z: number) {
         return [Math.sin(a * 1.025) * r, y + Math.cos(a * 1.025) * r, z]
       }
       if (model === 1) return [0.069 * a + 0.003 * tip, y + 0.029 + tip * (0.007 + Math.floor(i / 7) * 0.0016), z]
-      return [0.086 * a, y + 0.04 - 0.011 * a * a + tip * 0.009, z]
+      return [0.086 * a + 0.0022 * tip, y + 0.04 - 0.011 * a * a + tip * (0.007 + t * 0.003), z]
     }
     b.quad(mark(-1, 0), mark(1, 0), mark(1, 1), mark(-1, 1), paint, [t, 0, t, 1])
   }
@@ -279,12 +284,12 @@ function cluster(b: Batch, model: number) {
   const sides = y - drop
   const warm = model === 2 || model === 4 || model === 6
   const label = warm ? 0xf0d8b4 : 0xd4dfed
-  // Trim the empty margins of the atlas cells. Each quad has an opaque
-  // background, so overlapping cells can cut a neighbour's last stroke.
+  // Trim the empty margins of the atlas cells so a label's backing
+  // cannot cut a neighbour's last stroke.
   const text = (i: number, x: number, h: number, w: number, col: number) =>
     face(b, x, h, z + 0.004, w, 0.014, [col, 4], [i * 0.25, 0.544, (i + 1) * 0.25, 0.706])
   const digit = (id: number, x: number, h: number, w: number, col: number) =>
-    face(b, x, h, z + 0.005, w * 0.76, w * 1.342, [col, id, 1.25], [0.12, 0.11, 0.88, 0.89])
+    face(b, x, h, z + 0.005, w * 0.76, w * 1.342, [col, id, model === 0 ? 1.02 : 1.25], [0.12, 0.11, 0.88, 0.89])
   const speed = y + (model === 2 ? -0.002 : 0.001)
   for (let i = 0; i < 3; i++) digit(5 + i, (i - 1) * 0.032, speed, 0.039, warm ? 0xffecd2 : 0xe5f4ff)
   digit(8, left, sides + 0.003, 0.033, color)
@@ -367,9 +372,26 @@ function navigation(b: Batch, model: number) {
       // quiet so the player and rival marks stay legible at low resolution.
       for (let j = -1; j <= 1; j++) {
         const y = j * 0.027
-        strip(x, y, 0.011, 0.021, gasket)
-        strip(x, y, 0.0056, 0.0016, [j ? 0xa4b0ba : color, g + 3, 0.74], 0.0045)
-        if (j > 0) strip(x, y, 0.0016, 0.0056, trim, 0.0046)
+        const depth = model === 0 ? 0.006 : 0.004
+        if (model === 0) {
+          // The side keys turn with the screen. Their bevels stop outside
+          // the active map, including at the lowest and closest seat.
+          surround(
+            b,
+            (u, v, d) => at(x + u, y + v, d),
+            0.013,
+            0.023,
+            0.004,
+            -0.002,
+            [
+              [0.0006, 0.0045, gasket],
+              [0.0016, depth, [0x798599, g + 1]],
+            ],
+            [0x292f3b, g + finish.rubber]
+          )
+        } else strip(x, y, 0.011, 0.021, gasket)
+        strip(x, y, 0.0056, 0.0016, [j ? 0xa4b0ba : color, g + 3, 0.74], depth + 0.0005)
+        if (j > 0) strip(x, y, 0.0016, 0.0056, trim, depth + 0.0006)
       }
     }
   }
@@ -612,8 +634,26 @@ function climatePanel(b: Batch, model: number, cx: number, z: number) {
   for (let i = 0; i < 5; i++) {
     const x = cx + (i - 2) * 0.035
     const key = (u: number, v: number, d: number): V => [x + (u - 0.5) * 0.032, y + (v - 0.5) * 0.035, z + d]
-    b.grid(1, 1, (u, v) => key(u, 0.92 + 0.08 * v, 0.008 - 0.004 * v), [0x737d8c, g + 1])
-    b.grid(1, 4, (u, v) => key(u, 0.92 * v, 0.008 - 0.004 * (1 - v) ** 3), [0x272e3a, g + finish.rubber])
+    if (model === 0) {
+      const rocker = (u: number, v: number, d: number) => key(0.5 + u / 0.032, 0.5 + v / 0.035, d + 0.11 * v)
+      surround(
+        b,
+        rocker,
+        0.032,
+        0.035,
+        0.004,
+        0.001,
+        [
+          [0.0008, 0.006, [0x171b24, g + finish.rubber]],
+          [0.0018, 0.0074, [0x6b7485, g + 1]],
+        ],
+        [0x323842, g + finish.rubber]
+      )
+      b.grid(1, 1, (u, v) => rocker(0.025 * (u - 0.5), 0.012 + v * 0.0024, 0.0076 + 0.0011 * v), [0xaab5c2, g + 1])
+    } else {
+      b.grid(1, 1, (u, v) => key(u, 0.92 + 0.08 * v, 0.008 - 0.004 * v), [0x737d8c, g + 1])
+      b.grid(1, 4, (u, v) => key(u, 0.92 * v, 0.008 - 0.004 * (1 - v) ** 3), [0x272e3a, g + finish.rubber])
+    }
     const glyph: Surface = [i === 0 ? accent[model] : 0xc9d2dd, g + 3, 0.82]
     if (i === 0 || i === 2) {
       b.ring([x, y, z + 0.009], 0.007, 0.0053, glyph, 16, 'z', i ? 0 : TAU * 0.345, i ? TAU : TAU * 0.81)

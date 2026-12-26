@@ -8,6 +8,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "showroom": "node scripts/showroom.mjs --dev",
+    "build:showroom": "node scripts/showroom.mjs",
+    "export:showroom": "npm run build:showroom && node scripts/showroom-export.mjs",
     "server": "tsx scripts/server.ts",
     "package:server": "npm run build && node scripts/package-server.mjs",
     "smoke:online": "npm run build && tsx scripts/online-smoke.ts",

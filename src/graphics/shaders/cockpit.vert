@@ -47,10 +47,14 @@ void main(){
       vUV.x=(digit+uv.x)/12.;
       vUV.y=.75+.25*uv.y;
     }
+    vLocal=p;
   }
   if((kind>=9. && kind<=12.) || kind==14.)
     vData.rgb=mix(vData.rgb,vec3(1.05,1.5,.12),uDraft);
   if(kind==13. && uv.x>uDash.w) vData.rgb*=.16;
+#ifdef R7_CLUSTER_Y
+  if(kind==13.) vData.rgb*=.71+.38*uv.y;
+#endif
   if(kind==14. && uv.x>uDash.z*.01) vData.rgb*=.13;
   // The SP's mechanical needle has a fixed pivot in the tachometer face.
   if(kind==27.) {

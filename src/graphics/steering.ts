@@ -1,14 +1,16 @@
 import { cars, isRoadster } from '../game/catalog'
-import { TAU } from '../game/math'
+import { mix, TAU } from '../game/math'
 import { wheelProfile } from './carProfile'
+import { surround } from './dashboard'
 import type { Batch, Surface, V } from './mesh'
-import { accent, bezel, black, carbon, face, hide, light, steel } from './interior'
+import { accent, bezel, black, carbon, face, finish, hide, light, steel } from './interior'
 
 function rim(b: Batch, model: number, point: ReturnType<typeof wheelProfile>['point']) {
   const color = accent[model]
   const band = (a: number, arc: number, bias: number, skin: Surface, n = 3) =>
     b.grid(n, 18, (u, v) => point(a + u * arc, v * TAU, bias), skin)
-  band(0, TAU, 0, [0x262934, 0x29232d, 0x492d29, 0x1b2229, 0x47261c, 0x242334, 0x8b3924, 0x1b1d26][model], 128)
+  const base = [0x262934, 0x29232d, 0x492d29, 0x1b2229, 0x47261c, 0x242334, 0x8b3924, 0x1b1d26][model]
+  band(0, TAU, 0, model === 0 ? [base, 15] : base, 128)
   const leather: Surface = [
     [0x303545, 0x392833, 0x422927, 0x28413f, 0x583429, 0x382e52, 0x4a211b, 0x343741][model],
     24,
@@ -100,9 +102,97 @@ function rim(b: Batch, model: number, point: ReturnType<typeof wheelProfile>['po
       )
     }
   } else {
-    const width = model === 2 ? 0.025 : model === 4 ? 0.036 : 0.055
-    band(top - width, width * 2, 0.00084, light(model === 0 ? 0xe3f92a : color, 0.93), 6)
+    const width = model === 2 ? 0.025 : model === 4 ? 0.036 : model === 0 ? 0.041 : 0.055
+    band(top - width, width * 2, 0.00084, model === 0 ? [0xf4e531, 15, 1.65] : light(color, 0.93), 6)
     for (const side of [-1, 1]) band(top + side * (width + 0.02), side * 0.015, 0.00073, steel)
+  }
+}
+
+const recess: Surface = [0x0b0e19, finish.cavity]
+const graphite: Surface = [0x414a59, 1]
+const anodized: Surface = [0xb6c1ca, 1]
+
+// The R7 uses a pair of cast wings. Each carries a recessed rocker bank
+// and one thumb switch. The polished roll dies into the grip at the rim.
+function r7Wing(b: Batch, d: number, radius: number) {
+  const color = accent[0]
+  const section = (u: number, v: number, h: number): V => {
+    const flare = Math.sin(Math.PI * u)
+    return [
+      d * mix(0.036, radius - 0.003, u),
+      -0.001 - 0.019 * u + (0.028 + 0.004 * flare - 0.006 * u) * v,
+      h + 0.003 * flare - 0.005 * u,
+    ]
+  }
+  const strip = (y: number, z: number, endY: number, endZ: number, s: Surface) =>
+    b.grid(10, 1, (u, v) => section(u, mix(y, endY, v), mix(z, endZ, v)), s)
+  strip(1, -0.011, 1, 0.011, graphite)
+  strip(1, 0.011, 0.94, 0.016, anodized)
+  strip(0.94, 0.016, 0.84, 0.017, steel)
+  strip(0.84, 0.017, 0.78, 0.015, graphite)
+  strip(0.78, 0.015, -0.83, 0.015, carbon)
+  strip(-0.83, 0.015, -0.905, 0.016, light(color, 0.72))
+  strip(-0.905, 0.016, -1, 0.013, steel)
+  strip(-1, 0.013, -1, -0.011, graphite)
+
+  const pod = (x: number, y: number, z: number): V => [d * (0.106 + x), y - 0.011 - 0.143 * x, z + 0.015 - 0.05 * x]
+  surround(
+    b,
+    pod,
+    0.084,
+    0.041,
+    0.012,
+    -0.003,
+    [
+      [0.001, 0.004, recess],
+      [0.002, 0.0055, graphite],
+      [0.004, 0.004, [0x292e3a, finish.rubber]],
+    ],
+    recess
+  )
+  const x = d * 0.087
+  const y = -0.008
+  const lip = (r: number, depth: number, end: number, high: number, surface: Surface) =>
+    b.grid(
+      24,
+      1,
+      (u, v) => {
+        const radius = mix(r, end, v)
+        return [x + radius * Math.cos(TAU * u), y + radius * Math.sin(TAU * u), mix(depth, high, v)]
+      },
+      surface
+    )
+  lip(0.016, 0.019, 0.0157, 0.025, graphite)
+  lip(0.0157, 0.025, 0.014, 0.027, anodized)
+  lip(0.014, 0.027, 0.013, 0.026, graphite)
+  lip(0.013, 0.026, 0.0118, 0.025, light(color, 0.93))
+  lip(0.0118, 0.025, 0.0107, 0.028, graphite)
+  lip(0.0107, 0.028, 0.0001, 0.029, [0x252b33, finish.rubber])
+  face(b, x, y, 0.0293, 0.011, 0.0018, light(0xe7f7ff))
+  if (d > 0) face(b, x, y, 0.0294, 0.0018, 0.011, light(0xe7f7ff))
+
+  // Each switch has a dished face and a backlit pressure bar. The three
+  // UV thresholds must stay fixed as the wheel turns under the driver's eye.
+  for (let i = 0; i < 3; i++) {
+    const key = (x: number, y: number, z: number) => pod(0.017 + x, (1 - i) * 0.011 + y, z)
+    surround(
+      b,
+      key,
+      0.032,
+      0.0102,
+      0.0028,
+      0.004,
+      [
+        [0.0006, 0.008, graphite],
+        [0.0017, 0.009, [0x737e8f, 1]],
+      ],
+      [0x252932, finish.rubber]
+    )
+    const t = 1 - (i + 0.5) / 3
+    const led: Surface = [d < 0 ? 0xff422e : color, d < 0 ? 21 : 22, 1.22]
+    b.grid(1, 1, (u, v) => key(-0.001 + 0.012 * u, (v - 0.5) * 0.0027, 0.0093), led, [t, 0, t, 1])
+    for (let j = 0; j < 3; j++)
+      b.grid(1, 1, (u, v) => key(-0.011 + 0.0028 * j + 0.0011 * u, (v - 0.5) * 0.004, 0.0096), steel)
   }
 }
 
@@ -136,6 +226,20 @@ function spokeKeys(b: Batch, d: number, color: number) {
 
 function bridge(b: Batch, model: number, bottom: number) {
   for (const d of [-1, 1]) {
+    if (model === 0) {
+      // Fork around the number plate, widening into the flat base.
+      const fork = (u: number, v: number, relief: number): V => {
+        const h = 0.105 * u
+        const flare = Math.pow(2 * u - 1, 2)
+        return [d * (0.033 + 0.012 * flare + v * (0.011 + 0.004 * flare)), -0.044 - h, 0.013 - 0.008 * u + relief]
+      }
+      b.grid(10, 1, (u, v) => fork(u, 2 * v - 1, 0), carbon)
+      for (const side of [-1, 1]) {
+        b.grid(10, 1, (u, v) => fork(u, side * (1 + 0.21 * v), -0.003 * v), side > 0 ? steel : graphite)
+        b.grid(10, 1, (u, v) => fork(u, side * 1.21, -0.003 - 0.017 * v), graphite)
+      }
+      continue
+    }
     const root = d * [0.034, 0.067, 0.014, 0.021, 0.058, 0.068][model]
     b.beam(
       [d * 0.036, -0.028, -0.002],
@@ -211,6 +315,10 @@ function wheelSwitches(b: Batch, model: number, d: number) {
 function hub(b: Batch, model: number, radius: number) {
   const color = accent[model]
   for (const d of [-1, 1]) {
+    if (model === 0) {
+      r7Wing(b, d, radius)
+      continue
+    }
     const skin = model === 2 || model === 4 ? steel : carbon
     // Keys sit on the sloped spokes, within reach of the driver's thumbs.
     const tip = radius - 0.004
@@ -258,7 +366,13 @@ function hub(b: Batch, model: number, radius: number) {
     width - 0.013,
     height - 0.01,
     0.018,
-    model === 2 || model === 4 ? 0x432923 : model === 1 || model === 5 ? carbon : hide,
+    model === 2 || model === 4
+      ? 0x432923
+      : model === 1 || model === 5
+        ? carbon
+        : model === 0
+          ? [0x303542, 15]
+          : hide,
     curve
   )
   if (model === 5) {
@@ -272,8 +386,32 @@ function hub(b: Batch, model: number, radius: number) {
     }
     return
   }
-  b.tube([0, 0, 0.044], [0, 0, 0.051], 0.037, light(0x05070c), 42)
-  b.ring([0, 0, 0.052], 0.037, 0.034, steel, 48)
+  if (model === 0) {
+    // The badge sits under a shallow domed lens inside the machined lip.
+    // Project the mark from the face so the lettering stays straight.
+    const r = 0.0325
+    b.grid(
+      12,
+      12,
+      (u, v) => {
+        const sx = u * 2 - 1
+        const sy = v * 2 - 1
+        const x = sx * Math.sqrt(1 - 0.5 * sy * sy)
+        const y = sy * Math.sqrt(1 - 0.5 * sx * sx)
+        return [r * x, r * y, 0.055 - 0.0036 * (x * x + y * y)]
+      },
+      [0x131b27, finish.badge],
+      ([x, y]) => [x / r, y / r]
+    )
+    b.tube([0, 0, 0.044], [0, 0, 0.051], 0.034, graphite, 48)
+    b.tube([0, 0, 0.047], [0, 0, 0.05], 0.038, graphite, 48, 0.037, false)
+    b.tube([0, 0, 0.05], [0, 0, 0.0525], 0.037, anodized, 48, 0.035, false)
+    b.tube([0, 0, 0.0525], [0, 0, 0.0505], 0.035, graphite, 48, 0.0338, false)
+  } else {
+    b.tube([0, 0, 0.044], [0, 0, 0.051], 0.037, light(0x05070c), 42)
+    b.ring([0, 0, 0.052], 0.037, 0.034, steel, 48)
+    face(b, 0, 0, 0.053, 0.052, 0.028, [color, 4], [0.354, 0.023, 0.646, 0.227])
+  }
   b.ring([0, 0, 0.052], 0.033, 0.0318, light(color, 0.85), 48)
   for (let i = 0; i < 36; i++) {
     const a = (i * TAU) / 36
@@ -281,7 +419,6 @@ function hub(b: Batch, model: number, radius: number) {
     const tick = (r: number): V => [r * Math.cos(a), r * Math.sin(a), 0.048]
     b.beam(tick(0.039), tick(i % 3 ? 0.0403 : 0.042), 0.001, 0.0012, steel)
   }
-  face(b, 0, 0, 0.053, 0.052, 0.028, [color, 4], [0.354, 0.023, 0.646, 0.227])
   for (let i = 0; i < 6; i++) {
     const a = ((i + 0.5) * TAU) / 6
     const x = Math.cos(a) * 0.044,

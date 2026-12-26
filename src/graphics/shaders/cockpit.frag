@@ -2,6 +2,9 @@ uniform float uTheme;
 uniform float uTunnel;
 uniform float uDanger;
 uniform vec4 uWash;
+uniform vec3 uCabinAccent;
+uniform vec4 uDash;
+uniform float uDigitScale;
 uniform vec3 uPrimary;
 uniform vec3 uSecondary;
 uniform vec3 uHorizon;
@@ -23,15 +26,20 @@ varying vec2 vUV;
 varying vec3 vMirror;
 
 vec3 navigation() {
-  vec3 color=texture2D(uGlyphs,vec2(vUV.x,vUV.y*.5)).rgb;
-  if(vUV.y>.188 && vUV.y<.221 && vUV.x>.53125 && vUV.x<.53125+.396*uNav.z)
-    color=vData.rgb;
+  vec3 color=texture2D(uGlyphs,vec2(vUV.x,vUV.y*.5),-.38).rgb;
+  vec2 px=max(fwidth(vUV),vec2(.0005));
+  float progress=.53125+.395833*uNav.z;
+  float bar=1.-smoothstep(.014-px.y*.5,.014+px.y*.5,abs(vUV.y-.206));
+  float fill=smoothstep(.53125-px.x,.53125,vUV.x)*(1.-smoothstep(progress,progress+px.x,vUV.x));
+  float cursor=1.-smoothstep(.004,.004+px.x,abs(vUV.x-progress));
+  color=mix(color,vData.rgb,bar*fill);
+  color=mix(color,vec3(.93,.98,1.),cursor*(1.-smoothstep(.021,.021+px.y,abs(vUV.y-.206))));
   if(vUV.x<.5) {
     float nearest=1.;
     for(int i=0;i<5;i++)
       nearest=min(nearest,length((vUV-uRivals[i])*vec2(2.25,1.)));
     color=mix(color,vec3(.05,.025,.07),1.-smoothstep(.035,.042,nearest));
-    color=mix(color,vec3(1.3,.23,.12),1.-smoothstep(.022,.030,nearest));
+    color=mix(color,vec3(1.1,.29,.17),1.-smoothstep(.022,.030,nearest));
     float ghost=length((vUV-uGhost)*vec2(2.25,1.));
     color=mix(color,vec3(.04,.1,.18),1.-smoothstep(.037,.045,ghost));
     color=mix(color,vec3(.14,1.12,1.27),1.-smoothstep(.025,.032,ghost));
@@ -41,14 +49,48 @@ vec3 navigation() {
   vec2 arrow=mat2(c,s,-s,c)*q;
   float mark=max(max(.95*abs(arrow.x)+.54*arrow.y-.031,-arrow.y-.034),-.017-.5*abs(arrow.x)-arrow.y);
   color=mix(color,vec3(.02,.04,.12),1.-smoothstep(.004,.014,mark));
-  color=mix(color,vec3(1.23),1.-smoothstep(-.006,.005,mark));
+  color=mix(color,vec3(1.06),1.-smoothstep(-.006,.005,mark));
   // A quiet falloff under the mask of the LCD. Keep the moving route
   // and progress graphics on the same side of the glass as the lettering.
   vec2 border=min(vUV,1.-vUV)*vec2(2.25,1.);
   float mask=smoothstep(.002,.047,min(border.x,border.y));
-  float glow=smoothstep(.69,1.14,vUV.y-.17*vUV.x);
-  return color*(.68+.32*mask)+vec3(.043,.063,.081)*glow*mask;
+  float angle=normalize(vEye).x;
+  float glow=smoothstep(.54,1.17,vUV.y-.22*vUV.x+.21*angle);
+  vec3 film=vec3(.047,.061,.087)+uWash.rgb*.023;
+  return color*(.64+.36*mask)+film*glow*mask;
 }
+
+#ifdef R7_CLUSTER_Y
+// The readouts are separate quads on one continuous LCD. Use the actual
+// position after digit centring so the plate stays fixed at 9/10/100.
+vec3 gaugeFace() {
+  vec2 p=(vLocal.xy/uDigitScale-vec2(0.,R7_CLUSTER_Y))*1000.;
+  vec2 pixel=max(fwidth(p),vec2(.18));
+  float x=abs(p.x);
+  float side=x+.12*p.y;
+  float edge=1.-smoothstep(114.,150.,x);
+  float arc=p.y+11.*p.x*p.x/(86.*86.);
+  float fade=1.-smoothstep(83.,92.,x);
+  vec3 ice=vec3(.16,.72,.96);
+  vec3 bar=mix(ice,vec3(1.,.18,.098),smoothstep(46.,65.,p.x));
+  vec3 ink=vec3(.016,.028,.051)+vec3(.046,.081,.115)*smoothstep(-32.,49.,p.y);
+  // Recessed side pockets and a hairline chamfer next to the speedometer.
+  float pocket=smoothstep(52.,56.,side)*(1.-smoothstep(37.,43.,abs(p.y)));
+  ink+=ice*(.071+.073*smoothstep(92.,118.,x))*pocket;
+  float cut=1.-smoothstep(.35,.73+pixel.x,abs(side-52.));
+  float divider=1.-smoothstep(32.,38.,abs(p.y));
+  ink+=ice*cut*divider*.57;
+  ink+=ice*.3*(1.-smoothstep(.34,.62+pixel.y,abs(p.y+37.)))*smoothstep(53.,58.,x);
+  // A finely divided inner rail follows the increasing shift lights.
+  float scale=1.-smoothstep(.54,.78+pixel.y,abs(arc-35.5));
+  float ticks=1.-smoothstep(.44,.48+pixel.x,abs(mod(p.x+9.5,19.)-9.5));
+  ticks*=1.-smoothstep(1.6,2.4+pixel.y,abs(arc-33.));
+  float lit=1.-smoothstep(-1.,5.,p.x-172.*(uDash.w-.5));
+  ink+=bar*fade*(scale*.33+ticks*.68+exp(-.09*abs(arc-42.))*(.08+.19*lit));
+  float glass=smoothstep(13.,62.,p.y-.24*p.x+normalize(vEye).x*46.);
+  return mix(vec3(.019,.027,.047),ink+vec3(.056,.071,.091)*glass,edge);
+}
+#endif
 
 // The 2x2 twill alternates the exposed warp and weft every two tows.
 // Resolve the weave only while it covers enough pixels to remain stable.
@@ -163,10 +205,32 @@ void main(){
     color=texture2D(uRear,uv).rgb*vec3(.91,1.,1.07)+vec3(.006,.012,.018);
   } else if(kind==20.){
     color=navigation();
+#ifdef R7_CLUSTER_Y
+  } else if(kind==16.){
+    color=gaugeFace();
+#endif
   } else if(kind>=4. && kind<=12.){
-    float alpha=texture2D(uGlyphs,vec2(vUV.x,.5+.5*vUV.y)).a;
-    color=mix(vec3(5.,7.,12.)/255.,color,alpha);
-  } else if(kind<3. || kind>14.) color=trim(kind,color);
+    float alpha=texture2D(uGlyphs,vec2(vUV.x,.5+.5*vUV.y),-.31).a;
+    vec3 backing=vec3(5.,7.,12.)/255.;
+#ifdef R7_CLUSTER_Y
+    // Type 4 also includes the wheel's badge and button legends.
+    if(kind>4. || (vUV.y>.5 && vUV.y<.72)) backing=gaugeFace();
+#endif
+    color=mix(backing,color,alpha);
+  } else if(kind<3. || kind>14.) color=trim(kind==17.?31.:kind,color);
+#ifdef R7_CLUSTER_Y
+  if(kind==17.){
+    // Reuse the wheel logo in the atlas, inset into the convex glass.
+    vec2 badge=vec2(.5,.56445)+vUV*vec2(.158,.112);
+    badge.y=clamp(badge.y,.516,.617);
+    float mark=texture2D(uGlyphs,badge,-.34).a;
+    float bevel=texture2D(uGlyphs,badge+vec2(0.,.003)).a;
+    float sheen=.5+.5*normalize(vNormal).y;
+    color*=.6+.28*smoothstep(.65,.96,length(vUV));
+    vec3 inlay=mix(uCabinAccent,vec3(.93,.97,1.),smoothstep(-.31,.38,vUV.y));
+    color+=inlay*mark*(.62+.35*sheen)+.27*max(0.,mark-bevel);
+  }
+#endif
   // The post-processing pass reads the opaque cabin silhouette from alpha.
   gl_FragColor=vec4(color,0.);
 }

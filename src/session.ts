@@ -279,6 +279,7 @@ export class Session {
       await Promise.all([
         document.fonts.load('italic 900 32px "Exo 2"'),
         document.fonts.load('900 48px "Exo 2"'),
+        document.fonts.load('700 60px "Barlow Condensed"'),
         document.fonts.load('900 60px "Barlow Condensed"'),
       ])
       await this.loading(0.34, t('构建霓虹街区', 'Building city streets'))

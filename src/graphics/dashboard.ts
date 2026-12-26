@@ -154,9 +154,67 @@ function lighting(b: Batch, model: number, at: Mount) {
   }
 }
 
+// On the R7, narrow guide fins sit behind the horizontal shutters. The
+// thumb slider wraps around the middle blade and projects past the trim.
+function r7Outlet(b: Batch, w: number, h: number, at: Mount) {
+  const g = consoleFrame
+  const bright: Surface = [0xb9c7d5, g + 1]
+  const satin: Surface = [0x6c7988, g + 1]
+  const shadow: Surface = [0x101723, g + finish.cavity]
+  const seal: Surface = [0x161c24, g + finish.rubber]
+  const vane: Surface = [0x41495a, g + 1]
+  surround(
+    b,
+    at,
+    w + 0.013,
+    h + 0.013,
+    0.016,
+    -0.003,
+    [
+      [0.0015, 0.006, seal],
+      [0.004, 0.011, satin],
+      [0.0057, 0.012, bright],
+      [0.007, 0.012, satin],
+      [0.008, 0.011, vane],
+      [0.01, 0.005, seal],
+      [0.011, 0.001, shadow],
+    ],
+    shadow
+  )
+  for (let i = -3; i <= 3; i++) {
+    const x = i * 0.117 * w
+    b.grid(1, 1, (u, v) => at(x + 0.002 * u, (h - 0.01) * (v - 0.5), 0.003 + 0.002 * u), vane)
+  }
+  for (let i = -2; i <= 2; i++) {
+    const reach = w - 0.007 - 0.0014 * i * i
+    const y = ((h - 0.007) * i) / 5.3
+    const blade = (dy: number, z: number, dy1: number, z1: number, mat: Surface) =>
+      b.grid(2, 1, (u, v) => at(reach * (u - 0.5), y + mix(dy, dy1, v), mix(z, z1, v)), mat)
+    blade(0.0011, 0.008, 0.0005, 0.0105, [0x293141, g + finish.rubber])
+    blade(0.0005, 0.0105, -0.0005, 0.0113, i === 0 ? bright : satin)
+    blade(-0.0005, 0.0113, -0.0015, 0.008, seal)
+  }
+  surround(
+    b,
+    at,
+    0.037,
+    0.011,
+    0.004,
+    0.009,
+    [
+      [0.0006, 0.0165, seal],
+      [0.0017, 0.018, bright],
+      [0.0028, 0.018, satin],
+    ],
+    seal
+  )
+  b.grid(1, 1, (u, v) => at(0.016 * (u - 0.5), 0.0016 * (v - 0.5), 0.0183), [accent[0], g + 3, 0.95])
+}
+
 // The dash and the centre console use the same outlet mould. Work in its
 // local frame so the reveal, shutters and thumb tab all follow the panel.
 export function outlet(b: Batch, model: number, w: number, h: number, at: Mount) {
+  if (model === 0) return r7Outlet(b, w, h, at)
   const classic = isTouring(model)
   const round = model === 2 || model === 6
   const racing = model === 5
@@ -331,6 +389,15 @@ export function dashboard(c: Cabin) {
   }
   grid(steps, 1, (u, v) => reveal(span(u), v * 0.012, 0), cover)
   grid(steps, 1, (u, v) => reveal(span(u), 0.012 + v * 0.003, -0.003 * v), classic ? satin : inset)
+  if (model === 0) {
+    // Rolled piping just under the stitched pad. The thin return catches
+    // light from the side window without putting glare on the cowl top.
+    grid(steps, 2, (u, v) => reveal(span(u), 0.011 + 0.003 * v, 0.0019 * Math.sin(Math.PI * v) - 0.0018 * v), [
+      0x738694,
+      g + 1,
+    ])
+    grid(steps, 1, (u, v) => reveal(span(u), 0.014 + 0.002 * v, -0.0018 - 0.001 * v), shade)
+  }
   grid(
     steps,
     1,

@@ -162,7 +162,7 @@ function postEdge({ glass, tub, top, header }: Cabin, t: number, q: number, lift
 
 // The grille follows the upholstery. Cant the lower edge towards the
 // occupants so the tweeter sits proud of the raked post, inside its bezel.
-function tweeter({ classic, grid, eye }: Cabin, d: Side, pad: Post, t: number) {
+function tweeter({ classic, grid, eye, model }: Cabin, d: Side, pad: Post, t: number) {
   const outer: Surface = [classic ? 0xbfafa1 : 0x939dab, pillars + 1]
   const base = pad(t, 0.528)
   const up = sub(pad(t + 0.023, 0.528), pad(t - 0.023, 0.528))
@@ -185,6 +185,13 @@ function tweeter({ classic, grid, eye }: Cabin, d: Side, pad: Post, t: number) {
   )
   grid(24, 2, (u, v) => ring(u, 1 - 0.128 * v, 0.002 + 0.0021 * Math.sin(v * Math.PI)), outer)
   grid(24, 1, (u, v) => ring(u, 0.872 - 0.048 * v, 0.002 - v * 0.001), shadow)
+  if (model === 0) {
+    // A domed stainless grille inside the dark radial gasket. The narrow
+    // satin inlay around it reads as a highlight, not a second lamp.
+    grid(24, 1, (u, v) => ring(u, 0.824 - 0.086 * v, 0.001 + 0.001 * v), [0x64778b, pillars + 1])
+    grid(24, 4, (u, v) => ring(u, 0.738 - 0.737 * v, 0.002 + 0.0038 * v * (2 - v)), [0x424858, pillars + 24])
+    return
+  }
   grid(24, 1, (u, v) => ring(u, 0.824 - 0.823 * v, 0.001), [0x181b24, pillars + 24])
   for (let i = -4; i <= 4; i++) {
     const y = i * 0.165
@@ -262,7 +269,7 @@ function pillar(c: Cabin, d: Side, sections: Rail[], foot: V) {
     tweeter(c, d, bolster, mix(start, top, model === 1 ? 0.48 : classic ? 0.264 : 0.326))
     for (let t = start + 0.025; t < top - 0.018; t += 0.009)
       grid(1, 1, (u, v) => bolster(t + u * 0.005, 0.754 + v * 0.017, 0.0009), [
-        classic ? 0xddb18d : 0x8990a4,
+        classic ? 0xddb18d : model === 0 ? 0x5aa2b4 : 0x8990a4,
         pillars + 15,
       ])
   }
