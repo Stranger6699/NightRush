@@ -2,6 +2,16 @@
 
 简体中文 · [English](ART.en.md) · [返回游戏主页](../README.md)
 
+## V1.2.9 正式版 · 联机语音与驾驶舱
+
+在「我的车库 → 查看内饰」选择驾驶位，可从车内查看苍隼 R7 的仪表和中控。切到脉冲 H1，可分别放大仪表、手套和鞍座。右图是霓虹中环发车时的队友榜。亮起的声波显示谁在说话。
+
+| 苍隼 R7 驾驶位 | 霓虹中环联机发车 |
+| --- | --- |
+| ![方向盘、仪表与中控地图](screens/interior.jpg) | ![右上角的麦克风和扬声器可分别开关](screens/voice-race.png) |
+
+[房间语音面板](screens/voice-panel.png) · [霓虹中环](../public/covers/track-0.webp) · [赤霞湾](../public/covers/track-1.webp) · [零号禁区](../public/covers/track-2.webp) · [天穹之巅](../public/covers/track-3.webp) · [极光山口](../public/covers/track-4.webp)
+
 ## 赛道材质与天空
 
 下表列出的环境素材来自 [Poly Haven 的 CC0 资源库](https://polyhaven.com/license)。游戏随包提供处理过的纹理，进入比赛和切换赛道均可离线使用。

@@ -2,7 +2,9 @@
 
 简体中文 · [English](README.en.md) · [返回项目首页](../../README.md) · [V1.2 验收清单](v1.2.md)
 
-当前稳定版为 **[V1.2.8 破碎空间](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.8)**，提供 Windows x64 免安装包、Android 安装包和可选的 Windows 独立服务器。2～5 人可通过局域网或自建服务器一起比赛。
+当前稳定版为 **[V1.2.9 联机语音与驾驶舱](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.9)**，提供 Windows x64 免安装包、Android 安装包和可选的 Windows 独立服务器。2～5 人可通过局域网或自建服务器一起比赛。
+
+V1.2.9 新增[房间语音](../MULTIPLAYER.md)，可以分开控制开麦、收听和单个队友的声音。九款车都能在车库[查看内饰](../screens/interior.jpg)，五条赛道更新了光照和材质。比赛帧率上限可调，联机与单机可以分别保存界面布局，手机全程横屏。
 
 V1.2.8 推出[破碎空间](../../README.md#破碎空间怎么玩)。起点从五条赛道中随机抽取，每圈穿越两道裂痕，可与五名 AI 车手比赛，也可和好友共用同一条随机路线。选赛页的七种玩法分为娱乐模式和训练模式。[联机指南](../MULTIPLAYER.md) · [穿越截图](../ART.md)
 
@@ -28,7 +30,7 @@ V1.3 至 V2.0 为后续计划。版本号表示交付顺序，具体数值用于
 
 ## 独立玩法提案
 
-- [2～5 人好友实时联机](concepts/friends-multiplayer.md)　V1.2.4 已正式推出。房主设置地图、模式和圈数，队友的预选供房主参考。支持街头竞速和梦境赛车。
+- [2～5 人好友实时联机](concepts/friends-multiplayer.md)　V1.2.4 已正式推出。房主设置地图、模式和圈数，队友的预选供房主参考。目前支持街头竞速、梦境赛车和破碎空间。
 - [02 · 错位都市](concepts/02-shifted-city.md)　尚未排期。向左换线，把远近两块半月灯箱拼成通往终点的捷径。
 - [06 · 梦境赛车](concepts/06-dream-race.md)　V1.2.2 已推出「醒来之前」，支持四条赛道和三档难度。与五名 AI 车手同场竞速，沿墙通过蓝色灯牌，倒挂穿隧道或跨海过桥，末圈跟随实线避开断口。[各图走法与试玩记录](../DREAM-RACE.md)
 
@@ -59,4 +61,4 @@ V1.3 至 V2.0 为后续计划。版本号表示交付顺序，具体数值用于
 
 在项目目录先运行 `npm test` 和 `npm run balance`，用 `npm run balance -- --formats` 覆盖宿敌对决与末位淘汰，再用 `npm run smoke -- --lap` 检查浏览器流程。梦境赛车另跑 `npm run balance -- --dream` 和 `npm run smoke:dream`。
 
-生成新版桌面包后运行 `npm run smoke:desktop -- --lap`。构建、跨版本存档验证和截图更新见 [Windows 打包说明](../DESKTOP.md)。另按 [Android 安装说明](../ANDROID.md)检查 APK 签名、横屏、系统返回键和切换应用后的单机暂停状态。联机另跑 `npm run smoke:online` 检查浏览器双客户端比赛。新增玩法需补充自动用例和真人试玩。
+生成新版桌面包后运行 `npm run smoke:desktop -- --lap`。构建、跨版本存档验证和截图更新见 [Windows 打包说明](../DESKTOP.md)。另按 [Android 安装说明](../ANDROID.md)检查 APK 签名、横屏、系统返回键和切换应用后的单机暂停状态。联机另跑 `npm run smoke:online` 检查浏览器双客户端比赛，用 `npm run smoke:voice -- --lap` 检查房间语音与重连。新增玩法需补充自动用例和真人试玩。

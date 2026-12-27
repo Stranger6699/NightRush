@@ -1,12 +1,30 @@
 # NightRush
 
-[简体中文](README.md) · English · [Download bilingual guides and screenshots](https://github.com/Stranger6699/NightRush/releases/download/v1.2.8/NightRush-Docs.zip)
+[简体中文](README.md) · English · [Download bilingual guides and screenshots](https://github.com/Stranger6699/NightRush/releases/download/v1.2.9/NightRush-Docs.zip)
 
 NightRush is a 3D street racing game. Race against AI drivers, beat your personal best offline or join up to four friends.
 
-**V1.2.8 · Shattered Space** — Follow a rift from a sunset bridge straight into a neon city. Race through two rifts per lap against five AI drivers or up to four friends.
+**V1.2.9 · Voice Chat and Cockpits** — Talk to friends during a race, compare all nine vehicles from the driver’s seat and explore five tracks with new lighting and road surfaces.
 
-**[Download for Windows x64](https://github.com/Stranger6699/NightRush/releases/download/v1.2.8/NightRush-Windows-x64.zip)** · **[Download for Android](https://github.com/Stranger6699/NightRush/releases/download/v1.2.8/NightRush-1.2.8-android.apk)** · [Release notes, source and checksums](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.8)
+**[Download for Windows x64](https://github.com/Stranger6699/NightRush/releases/download/v1.2.9/NightRush-Windows-x64.zip)** · **[Download for Android](https://github.com/Stranger6699/NightRush/releases/download/v1.2.9/NightRush-1.2.9-android.apk)** · [Release notes, source and checksums](https://github.com/Stranger6699/NightRush/releases/tag/v1.2.9)
+
+## Talk to friends during a race
+
+You can hear teammates as soon as you join a room. Your microphone starts off. Select your mic and allow access to talk from the grid through the results screen. Use the speaker to silence all teammates or select the mic beside one name in the standings to mute that driver for yourself. Turn your mic back on after muting the game, switching away or reconnecting.
+
+Everyone using voice chat and the LAN host or standalone server needs **V1.2.9**. In a browser, use HTTPS or localhost to speak. [Voice controls](docs/screens/voice-panel-en.png) · [Hosting and permissions](docs/MULTIPLAYER.en.md)
+
+![On the grid at Neon Central, the standings show a teammate’s mic and the top right has separate mic and speaker buttons](docs/screens/voice-race-en.png)
+
+## Take the driver’s seat
+
+Open **Garage → Interior → Driver**. Drag to look around, then scroll or pinch to zoom in. Use the arrows beside the model name to compare steering wheels, gauges and consoles. In a race, press **C** or tap **View** to reach Cockpit and check your mirrors.
+
+![The Hayate R7 steering wheel, gauges and track map from the driver’s seat](docs/screens/interior-en.jpg)
+
+Look through the windows on Neon Central to see the shelves and lights in the new storefronts. [Track art and materials](docs/ART.en.md)
+
+Mobile play stays in landscape. Make room for the map or team standings with a separate [online layout](#controls). Under **Settings → Display → Race FPS limit**, choose 30, 60 (default), 90, 120 FPS or **Uncapped**.
 
 ## How to race in Shattered Space
 
@@ -18,7 +36,7 @@ Cracks along the roadside, between towers and above distant ridges reveal other 
 
 **Solo.** Race five AI drivers. Restart from pause to retry the same route. On the results screen, select a crossing to replay it or choose **New Route** for a fresh draw. The race awards no XP or medals and leaves personal records, ghosts and Grand Prix points unchanged.
 
-**[Multiplayer](docs/MULTIPLAYER.en.md).** The host selects **Race settings → Shattered Space** and the lap count. The room shares one route. Each driver crosses on arrival. Use V1.2.8 for every driver and the LAN host or standalone server.
+**[Multiplayer](docs/MULTIPLAYER.en.md).** The host selects **Race settings → Shattered Space** and the lap count. The room shares one route. Each driver crosses on arrival. Use V1.2.8 or later for every driver and the LAN host or standalone server.
 
 ![The road ahead on another track is visible through the rift](docs/screens/shattered-space-en.jpg)
 
@@ -54,7 +72,7 @@ Choose **Race → Arcade → Circuit → 05 [Aurora Pass](public/covers/track-4.
 
 **Touch steering.** Open **Settings → Controls → Touch steering**. Choose **Virtual stick**, **Arrows** or **Swipe**. With the stick or swipe, drag farther to turn more sharply and lift to recenter. [Touch layout and sensitivity](docs/ANDROID.en.md)
 
-**Remote play and compatibility.** Choose **Online** and connect to the same self-hosted server. Releases V1.2.4 through V1.2.8 can share LAN rooms. Switch out of Shattered Space before inviting anyone on an older release. Aurora Pass requires V1.2.6 or later for all drivers and the server. Pick an original track before inviting anyone on V1.2.4 or V1.2.5. [Multiplayer and hosting guide](docs/MULTIPLAYER.en.md) · [Windows x64 server](https://github.com/Stranger6699/NightRush/releases/download/v1.2.8/NightRush-Server-win32-x64.zip)
+**Remote play and compatibility.** Choose **Online** and connect to the same self-hosted server. Releases V1.2.4 through V1.2.9 can share LAN rooms. Switch out of Shattered Space before inviting anyone on a release earlier than V1.2.8. Aurora Pass requires V1.2.6 or later for all drivers and the server. Pick an original track before inviting anyone on V1.2.4 or V1.2.5. [Multiplayer and hosting guide](docs/MULTIPLAYER.en.md) · [Windows x64 server](https://github.com/Stranger6699/NightRush/releases/download/v1.2.9/NightRush-Server-win32-x64.zip)
 
 **Choose from nine vehicles.** Try the Kaze RS, Astra S9 and Lumen LM, take the roof off with the Mira SP or Cinder XR, or lean into corners on the Pulse H1 hoverbike. Press C to switch to the driver's view and hold Q to look back. Each convertible has its own cockpit. The H1 has handlebars, twin mirrors and a digital dash. [Driving tips for all nine vehicles](#garage-and-replays)
 
@@ -102,11 +120,11 @@ If the menus are in Chinese, look for **游戏设置 → 显示与画面**. Use 
 
 Both versions include the tracks, music, fonts and artwork. Once the requirements are met, you can play offline. Players can run the game without installing Rust or Node.js.
 
-To **upgrade on Windows**, close the game, extract the new version into a fresh folder and launch it with the same Windows account. V1.2.8 uses the same saves as earlier stable V1.2 releases. Upgrading from V1.1 keeps your garage, settings and season. Find V1.1 results under **Driver Profile → Archive**. Progress from the V1.2 release candidate stays separate.
+To **upgrade on Windows**, close the game, extract the new version into a fresh folder and launch it with the same Windows account. V1.2.9 uses the same saves as earlier stable V1.2 releases. Upgrading from V1.1 keeps your garage, settings and season. Find V1.1 results under **Driver Profile → Archive**. Progress from the V1.2 release candidate stays separate.
 
 To **upgrade on Android**, install the new APK over the existing app. Uninstalling or clearing app data erases local progress.
 
-![V1.2.7 on Android 16 with the virtual stick on the left and Auto throttle on the right](docs/screens/android-stick-en.png)
+![V1.2.9 on Android 16 with Quick Race at the bottom left and the Velora VX selected](docs/screens/android-menu-v129-en.png)
 
 **Your first race.** Press Space on the main menu to start immediately. To learn the course, try **Race → Arcade → Circuit → Neon Central → Easy → 1 lap**. With **Auto throttle** on, the car accelerates at green. Braking takes priority. Press S to slow down before a turn, release to accelerate again and press Shift for nitro on the way out.
 
@@ -122,6 +140,7 @@ Open **Settings → Controls** from the main menu or while paused. Touch, deskto
 
 - **Touch steering**　New profiles use **Virtual stick** with a fixed center. **Swipe** centers on your first touch on the swipe pad or an empty spot on the left half of the screen. In either mode, drag farther for a tighter turn and lift to recenter. With **Arrows**, hold an arrow to steer and slide across to change direction.
 - **Controls and HUD**　Choose **Touch layout** or **Desktop layout**. Drag a button, the map, the gauges or another HUD item and adjust its size (70–160%) and opacity (20–100%). Select the item name in the toolbar to find items such as the start countdown. Use the four-way arrow for fine positioning or the eye to hide the toolbar. You can reset one item or the whole layout. Select **Save layout** to apply changes. Cancel or press Esc to discard them.
+- **Online layouts**　**Online touch layout** and **Online desktop layout** follow the matching solo layout until you save a separate arrangement. Move the standings, mic and speaker without changing solo controls. To follow the solo layout again, choose **Use solo layout** in the item list and save.
 - **Keyboard controls**　Select a driving action and press a new key. Changes take effect immediately. Reusing a driving key swaps the two actions. Arrow keys and menu shortcuts stay the same.
 
 | Action | Default keyboard | Standard gamepad |
@@ -144,7 +163,7 @@ Open **Settings → Controls** from the main menu or while paused. Touch, deskto
 - On a touchscreen, steer with your left thumb and use your right thumb for the gas pedal, brake disc, drift and nitro bottle. While holding the throttle, use another finger to change views, reset or pause. A yellow outline around the throttle signals the launch window. A cyan outline around the bottle tells you when to boost during slipstream practice.
 - On desktop, hold the on-screen controls with the mouse. Keyboard and gamepad inputs also light up the corresponding icons. Click the arrow on the bottom bar to hide or show the driving buttons. Camera, rear view, reset and photo controls remain available separately.
 - The bar under Nitro shows the amount left. When driving the wrong way, the Reset button turns red. You can also tap the warning at the top to get back on course.
-- In landscape, press **C** or gamepad **Y** repeatedly, or tap **View**, to reach Cockpit. You can also select it under **Settings → Driving**. The three cockpit presets are Wide, Balanced and Close. They adjust eye position and field of view while keeping the car body, instruments and mirror mounts the same size. Wide screens show more of the doors, while narrow screens show more of the roof and footwell. Portrait and square displays temporarily use Chase. Switch back to landscape to restore Cockpit.
+- In landscape, press **C** or gamepad **Y** repeatedly, or tap **View**, to reach Cockpit. You can also select it under **Settings → Driving**. The three cockpit presets are Wide, Balanced and Close. They adjust eye position and field of view while keeping the car body, instruments and mirror mounts the same size. Wide screens show more of the doors, while narrow screens show more of the roof and footwell. Mobile play stays in landscape. A portrait or square desktop window temporarily uses Chase. Widen it to restore Cockpit.
 - In Cockpit, hold **Q**, gamepad **RB** or **Rear** to look over your right shoulder. Release to return to your seat. The R7's wing, VX's engine cover and GT's rear window louvers partly block the view. Check your interior and side mirrors for cars behind you.
 - Under **Settings → Driving**, **Button sensitivity** controls how quickly keys, the D-pad and touch arrows reach full steering lock. **Stick sensitivity** controls the response to small movements with a gamepad stick, the virtual stick or a swipe. Both settings default to 100% and range from 60% to 140%.
 
@@ -252,6 +271,7 @@ npm run desktop
 
 | Command | Purpose |
 | --- | --- |
+| `npm run showroom` | Open the separate nine-vehicle showroom. Use `npm run build:showroom` for an offline copy or `npm run export:showroom` to build it and export vehicle images |
 | `npm run dev` | Start the local Vite development server with hot reload |
 | `npm run build` | Type-check Vue and TypeScript and build the frontend assets |
 | `npm start` | Embed the previous frontend build in a Tauri debug build and launch it |
@@ -280,6 +300,7 @@ npm run desktop
 | `npm run format:check` | Check source formatting. Run `npm run format` to format the code |
 | `npm run package` | Generate a runnable desktop folder on Windows |
 | `npm run apk` | Build and sign a landscape Android APK in `release/android/` |
+| `npm run smoke:voice -- --lap` | Use synthetic browser microphones to test consent, two-way chat, muting, landscape controls, reconnecting, finishing and returning to the room. Add `--capture` for screenshots |
 | `npm run smoke:online` | Check rooms, racing, results and solo saves with two local browser clients in Chinese and English. Add `-- --aurora` or `-- --danger` for a lap of Aurora Pass in normal or Danger Mode |
 | `node scripts/check-online-compatibility.mjs` | Use a full Git checkout to compare handshakes, room access and simulation steps across three multiplayer rules versions |
 | `npm run package:server` | Build the Windows x64 server ZIP with the web game, runtime, bilingual hosting guides and licenses |
@@ -299,11 +320,13 @@ Browser tests use local Chrome by default. To run them with Edge installed, set 
 - The [Shattered Space route](src/game/rift.ts) links tracks of different lengths by lap percentage. The [rift scene](src/graphics/riftScene.ts) prepares the route before the lights. Run `node scripts/covers.mjs --rift` to regenerate previews of the [roadside landmarks](public/art/) in `.qa/covers/`.
 - [Replay](src/game/replay.ts) records car poses and control states in pages, then reads frames into separate scene data. [Grand Prix](src/game/championship.ts) manages standings and season recovery.
 - The [renderer](src/graphics/renderer.ts) uses Three.js and WebGL 2. Code generates the geometry for [car bodies](src/graphics/body.ts), city blocks, bridges and tunnels. The [rendering pipeline](src/graphics/pipeline.ts) handles quality, reflections, anti-aliasing and bloom.
-- The [audio guide](src/audio/README.en.md) covers co-driver calls, engine sounds, radio and production of the three songs. The [art guide](docs/ART.en.md) includes the prompt for the billboard textures.
+- The [audio guide](src/audio/README.en.md) covers [room voice chat](src/net/roomVoice.ts), co-driver calls, engine sounds, radio and production of the three songs. The [art guide](docs/ART.en.md) includes the prompt for the billboard textures.
 - The [Rust desktop entry point](src-tauri/src/main.rs) handles windows, single-instance behavior and local navigation. The [desktop bridge](src/desktop.ts) handles fullscreen, quitting and [photo saving](src-tauri/src/photo.rs). The [legacy save reader](src-tauri/src/legacy.rs) and [import logic](src/legacy.ts) run before Vue mounts.
 - The [Android entry point](android/src/main/java/com/nightrush/game/MainActivity.java) handles offline assets, landscape orientation and the system Back button. The [frontend bridge](src/android.ts) exports photos. The [render budget](src/graphics/renderBudget.ts) controls resolution and anti-aliasing.
 
 ## Testing and roadmap
+
+The [V1.2.9 multiplayer test report (Chinese)](docs/MULTIPLAYER-TESTS.md) covers voice chat, online layouts and landscape play on mobile. All nine vehicles passed the cockpit, steering, shoulder and mirror checks. The [Android upgrade test](docs/ANDROID.en.md) started from the V1.2.8 APK published on GitHub.
 
 The [V1.2.8 multiplayer test report (Chinese)](docs/MULTIPLAYER-TESTS.md) covers Shattered Space route selection, crossings, results and compatibility with older clients.
 

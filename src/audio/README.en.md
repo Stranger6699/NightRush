@@ -28,6 +28,12 @@ On Aurora Pass in Danger Mode, `storm.ts` uses race time and vehicle position to
 
 In Shattered Space, `rift.ts` uses speed and distance to sweep filtered air past both sides of the car. It fades when the car stops. A short chord in `cues.ts` marks the crossing. The engine runs continuously as rain fades in or out. The co-driver skips bends beyond the next rift.
 
+## Room voice chat
+
+[Multiplayer](../../docs/MULTIPLAYER.en.md) starts with the speaker on and the microphone off. The [room voice controller](../net/roomVoice.ts) requests microphone access only when a player turns the mic on. Muting the game, losing focus or disconnecting stops capture. The player must turn the microphone on again to resume speaking.
+
+The [capture worklet](chatCapture.ts) resamples the input to 16 kHz mono. The [codec](chatCodec.ts) encodes each 40 ms frame of 640 samples as an independent IMA ADPCM block. The host relays voice over the race connection. The [playback module](chatAudio.ts) schedules each driver separately and lowers background audio during speech. Voice volume defaults to 85% and is saved separately from co-driver volume.
+
 ## Co-driver voice
 
 Use **Settings → Audio → Preview call** to check the mix. Voice defaults to 85% and has its own slider. Master volume and mute apply to speech. Calls play in the centre while the music and effects dip, preserving the stereo turn cues. Pausing, switching away or leaving the race stops the call. Replay and Photo Mode stay free of live calls.

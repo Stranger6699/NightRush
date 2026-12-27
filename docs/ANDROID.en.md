@@ -1,14 +1,16 @@
-# NightRush V1.2.8 · Android installation and touch controls
+# NightRush V1.2.9 · Android installation and touch controls
 
 [简体中文](ANDROID.md) · English · [Back to NightRush](../README.en.md)
 
-**[Download the V1.2.8 Android release](https://github.com/Stranger6699/NightRush/releases/download/v1.2.8/NightRush-1.2.8-android.apk)** · [SHA-256 checksum](https://github.com/Stranger6699/NightRush/releases/download/v1.2.8/NightRush-1.2.8-android.apk.sha256)
+**[Download the V1.2.9 Android release](https://github.com/Stranger6699/NightRush/releases/download/v1.2.9/NightRush-1.2.9-android.apk)** · [SHA-256 checksum](https://github.com/Stranger6699/NightRush/releases/download/v1.2.9/NightRush-1.2.9-android.apk.sha256)
 
 You'll need Android 10 or later, Android System WebView 105 or later and graphics hardware that supports WebGL 2. You can race solo offline. All nine vehicles are available immediately, including [two convertibles and the Pulse H1 hoverbike](ART.en.md).
 
 The app name on your home screen and the Android dialogs for WebView updates and graphics interruptions follow your device language. The language you choose in NightRush controls both the interface and the co-driver voice.
 
-The audio settings and virtual stick screenshots show V1.2.7. The main menu is from V1.2.4 and the Dream Race setup screen is from V1.2.2. All screenshots were captured on an Android 16 emulator at 1600 × 720. Control positions may vary with screen shape and system navigation settings.
+**Landscape throughout.** Menus and races stay in landscape. If Android keeps a portrait window on a large screen or in split-screen mode, the game rotates the picture and touch targets together and accounts for display cutouts and window title bars. You can hold the phone sideways in either direction.
+
+The audio settings and virtual stick screenshots show V1.2.7. The main menu and Quick Race screenshots show V1.2.9. Dream Race setup shows V1.2.2. All screenshots were captured on an Android 16 emulator at 1600 × 720. Control positions may vary with screen shape and system navigation settings.
 
 ## Installation and your first race
 
@@ -16,7 +18,11 @@ The audio settings and virtual stick screenshots show V1.2.7. The main menu is f
 2. Launch NightRush and turn your phone to landscape in either direction. Choose English or 简体中文 on the main menu or under **Settings → Display** (游戏设置 → 显示与画面). The game remembers your choice. Tap the arrows on either side of the car name to switch cars. Tap **Quick Race** at the bottom left to start immediately or **Race** to choose a track and mode.
 3. For a **Perfect Start**, press **Throttle** at the bottom right when the last countdown light turns yellow and hold until green. This works even with **Auto throttle** on.
 
-![V1.2.4 Android main menu with Multiplayer on the left and vehicle selection arrows on either side of PULSE H1](screens/android-h1-en.png)
+![V1.2.9 Android main menu with the Velora VX selected and Quick Race at the bottom left](screens/android-menu-v129-en.png)
+
+**Upgrading from V1.2.8.** We installed V1.2.9 over the GitHub release of V1.2.8 on an Android 16 emulator. The Chinese interface and selected Velora VX persisted across a restart. We started a [Quick Race on Neon Central](screens/android-quick-v129.png) without microphone permission and paused it with the system Back button.
+
+**Inspect the interior.** Open **Garage → Interior**, drag to look around and pinch to zoom. Tap the arrows beside the vehicle name to switch cars. Try the Driver, Console, Door and Seats views. On the Pulse H1 you can inspect the gauges, gloves and saddle.
 
 **Offline co-driver.** Under **Settings → Audio**, tap **Preview call** to hear a turn call in English or Mandarin. **Co-driver voice** defaults to 85%. Set it to 0% to silence the voice while keeping the regular alert tones.
 
@@ -52,11 +58,19 @@ On an Android 16 emulator, we installed V1.2.6 over the V1.2.5 GitHub release, s
 
 Two to five drivers on Windows and Android can race together in Circuit, Dream Race or Shattered Space. If everyone uses the same multiplayer rules, join the same trusted network and open **Multiplayer → LAN**. One player taps **Create room**. Friends enter the six-digit code and tap **Join room**. The host should keep the game in the foreground.
 
-Stable releases V1.2.4 through V1.2.8 can share a room with all nine vehicles. For **Shattered Space**, every driver and the LAN host or standalone server need V1.2.8. The host chooses **Race settings → Shattered Space** and a lap count. Everyone follows the same route and crosses each rift on arrival. Before inviting a friend on an older version, switch to a mode and track everyone supports and choose **Apply settings**.
+Stable releases V1.2.4 through V1.2.9 can share a room with all nine vehicles. For **Shattered Space**, every driver and the LAN host or standalone server need V1.2.8 or later. The host chooses **Race settings → Shattered Space** and a lap count. Everyone follows the same route and crosses each rift on arrival. Before inviting a friend on an older version, switch to a mode and track everyone supports and choose **Apply settings**.
 
 **Aurora Pass** in Circuit requires V1.2.6 or later for every driver and the server. To see each other’s garage customizations, both drivers and the server need V1.2.7 or later. Names and seat numbers above nearby cars help you tell matching vehicles apart.
 
-For remote play, connect to the same standalone server. If friends use different rules, use the V1.2.8 standalone server and choose vehicles supported by everyone in the room. See the [multiplayer guide](MULTIPLAYER.en.md) for supported rules and hosting instructions.
+For remote play, connect to the same standalone server. If friends use different rules, use the V1.2.9 standalone server and choose vehicles supported by everyone in the room. See the [multiplayer guide](MULTIPLAYER.en.md) for supported rules and hosting instructions.
+
+### Voice chat
+
+To talk with a friend, update both games and the LAN host or standalone server to V1.2.9. Drivers on older versions can still join compatible races.
+
+- **Listen only.** Your mic starts off when you join. Listening requires no microphone permission. Tap the speaker to toggle team audio. Open **Voice settings** to adjust **Voice volume** (85% by default) or mute individual drivers.
+- **Speak.** Tap the microphone in the room or during a race and allow recording when Android asks. If you denied access earlier, enable the microphone in Android's app permissions for NightRush, then tap the mic again in the game. You can still speak with the team speaker off.
+- **Return to the game.** Switching apps, muting the game or losing the connection turns off your mic. Tap it again to speak after you return, unmute or reconnect.
 
 ## Two-thumb controls
 
@@ -80,13 +94,17 @@ Open **Settings → Controls → Touch steering** from the main menu or pause me
 
 Both the stick and swipe pad recenter when you lift your thumb. Under **Settings → Driving**, use **Stick sensitivity** to fine-tune small turns in either mode. **Button sensitivity** controls how quickly you reach full steering lock when you hold an arrow.
 
-In landscape, the map sits near the upper left beside the standings, above your steering thumb. Open **Settings → Controls → Touch layout** to move the map, gauges, timer and driving controls. Adjust each item's size (70% to 160%) and opacity (20% to 100%). Tap the item name in the toolbar to select the countdown, voice chat and other items. Tap the four-way arrow to fine-tune the position, then tap **Save layout**. Leaving the editor with the system Back button discards unsaved edits.
+The map sits near the upper left beside the standings, above your steering thumb. Open **Settings → Controls → Touch layout** to move the map, gauges, timer and driving controls. Adjust each item's size (70% to 160%) and opacity (20% to 100%). Tap the item name in the toolbar to select the countdown and other items. Tap the four-way arrow to fine-tune the position, then tap **Save layout**. Leaving the editor with the system Back button discards unsaved edits.
+
+**Online touch layout.** Multiplayer follows your solo layout by default. Open **Controls → Online touch layout** to position the team list, microphone and speaker separately. During an online race you can also choose **Edit layout** in the race menu. The race clock keeps running. To follow your solo layout again, tap the item name in the toolbar, choose **Use solo layout** and save.
 
 The stick and swipe pad share their position, size and opacity. Switching back to arrows restores your previous arrow layout. In Cockpit view, the built-in map and gauges stay on the vehicle's dashboard.
 
 To accelerate manually, turn off **Auto throttle** under **Settings → Driving** and hold **Throttle** during the race.
 
-If the game stutters, go to **Settings → Display**, set quality to **Low** and turn off **Neon bloom**. The default **Auto** setting starts at up to roughly 920,000 pixels and adjusts the resolution based on frame rate.
+## Frame rate and the Back button
+
+Under **Settings → Display → Race FPS limit**, choose 30, 60 (default), 90, 120 or **Uncapped**. The setting applies to races, replays, Photo Mode and results. Actual performance depends on your screen's refresh rate and device. If the game stutters, try 30 FPS, set quality to **Low** and turn off **Neon bloom**. The default **Auto** setting starts at up to roughly 920,000 pixels and adjusts the resolution based on frame rate.
 
 Pressing Back on the pause menu resumes a solo race. In other menus it takes you back one level, and on the main menu it opens an exit confirmation. Switching apps pauses solo races. The multiplayer clock keeps running in the background. If you quit or Android stops the process, unfinished solo races are lost.
 
@@ -101,24 +119,26 @@ npm ci
 npm run apk
 ```
 
-The script builds the Vue and Three.js frontend, then runs the Gradle Wrapper to generate a signed release APK and matching `.sha256` file in `release/android/`. The package name is `com.nightrush.game`. AndroidX WebKit loads the game assets from the APK. The version name comes from `package.json`. The Android `versionCode` for V1.2.8 is `10210`. Increment it in [android/build.gradle](../android/build.gradle) before each release.
+The script builds the Vue and Three.js frontend, then runs the Gradle Wrapper to generate a signed release APK and matching `.sha256` file in `release/android/`. The package name is `com.nightrush.game`. AndroidX WebKit loads the game assets from the APK. The version name comes from `package.json`. The Android `versionCode` for V1.2.9 is `10211`. Increment it in [android/build.gradle](../android/build.gradle) before each release.
 
 **Back up the signing key.** The first build creates `release.p12` and `password.txt` in `.android/nightrush/` under your home directory. Keep an encrypted backup of both files together. Never upload them, commit them or include them with the APK. When changing build machines, restore that directory before building. An APK signed with a new key cannot update an installation signed with the old one.
 
 ## Verifying the APK
 
-Run these commands on a Windows development machine with `ANDROID_HOME` set and one test device connected.
+Run these commands on a Windows development machine with `ANDROID_HOME` set and one test device connected. Before publishing an update, also run `apksigner verify --print-certs` on the previous APK and compare the SHA-256 fingerprints of the signing certificates. They should match.
 
 ```powershell
-$apk = 'release/android/NightRush-1.2.8-android.apk'
+$apk = 'release/android/NightRush-1.2.9-android.apk'
 if ((Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash -ne ((Get-Content -LiteralPath "$apk.sha256") -split '\s+')[0]) {
     throw 'APK checksum mismatch'
 }
-& "$env:ANDROID_HOME\build-tools\35.0.0\apksigner.bat" verify --verbose $apk
+& "$env:ANDROID_HOME\build-tools\35.0.0\apksigner.bat" verify --verbose --print-certs $apk
 if ($LASTEXITCODE -ne 0) { throw 'APK signature verification failed' }
 & "$env:ANDROID_HOME\platform-tools\adb.exe" install -r $apk
 ```
 
-After installing, start the app from a cold launch with the phone upright. Check both landscape orientations, then hold the phone upright again. Adjust and save the touch layout, start a Dream Race, accelerate and steer at the same time, then switch to Cockpit. Press Home and reopen the game from the launcher. It should return to the pause menu for the same race. Check that you can save a photo and that the game remembers your selected car and touch layout after a restart.
+After installing, start the app from a cold launch with the phone upright. Check both landscape orientations, then hold the phone upright again. Confirm the game stays in landscape and touch targets align with the icons. Adjust and save the touch layout, start a Dream Race, accelerate and steer at the same time, then switch to Cockpit. Press Home and reopen the game from the launcher. It should return to the pause menu for the same race. Check that you can save a photo and that the game remembers your selected car, FPS limit and touch layout after a restart.
+
+Join the same room on two devices. Check that listening alone needs no permission, then test denying and granting microphone access, muting one driver during a race and automatic mic shutdown when switching apps. Save an online layout and check that the solo layout stays unchanged.
 
 For Shattered Space, run one lap and check both crossings. Verify that you can steer continuously, that lap progress carries over and that both crossing cards open replays at the finish.

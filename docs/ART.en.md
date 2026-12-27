@@ -2,6 +2,16 @@
 
 [简体中文](ART.md) · English · [Back to NightRush](../README.en.md)
 
+## V1.2.9 · Voice Chat and Cockpits
+
+Open **Garage → Interior → Driver** to inspect the Hayate R7’s instruments and center console. Switch to the Pulse H1 for close-ups of the gauges, gloves and saddle. The second screenshot shows the grid at Neon Central. Sound waves in the standings identify the driver speaking.
+
+| Hayate R7 driver’s seat | Multiplayer grid at Neon Central |
+| --- | --- |
+| ![Steering wheel, gauges and track map](screens/interior-en.jpg) | ![Separate mic and speaker controls at the top right](screens/voice-race-en.png) |
+
+[Voice panel](screens/voice-panel-en.png) · [Neon Central](../public/covers/track-0.webp) · [Ember Bay](../public/covers/track-1.webp) · [Sector Zero](../public/covers/track-2.webp) · [Skyline](../public/covers/track-3.webp) · [Aurora Pass](../public/covers/track-4.webp)
+
 ## Track materials and skies
 
 The game ships these textures for offline play. [Poly Haven released the environmental source material under CC0](https://polyhaven.com/license).

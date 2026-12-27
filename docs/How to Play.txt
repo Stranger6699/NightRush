@@ -1,11 +1,44 @@
 NIGHTRUSH
-V1.2.8  ·  Windows x64 stable release  ·  Shattered Space
+V1.2.9  ·  Windows x64 stable release  ·  Voice Chat and Cockpits
 中文版见「游玩说明.txt」。
+
+Getting started
+  Extract the entire ZIP. Open NightRush-win32-x64 and run NightRush.exe.
+  All game assets are included. To play offline, install the Microsoft Edge
+  WebView2 Runtime first if it is missing.
+  https://developer.microsoft.com/microsoft-edge/webview2/#download
+
+  On first launch, Chinese systems use Simplified Chinese. All other systems
+  use English. Select English or 中文 at the top right of the main menu or
+  under Settings > Display. Your choice is saved separately from your driver.
+
+  Press Space on the main menu for a Quick Race, or H for How to Play.
+  Left and Right change cars. Up and Down move through the menu.
+  For your first race, try Race > Arcade > Circuit > Neon Central with a Hayate R7
+  over two laps. New profiles start with Auto throttle on. Braking takes
+  priority. Upgrading keeps your saved throttle and steering settings.
+  In Settings > Driving, you can turn off Auto throttle or choose Strong
+  steering assist while learning the turns.
 
 Home screen
   Drag left or right to rotate the vehicle. Drag up or down to adjust
   the camera height within a limited range. Release to keep the view.
   Double-click the vehicle or press R or gamepad View to reset.
+
+Inside the garage
+  Open Garage > Interior. Use the arrows next to the car name to switch
+  vehicles. Press C or gamepad Y to cycle through Cabin, Driver, Console,
+  Door and Seats. On the Pulse H1, try Overview, Driver, Gauges, Gloves
+  and Saddle. Drag to look around. Zoom with the wheel, plus and minus
+  keys or a pinch. On a gamepad, use the right stick to look and LT / RT
+  to zoom. Press R or gamepad View to reset the angle. Esc takes you back
+  to the garage.
+
+Race frame rate
+  Under Settings > Display > Race FPS limit, choose 30, 60, 90 or 120 FPS,
+  or Uncapped. The default limit is 60 FPS. It applies to races, replays,
+  photos and results. Your display refresh rate and hardware also affect
+  the frame rate you see.
 
 Race setup
   Open Race for Arcade (Circuit, Dream Race and Shattered Space) or
@@ -31,9 +64,9 @@ Shattered Space
   standings unchanged.
   In multiplayer, the host selects Shattered Space and laps in Race settings.
   Everyone takes the same route and crosses each rift on arrival. All
-  drivers and the LAN host or standalone server need V1.2.8. Before inviting
-  a friend on an older version, select a mode and track everyone supports
-  and choose Apply settings.
+  drivers and the LAN host or standalone server need V1.2.8 or later.
+  Before inviting a friend on an older version, select a mode and track
+  everyone supports and choose Apply settings.
 
 Offline co-driver
   Turn calls follow the interface language, English or Mandarin. “One fifty,
@@ -56,8 +89,8 @@ Aurora Pass (12.00 km per lap)
 
 Friends multiplayer (2–5 drivers)
   Temporary LAN rooms require matching multiplayer rules. V1.2.4 through
-  V1.2.8 use the same rules. If friends use different rules, connect to the same
-  V1.2.8 standalone server and choose cars everyone supports. R7, VX and GT
+  V1.2.9 use the same rules. If friends use different rules, connect to the same
+  V1.2.9 standalone server and choose cars everyone supports. R7, VX and GT
   work across all three sets of rules.
   On Windows or Android, join the same trusted network and open Multiplayer
   → LAN. One player selects Create room. Friends enter the six-digit code
@@ -79,25 +112,20 @@ Friends multiplayer (2–5 drivers)
   after finishing or Last race in the room. Multiplayer has no AI drivers, contact
   between vehicles or slipstream charging. The clock keeps running in
   menus and in the background. Results stay out of your solo profile.
-  https://github.com/Stranger6699/NightRush/blob/v1.2.8/docs/MULTIPLAYER.en.md
+  https://github.com/Stranger6699/NightRush/blob/v1.2.9/docs/MULTIPLAYER.en.md
 
-Getting started
-  Extract the entire ZIP. Open NightRush-win32-x64 and run NightRush.exe.
-  All game assets are included. To play offline, install the Microsoft Edge
-  WebView2 Runtime first if it is missing.
-  https://developer.microsoft.com/microsoft-edge/webview2/#download
-
-  On first launch, Chinese systems use Simplified Chinese. All other systems
-  use English. Select English or 中文 at the top right of the main menu or
-  under Settings > Display. Your choice is saved separately from your driver.
-
-  Press Space on the main menu for a Quick Race, or H for How to Play.
-  Left and Right change cars. Up and Down move through the menu.
-  For your first race, try Race > Arcade > Circuit > Neon Central with a Hayate R7
-  over two laps. New profiles start with Auto throttle on. Braking takes
-  priority. Upgrading keeps your saved throttle and steering settings.
-  In Settings > Driving, you can turn off Auto throttle or choose Strong
-  steering assist while learning the turns.
+Voice chat
+  To talk to a friend, update both games and the LAN host or standalone
+  server to V1.2.9. Your microphone is off when you join. You can listen
+  without granting microphone access. To speak, select the mic in the room
+  or during a race and allow access. Select it again to stop transmitting.
+  If you mute only the speaker, other drivers can still hear you.
+  Open Voice settings in the room or race menu to adjust Voice volume
+  (85% by default). Select the mic by a driver's name to mute that driver.
+  The game saves your volume on this device. Individual mutes apply only
+  in the current room. Muting the game with M, switching away, losing the
+  connection or leaving the room turns your mic off. Turn it back on
+  manually when you're ready.
 
 Choosing a car
   All nine vehicles are available immediately. The garage saves paint,
@@ -141,15 +169,21 @@ Solo events
                Points save after each round. If you quit a race, you can
                retry that round. Change cars before starting a new season.
 
-Custom controls
+Custom controls and HUD
   Open Settings > Controls from the main menu or while paused.
   Touch steering defaults to Virtual stick. You can pick Arrows or Swipe.
   The stick has a fixed center. Swipe centers on your first touch on the
   swipe pad or a clear spot on the left half of the screen. With either
   mode, move farther from center to turn more sharply and lift to recenter.
-  In Desktop layout or Touch layout, drag buttons and adjust their size
-  and opacity. Select Save layout to apply changes or press Esc to cancel.
-  The game remembers each layout separately.
+  Open Desktop layout or Touch layout and drag a button, the map or the
+  gauges. Select the item name on the toolbar to see the full list.
+  Fine-tune each item's position, size and opacity.
+  Multiplayer follows the matching solo layout by default. Open Online
+  desktop layout or Online touch layout to move the team list, mic and
+  speaker separately. To follow solo changes again, choose Use solo layout
+  in the item list. Select Save layout to apply changes or Esc to cancel.
+  You can also choose Edit layout in the multiplayer race menu. The race
+  continues while you edit.
   Under Keyboard controls, select an action and press a new key. Changes
   take effect immediately. Reusing a key swaps the two actions. Arrow keys
   still work, and menu and replay shortcuts stay the same.
@@ -162,9 +196,12 @@ Driving (default keys)
   Esc / P       Pause or resume solo play, toggle the multiplayer menu
   F / F11 / Alt + Enter    Fullscreen
 
-  From Chase, press C three times in landscape for Cockpit. Select Wide,
-  Balanced or Close under Settings > Driving. Portrait mode temporarily
-  switches to Chase. On the same page, Button sensitivity controls how
+  From Chase, press C three times in landscape for Cockpit. Check the
+  dashboard for speed and gear, and the mirrors for cars behind you.
+  The Pulse H1's center display shows the rear camera feed.
+  Under Settings > Driving > Cockpit view, choose Wide, Balanced or Close.
+  A portrait window temporarily switches to Chase. Cockpit returns when
+  you widen the window. Under Driving, Button sensitivity controls how
   quickly keys and touch arrows reach full lock. Stick sensitivity adjusts
   small turns with the gamepad stick, virtual stick or swipe pad.
 
@@ -201,7 +238,7 @@ Solo replays and photos
 Local data
   Look for photos in Pictures\NightRush.
   Close the old version, extract the ZIP into a fresh folder and run the
-  game under the same Windows account. V1.2.8 uses the same saves as earlier
+  game under the same Windows account. V1.2.9 uses the same saves as earlier
   stable V1.2 releases in %LOCALAPPDATA%\com.nightrush.game. Upgrading from V1.1
   keeps your garage, season and settings. Find V1.1 results under Driver
   Profile > Archive. V1.1 records and ghosts stay separate from new ones.

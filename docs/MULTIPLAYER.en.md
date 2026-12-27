@@ -2,17 +2,28 @@
 
 [简体中文](MULTIPLAYER.md) · English · [Home](../README.en.md)
 
-**Voice chat** · Hear teammates as soon as you join. Tap the mic to talk hands-free and the speaker to mute or restore team audio. Sound waves appear around each driver's mic in the standings as they speak. Tap that mic to mute or unmute just that driver.
+Race with **2–5 drivers** in **Circuit** on five tracks (1–3 laps), **Dream Race** on the original four (3 laps), or **Shattered Space** across randomly selected tracks (1–3 laps). The current version offers nine vehicles (R7, VX, GT, RS, S9, LM, SP, XR and H1). Each vehicle uses the paint, underglow, rims and decals saved in your solo garage. Friends can choose the same model and color. There are no AI drivers, collisions between vehicles or slipstream boosts. Watch out for guardrails on every track and gaps in Dream Race.
+
+## V1.2.9 voice chat and online layouts
+
+Voice chat requires **V1.2.9** on the LAN host or standalone server and on each driver’s device that sends or receives audio. You can still race on compatible older servers. If the game reports **Voice chat unavailable in this room**, check the server version first.
+
+- **Listen.** You join with the microphone off by default. Listening requires no microphone permission. Tap the speaker to mute or restore team audio without changing your mic. Open **Voice settings → Voice volume** to adjust teammates’ voices separately from co-driver calls. The default is 85%. If you hear nothing, check the game's mute switch and master volume too.
+- **Talk.** Tap your mic and allow access to talk hands-free. Tap again to stop. If you deny access, you can still listen. To speak, use the Windows or Android app, or open the game in a supported browser over HTTPS or on localhost. Opening the HTTP preview through another device’s LAN IP allows listening only.
+- **Mute one driver.** Tap the mic beside a teammate in the lobby, race rankings or standings. Tap again to unmute. Sound waves indicate speech. Your choice affects only what you hear and survives reconnection to the same room. Leaving the room clears it.
+- **Resume talking.** The microphone switches off when you mute the game, lose the connection or switch to another window or app. Tap the mic again to resume after you return, reconnect or unmute.
+
+Voice chat uses the race connection, so you don't need to open another port. The LAN host or standalone server relays audio to listeners in the same room. The operator has access to that audio, so only open your mic in rooms you trust. The game saves voice volume locally under `nightrush.chat.volume`.
 
 **Online layout** · Open **Settings → Controls** and choose **Online touch layout** or **Online desktop layout**. Multiplayer follows your solo layout until you save separate changes. The **Team list** and each driver's mic move and scale together and share one opacity setting. Adjust **My mic** and **Team speaker** independently. You can also select **Race menu → Edit layout** during a race. The clock keeps running. To follow your solo layout again, select the item name in the toolbar, choose **Use solo layout** and save.
 
-Race with **2–5 drivers** in **Circuit** on five tracks (1–3 laps), **Dream Race** on the original four (3 laps), or **Shattered Space** across randomly selected tracks (1–3 laps). The current version offers nine vehicles (R7, VX, GT, RS, S9, LM, SP, XR and H1). Each vehicle uses the paint, underglow, rims and decals saved in your solo garage. Friends can choose the same model and color. There are no AI drivers, collisions between vehicles or slipstream boosts. Watch out for guardrails on every track and gaps in Dream Race.
+## Modes and compatibility
 
 **Shattered Space.** The host chooses the lap count under **Race settings → Shattered Space**. Guests can use **My suggestion**. The room shows **Random tracks** until the game draws a starting track from all five. Each lap has two randomly placed rifts. Each rift leads to a random pick from the other four tracks. You can revisit a track, and a race can finish without visiting all five.
 
 Everyone follows the same route. Each driver crosses at their own pace. Enter a rift 30% into a lap and you'll emerge 30% into that lap on the next track, keeping your speed, nitro and angle to the road. Roadside rifts offer glimpses of other tracks. Drive through the rifts on the road to switch tracks. Reversing through a rift won't trigger it again.
 
-**Version support.** Use V1.2.8 for every driver and the LAN host or standalone server to play Shattered Space. When an older driver joins, the room locks this mode and clears suggestions for it. If the host has already applied Shattered Space, switch to a mode everyone supports and apply the change before inviting older clients.
+**Version support.** Shattered Space requires V1.2.8 or later for every driver and the LAN host or standalone server. When an older driver joins, the room locks this mode and clears suggestions for it. If the host has already applied Shattered Space, switch to a mode everyone supports and apply the change before inviting older clients.
 
 **New in V1.2.7.** Friends can see your garage paint, underglow, rims and decals. A name and seat number above each nearby rival help you tell identical cars apart. To share customizations, both drivers and the LAN host or standalone server need V1.2.7 or later.
 
@@ -20,7 +31,7 @@ Everyone follows the same route. Each driver crosses at their own pace. Enter a 
 
 In Circuit, the host can enable **Danger Mode** on Aurora Pass in the race settings. Everyone must ready up again after a change. The room shares the same electrical faults, ice, rockfalls and avalanche timing. Each driver can enable **Reduce motion** without changing traction or collisions. The switch stays locked if the server or any driver only supports regular Aurora Pass. To invite a driver on such a build, switch off Danger Mode and apply the settings first.
 
-**Choosing a server.** Temporary LAN rooms require matching rules. Releases V1.2.4 through V1.2.8 share `1.2.4-online.1`. Aurora Pass requires V1.2.6 or later for every driver and the server. Switch to an original track before inviting a V1.2.4 or V1.2.5 driver. For friends on earlier test builds, use the V1.2.8 standalone server and choose vehicles everyone supports.
+**Choosing a server.** Temporary LAN rooms require matching rules. Releases V1.2.4 through V1.2.9 share `1.2.4-online.1`. Aurora Pass requires V1.2.6 or later for every driver and the server. Switch to an original track before inviting a V1.2.4 or V1.2.5 driver. For friends on earlier test builds, use the V1.2.9 standalone server and choose vehicles everyone supports.
 
 ## Play on the same network
 
@@ -45,7 +56,7 @@ Use room codes only on a trusted LAN. The game checks the room code and a random
 
 1. **Select car** lets you inspect one 3D model at a time with its garage customizations. Use the left and right arrows or **Previous** and **Next**. Drag to rotate, expand the preview, or press C to turn and R to reset. Compare performance, then select **Use car**. Browsing and cancelling preserve your ready status. Confirming a change clears only yours.
 2. Under **Race settings**, the host picks a mode or loads a suggestion from the group. Fixed tracks show the route, distance and difficulty. In Shattered Space the host chooses only the lap count. **Apply settings** publishes the selection. A change clears everyone's ready status. Other drivers can use **My suggestion → Send to host** and can change or withdraw their suggestion even after selecting **Ready**.
-3. With at least two drivers and everyone ready, the host selects **Start race**. The loading screen shows the track, mode, laps, progress and number of drivers loaded. Shattered Space reveals the starting track here. The room allows up to 90 seconds to preload tracks so drivers can cross rifts without a loading screen. The race uses each driver's confirmed car.
+3. With at least two drivers and everyone ready, the host selects **Start race**. The loading screen shows the track, mode, laps, progress and number of drivers loaded. Circuit and Dream Race allow 45 seconds for loading. Shattered Space reveals the starting track here and allows up to 90 seconds to preload tracks so drivers can cross rifts without a loading screen. The race uses each driver's confirmed car.
 
 - **Driver names** appear above nearby opponents’ cars alongside their seat numbers. Your own name stays in the rankings and is hidden above your car.
 - **During the race**, press Esc or Back to open your local menu. The clock keeps running. After a dropped connection, the game tries to reconnect automatically and holds your seat for 15 seconds. Leaving voluntarily releases it immediately. Leaving before the finish counts as a DNF.
@@ -60,7 +71,7 @@ Multiplayer results stay in memory. They award no solo rewards and leave your ga
 
 ## Run the Windows LAN server
 
-Use the [optional Windows x64 server ZIP](https://github.com/Stranger6699/NightRush/releases/download/v1.2.8/NightRush-Server-win32-x64.zip) to include browser players or keep the room open when the host leaves. The launcher uses Chinese labels.
+Use the [optional Windows x64 server ZIP](https://github.com/Stranger6699/NightRush/releases/download/v1.2.9/NightRush-Server-win32-x64.zip) to include browser players or keep the room open when the host leaves. The launcher uses Chinese labels.
 
 1. Extract the entire ZIP into a writable folder and run `NightRush-Server.exe`.
 2. Choose the network adapter your friends can reach. The default race port is TCP 8787. If it is busy, pick a free port. Allow access only on trusted private networks.
@@ -111,7 +122,7 @@ location = /ws {
 
 ## Protocol and verification
 
-The V1.2.8 standalone server accepts three rules versions on one port. All use protocol **1**. The game sends its rules ID when connecting. The two IDs starting with `1.2.2-online` come from early multiplayer test builds. The stable V1.2.2 release supports solo play only.
+The V1.2.9 standalone server accepts three rules versions on one port. All use protocol **1**. The game sends its rules ID when connecting. The two IDs starting with `1.2.2-online` come from early multiplayer test builds. The stable V1.2.2 release supports solo play only.
 
 | Rules ID | Supported vehicles |
 | --- | --- |
@@ -120,6 +131,8 @@ The V1.2.8 standalone server accepts three rules versions on one port. All use p
 | `1.2.4-online.1` | All six above plus SP, XR and H1 |
 
 **Older servers.** Your garage customizations still appear on your own car. When the server or another driver cannot share a paint job, you see that driver’s car in its stock finish.
+
+The `voice` and `voiceListen` handshake fields advertise voice support. Clients report microphone and listening states separately with `voiceState`. Each audio frame carries 40 ms of mono IMA ADPCM at 16 kHz. The server limits relay rates, and congested connections drop voice frames to prioritize driving inputs. Muting an individual driver affects only local playback.
 
 Each room has its own selection. Everyone in a room must use vehicles that every seated driver supports. If your selected car prevents you from joining, the current client offers a compatible car for your approval. If someone already in the room has an incompatible car, ask them to switch before you try again. R7, VX and GT work across all three versions. A reserved seat keeps its restrictions during a disconnect. Reconnect with the same rules version. The server rejects unverified versions at the handshake.
 
@@ -131,7 +144,7 @@ The optional `rift` field negotiates Shattered Space support. The server and cli
 
 - `npm test` checks the protocol, rooms, timeouts, reconnections and races across all tracks.
 - `npm run smoke:online` builds the game and runs a two-client race in local Chrome. Use `npm run smoke:online -- --aurora` to test Aurora Pass selection and finishes on both clients. Replace `--aurora` with `--danger` to test Danger Mode.
-- `npm run smoke:voice -- --lap` uses virtual microphones to test lobby chat, individual mute controls in the standings, reconnection, the finish and the return to the lobby.
+- `npm run smoke:voice -- --lap` uses virtual microphones to test permissions, lobby chat, individual mutes, online layouts, reconnection, the finish and the return to the lobby. Add `--capture` to save `voice-*.png` screenshots in `.qa/online/`.
 - `npm run smoke:online -- --rift --capture` checks mixed-version restrictions and runs a race with one Chinese and one English client. It checks the starting track, both rift destinations, lap progress, finishes and standings. Screenshots go to `.qa/online/`. Omit `--capture` to skip screenshots.
 - `npm run package:server` on Windows x64 packages the Node runtime, WinForms launcher, web game and licenses. It requires the .NET Framework 4.x compiler and the LICENSE file distributed with Node. Set `$env:NIGHTRUSH_EDITION = 'online'` in PowerShell to put separate builds in `release/online/`.
 

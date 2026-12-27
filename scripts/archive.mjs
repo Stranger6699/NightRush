@@ -55,6 +55,7 @@ const requiredSource = [
   'android/gradlew.bat',
   'android/gradle/wrapper/gradle-wrapper.jar',
   'android/gradle/wrapper/gradle-wrapper.properties',
+  ...[0, 1, 2, 3, 4].map(i => `website/art/track-${i}.webp`),
 ]
 const requiredNative = [
   '.cargo/config.toml',
