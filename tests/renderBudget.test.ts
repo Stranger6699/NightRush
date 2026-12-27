@@ -1,6 +1,19 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { renderBudget, renderSize } from '../src/graphics/renderBudget'
+import { frameLimits } from '../src/game/profile'
+import { autoBudget, renderBudget, renderSize } from '../src/graphics/renderBudget'
+
+test('the auto grade preserves MSAA and resolution when a frame limit is intentionally reached', () => {
+  for (const limit of frameLimits) {
+    const rate = limit === 30 ? 30 : 60
+    assert.deepEqual(autoBudget(rate - 0.5, limit, 1, true), { scale: 1, msaa: true })
+    assert.ok(autoBudget(rate, limit, 0.8, false).scale > 0.8)
+    const slow = autoBudget(rate * 0.6, limit, 1, true)
+    assert.equal(slow.msaa, false)
+    assert.equal(slow.scale, 0.895)
+    assert.equal(autoBudget(rate * 0.4, limit, 0.7, false).scale, 0.61)
+  }
+})
 
 test('Android auto limits the first frame and still allows adaptive downscaling', () => {
   const budget = renderBudget('auto', true, 4, true)

@@ -1,6 +1,7 @@
 import { computed, inject, type InjectionKey, nextTick, reactive, ref, shallowRef, watch } from 'vue'
 import { isEnglish, label, setLanguage, t, type Language } from './i18n'
 import { GameAudio } from './audio'
+import { displayDocument } from './viewport'
 import { isAndroidApp, saveAndroidPhoto } from './android'
 import {
   cars,
@@ -41,6 +42,7 @@ import { RaceTape } from './game/replay'
 import { replayCameras } from './graphics/replayCamera'
 import type { Trigger } from './game/vehicle'
 import { defaultHomeLift, GameRenderer, type View } from './graphics/renderer'
+import { FramePacer, menuFrameLimit } from './graphics/framePacing'
 import type { GarageArea } from './graphics/garageCamera'
 import { cabinViews, type CabinView } from './graphics/cabinViewer'
 
@@ -95,6 +97,7 @@ export class Session {
   readonly profile = reactive(loadProfile(window.matchMedia('(prefers-reduced-motion: reduce)').matches))
   readonly race = shallowRef<Race | null>(null)
   readonly previewTarget = shallowRef<HTMLElement | null>(null)
+  readonly loadingCar = ref<number | null>(null)
   readonly cabinView = ref<CabinView | null>(null)
   readonly rewards = shallowRef<Rewards | null>(null)
   readonly pulse = ref(0)
@@ -139,6 +142,7 @@ export class Session {
     keyboard: false,
     driveKeysHidden: false,
     layoutMode: 'touch' as LayoutMode,
+    layoutOnline: false,
     photoUi: true,
     photoPending: false,
     saving: true,
@@ -152,6 +156,8 @@ export class Session {
     frame: frame => this.onlineDrive?.receive(frame),
     notice: message => this.toast(message, 3500),
     paintJob: car => this.profile.garage[carIds.indexOf(car)],
+    chatAudio: () => this.audio.chatOutput(),
+    muted: () => this.profile.settings.muted,
   })
   private audio = new GameAudio()
   private controls!: Controls
@@ -159,13 +165,10 @@ export class Session {
   private homeYaw = 0
   private homeLift = defaultHomeLift
   private raf = 0
-  private currentTime = 0
-  private frameTime = 0
+  private readonly frames = new FramePacer()
   private clock?: RaceClock
   private finishDrive?: FinishDrive
   private lastFrame = 0
-  private fpsInterval = 0
-  private frameCount = 0
   private toastId = 0
   private dirty = true
   private abort = new AbortController()
@@ -176,15 +179,16 @@ export class Session {
 
   async mount(canvas: HTMLCanvasElement) {
     const { signal } = this.abort
+    const display = displayDocument()
     const syncFullscreen = () => {
-      this.state.fullscreen = !!document.fullscreenElement
+      this.state.fullscreen = !!display.fullscreenElement
     }
     if (window.nightDesktop) {
       this.state.fullscreen = await window.nightDesktop.isFullscreen()
       this.unbind = window.nightDesktop.onFullscreenChange?.(v => {
         this.state.fullscreen = v
       })
-    } else document.addEventListener('fullscreenchange', syncFullscreen, { signal })
+    } else display.addEventListener('fullscreenchange', syncFullscreen, { signal })
     this.controls = new Controls(
       (a, d, at) => this.command(a, d, at),
       d => {
@@ -207,7 +211,9 @@ export class Session {
     )
     window.addEventListener('blur', () => this.setActive(false), { signal })
     window.addEventListener('focus', () => this.setActive(true), { signal })
-    document.addEventListener('visibilitychange', () => this.setActive(!document.hidden), { signal })
+    document.addEventListener('visibilitychange', () => this.setActive(!document.hidden, !isAndroidApp()), {
+      signal,
+    })
     window.addEventListener(
       'keydown',
       () => {
@@ -229,7 +235,14 @@ export class Session {
       },
       { signal, capture: true }
     )
-    window.addEventListener('pagehide', () => saveProfile(this.profile), { signal })
+    window.addEventListener(
+      'pagehide',
+      () => {
+        this.online.voice.setActive(false, true)
+        saveProfile(this.profile)
+      },
+      { signal }
+    )
     if (isAndroidApp()) {
       window.addEventListener(
         'night-back',
@@ -241,6 +254,7 @@ export class Session {
         { signal }
       )
       window.addEventListener('night-pause', () => this.setActive(false), { signal })
+      window.addEventListener('night-stop', () => this.setActive(false, true), { signal })
       window.addEventListener('night-resume', () => this.setActive(!document.hidden), { signal })
     }
     canvas.addEventListener(
@@ -259,7 +273,10 @@ export class Session {
     )
     const stopCar = watch(
       () => [this.profile.car, this.profile.garage[this.profile.car]],
-      () => this.renderer?.showCar(this.profile),
+      () => {
+        this.renderer?.showCar(this.profile)
+        this.loadingCar.value = this.renderer?.loadingCar ?? null
+      },
       { deep: true }
     )
     const stopProfile = watch(
@@ -271,10 +288,16 @@ export class Session {
       },
       { deep: true }
     )
+    const stopMute = watch(
+      () => this.profile.settings.muted,
+      () => this.online.voice.gameMuteChanged(),
+      { flush: 'sync' }
+    )
     this.unwatch = () => {
       stopQuality()
       stopCar()
       stopProfile()
+      stopMute()
     }
     this.audio.configure(this.profile.settings, isEnglish.value ? 'en' : 'zh')
     try {
@@ -287,7 +310,7 @@ export class Session {
         document.fonts.load('900 60px "Barlow Condensed"'),
       ])
       await this.loading(0.34, t('构建霓虹街区', 'Building city streets'))
-      this.renderer = await GameRenderer.create(canvas, this.profile)
+      this.renderer = await GameRenderer.create(canvas, this.profile, true)
       if (this.disposed) {
         this.renderer.dispose()
         return
@@ -314,15 +337,22 @@ export class Session {
     console.error(error)
     this.state.error = error instanceof Error ? error.message : String(error)
     this.open('error', false)
+    this.online.voice.leave()
     this.audio.setActive(false)
     cancelAnimationFrame(this.raf)
   }
-  private setActive(active: boolean) {
+  private setActive(active: boolean, cancelPending = false) {
     this.active = active
     this.controls.setActive(active)
     this.audio.setActive(active && this.state.screen !== 'error')
+    this.online.voice.setActive(active && this.state.screen !== 'error', cancelPending)
     this.lastFrame = 0
-    if (!active && this.state.screen === 'playing') this.pause()
+    if (!active && this.state.screen === 'playing') {
+      // A system microphone prompt can blur the WebView. Release the pedals
+      // without closing the pending request. A real background event cancels it.
+      if (this.onlineDrive && this.online.voice.state.pending) this.onlineDrive.release()
+      else this.pause()
+    }
     if (!active) this.playback.playing = false
   }
   private unlock() {
@@ -454,7 +484,11 @@ export class Session {
 
   private open(screen: Screen, effect = true) {
     if (screen !== 'garage') this.cabinView.value = null
-    if (screen !== this.state.screen) this.stopVoice()
+    if (screen !== this.state.screen) {
+      this.loadingCar.value = null
+      if (this.online.voice.state.pending) this.online.voice.stopMic()
+      this.stopVoice()
+    }
     if (this.state.screen === 'playing' && screen !== 'playing' && !this.race.value?.result) this.clock?.pause()
     if (screen === 'home' || screen === 'loading') this.recordOrigin = undefined
     this.state.screen = screen
@@ -462,6 +496,11 @@ export class Session {
     if (effect) this.sound('select')
     if (screen !== 'playing') this.controls?.clear()
     if (screen !== 'loading' && screen !== 'playing') void nextTick(focusPrimary)
+  }
+  editLayout(mode: LayoutMode, online: boolean) {
+    this.state.layoutMode = mode
+    this.state.layoutOnline = online
+    this.open('layout')
   }
   go(screen: Screen) {
     if (screen === 'online') {
@@ -486,6 +525,7 @@ export class Session {
     if (now !== 'playing' && cancelPrompt()) return
     if (now === 'garage' && this.cabinView.value) {
       this.cabinView.value = null
+      this.loadingCar.value = null
       this.dirty = true
       return
     }
@@ -528,7 +568,7 @@ export class Session {
       return
     }
     if (now === 'layout') {
-      this.open('settings', false)
+      this.open(this.onlineDrive ? 'online' : 'settings', false)
       return
     }
     if ((now === 'events' || now === 'cup') && this.recordOrigin) {
@@ -752,10 +792,11 @@ export class Session {
   }
   async full() {
     if (isAndroidApp()) return
+    const display = displayDocument()
     try {
       if (window.nightDesktop) this.state.fullscreen = await window.nightDesktop.toggleFullscreen()
-      else if (document.fullscreenElement) await document.exitFullscreen()
-      else await document.documentElement.requestFullscreen()
+      else if (display.fullscreenElement) await display.exitFullscreen()
+      else await display.documentElement.requestFullscreen()
     } catch {
       this.toast(t('当前窗口不支持全屏', 'Fullscreen unavailable in this window'))
     }
@@ -905,12 +946,12 @@ export class Session {
     // tyre contact points and light paths before drawing the new pose.
     const immunity = this.tape.view.player.immunity
     this.tape.seek(time)
+    this.dirty = true
     if (this.tape.view.player.immunity > immunity + 0.0001) this.renderer?.resetCamera()
     this.playback.time = time
     if (time >= this.tape.end) {
       this.playback.playing = false
       this.playback.ui = true
-      this.dirty = true
     }
   }
   hold(e: PointerEvent, key: Button) {
@@ -932,6 +973,7 @@ export class Session {
   }
   inspectCabin(view: CabinView) {
     if (this.state.screen !== 'garage') return
+    if (!this.cabinView.value) this.loadingCar.value = this.profile.car
     if (this.cabinView.value === view) this.resetOrbit()
     this.sound(this.cabinView.value ? 'change' : 'select')
     this.cabinView.value = view
@@ -946,10 +988,12 @@ export class Session {
     this.renderer?.resize(this.profile.settings)
     const model = carIds.indexOf(car)
     this.renderer?.showRoomCar(model, this.profile.garage[model], entering)
+    this.loadingCar.value = this.renderer?.loadingCar ?? null
     this.dirty = true
   }
   endRoomPreview() {
     this.previewTarget.value = null
+    this.loadingCar.value = null
     // Wait for the canvas to be back at its full-screen size. A host may
     // have started the race while a ready guest was inspecting a car.
     void nextTick(() => {
@@ -1178,7 +1222,6 @@ export class Session {
       this.state.countdown = this.clock.countdown
     } else return
     this.state.go = this.state.countdown ? 0 : Math.max(0, 0.92 - race.elapsed)
-    this.pulse.value++
     const messages = this.state.messages
     for (const key of Object.keys(messages) as Area[])
       if (race.elapsed >= messages[key]!.until) delete messages[key]
@@ -1231,13 +1274,24 @@ export class Session {
       this.profile.settings,
       dt
     )
+    if (!r) this.loadingCar.value = this.renderer?.loadingCar ?? null
   }
+  private needsFrame(screen: Screen) {
+    if (this.previewTarget.value || this.cabinView.value)
+      return this.dirty || this.renderer?.previewMoving(this.profile.settings)
+    if (opaqueMenus.has(screen)) return false
+    if (this.dirty || !this.race.value || inRace(screen) || inFinish(screen)) return true
+    // A frozen race only changes while the orbit camera is easing to its target.
+    const orbit = screen === 'photo' || (screen === 'replay' && this.playback.camera === 4)
+    return orbit && this.renderer?.previewMoving(this.profile.settings)
+  }
+
   private tick = (time: number) => {
     if (this.disposed) return
     try {
+      if (!this.lastFrame) this.frames.reset()
       const dt = this.lastFrame ? Math.min(0.12, Math.max(0, (time - this.lastFrame) / 1000)) : 0
       this.lastFrame = time
-      this.currentTime += dt
       this.controls.poll(time, inRace(this.state.screen))
       if (this.state.screen !== 'loading' && !document.hidden) {
         if (inFinish(this.state.screen)) this.finishDrive?.advance(dt)
@@ -1267,28 +1321,20 @@ export class Session {
           screen === 'playing'
         )
         if (this.state.audioReady !== this.audio.ready) this.state.audioReady = this.audio.ready
-        const delta = this.currentTime - this.frameTime
-        const interval =
-          active || (inFinish(screen) && this.finishDrive) || ['garage', 'photo', 'replay'].includes(screen)
-            ? 0
-            : screen === 'home' || screen === 'result' || this.previewTarget.value
-              ? 1 / 39
-              : 1 / 12
-        const visible =
-          this.previewTarget.value || this.cabinView.value
-            ? this.dirty || this.renderer?.previewMoving(this.profile.settings)
-            : !opaqueMenus.has(screen)
-        if (visible && (this.dirty || delta >= interval)) {
-          this.render(active ? dt : Math.min(0.12, delta))
-          this.frameTime = this.currentTime
-          this.dirty = false
-          this.frameCount++
-        }
-        this.fpsInterval += dt
-        if (this.fpsInterval >= 0.55) {
-          this.state.fps = Math.round(this.frameCount / this.fpsInterval)
-          this.fpsInterval = this.frameCount = 0
-        }
+        // Keep input, simulation, replay and audio on the refresh clock.
+        // A drag or a settings change requests a frame without bypassing the cap.
+        if (this.needsFrame(screen)) {
+          const limit = this.race.value ? this.profile.settings.frameLimit : menuFrameLimit
+          const elapsed = this.frames.next(time, limit)
+          if (elapsed !== undefined) {
+            this.render(elapsed)
+            this.dirty = false
+            if (inRace(screen)) {
+              this.pulse.value++
+              this.state.fps = this.frames.fps
+            }
+          }
+        } else this.frames.idle(time)
       }
       this.raf = requestAnimationFrame(this.tick)
     } catch (e) {

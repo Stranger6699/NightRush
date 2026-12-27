@@ -18,8 +18,8 @@ import {
 import { isEnglish, t } from '../i18n'
 import { useSession } from '../session'
 import { isAndroidApp } from '../android'
-import { defaultSettings, type Settings } from '../game/profile'
-import { layoutControls, type LayoutMode } from '../game/controlLayout'
+import { defaultSettings, frameLimits, type Settings } from '../game/profile'
+import { activeLayout, layoutItems, type LayoutMode } from '../game/controlLayout'
 import { songs } from '../audio'
 import TopBar from './TopBar.vue'
 import SettingToggle from './SettingToggle.vue'
@@ -63,13 +63,18 @@ const touchModes = computed(() => ({
 const modes = computed(
   () =>
     [
-      { mode: 'touch', name: t('触屏布局', 'Touch layout'), icon: Pointer },
-      { mode: 'desktop', name: t('桌面布局', 'Desktop layout'), icon: MousePointer2 },
+      { mode: 'touch', online: false, name: t('触屏布局', 'Touch layout'), icon: Pointer },
+      { mode: 'desktop', online: false, name: t('桌面布局', 'Desktop layout'), icon: MousePointer2 },
+      { mode: 'touch', online: true, name: t('联机触屏布局', 'Online touch layout'), icon: Pointer },
+      { mode: 'desktop', online: true, name: t('联机桌面布局', 'Online desktop layout'), icon: MousePointer2 },
     ] as const
 )
-function editLayout(mode: LayoutMode) {
-  game.state.layoutMode = mode
-  game.go('layout')
+function layoutStatus(mode: LayoutMode, online: boolean) {
+  if (online && !game.layouts.online?.[mode]) return t('沿用单机', 'Same as solo')
+  const layout = activeLayout(game.layouts, mode, online)
+  return layoutItems(mode, s.touchSteering, online).some(id => layout[id])
+    ? t('已自定义', 'Custom')
+    : t('默认', 'Default')
 }
 const qualities = computed(
   () =>
@@ -161,7 +166,7 @@ const assists = computed(() => [t('关闭', 'Off'), t('标准', 'Normal'), t('�
 const cameras = computed(() => [t('跟车', 'Chase'), t('远景', 'Far'), t('引擎盖', 'Hood'), t('驾驶舱', 'Cockpit')])
 const seats = computed(() => [t('开阔', 'Wide'), t('均衡', 'Balanced'), t('沉浸', 'Close')])
 const keys: (keyof Settings)[][] = [
-  ['quality', 'bloom', 'rain', 'blur', 'shake', 'minimalMotion', 'fps'],
+  ['quality', 'frameLimit', 'bloom', 'rain', 'blur', 'shake', 'minimalMotion', 'fps'],
   ['volume', 'music', 'sound', 'voice', 'muted', 'song'],
   [],
   ['camera', 'seat', 'assist', 'steering', 'stick', 'coach', 'autoGas', 'ghost'],
@@ -196,7 +201,10 @@ function chooseTab(index: number) {
   tab.value = index
   game.sound('change')
 }
-function choose<K extends 'quality' | 'camera' | 'seat' | 'assist' | 'touchSteering'>(key: K, value: Settings[K]) {
+function choose<K extends 'quality' | 'frameLimit' | 'camera' | 'seat' | 'assist' | 'touchSteering'>(
+  key: K,
+  value: Settings[K]
+) {
   s[key] = value
   game.sound('change')
 }
@@ -312,6 +320,29 @@ function toggle(
             </div>
           </div>
           <p id="quality-hint" class="pref-text" aria-live="polite">{{ qualityHints[s.quality] }}</p>
+          <div class="setting-row">
+            <span id="frame-limit-label">{{ t('比赛帧率上限', 'Race FPS limit') }}</span>
+            <div
+              class="segment frame-limit"
+              role="group"
+              aria-labelledby="frame-limit-label"
+              aria-describedby="frame-limit-hint"
+            >
+              <button
+                v-for="limit in frameLimits"
+                :key="limit"
+                :aria-label="limit ? limit + ' FPS' : undefined"
+                :aria-pressed="s.frameLimit === limit"
+                :class="{ selected: s.frameLimit === limit }"
+                @click="choose('frameLimit', limit)"
+              >
+                {{ limit || t('不限', 'Uncapped') }}
+              </button>
+            </div>
+          </div>
+          <p id="frame-limit-hint" class="pref-text">
+            {{ t('适用于比赛、回放、拍照和结算。', 'Applies to races, replays, photos and results.') }}
+          </p>
           <SettingToggle
             v-if="!isAndroidApp()"
             :name="t('全屏显示', 'Fullscreen')"
@@ -412,26 +443,21 @@ function toggle(
           <p id="touch-steering-hint" class="pref-text" aria-live="polite">
             {{ touchModes[s.touchSteering].hint }}
           </p>
-          <h3 class="eyebrow layout-heading">{{ t('屏幕按键', 'On-screen controls') }}</h3>
+          <h3 class="eyebrow layout-heading">{{ t('按键与比赛界面', 'Controls and HUD') }}</h3>
 
           <div class="layout-choices">
             <button
-              v-for="{ mode, name, icon } in modes"
-              :key="mode"
+              v-for="{ mode, name, icon, online } in modes"
+              :key="name"
+              :class="{ 'online-layout': online }"
               :aria-label="name"
-              :data-default="mode === game.state.layoutMode ? true : undefined"
-              @click="editLayout(mode)"
+              :data-default="(mode === game.state.layoutMode && online === game.state.layoutOnline) || undefined"
+              @click="game.editLayout(mode, online)"
             >
               <component :is="icon" />
               <span>
                 {{ name }}
-                <small>
-                  {{
-                    layoutControls(mode, s.touchSteering).some(id => game.layouts[mode][id])
-                      ? t('已自定义', 'Custom')
-                      : t('默认', 'Default')
-                  }}
-                </small>
+                <small>{{ layoutStatus(mode, online) }}</small>
               </span>
               <ChevronRight />
             </button>
@@ -439,8 +465,8 @@ function toggle(
           <p class="pref-text">
             {{
               t(
-                '拖动按键调整位置，单独设置大小和透明度。',
-                'Drag each button into place and adjust its size and opacity.'
+                '拖动按键、地图和仪表盘等界面元素，分别调整大小和不透明度。',
+                'Move buttons, the map and other HUD items. Adjust size and opacity for each.'
               )
             }}
           </p>
@@ -697,6 +723,14 @@ function toggle(
   opacity: 0.56;
   cursor: default;
 }
+.setting-row .frame-limit {
+  width: min(100%, 22em);
+  grid-template-columns: repeat(4, 1fr) minmax(max-content, 1.5fr);
+}
+.setting-row .frame-limit button {
+  padding-inline: 0.4em;
+  font-variant-numeric: tabular-nums;
+}
 .range-wrap {
   flex: 0 0 62%;
   display: flex;
@@ -817,6 +851,12 @@ function toggle(
   width: 1.4em;
   height: 1.4em;
   color: var(--acid);
+}
+.layout-choices .online-layout {
+  border-left-color: var(--ice);
+}
+.layout-choices .online-layout svg:first-child {
+  color: var(--ice);
 }
 .layout-choices svg:last-child {
   margin-left: auto;

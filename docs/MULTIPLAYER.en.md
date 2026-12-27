@@ -2,6 +2,10 @@
 
 [简体中文](MULTIPLAYER.md) · English · [Home](../README.en.md)
 
+**Voice chat** · Hear teammates as soon as you join. Tap the mic to talk hands-free and the speaker to mute or restore team audio. Sound waves appear around each driver's mic in the standings as they speak. Tap that mic to mute or unmute just that driver.
+
+**Online layout** · Open **Settings → Controls** and choose **Online touch layout** or **Online desktop layout**. Multiplayer follows your solo layout until you save separate changes. The **Team list** and each driver's mic move and scale together and share one opacity setting. Adjust **My mic** and **Team speaker** independently. You can also select **Race menu → Edit layout** during a race. The clock keeps running. To follow your solo layout again, select the item name in the toolbar, choose **Use solo layout** and save.
+
 Race with **2–5 drivers** in **Circuit** on five tracks (1–3 laps), **Dream Race** on the original four (3 laps), or **Shattered Space** across randomly selected tracks (1–3 laps). The current version offers nine vehicles (R7, VX, GT, RS, S9, LM, SP, XR and H1). Each vehicle uses the paint, underglow, rims and decals saved in your solo garage. Friends can choose the same model and color. There are no AI drivers, collisions between vehicles or slipstream boosts. Watch out for guardrails on every track and gaps in Dream Race.
 
 **Shattered Space.** The host chooses the lap count under **Race settings → Shattered Space**. Guests can use **My suggestion**. The room shows **Random tracks** until the game draws a starting track from all five. Each lap has two randomly placed rifts. Each rift leads to a random pick from the other four tracks. You can revisit a track, and a race can finish without visiting all five.
@@ -127,6 +131,7 @@ The optional `rift` field negotiates Shattered Space support. The server and cli
 
 - `npm test` checks the protocol, rooms, timeouts, reconnections and races across all tracks.
 - `npm run smoke:online` builds the game and runs a two-client race in local Chrome. Use `npm run smoke:online -- --aurora` to test Aurora Pass selection and finishes on both clients. Replace `--aurora` with `--danger` to test Danger Mode.
+- `npm run smoke:voice -- --lap` uses virtual microphones to test lobby chat, individual mute controls in the standings, reconnection, the finish and the return to the lobby.
 - `npm run smoke:online -- --rift --capture` checks mixed-version restrictions and runs a race with one Chinese and one English client. It checks the starting track, both rift destinations, lap progress, finishes and standings. Screenshots go to `.qa/online/`. Omit `--capture` to skip screenshots.
 - `npm run package:server` on Windows x64 packages the Node runtime, WinForms launcher, web game and licenses. It requires the .NET Framework 4.x compiler and the LICENSE file distributed with Node. Set `$env:NIGHTRUSH_EDITION = 'online'` in PowerShell to put separate builds in `release/online/`.
 

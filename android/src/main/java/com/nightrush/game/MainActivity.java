@@ -1,9 +1,11 @@
 package com.nightrush.game;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -12,7 +14,9 @@ import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.webkit.PermissionRequest;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -32,11 +36,15 @@ import java.util.concurrent.Executors;
 public final class MainActivity extends Activity {
     private static final String ORIGIN = "https://" + WebViewAssetLoader.DEFAULT_DOMAIN;
     private static final String ENTRY = ORIGIN + "/assets/index.html";
+    private static final int REQUEST_MICROPHONE = 1;
     private final ExecutorService photos = Executors.newSingleThreadExecutor();
     private final RaceSocket race = new RaceSocket();
     private final LanDiscovery lan = new LanDiscovery();
     private final LanHost host = new LanHost();
     private WebView game;
+    private PermissionRequest microphone;
+    private boolean requestingMicrophone;
+    private boolean resumed;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -64,6 +72,31 @@ public final class MainActivity extends Activity {
         WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
                 .build();
+        game.setWebChromeClient(new WebChromeClient() {
+            @Override public void onPermissionRequest(PermissionRequest request) {
+                if (requestingMicrophone || microphone != null || !canRequestMicrophone(request)) {
+                    request.deny();
+                    return;
+                }
+                microphone = request;
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    grantMicrophoneWhenActive();
+                    return;
+                }
+                requestingMicrophone = true;
+                try {
+                    requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_MICROPHONE);
+                } catch (SecurityException | IllegalStateException denied) {
+                    requestingMicrophone = false;
+                    finishMicrophoneRequest(false);
+                }
+            }
+
+            @Override public void onPermissionRequestCanceled(PermissionRequest request) {
+                // The OS dialog can outlive its WebView request. Do not reuse its result.
+                if (microphone == request) microphone = null;
+            }
+        });
         game.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -127,28 +160,7 @@ public final class MainActivity extends Activity {
             return;
         }
 
-        // Some large displays and multi-window hosts can override sensorLandscape.
-        // Rotate the actual WebView there so layout and all touch coordinates agree.
-        FrameLayout viewport = new FrameLayout(this) {
-            @Override
-            protected void onMeasure(int widthSpec, int heightSpec) {
-                int w = MeasureSpec.getSize(widthSpec);
-                int h = MeasureSpec.getSize(heightSpec);
-                int width = Math.max(w, h);
-                int height = Math.min(w, h);
-                // System letterboxing can leave less than 200 dp for the entire HUD.
-                float density = getResources().getDisplayMetrics().density;
-                float scale = Math.min(1f, Math.min(width / (568f * density), height / (320f * density)));
-                if (game != null && scale > 0) {
-                    game.setRotation(h > w ? 90 : 0);
-                    game.setScaleX(scale);
-                    game.setScaleY(scale);
-                    game.measure(MeasureSpec.makeMeasureSpec(Math.round(width / scale), MeasureSpec.EXACTLY),
-                            MeasureSpec.makeMeasureSpec(Math.round(height / scale), MeasureSpec.EXACTLY));
-                }
-                setMeasuredDimension(w, h);
-            }
-        };
+        LandscapeViewport viewport = new LandscapeViewport(this);
         viewport.addView(game, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
         setContentView(viewport);
@@ -157,6 +169,42 @@ public final class MainActivity extends Activity {
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::gameBack);
         }
         game.loadUrl(ENTRY);
+    }
+
+    private boolean canRequestMicrophone(PermissionRequest request) {
+        String origin = String.valueOf(request.getOrigin());
+        String[] resources = request.getResources();
+        return resumed && !isFinishing() && !isDestroyed() && game != null && ENTRY.equals(game.getUrl())
+                && (ORIGIN.equals(origin) || (ORIGIN + "/").equals(origin))
+                && resources.length == 1 && PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resources[0]);
+    }
+
+    private void finishMicrophoneRequest(boolean granted) {
+        PermissionRequest request = microphone;
+        if (request == null) return;
+        microphone = null;
+        if (granted && canRequestMicrophone(request)
+                && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+        } else {
+            request.deny();
+        }
+    }
+
+    private void grantMicrophoneWhenActive() {
+        if (resumed && hasWindowFocus() && !requestingMicrophone) finishMicrophoneRequest(true);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        if (code != REQUEST_MICROPHONE || !requestingMicrophone) return;
+        requestingMicrophone = false;
+        boolean granted = permissions.length == 1 && Manifest.permission.RECORD_AUDIO.equals(permissions[0])
+                && results.length == 1 && results[0] == PackageManager.PERMISSION_GRANTED;
+        // Android can deliver a successful result before the activity returns to the foreground.
+        if (granted) grantMicrophoneWhenActive();
+        else finishMicrophoneRequest(false);
     }
 
     private void showWebViewHelp() {
@@ -179,6 +227,7 @@ public final class MainActivity extends Activity {
     public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
         if (!focused || game == null) return;
+        grantMicrophoneWhenActive();
         if (Build.VERSION.SDK_INT >= 30) {
             WindowInsetsController bars = getWindow().getInsetsController();
             bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
@@ -208,8 +257,9 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        resumed = false;
         if (game != null) {
-            game.evaluateJavascript("dispatchEvent(new Event('night-pause'))", null);
+            if (!requestingMicrophone) game.evaluateJavascript("dispatchEvent(new Event('night-pause'))", null);
             game.onPause();
         }
         super.onPause();
@@ -218,13 +268,23 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
         if (game != null) {
             game.onResume();
-            game.evaluateJavascript("dispatchEvent(new Event('night-resume'))", null);
+            game.evaluateJavascript("dispatchEvent(new Event('night-resume'))", result -> grantMicrophoneWhenActive());
         }
     }
 
+    @Override
+    protected void onStop() {
+        // A permission prompt may pause us. Actually leaving the game must cancel pending capture.
+        finishMicrophoneRequest(false);
+        if (game != null) game.evaluateJavascript("dispatchEvent(new Event('night-stop'))", null);
+        super.onStop();
+    }
+
     private void destroyGame() {
+        finishMicrophoneRequest(false);
         host.close();
         lan.close();
         race.close();

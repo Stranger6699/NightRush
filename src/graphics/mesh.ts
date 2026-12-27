@@ -14,34 +14,58 @@ export const cross = (a: V, b: V): V => [
   a[2] * b[0] - a[0] * b[2],
   a[0] * b[1] - a[1] * b[0],
 ]
-export const unit = (v: V) => mul(v, 1 / (Math.hypot(...v) || 1))
-export const hex = (n: number, power = 1): V => [
-  (((n >> 16) & 255) * power) / 255,
-  (((n >> 8) & 255) * power) / 255,
-  ((n & 255) * power) / 255,
-]
+export const unit = (v: V) => mul(v, 1 / (Math.hypot(v[0], v[1], v[2]) || 1))
+const channel = (value: number, power: number) => ((value & 255) * power) / 255
+export const hex = (n: number, power = 1): V => [channel(n >> 16, power), channel(n >> 8, power), channel(n, power)]
 export const fromHex = (s: string) => parseInt(s.slice(1), 16)
 
 // Multiple loaded cities dominate the geometry budget. Store just their
 // unit normals and HDR pigments in half precision. Keep world coordinates
 // and atlas UVs at full precision, even on the long alpine road.
-function half(data: number[], size: number) {
+function half(data: Float64Array, size: number) {
   const attr = new Float16BufferAttribute(data.length, size)
   for (let i = 0; i < data.length; i++) attr.array[i] = DataUtils.toHalfFloat(data[i])
   return attr
 }
 
+function grow(data: Float64Array, size: number) {
+  const result = new Float64Array(size)
+  result.set(data)
+  return result
+}
+
+// Three keys programs by the presence of normals, even for custom shaders.
+// Advertise the same layout as a finished batch when linking before build.
+export function compileMesh(material: Material | Material[]) {
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(0, 3))
+  geometry.setAttribute('normal', new Float32BufferAttribute(0, 3))
+  return new Mesh(geometry, material)
+}
+
 /** Static surfaces are joined at build time. One draw per material / city block
  * instead of one draw per lamp, trim strip or window. Coordinates are in metres. */
 export class Batch {
-  protected readonly pos: number[] = []
-  private uv: number[] = []
-  protected readonly normal: number[] = []
-  private surface: number[] = []
-  private index: number[] = []
+  protected pos = new Float64Array(0)
+  protected normal = new Float64Array(0)
+  private uv = new Float64Array(0)
+  private surface = new Float64Array(0)
+  private readonly index: number[] = []
+  private vertices = 0
+
+  // Grow all four streams together, retaining double precision for the
+  // vehicle chord tests and transforms until the final GPU conversion.
+  private reserve(count: number) {
+    if (3 * count <= this.pos.length) return
+    const capacity = Math.max(256, this.vertices * 2, count)
+    this.pos = grow(this.pos, 3 * capacity)
+    this.normal = grow(this.normal, 3 * capacity)
+    this.uv = grow(this.uv, 2 * capacity)
+    this.surface = grow(this.surface, 4 * capacity)
+  }
 
   get count() {
-    return this.pos.length / 3
+    return this.vertices
   }
 
   get indexCount() {
@@ -51,21 +75,19 @@ export class Batch {
   // An adaptive batch can replace the last patch with a finer grid while
   // preserving every earlier material boundary and vertex reference.
   protected rewind(vertexCount: number, indexCount: number) {
-    this.pos.length = this.normal.length = 3 * vertexCount
-    this.uv.length = 2 * vertexCount
-    this.surface.length = 4 * vertexCount
+    this.vertices = vertexCount
     this.index.length = indexCount
   }
 
   // Uniform scaling about the local origin preserves all surface normals.
   scaleFrom(start: number, scale: number) {
-    for (let i = 3 * start; i < this.pos.length; i++) this.pos[i] *= scale
+    for (let i = 3 * start; i < 3 * this.vertices; i++) this.pos[i] *= scale
   }
 
   // Untextured parts can store a constant hinge point or lamp address.
   // Limit a write by surface type when a batch also contains textured faces.
   setUVFrom(start: number, u: number, v: number, type?: number) {
-    for (let i = 2 * start; i < this.uv.length; i += 2) {
+    for (let i = 2 * start; i < 2 * this.vertices; i += 2) {
       if (type !== undefined && this.surface[2 * i + 3] !== type) continue
       this.uv[i] = u
       this.uv[i + 1] = v
@@ -80,24 +102,39 @@ export class Batch {
     const stop = this.index.length
     let first = stop
     while (first > 0 && this.index[first - 1] >= start) first--
-    for (let i = start; i < end; i++) {
-      const p = 3 * i,
-        k = 4 * i
-      this.pos.push(-this.pos[p], this.pos[p + 1], this.pos[p + 2])
-      this.normal.push(this.normal[p], -this.normal[p + 1], -this.normal[p + 2])
-      this.surface.push(this.surface[k], this.surface[k + 1], this.surface[k + 2], this.surface[k + 3])
-      this.uv.push(this.uv[2 * i], this.uv[2 * i + 1])
+    this.reserve(end + offset)
+    this.pos.copyWithin(3 * end, 3 * start, 3 * end)
+    this.normal.copyWithin(3 * end, 3 * start, 3 * end)
+    this.uv.copyWithin(2 * end, 2 * start, 2 * end)
+    this.surface.copyWithin(4 * end, 4 * start, 4 * end)
+    this.vertices += offset
+    for (let i = 3 * end; i < 3 * this.vertices; i += 3) {
+      this.pos[i] *= -1
+      this.normal[i + 1] *= -1
+      this.normal[i + 2] *= -1
     }
     for (let i = first; i < stop; i++) this.index.push(this.index[i] + offset)
   }
 
   vertex(p: V, n: V, surface: Surface, u: number, v: number) {
-    const [color, type, power] = typeof surface === 'number' ? [surface, 0, 1] : surface
-    this.pos.push(...p)
-    this.normal.push(...n)
-    this.surface.push(...hex(color, power), type)
-    this.uv.push(u, v)
-    return this.count - 1
+    this.reserve(this.vertices + 1)
+    const i = this.vertices++
+    const flat = typeof surface === 'number'
+    const color = flat ? surface : surface[0]
+    const power = flat ? 1 : (surface[2] ?? 1)
+    this.pos[3 * i] = p[0]
+    this.pos[3 * i + 1] = p[1]
+    this.pos[3 * i + 2] = p[2]
+    this.normal[3 * i] = n[0]
+    this.normal[3 * i + 1] = n[1]
+    this.normal[3 * i + 2] = n[2]
+    this.surface[4 * i] = channel(color >> 16, power)
+    this.surface[4 * i + 1] = channel(color >> 8, power)
+    this.surface[4 * i + 2] = channel(color, power)
+    this.surface[4 * i + 3] = flat ? 0 : surface[1]
+    this.uv[2 * i] = u
+    this.uv[2 * i + 1] = v
+    return i
   }
 
   quad(a: V, b: V, c: V, d: V, s: Surface, uv: UV = [0, 0, 1, 1]) {
@@ -226,13 +263,14 @@ export class Batch {
 
   geometry(compact = false, compactSurface = compact) {
     const geo = new BufferGeometry()
-    geo.setAttribute('position', new Float32BufferAttribute(this.pos, 3))
-    geo.setAttribute('normal', compact ? half(this.normal, 3) : new Float32BufferAttribute(this.normal, 3))
-    geo.setAttribute('uv', new Float32BufferAttribute(this.uv, 2))
-    geo.setAttribute(
-      'surface',
-      compactSurface ? half(this.surface, 4) : new Float32BufferAttribute(this.surface, 4)
-    )
+    const attribute = (data: Float64Array, size: number, packed = false) => {
+      const values = data.subarray(0, size * this.vertices)
+      return packed ? half(values, size) : new Float32BufferAttribute(values, size)
+    }
+    geo.setAttribute('position', attribute(this.pos, 3))
+    geo.setAttribute('normal', attribute(this.normal, 3, compact))
+    geo.setAttribute('uv', attribute(this.uv, 2))
+    geo.setAttribute('surface', attribute(this.surface, 4, compactSurface))
     geo.setIndex(this.index)
     geo.computeBoundingSphere()
     return geo

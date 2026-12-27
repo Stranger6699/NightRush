@@ -120,6 +120,17 @@ async function languages() {
   await click('English')
   assert.equal(await language(), 'en')
   await checkEnglish()
+  const limit = page.getByRole('group', { name: 'Race FPS limit' })
+  assert.deepEqual(await limit.getByRole('button').allInnerTexts(), ['30', '60', '90', '120', 'Uncapped'])
+  assert.equal(await limit.getByRole('button', { pressed: true }).innerText(), '60')
+  assert.equal(await text('#frame-limit-hint'), 'Applies to races, replays, photos and results.')
+  await click('Uncapped')
+  assert.equal((await profile()).settings.frameLimit, 0)
+  await click('90 FPS')
+  await click('Reset tab')
+  assert.equal((await profile()).settings.frameLimit, 60)
+  await click('Undo reset')
+  assert.equal((await profile()).settings.frameLimit, 90)
   for (const tab of ['Audio', 'Controls', 'Driving', 'Display']) {
     await click(tab)
     await checkEnglish()
@@ -255,7 +266,12 @@ async function checkSpeedReadout(page) {
 // dashboard before, during and after Q, while the car waits on the grid.
 async function checkRearView(page) {
   async function dashboard() {
-    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
+    // At 30 FPS on a 144 Hz display, two refreshes can still show the
+    // previous camera. Allow two game frames before comparing the pixels.
+    await page.evaluate(async () => {
+      const start = performance.now()
+      while (performance.now() - start < 2000 / 30) await new Promise(requestAnimationFrame)
+    })
     const image = await page.screenshot({ clip: { x: 435, y: 536, width: 410, height: 168 } })
     return sharp(image).removeAlpha().raw().toBuffer()
   }
@@ -361,6 +377,9 @@ async function keyboard() {
   await page.keyboard.up('w')
   await page.keyboard.up('Shift')
   await click('游戏设置')
+  await click('30 FPS')
+  assert.equal((await profile()).settings.frameLimit, 30)
+  assert.equal((await profile()).settings.quality, saved.settings.quality)
   const reduced = page.getByRole('switch', { name: '减少动态效果' })
   const rain = page.getByRole('switch', { name: '雨线、雨滴与雨刷' })
   if (!saved.settings.minimalMotion) await reduced.click()
@@ -858,17 +877,16 @@ async function customControls() {
     await click('游戏设置')
     await page.locator('.tab-list button').nth(2).click()
   }
-  const gas = page.locator('.drive-controls [data-control="gas"]')
-  const pedal = () =>
-    gas.evaluate(el => {
+  const readItem = id =>
+    page.locator('.hud [data-control="' + id + '"]').evaluate(el => {
       const { x, y, width, height } = el.getBoundingClientRect()
-      return { x: x + width / 2, y: y + height / 2, width, opacity: +getComputedStyle(el).opacity }
+      return { x: x + width / 2, y: y + height / 2, width, height, opacity: +getComputedStyle(el).opacity }
     })
-  const checkPedal = async expected => {
-    const current = await pedal()
+  const checkItem = async (id, expected) => {
+    const current = await readItem(id)
     assert.ok(
       Math.hypot(current.x - expected.x, current.y - expected.y) < 2,
-      'Throttle position mismatch ' + JSON.stringify({ expected, current })
+      id + ' position mismatch ' + JSON.stringify({ expected, current })
     )
     assert.ok(Math.abs(current.width - expected.width) < 1)
     assert.equal(current.opacity, expected.opacity)
@@ -883,17 +901,54 @@ async function customControls() {
   await page.locator('[data-binding="gas"]').click()
   await key('i')
   assert.equal(await text('[data-binding="gas"] kbd'), 'I')
+  const sliders = page.locator('.layout-editor input[type=range]')
+  await tap('联机触屏布局')
+  const roster = page.locator('[data-control="roster"]')
+  await roster.tap()
+  assert.equal(await sliders.first().inputValue(), '70')
+  const team = await readItem('roster')
+  const rank = await readItem('rank')
+  const route = await readItem('map')
+  assert.ok(Math.abs(team.x - team.width / 2 - (rank.x - rank.width / 2)) < 1)
+  assert.ok(Math.abs(route.y - route.height / 2 - (rank.y - rank.height / 2)) < 1)
+  assert.ok(team.x + team.width / 2 < route.x - route.width / 2)
+  await sliders.first().fill('100')
+  assert.ok(Math.abs((await readItem('roster')).width * 0.7 - team.width) < 1)
+  await tap('还原此项')
+  await checkItem('roster', team)
+  await tap('取消')
   await tap('触屏布局')
   await visible(steer + '[data-mode="stick"]')
   assert.equal(await page.locator('.touch-controls :is([data-control="left"], [data-control="right"])').count(), 0)
-  const initial = await pedal()
+  const initialMap = await readItem('map')
+  await checkItem('map', route)
+  const camera = await readItem('camera')
+  assert.ok(initialMap.y + initialMap.height / 2 < camera.y - camera.height / 2 - 44)
+  await finger('touchStart', initialMap)
+  await finger('touchMove', { x: 125, y: 150 })
+  await finger('touchEnd')
+  await sliders.nth(0).fill('125')
+  await sliders.nth(1).fill('65')
+  const map = await readItem('map')
+  assert.ok(Math.hypot(map.x - 125, map.y - 150) < 2)
+  assert.ok(Math.abs(map.width / initialMap.width - 1.25) < 0.01)
+  assert.equal(map.opacity, 0.65)
+  await tap('选择界面元素')
+  await tap('仪表盘')
+  await tap('微调位置')
+  await sliders.nth(0).fill('84')
+  await sliders.nth(1).fill('34')
+  await tap('调整大小和透明度')
+  await sliders.nth(0).fill('110')
+  const instrument = await readItem('instrument')
+  assert.ok(Math.abs(instrument.x - (5 + 834 * 0.84)) < 2 && Math.abs(instrument.y - (5 + 380 * 0.34)) < 2)
+  const initial = await readItem('gas')
   await finger('touchStart', initial)
   await finger('touchMove', { x: 560, y: 270 })
   await finger('touchEnd')
-  const sliders = page.locator('.layout-editor input[type=range]')
   await sliders.nth(0).fill('120')
   await sliders.nth(1).fill('55')
-  const preview = await pedal()
+  const preview = await readItem('gas')
   assert.ok(preview.x < initial.x - 100 && preview.y < initial.y - 40)
   assert.ok(Math.abs(preview.width / initial.width - 1.2) < 0.01)
   assert.equal(preview.opacity, 0.55)
@@ -906,11 +961,15 @@ async function customControls() {
   await tap('开始竞速')
   await tap('开始比赛')
   await visible('.hud .touch-controls .accelerate')
-  await checkPedal(preview)
+  await checkItem('map', map)
+  await checkItem('instrument', instrument)
+  await checkItem('gas', preview)
   for (const camera of [1, 2, 3]) {
     await tap('切换镜头')
     assert.equal((await profile()).settings.camera, camera)
-    await checkPedal(preview)
+    await checkItem('gas', preview)
+    if (camera !== 3) await checkItem('map', map)
+    else assert.equal(await page.locator('.hud-map').count(), 0)
   }
   await finger('touchStart', preview)
   await visible('.touch-controls .accelerate.held')
@@ -942,14 +1001,19 @@ async function customControls() {
   await tap('恢复默认')
   await tap('取消')
   await tap('触屏布局')
-  await checkPedal(preview)
+  await checkItem('gas', preview)
+  await checkItem('map', map)
+  await tap('还原此项')
+  await checkItem('map', initialMap)
+  await checkItem('gas', preview)
   await tap('恢复默认')
   await tap('保存布局')
   await click('恢复键盘默认')
   await key('Escape')
   await tap('继续比赛')
   await visible('.hud .touch-controls .accelerate')
-  await checkPedal(initial)
+  await checkItem('gas', initial)
+  await checkItem('map', initialMap)
   await finger('touchStart', { x: 255, y: 270 })
   await visible(steer + '[data-mode="swipe"].held[data-axis="0"]')
   await finger('touchMove', { x: 155, y: 270 })
@@ -959,7 +1023,7 @@ async function customControls() {
   await page.keyboard.down('w')
   await visible('.desktop-controls .accelerate.held')
   await page.close()
-  console.log('PASS layout drag, size, opacity, reload, virtual stick, swipe steering, cancel and defaults')
+  console.log('PASS HUD and button layout, fine-tuning, size, opacity, reload, touch steering, cancel and defaults')
 }
 
 async function controller() {
@@ -981,6 +1045,8 @@ async function controller() {
   await click('我的车库')
   await click('查看内饰')
   await visible('[data-cabin-view="driver"]:focus')
+  // A focused camera button can precede the first parked frame on a cold GPU.
+  await page.locator('.car-loading').waitFor({ state: 'detached', timeout: 20000 })
   await checkViewReset(
     page,
     async () => {

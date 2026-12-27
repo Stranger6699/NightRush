@@ -10,6 +10,7 @@ import {
   type Matrix4,
   Mesh,
   NearestFilter,
+  type Object3D,
   OrthographicCamera,
   PerspectiveCamera,
   Points,
@@ -27,12 +28,15 @@ import {
   type RenderTargetOptions,
 } from 'three'
 import { isAndroidApp } from '../android'
+import type { FrameLimit } from '../game/profile'
 import { clamp, randomSource } from '../game/math'
-import { renderBudget, renderSize, type RenderGrade } from './renderBudget'
+import { autoBudget, renderBudget, renderSize, type RenderGrade } from './renderBudget'
 import type { World } from './world'
 import type { City } from './architecture'
 import type { Road } from './road'
 import { seaLevel } from './harbour'
+import { cabinPrograms } from './cockpit'
+import { compileMesh } from './mesh'
 import { burstGeometry, type riftBurst } from './riftBurst'
 import burstVertex from './shaders/riftBurst.vert?raw'
 import burstFragment from './shaders/riftBurst.frag?raw'
@@ -166,6 +170,10 @@ export class Pipeline {
     },
   })
   private readonly tri = new Mesh(new BufferGeometry(), this.filter)
+  private readonly studioPrograms: ShaderMaterial[] = []
+  private readonly cabin = cabinPrograms()
+  private compilingCabin?: Promise<void>
+  cabinReady = false
   private readonly splinters = new Mesh(
     burstGeometry(),
     new ShaderMaterial({
@@ -230,7 +238,7 @@ export class Pipeline {
   private height = 0
   private frames = 0
   private interval = 0
-  private avg = 0
+  private meterLimit: FrameLimit = 60
   private sizeClass = ''
   private readonly android = isAndroidApp()
   private readonly maxSide: number
@@ -332,30 +340,24 @@ export class Pipeline {
   resetMeter() {
     this.frames = 0
     this.interval = 0
-    this.avg = 0
   }
 
-  meter(dt: number) {
+  meter(dt: number, limit: FrameLimit) {
     if (this.grade !== 'auto' || dt > 0.15) return
+    if (this.meterLimit !== limit) {
+      this.meterLimit = limit
+      this.resetMeter()
+    }
     this.frames++
     this.interval += dt
     if (this.interval < (this.autoMsaa ? 1.65 : 2.7)) return
-    this.avg = this.frames / this.interval
-    let next = this.scale
-    // Drop multisampling before reducing pixel density. Keep that choice
-    // for this session so a driver on the boundary never swaps every lap.
-    if (this.autoMsaa && this.avg < 49) {
-      this.autoMsaa = false
+    const { scale, msaa } = autoBudget(this.frames / this.interval, limit, this.scale, this.autoMsaa)
+    if (scale !== this.scale || msaa !== this.autoMsaa) {
+      this.scale = scale
+      this.autoMsaa = msaa
       this.resize(this.width, this.height, this.grade)
     }
-    if (this.avg < 45 && this.scale > 0.61) next = Math.max(0.61, this.scale - (this.avg < 30 ? 0.21 : 0.105))
-    if (this.avg > 57 && this.scale < 1) next = Math.min(1, this.scale + 0.065)
-    if (next !== this.scale) {
-      this.scale = next
-      this.resize(this.width, this.height, this.grade)
-    }
-    this.frames = 0
-    this.interval = 0
+    this.resetMeter()
   }
 
   private reflect(
@@ -416,17 +418,67 @@ export class Pipeline {
     return this.bloom[2].texture
   }
 
-  // First paint needs the city probe, road, sky and both car materials.
-  // Queue them together before any draw waits for a single program.
+  // Three defers attribute and uniform discovery to first use. Query the
+  // linked programs together, before a draw would have to wait for earlier
+  // work in the GPU queue. Don't touch a concurrent load's pending programs.
+  private async finishCompile(start: number, jobs: Promise<unknown>[]) {
+    const programs = this.renderer.info.programs?.slice(start)
+    await Promise.all(jobs)
+    for (const p of programs ?? []) if (p.program) p.getUniforms()
+  }
+
+  // Compile the two fullscreen passes alongside the city. Use the same
+  // destinations as present(), without compiling the hidden race effects.
   prepareStudio(world: World, camera: PerspectiveCamera) {
     const r = this.renderer
+    const start = r.info.programs?.length ?? 0
     const previous = r.getRenderTarget()
     try {
       r.setRenderTarget(this.screen)
-      return r.compileAsync(world.scene, camera)
+      const scene = r.compileAsync(world.scene, camera)
+      // Keep the body, glass and studio floor programs between scenes.
+      // Dropping the last car on a retry would otherwise force a new link.
+      // Retain only shader inputs, never a car's uniforms or textures.
+      const surfaces = new Set<ShaderMaterial>()
+      for (const group of [world.fleet, world.road])
+        group.traverse(node => {
+          if (node instanceof Mesh && node.material instanceof ShaderMaterial) surfaces.add(node.material)
+        })
+      for (const { vertexShader, fragmentShader, defines, side, transparent, forceSinglePass } of surfaces)
+        this.studioPrograms.push(
+          new ShaderMaterial({ vertexShader, fragmentShader, defines, side, transparent, forceSinglePass })
+        )
+      r.compile(compileMesh(this.studioPrograms), camera)
+      const bloom = r.compileAsync(new Mesh(this.tri.geometry, this.filter), this.ortho)
+      r.setRenderTarget(null)
+      const finish = r.compileAsync(new Mesh(this.tri.geometry, this.finish), this.ortho)
+      return this.finishCompile(start, [scene, bloom, finish])
     } finally {
       r.setRenderTarget(previous)
     }
+  }
+
+  prepareSurfaces(camera: PerspectiveCamera, ...surfaces: Object3D[]) {
+    const r = this.renderer
+    const start = r.info.programs?.length ?? 0
+    const previous = r.getRenderTarget()
+    try {
+      r.setRenderTarget(this.screen)
+      return this.finishCompile(
+        start,
+        surfaces.map(object => r.compileAsync(object, camera))
+      )
+    } finally {
+      r.setRenderTarget(previous)
+    }
+  }
+
+  // Start linking while the exterior is visible. An immediate request
+  // for the cabin can keep displaying the last frame and the loading UI.
+  prepareCabin(camera: PerspectiveCamera) {
+    return (this.compilingCabin ??= this.prepareSurfaces(camera, compileMesh(this.cabin)).then(() => {
+      this.cabinReady = true
+    }))
   }
 
   // The hidden strips, jets and lamp trails would otherwise compile on
@@ -435,6 +487,7 @@ export class Pipeline {
   prepareTrack(city: City, camera: PerspectiveCamera, rift = false) {
     const { world } = city
     const r = this.renderer
+    const start = r.info.programs?.length ?? 0
     const previous = r.getRenderTarget()
     try {
       r.setRenderTarget(this.screen)
@@ -443,12 +496,18 @@ export class Pipeline {
         r.compileAsync(world.road, camera),
         r.compileAsync(world.fx, camera),
       ]
+      if (this.screen.depthTexture)
+        programs.push(r.compileAsync(new Mesh(this.tri.geometry, this.contacts), this.ortho))
+      const rain = rift || world.theme === 0
+      if (rain && this.mirrorQuality > 0)
+        programs.push(r.compileAsync(new Mesh(this.tri.geometry, this.wetLights), this.ortho))
       r.setRenderTarget(null)
       programs.push(r.compileAsync(this.streaks, this.ortho))
       // A dry starting grid can lead directly into the rain. The droplet
       // distortion program must already exist before the crossing frame.
-      if (rift) programs.push(r.compileAsync(this.drops, this.ortho), r.compileAsync(this.splinters, this.ortho))
-      return Promise.all(programs)
+      if (rain) programs.push(r.compileAsync(this.drops, this.ortho))
+      if (rift) programs.push(r.compileAsync(this.splinters, this.ortho))
+      return Promise.all([this.finishCompile(start, programs), this.prepareCabin(camera)])
     } finally {
       r.setRenderTarget(previous)
     }
@@ -474,6 +533,9 @@ export class Pipeline {
     else road.mirror.value = null
     road.wetLights.value =
       mirror && world.theme === 0 && !world.uniforms.uStudio.value ? this.wetReflection() : null
+    // Keep depth testing in every view. Only contact shading samples the
+    // resolved depth image, so the studio needs just the MSAA colour copy.
+    this.screen.resolveDepthBuffer = !!this.screen.depthTexture && !world.uniforms.uStudio.value
     r.setRenderTarget(this.screen)
     world.render(r, camera)
     road.wetLights.value = null
@@ -484,6 +546,7 @@ export class Pipeline {
   // Static studio lighting is already on the car. Skip the city, road,
   // reflections, mirrors and weather passes in the room.
   drawStage(world: World, stage: Scene, camera: PerspectiveCamera, bloom: boolean) {
+    this.screen.resolveDepthBuffer = false
     this.renderer.setRenderTarget(this.screen)
     this.renderer.render(stage, camera)
     this.present(
@@ -597,6 +660,8 @@ export class Pipeline {
     this.drops.material.dispose()
     this.filter.dispose()
     this.finish.dispose()
+    for (const material of this.studioPrograms) material.dispose()
+    for (const material of this.cabin) material.dispose()
     this.streaks.geometry.dispose()
     this.streaks.material.dispose()
     this.splinters.geometry.dispose()

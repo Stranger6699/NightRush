@@ -1,15 +1,8 @@
-import {
-  DynamicDrawUsage,
-  Float32BufferAttribute,
-  InstancedBufferAttribute,
-  InstancedBufferGeometry,
-  Mesh,
-  ShaderMaterial,
-  type Vector4,
-} from 'three'
+import { Float32BufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, type Vector4 } from 'three'
 import { mod, smooth } from '../game/math'
 import type { Race } from '../game/race'
 import type { RoadPoint } from '../game/track'
+import { effectStream } from './effectStream'
 import type { World } from './world'
 import beam from './shaders/auroraBeam.glsl?raw'
 
@@ -53,24 +46,18 @@ const fragment = `
   }`
 
 const maxPlumes = 144
-const instances = (size: number) =>
-  new InstancedBufferAttribute(new Float32Array(maxPlumes * size), size).setUsage(DynamicDrawUsage)
 
 // Wind-scoured powder, the spray from impacts and the avalanche front all
 // share one translucent pass. Each puff has a position in the 3D scene.
 export class SnowPlumes {
-  private readonly center = instances(4)
-  private readonly spread = instances(3)
-  private readonly slope = instances(2)
+  private readonly stream
   private readonly mesh
   private count = 0
   constructor(world: World) {
     const g = new InstancedBufferGeometry()
     g.setAttribute('position', new Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3))
     g.setIndex([0, 1, 2, 0, 2, 3])
-    g.setAttribute('center', this.center)
-    g.setAttribute('spread', this.spread)
-    g.setAttribute('slope', this.slope)
+    this.stream = effectStream(g, maxPlumes, { center: 4, spread: 3, slope: 2 })
     this.mesh = new Mesh(
       g,
       new ShaderMaterial({
@@ -89,9 +76,9 @@ export class SnowPlumes {
   add(p: RoadPoint, x: number, y: number, z: number, width: number, height: number, seed: number, opacity: number) {
     if (opacity < 0.003 || this.count >= maxPlumes) return
     const grade = Math.tan(p.pitch)
-    this.slope.setXY(this.count, p.rz * grade, -p.rx * grade)
-    this.center.setXYZW(this.count, x, y, z, opacity)
-    this.spread.setXYZ(this.count++, width, height, seed)
+    this.stream.slope.setXY(this.count, p.rz * grade, -p.rx * grade)
+    this.stream.center.setXYZW(this.count, x, y, z, opacity)
+    this.stream.spread.setXYZ(this.count++, width, height, seed)
   }
 
   // Reconstruct a ring of low rolling drifts from fixed stations. Switching
@@ -145,7 +132,7 @@ export class SnowPlumes {
   finish() {
     this.mesh.visible = this.count > 0
     this.mesh.geometry.instanceCount = this.count
-    if (this.count) this.center.needsUpdate = this.spread.needsUpdate = this.slope.needsUpdate = true
+    this.stream.upload(this.count)
     this.count = 0
   }
 

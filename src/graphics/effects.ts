@@ -2,7 +2,6 @@ import {
   BufferAttribute,
   BufferGeometry,
   DoubleSide,
-  DynamicDrawUsage,
   LineSegments,
   Mesh,
   Points,
@@ -20,8 +19,10 @@ import { Airflow } from './airflow'
 import { boostTints, vehicleRange } from './boost'
 import { BoostWake } from './boostWake'
 import { DriveParticles } from './driveParticles'
+import { effectStream } from './effectStream'
 import { Exhaust } from './exhaust'
 import { LightTrails } from './lightTrails'
+import { SkidMarks } from './skidMarks'
 import { travelVector } from './vehicleAir'
 import type { ribbonCoordinates } from './dreamFrame'
 import auroraBeam from './shaders/auroraBeam.glsl?raw'
@@ -201,22 +202,29 @@ const particleFrag = `
   }`
 
 const capacity = 1536
-const maxTracks = 2048
 const footprint = () => Array.from({ length: 4 }, () => new Vector3())
-const treadCorners = [0, 1, 3, 0, 3, 2]
-const attr = (n: number, sz: number) => new BufferAttribute(new Float32Array(n * sz), sz).setUsage(DynamicDrawUsage)
 
 const fieldColors = glows.map(g => hex(fromHex(g.hex), 1.23))
 const blue: V = [0.22, 0.64, 1.9],
   red: V = [1.5, 0.019, 0.041],
-  white: V = [0.46, 0.74, 1.1]
+  white: V = [0.46, 0.74, 1.1],
+  pinkLamp: V = [1, 0.33, 0.61],
+  pinkPool: V = [1, 0.24, 0.49]
+
+// These lights stay fixed in the paddock while the camera orbits.
+const paddock = [
+  [-6.03, 6.04, 13.4, 0],
+  [10.44, 5.21, 13.2, 1],
+  [-12.59, 8.17, 10.72, 0],
+  [13.86, 6.04, -11.3, 1],
+  [-2.08, 7.61, -18.3, 0],
+].map(([x, y, d, pink]) => {
+  const lamp = new Vector3(x * 0.738 + d * 0.674, y, x * 0.674 - d * 0.738)
+  return { lamp, pool: new Vector3(lamp.x, y - 1, lamp.z), pink }
+})
 
 export class EffectsSystem {
-  private readonly rng = randomSource(7117)
-  private xyz = attr(capacity, 3)
-  private tint = attr(capacity, 4)
-  private shape = attr(capacity, 4)
-  private velocity = attr(capacity, 3)
+  private readonly stream
   private readonly motion = new Uniform(new Vector3())
   private readonly jetTints = Array.from({ length: 6 }, () => boostTints[0])
   private readonly points: Points<BufferGeometry, ShaderMaterial>
@@ -227,11 +235,7 @@ export class EffectsSystem {
   private readonly particles: DriveParticles
   private readonly rain: LineSegments<BufferGeometry, ShaderMaterial>
   private readonly skids: Mesh<BufferGeometry, ShaderMaterial>
-  private readonly lines = attr(maxTracks * 6, 3)
-  private readonly life = attr(maxTracks * 6, 1)
-  private readonly tracks = attr(maxTracks * 6, 3)
-  private readonly skidAttributes = [this.lines, this.life, this.tracks]
-  private bindRibbon?: ReturnType<typeof ribbonCoordinates>
+  private readonly marks = new SkidMarks()
   private readonly previous = Array.from({ length: 6 }, () => ({
     points: footprint(),
     time: -1,
@@ -241,7 +245,6 @@ export class EffectsSystem {
   }))
   private next = footprint()
   private readonly temp = new Vector3()
-  private lineIndex = 0
   private count = 0
   private hitFrame = 0
 
@@ -252,10 +255,7 @@ export class EffectsSystem {
     this.trails = new LightTrails(world)
     this.particles = new DriveParticles(world.uniforms.uNoise.value, capacity)
     const g = new BufferGeometry()
-    g.setAttribute('position', this.xyz)
-    g.setAttribute('tint', this.tint)
-    g.setAttribute('shape', this.shape)
-    g.setAttribute('velocity', this.velocity)
+    this.stream = effectStream(g, capacity, { position: 3, tint: 4, shape: 4, velocity: 3 })
     this.points = new Points(
       g,
       new ShaderMaterial({
@@ -277,15 +277,18 @@ export class EffectsSystem {
       })
     )
     const rain = new BufferGeometry()
-    const pos = [],
-      end = []
+    const rng = randomSource(7117)
+    const pos = new Float32Array(rainCount * 6)
+    const end = new Float32Array(rainCount * 2)
     for (let i = 0; i < rainCount; i++) {
-      const v = [this.rng() * 53, this.rng() * 17, this.rng() * 53]
-      pos.push(...v, ...v)
-      end.push(0, 1)
+      const j = i * 6
+      pos[j] = pos[j + 3] = rng() * 53
+      pos[j + 1] = pos[j + 4] = rng() * 17
+      pos[j + 2] = pos[j + 5] = rng() * 53
+      end[i * 2 + 1] = 1
     }
-    rain.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3))
-    rain.setAttribute('atEnd', new BufferAttribute(new Float32Array(end), 1))
+    rain.setAttribute('position', new BufferAttribute(pos, 3))
+    rain.setAttribute('atEnd', new BufferAttribute(end, 1))
     this.rain = new LineSegments(
       rain,
       new ShaderMaterial({
@@ -304,12 +307,8 @@ export class EffectsSystem {
         },
       })
     )
-    const skid = new BufferGeometry()
-    skid.setAttribute('position', this.lines)
-    skid.setAttribute('birth', this.life)
-    skid.setAttribute('tread', this.tracks)
     this.skids = new Mesh(
-      skid,
+      this.marks.geometry,
       new ShaderMaterial({
         transparent: true,
         side: DoubleSide,
@@ -362,28 +361,12 @@ export class EffectsSystem {
     this.reset()
   }
 
-  // Older marks are visible in the mirrors after the car has rolled on.
-  // Only Dream Race needs the two extra dynamic vertex buffers.
   setRibbon(bind?: ReturnType<typeof ribbonCoordinates>) {
-    if (this.bindRibbon === bind) return
-    const { geometry, material } = this.skids
-    if (this.bindRibbon) {
-      geometry.dispose()
-      geometry.deleteAttribute('aRibbon')
-      geometry.deleteAttribute('aTurns')
-      this.skidAttributes.length = 3
-      delete material.defines.DREAM_RIBBON
-    }
-    if (bind) {
-      for (const name of ['aRibbon', 'aTurns']) {
-        const data = attr(this.lines.count, 4)
-        geometry.setAttribute(name, data)
-        this.skidAttributes.push(data)
-      }
-      material.defines.DREAM_RIBBON = 1
-    }
+    if (!this.marks.setRibbon(bind)) return
+    const { material } = this.skids
+    if (bind) material.defines.DREAM_RIBBON = 1
+    else delete material.defines.DREAM_RIBBON
     material.needsUpdate = true
-    this.bindRibbon = bind
   }
 
   reset() {
@@ -395,14 +378,12 @@ export class EffectsSystem {
     this.wake.reset()
     this.exhaust.reset()
     this.trails.reset()
-    this.count = this.lineIndex = 0
+    this.count = 0
+    this.marks.reset()
     for (const state of this.previous) {
       state.time = -1
       state.hit = -1
     }
-    this.life.array.fill(-20)
-    this.life.needsUpdate = true
-    this.skids.geometry.setDrawRange(0, 0)
   }
 
   private mounted(car: CarModel, x: number, y: number, z: number) {
@@ -410,10 +391,22 @@ export class EffectsSystem {
   }
   private point(pos: Vector3, radius: number, rgb: V, alpha: number, kind = 0, age = 0, light = 0) {
     if (this.count >= capacity || alpha < 0.001) return
-    this.xyz.setXYZ(this.count, pos.x, pos.y, pos.z)
-    this.tint.setXYZW(this.count, rgb[0], rgb[1], rgb[2], alpha)
-    this.shape.setXYZW(this.count, radius, kind, age, light)
-    this.count++
+    // Pack directly into the float buffer. A wet grid can emit over a
+    // thousand points per frame, with no attribute normalization needed.
+    const { position, tint, shape } = this.stream
+    const row = this.count++ * position.data.stride
+    const data = position.array
+    pos.toArray(data, row + position.offset)
+    const color = row + tint.offset
+    data[color] = rgb[0]
+    data[color + 1] = rgb[1]
+    data[color + 2] = rgb[2]
+    data[color + 3] = alpha
+    const size = row + shape.offset
+    data[size] = radius
+    data[size + 1] = kind
+    data[size + 2] = age
+    data[size + 3] = light
   }
 
   private skidMarks(car: CarModel, i: number, time: number, strength: number) {
@@ -432,25 +425,7 @@ export class EffectsSystem {
       if (distance < 0.18) return
       if (distance < Math.min(10, 126 * elapsed + 0.6)) {
         metres = prev.metres + distance
-        for (let k = 0; k < 4; k += 2) {
-          let j = (this.lineIndex % maxTracks) * 6
-          for (const corner of treadCorners) {
-            const old = corner < 2
-            const edge = corner % 2
-            const p = (old ? prev.points : next)[k + edge]
-            this.lines.setXYZ(j, p.x, p.y, p.z)
-            this.tracks.setXYZ(j, edge ? 1 : -1, old ? prev.strength : strength, old ? prev.metres : metres)
-            this.life.setX(j, old ? prev.time : time)
-            j++
-          }
-          this.lineIndex++
-          this.skids.geometry.setDrawRange(0, Math.min(maxTracks, this.lineIndex) * 6)
-          this.bindRibbon?.(this.skids.geometry, j - 6, 6)
-          for (const attribute of this.skidAttributes) {
-            attribute.addUpdateRange((j - 6) * attribute.itemSize, 6 * attribute.itemSize)
-            attribute.needsUpdate = true
-          }
-        }
+        this.marks.append(prev, next, time, strength, metres)
       }
     }
     this.next = prev.points
@@ -512,7 +487,9 @@ export class EffectsSystem {
         prev.hit = -1
         continue
       }
-      car.root.updateMatrixWorld()
+      // Only the chassis and its suspended frame carry emitters. Three
+      // updates the body, glass and wheels when it renders the fleet.
+      car.frame.updateWorldMatrix(true, false)
       const driver = race?.all[i]
       if (driver && player) {
         const near = vehicleRange(race, driver) < (level < 1 ? 58 : 110)
@@ -586,40 +563,29 @@ export class EffectsSystem {
         )
       }
     }
+    this.marks.draw(time)
     this.exhaust.end()
     this.wake.update(models, race, reduced, level < 1)
     this.trails.update(models, race, dt, reduced, level < 1)
     this.particles.advance(dt, this.world.uniforms.uGravity.value, rain, reduced)
+    const { velocity } = this.stream
     for (let j = 0; j < this.particles.count && this.count < capacity; j++) {
       const f = this.particles.at(j)
       const age = f.age / f.life
       const cloud = f.kind > 2.5
       const axis = cloud ? f.up : f.v
-      this.velocity.setXYZ(this.count, axis.x, axis.y, axis.z)
+      axis.toArray(velocity.array, this.count * velocity.data.stride + velocity.offset)
       const fade = cloud ? smooth(0, 0.008, age) * (1 - age) * (1 - 0.25 * age) : 1 - age
       this.point(f.p, f.radius + f.expand * f.age, f.tint, f.alpha * fade, f.kind, age, f.light)
     }
     if (!race) {
-      // Distant soft pools of light and street-lamp flares in the paddock.
-      for (const [x, y, d, k] of [
-        [-6.03, 6.04, 13.4, 0],
-        [10.44, 5.21, 13.2, 1],
-        [-12.59, 8.17, 10.72, 0],
-        [13.86, 6.04, -11.3, 1],
-        [-2.08, 7.61, -18.3, 0],
-      ]) {
-        const p = new Vector3(x * 0.738 + d * 0.674, y, x * 0.674 - d * 0.738)
-        this.point(p, 5.7, k ? [1, 0.33, 0.61] : white, 0.41, 1)
-        this.point(p.clone().add(new Vector3(0, -1, 0)), 6.8, k ? [1, 0.24, 0.49] : white, 0.11, 0)
+      for (const { lamp, pool, pink } of paddock) {
+        this.point(lamp, 5.7, pink ? pinkLamp : white, 0.41, 1)
+        this.point(pool, 6.8, pink ? pinkPool : white, 0.11, 0)
       }
     }
     this.points.geometry.setDrawRange(0, this.count)
-    if (this.count > 0) {
-      for (const attribute of [this.xyz, this.tint, this.shape, this.velocity]) {
-        attribute.addUpdateRange(0, this.count * attribute.itemSize)
-        attribute.needsUpdate = true
-      }
-    }
+    this.stream.upload(this.count)
   }
   dispose() {
     this.airflow.dispose()

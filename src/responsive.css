@@ -90,9 +90,8 @@
     bottom: calc(2 * var(--pedal-height) + max(12px, env(safe-area-inset-bottom)) + 22px);
     scale: 0.79;
   }
-  .touch .hud-map {
-    bottom: calc(var(--pedal-height) + max(12px, env(safe-area-inset-bottom)) + 65px);
-    scale: 0.93;
+  .hud:not(.dream, .rift, :has(.solo-figure)) .hud-map {
+    --map-left: calc(var(--pad) + max(224 * var(--u), min(21vw, 120px)));
   }
   .touch-right,
   .touch-left {
@@ -101,6 +100,29 @@
   .touch .draft-coach {
     bottom: max(12px, env(safe-area-inset-bottom));
     font-size: 11px;
+  }
+}
+/* Keep the extra lap or challenge details to the left of the route. */
+@media (min-aspect-ratio: 27/25) and (min-width: 480px) and (max-width: 639px) {
+  .hud-map {
+    --map-left: calc(var(--pad) + min(24vw, 130px));
+  }
+  .hud:not(.cockpit) :is(.rift-lap, .dream-lap, .target-goal, .time-gap) {
+    zoom: 0.88;
+  }
+  .hud:not(.cockpit) :is(.target-goal, .time-gap) {
+    padding-inline: 0.25em;
+  }
+  .hud:not(.cockpit) .rift-lap {
+    gap: 0.2em;
+    padding-inline: 0.25em 0.55em;
+  }
+  .hud.dream:not(.cockpit) .rankings:not(.voice-ranks) {
+    max-width: min(22vw, 128px);
+  }
+  .hud .road-info {
+    flex-wrap: wrap;
+    max-width: 115px;
   }
 }
 @media (max-height: 400px) and (min-aspect-ratio: 27/25) {
@@ -146,10 +168,6 @@
   }
   .hud .pace-stack {
     top: max(49px, 21vh - 6px);
-  }
-  .hud .pace-stack .turn {
-    font-size: 11px;
-    padding: 3px 11px;
   }
   .hud .draft-coach b {
     max-width: 6em;
@@ -235,10 +253,8 @@
     scale: 0.68;
   }
   .hud .hud-map {
-    bottom: auto;
-    top: calc(var(--edge) + 245px);
-    transform-origin: top left;
-    scale: 0.65;
+    --map-size: min(17vw, 90 * var(--u));
+    left: calc(50% - var(--map-size) / 2);
   }
   .touch-extra {
     bottom: calc(max(22px, env(safe-area-inset-bottom)) + clamp(54px, 14vw, 82px) + 10px);
@@ -768,6 +784,10 @@
   .hud-progress {
     width: 22vw;
   }
+  .hud .pace-stack .turn {
+    font-size: 11px;
+    padding: 3px 11px;
+  }
   .turn.wrong kbd,
   .hud .draft-coach > span {
     display: none;
@@ -786,10 +806,6 @@
   }
 }
 @media (orientation: landscape) and (max-height: 350px) {
-  .hud:not(.touch) .hud-map {
-    scale: 0.85;
-    transform-origin: bottom left;
-  }
   .hud.touch.cockpit.knockout .instrument {
     top: 90px;
   }
@@ -840,9 +856,6 @@
   }
 }
 @media (max-width: 819px) and (min-aspect-ratio: 27/25), (min-width: 820px) and (max-height: 340px) {
-  .hud:not(.touch, .cockpit) .hud-map {
-    bottom: calc(var(--key-baseline) + var(--key-size) + 32 * var(--u) + var(--key-gap));
-  }
   .hud:not(.touch, .cockpit) .instrument,
   .cockpit:not(.touch) .drift-area {
     bottom: calc(var(--key-baseline) + var(--key-size) + var(--key-gap));
@@ -884,10 +897,6 @@
   }
   .hud.touch {
     --pedal-height: 44px;
-  }
-  .hud .hud-map {
-    scale: 0.75;
-    transform-origin: bottom left;
   }
   .hud.cockpit .drift-area {
     margin-top: 2px;

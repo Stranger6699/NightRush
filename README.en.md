@@ -110,6 +110,8 @@ To **upgrade on Android**, install the new APK over the existing app. Uninstalli
 
 **Your first race.** Press Space on the main menu to start immediately. To learn the course, try **Race → Arcade → Circuit → Neon Central → Easy → 1 lap**. With **Auto throttle** on, the car accelerates at green. Braking takes priority. Press S to slow down before a turn, release to accelerate again and press Shift for nitro on the way out.
 
+**Frame rate.** Under **Settings → Display → Race FPS limit**, choose 30, 60 (default), 90, 120 FPS or **Uncapped**. Races, replays, photo mode and results share this limit. Outside a race, 3D scenes run at up to 60 FPS. Actual frame rates depend on your display and hardware. Physics and race timing still run at 120 steps per second.
+
 **Graphics and driving aids.** The game needs a working WebGL 2 graphics device. The default quality setting adjusts resolution to the frame rate. If the game stutters, try Low quality and turn off **Neon bloom**. **Reduce motion** disables camera shake, rain streaks, wipers and motion blur. The rain switch also hides stationary droplets and tire spray. Under **Settings → Driving**, you can turn **Auto throttle** on or off, increase steering assistance or adjust steering sensitivity.
 
 ![A Duel at Ember Bay](docs/screens/v12-bay-en.jpg)
@@ -119,7 +121,7 @@ To **upgrade on Android**, install the new APK over the existing app. Uninstalli
 Open **Settings → Controls** from the main menu or while paused. Touch, desktop and keyboard preferences are saved separately on this device.
 
 - **Touch steering**　New profiles use **Virtual stick** with a fixed center. **Swipe** centers on your first touch on the swipe pad or an empty spot on the left half of the screen. In either mode, drag farther for a tighter turn and lift to recenter. With **Arrows**, hold an arrow to steer and slide across to change direction.
-- **On-screen controls**　Choose **Touch layout** or **Desktop layout**. Drag a button and adjust its size (70–160%) and opacity (20–100%). Use the four-way arrow for fine positioning or the eye to hide the toolbar. You can reset one button or the whole layout. Select **Save layout** to apply changes. Cancel or press Esc to discard them.
+- **Controls and HUD**　Choose **Touch layout** or **Desktop layout**. Drag a button, the map, the gauges or another HUD item and adjust its size (70–160%) and opacity (20–100%). Select the item name in the toolbar to find items such as the start countdown. Use the four-way arrow for fine positioning or the eye to hide the toolbar. You can reset one item or the whole layout. Select **Save layout** to apply changes. Cancel or press Esc to discard them.
 - **Keyboard controls**　Select a driving action and press a new key. Changes take effect immediately. Reusing a driving key swaps the two actions. Arrow keys and menu shortcuts stay the same.
 
 | Action | Default keyboard | Standard gamepad |

@@ -64,6 +64,8 @@ vec3 horizonLight(vec3 ray) {
 vec3 fogged(vec3 rgb, vec3 world) {
   vec3 delta=world-cameraPosition;
   float d=length(delta);
+  // Base fog begins at five metres. Street, bank and tunnel haze start farther out.
+  if(d<=5.) return rgb;
   vec3 ray=delta/max(.001,d);
   vec3 city=world;
   if(uGravity.y> -1.) {

@@ -26,7 +26,7 @@ export function roomCarCover(renderer: WebGLRenderer, car: CarModel) {
   const camera = new PerspectiveCamera(car.hovering ? 11.4 : 17.5, w / h, 0.1, 20)
   camera.position.set(-7.7, 2.63, -5.42)
   camera.lookAt(0, 0.58, 0)
-  const target = new WebGLRenderTarget(w, h, { samples: 4 })
+  const target = new WebGLRenderTarget(w, h, { samples: 4, resolveDepthBuffer: false })
   const previous = renderer.getRenderTarget()
   const alpha = renderer.getClearAlpha()
   try {

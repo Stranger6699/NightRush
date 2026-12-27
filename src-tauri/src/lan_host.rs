@@ -1,7 +1,7 @@
 //! Temporary LAN transport. The WebView owns the lobby and all race rules.
 use crate::{
     discovery::{interfaces, matching_id, proof, valid_id, Adapter, PORT},
-    race_socket::{fingerprint, provider},
+    race_socket::{fingerprint, provider, skip_voice},
 };
 use futures_util::{stream::FuturesUnordered, SinkExt, StreamExt};
 use serde_json::{json, Value};
@@ -69,6 +69,9 @@ pub fn race_host_send(
         .as_ref()
         .filter(|(active, _)| active == &id)
         .ok_or(FAILED)?;
+    if data.as_ref().is_some_and(|m| skip_voice(sender, m)) {
+        return Ok(());
+    }
     sender.try_send((peer, data)).map_err(|_| FAILED)
 }
 
@@ -248,7 +251,7 @@ impl Server {
                 msg = out.recv() => {
                     let Some((id, text)) = msg else { break; };
                     if let (Some(tx), Some(data)) = (queues.get(&id), text) {
-                        if tx.try_send(data).is_ok() {
+                        if skip_voice(tx, &data) || tx.try_send(data).is_ok() {
                             continue;
                         }
                     }

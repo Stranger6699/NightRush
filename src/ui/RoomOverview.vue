@@ -24,6 +24,8 @@ import Flag from './Flag.vue'
 import RiftIcon from './RiftIcon.vue'
 import RiftPreview from './RiftPreview.vue'
 import MenuScroll from './MenuScroll.vue'
+import RoomVoiceStatus from './RoomVoiceStatus.vue'
+import RoomVoiceMute from './RoomVoiceMute.vue'
 
 const props = defineProps<{ room: Room; me: Member }>()
 defineEmits<{ open: [panel: 'car' | 'rules' | 'last'] }>()
@@ -42,7 +44,7 @@ const action = computed(() => (net.host ? t('本场设置', 'Race settings') : t
 function inspect(m: Member, event: Event) {
   if (!canInspect(m)) return
   inspectId.value = inspectId.value === m.playerId ? '' : m.playerId
-  const row = event.currentTarget as HTMLElement
+  const row = (event.currentTarget as HTMLElement).parentElement!
   if (inspectId.value) void nextTick(() => row.nextElementSibling?.scrollIntoView({ block: 'nearest' }))
 }
 </script>
@@ -124,37 +126,43 @@ function inspect(m: Member, event: Event) {
         :aria-label="t('参赛车手', 'Drivers')"
       >
         <template v-for="m in room.members" :key="m.playerId">
-          <component
-            :is="canInspect(m) ? 'button' : 'div'"
-            class="net-member"
-            :class="{ 'net-me': m.playerId === me.playerId }"
-            :aria-expanded="canInspect(m) ? inspectId === m.playerId : undefined"
+          <div
+            class="room-line"
+            :class="{ 'net-me': m.playerId === me.playerId, speaking: net.voice.state.speaking.has(m.playerId) }"
             :style="{ '--paint': roomPaint(m).hex }"
-            @click="inspect(m, $event)"
           >
-            <strong>{{ two(m.seat) }}</strong>
-            <span class="room-nick">
-              <b :title="m.name">{{ m.name }}</b>
-              <small v-if="m.playerId === room.hostId" class="room-owner">
-                <Crown />
-                {{ t('房主', 'Host') }}
-              </small>
-              <small v-if="m.playerId === me.playerId">{{ t('你', 'You') }}</small>
-            </span>
-            <span class="room-spec">
-              <b>{{ m.car }}</b>
-              <span v-if="m.online">
-                <Signal />
-                {{ m.ping }} ms
+            <component
+              :is="canInspect(m) ? 'button' : 'div'"
+              class="net-member"
+              :aria-expanded="canInspect(m) ? inspectId === m.playerId : undefined"
+              @click="inspect(m, $event)"
+            >
+              <strong>{{ two(m.seat) }}</strong>
+              <span class="room-nick">
+                <RoomVoiceStatus v-if="m.playerId === me.playerId" :member="m" compact />
+                <b :title="m.name">{{ m.name }}</b>
+                <small v-if="m.playerId === room.hostId" class="room-owner">
+                  <Crown />
+                  {{ t('房主', 'Host') }}
+                </small>
+                <small v-if="m.playerId === me.playerId">{{ t('你', 'You') }}</small>
               </span>
-            </span>
-            <span class="room-status" :class="{ acid: m.online && m.ready, 'net-warn': !m.online }">
-              <WifiOff v-if="!m.online" />
-              <Check v-else-if="m.ready" />
-              {{ !m.online ? t('掉线', 'Offline') : m.ready ? t('已准备', 'Ready') : t('未准备', 'Not ready') }}
-              <ChevronDown v-if="canInspect(m)" />
-            </span>
-          </component>
+              <span class="room-spec">
+                <b>{{ m.car }}</b>
+                <span v-if="m.online" class="room-ping">
+                  <Signal />
+                  {{ m.ping }} ms
+                </span>
+              </span>
+              <span class="room-status" :class="{ acid: m.online && m.ready, 'net-warn': !m.online }">
+                <WifiOff v-if="!m.online" />
+                <Check v-else-if="m.ready" />
+                {{ !m.online ? t('掉线', 'Offline') : m.ready ? t('已准备', 'Ready') : t('未准备', 'Not ready') }}
+                <ChevronDown v-if="canInspect(m)" />
+              </span>
+            </component>
+            <RoomVoiceMute :player-id="m.playerId" place="roster" />
+          </div>
           <p class="room-pick" v-if="canInspect(m) && inspectId === m.playerId">
             {{ m.name }} · {{ m.preference ? describe(m.preference) : t('未预选', 'No suggestion') }}
           </p>
@@ -389,7 +397,19 @@ function inspect(m: Member, event: Event) {
   outline: 2px solid var(--ice);
   outline-offset: -2px;
 }
+.room-line {
+  display: flex;
+  container-type: inline-size;
+  background: #1c2c4666;
+  border-bottom: 1px solid var(--line);
+  border-left: 3px solid var(--paint);
+}
+.room-line > .voice-mute {
+  height: auto;
+  min-height: 44px;
+}
 .net-member {
+  min-width: 0;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 0.26em 0.85em;
@@ -399,10 +419,8 @@ function inspect(m: Member, event: Event) {
   font-size: max(14px, calc(17 * var(--u)));
   padding: 0.7em;
   text-align: left;
-  border-bottom: 1px solid var(--line);
-  border-left: 3px solid var(--paint);
 }
-.net-member + .net-member {
+.room-line + .room-line {
   margin-top: 4px;
 }
 .net-member:focus-visible {
@@ -411,6 +429,9 @@ function inspect(m: Member, event: Event) {
 .net-me {
   background: linear-gradient(90deg, #deff4122, #d4ff2007);
   border-bottom-color: #c6fb2847;
+}
+.room-line.speaking .room-nick {
+  color: var(--acid);
 }
 .net-member > strong {
   grid-row: 1/3;
@@ -462,6 +483,27 @@ function inspect(m: Member, event: Event) {
   grid-area: 1/3/3;
   font-size: max(13px, 0.93em);
   font-weight: 690;
+}
+@container (max-width: 352px) {
+  .room-nick {
+    grid-area: 1 / 2 / 2 / 4;
+  }
+  .room-status {
+    grid-area: 2 / 3 / 3;
+    font-size: 12px;
+    gap: 0.22em;
+  }
+  .room-spec {
+    gap: 0.55em;
+  }
+  .room-ping svg {
+    display: none;
+  }
+}
+@container (max-width: 250px) {
+  .room-spec .room-ping {
+    display: none;
+  }
 }
 [aria-expanded='true'] .room-status svg:last-child {
   transform: rotate(180deg);

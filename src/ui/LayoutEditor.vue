@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import {
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Move,
@@ -13,12 +14,17 @@ import {
   EyeOff,
 } from '@lucide/vue'
 import { useSession } from '../session'
-import { t } from '../i18n'
+import { playerName, t } from '../i18n'
 import { mod } from '../game/math'
+import { Race } from '../game/race'
+import { Prediction } from '../net/prediction'
+import { carIds, defaultSetup } from '../net/protocol'
 import { focusPrimary } from '../game/controls'
 import {
-  defaultControl,
-  layoutControls,
+  activeLayout,
+  controlDefault,
+  isHud,
+  layoutItems,
   limits,
   normalizedCenter,
   saveLayouts,
@@ -26,24 +32,72 @@ import {
   type ControlId,
   type Layout,
 } from '../game/controlLayout'
-import DriveControls from './DriveControls.vue'
+import Hud from './Hud.vue'
 import { bounds } from './useControlLayout'
 
 const game = useSession()
 const mode = game.state.layoutMode
+const online = game.state.layoutOnline
 const touch = mode === 'touch'
 const steering = game.profile.settings.touchSteering
-const ids = layoutControls(mode, steering)
+const ids = layoutItems(mode, steering, online)
+const title = online
+  ? touch
+    ? t('联机触屏布局', 'Online touch layout')
+    : t('联机桌面布局', 'Online desktop layout')
+  : touch
+    ? t('触屏布局', 'Touch layout')
+    : t('桌面布局', 'Desktop layout')
+// Preview a full room from Settings, or use the current roster from the race
+// menu. The preview never advances the simulation or joins a voice channel.
+function sampleRace() {
+  if (!online) return new Race({ mode: 'race', course: 0, laps: 2, difficulty: 1 }, 0)
+  const { room, playerId } = game.online.state
+  const members =
+    room?.members ??
+    [playerName(game.profile.name), 'SORA', 'BLAZE', 'RIN', 'KAI'].map((name, i) => ({
+      playerId: 'sample' + i,
+      name,
+      seat: i + 1,
+      car: carIds[i],
+      ready: true,
+      loaded: true,
+      online: true,
+      ping: 0,
+    }))
+  return new Prediction(defaultSetup, members, room ? playerId : members[0].playerId).race
+}
+const race = sampleRace()
+race.elapsed = race.timeInLap = 35.12
+race.turn = { s: 0, k: 1, grade: 2, distance: 120 }
+race.position = race.all.length
+race.all.forEach((car, i) => {
+  car.place(0.7 * race.track.length + i * 32)
+  if (car.online) {
+    car.online.rank = race.all.length - i
+    car.online.distance = car.s
+  }
+})
+Object.assign(race.player, { speed: 45, gear: 4, rpm: 0.68, nitro: 75 })
 const preview = ref<HTMLElement>()
+const toolbar = ref<HTMLElement>()
 const hidden = ref(false)
+const moving = ref(false)
+const picking = ref(false)
+const toolOffset = ref('')
 function toggleTools() {
   hidden.value = !hidden.value
-  void nextTick(focusPrimary)
+  void nextTick(() => {
+    placeTools()
+    focusPrimary()
+  })
 }
-const selected = ref<ControlId>('gas')
+const selected = ref<ControlId>('map')
 // Edits replace individual entries. Until Save, the session's layout stays untouched.
-const draft = ref<Layout>({ ...game.layouts[mode] })
-const current = computed<Control>(() => draft.value[selected.value] ?? defaultControl)
+const draft = ref<Layout>({ ...activeLayout(game.layouts, mode, online) })
+let followSolo = online && !game.layouts.online?.[mode]
+const defaults = computed(() => controlDefault(selected.value, online))
+const current = computed<Control>(() => draft.value[selected.value] ?? defaults.value)
 const position = ref<Control['center']>()
 const names: Record<ControlId, string> = {
   gas: t('油门', 'Throttle'),
@@ -57,6 +111,21 @@ const names: Record<ControlId, string> = {
   rear: t('后视', 'Rear'),
   reset: t('复位', 'Reset'),
   photo: t('拍照', 'Photo'),
+  map: t('小地图', 'Map'),
+  instrument: t('仪表盘', 'Gauges'),
+  rank: t('排名与圈数', 'Position'),
+  roster: online ? t('队友榜', 'Team list') : t('车手榜', 'Standings'),
+  progress: t('进度条', 'Progress'),
+  timing: t('计时', 'Timer'),
+  pause: online ? t('比赛菜单', 'Race menu') : t('暂停', 'Pause'),
+  voice: t('我的麦克风', 'My mic'),
+  speaker: t('队友扬声器', 'Team speaker'),
+  guidance: t('路线提示', 'Pace notes'),
+  fps: t('帧率', 'FPS'),
+  drift: t('得分与超车', 'Race calls'),
+  ready: t('起步倒计时', 'Countdown'),
+  coach: t('尾流练习', 'Slipstream'),
+  fold: t('收起按键', 'Collapse'),
 }
 const sliders = computed(() =>
   position.value
@@ -76,24 +145,60 @@ function select(id: ControlId) {
   if (id !== selected.value) game.sound('move')
   selected.value = id
   position.value = undefined
+  if (picking.value) togglePicker()
+  void nextTick(placeTools)
 }
+function togglePicker() {
+  picking.value = !picking.value
+  void nextTick(focusPrimary)
+}
+function selectedItem() {
+  return preview.value?.querySelector<HTMLElement>('[data-control="' + selected.value + '"]')
+}
+// Keep the selected item visible without shrinking the preview or its hit targets.
+function placeTools() {
+  const el = selectedItem()
+  if (!el || !toolbar.value) return
+  const item = bounds(el)
+  const { offsetWidth: width, offsetHeight: height, offsetLeft: x, offsetTop: y } = toolbar.value
+  const covers =
+    Math.abs(item.x - x) < (item.width + width) / 2 + 6 && Math.abs(item.y - y) < (item.height + height) / 2 + 6
+  if (!covers) {
+    toolOffset.value = ''
+    return
+  }
+  const safe = bounds(preview.value!.querySelector('.hud-area')!)
+  if (height > safe.height / 2) {
+    const side = item.x > safe.x ? -1 : 1
+    toolOffset.value = `${safe.x - x + (side * (safe.width - width)) / 2}px 0`
+  } else {
+    const side = item.y > safe.y ? -1 : 1
+    toolOffset.value = `0 ${safe.y - y + (side * (safe.height - height)) / 2}px`
+  }
+}
+const resize = new ResizeObserver(placeTools)
+onMounted(() => resize.observe(preview.value!.querySelector('.hud-area')!))
+onUnmounted(() => resize.disconnect())
 function cycle(step: number) {
   select(ids[mod(ids.indexOf(selected.value) + step, ids.length)])
 }
 function change(edit: Partial<Control>) {
+  followSolo = false
   const next = { ...current.value, ...edit }
-  // Place this button last so existing neighbours stay put while dragging.
+  // Place this item last so existing neighbours stay put while dragging.
   if (edit.opacity === undefined) delete draft.value[selected.value]
-  if (next.center || next.size !== 100 || next.opacity !== 100) draft.value[selected.value] = next
+  if (next.center || next.size !== defaults.value.size || next.opacity !== defaults.value.opacity)
+    draft.value[selected.value] = next
   else delete draft.value[selected.value]
 }
 function area() {
-  return bounds(preview.value!.querySelector('.control-area')!)
+  return bounds(preview.value!.querySelector(isHud(selected.value) ? '.hud-area' : '.control-area')!)
 }
 function togglePosition() {
   if (position.value) position.value = undefined
   else {
-    const button = preview.value!.querySelector('[aria-pressed="true"]')!
+    const button = selectedItem()
+    if (!button?.offsetWidth) return
     const { x, y } = bounds(button)
     position.value = normalizedCenter(x, y, area())
   }
@@ -106,53 +211,68 @@ function adjust(index: number, event: Event) {
   } else change({ [index ? 'opacity' : 'size']: value })
 }
 
-let drag: { id: number; dx: number; dy: number; x: number; y: number; moved: boolean } | undefined
+let drag: { id: number; dx: number; dy: number; x: number; y: number } | undefined
 function begin(e: PointerEvent) {
   const button = (e.target as Element).closest<HTMLElement>('[data-control]')
   if (!button || drag || e.button !== 0) return
   select(button.dataset.control as ControlId)
   const { x, y } = bounds(button)
   button.setPointerCapture(e.pointerId)
-  drag = { id: e.pointerId, dx: x - e.clientX, dy: y - e.clientY, x: e.clientX, y: e.clientY, moved: false }
+  drag = { id: e.pointerId, dx: x - e.clientX, dy: y - e.clientY, x: e.clientX, y: e.clientY }
 }
 function move(e: PointerEvent) {
   if (!drag || e.pointerId !== drag.id) return
-  if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 3) return
-  drag.moved = true
+  if (!moving.value && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 3) return
+  moving.value = true
   change({ center: normalizedCenter(e.clientX + drag.dx, e.clientY + drag.dy, area()) })
 }
 function end(e: PointerEvent) {
-  if (drag?.id === e.pointerId) drag = undefined
+  if (drag?.id !== e.pointerId) return
+  drag = undefined
+  moving.value = false
+  void nextTick(placeTools)
 }
 function pick(e: MouseEvent) {
   const id = (e.target as HTMLElement).dataset.control as ControlId | undefined
   if (id && e.detail === 0) select(id)
 }
 function restore(all: boolean) {
+  followSolo = false
   for (const id of all ? ids : [selected.value]) delete draft.value[id]
   position.value = undefined
   game.sound('change')
+  void nextTick(placeTools)
+}
+function useSolo() {
+  draft.value = { ...game.layouts[mode] }
+  followSolo = true
+  select('map')
 }
 function save() {
-  game.layouts[mode] = draft.value
+  if (!online) game.layouts[mode] = draft.value
+  else if (followSolo) delete game.layouts.online?.[mode]
+  else {
+    game.layouts.online ??= {}
+    game.layouts.online[mode] = draft.value
+  }
   const saved = saveLayouts(game.layouts)
   game.back()
   game.toast(
     saved
-      ? t('按键布局已保存', 'Layout saved')
+      ? t('布局已保存', 'Layout saved')
       : t('无法保存布局，本次游戏内有效', 'Layout changed for this session only.')
   )
 }
 </script>
 
 <template>
-  <main class="page layout-editor" :class="{ 'preview-only': hidden }" data-page @contextmenu.prevent>
+  <main class="page layout-editor" :class="{ 'preview-only': hidden, moving }" data-page @contextmenu.prevent>
     <!-- Handle drags entirely with pointer events. Otherwise a fast touch drag
          can suppress the following toolbar tap in Chromium. -->
     <div
       ref="preview"
-      class="page hud"
-      :class="{ touch }"
+      :inert="picking"
+      :aria-hidden="picking || undefined"
       @touchstart.prevent
       @pointerdown.capture.stop.prevent="begin"
       @pointermove="move"
@@ -161,18 +281,7 @@ function save() {
       @lostpointercapture="end"
       @click.capture.stop.prevent="pick"
     >
-      <div class="hud-tr" aria-hidden="true"><button class="icon-button" disabled></button></div>
-      <DriveControls
-        :touch="touch"
-        :layout="draft"
-        :editing="selected"
-        :starting="false"
-        :launch="false"
-        :boost="false"
-        :charge="75"
-        :wrong="false"
-        :reverse="false"
-      />
+      <Hud :preview="{ touch, race, layout: draft, selected, names }" />
     </div>
     <button
       v-if="hidden"
@@ -183,7 +292,13 @@ function save() {
     >
       <EyeOff />
     </button>
-    <header v-else class="layout-toolbar">
+    <header
+      v-else-if="!picking"
+      ref="toolbar"
+      class="layout-toolbar"
+      :style="{ translate: toolOffset }"
+      :aria-label="title"
+    >
       <button
         class="icon-button"
         :aria-label="t('取消', 'Cancel')"
@@ -192,10 +307,6 @@ function save() {
       >
         <X />
       </button>
-      <div class="layout-title">
-        <h1>{{ touch ? t('触屏布局', 'Touch layout') : t('桌面布局', 'Desktop layout') }}</h1>
-        <p>{{ t('拖动按键调整位置', 'Drag a button to move it') }}</p>
-      </div>
       <button
         class="icon-button hide-layout-tools"
         :aria-label="t('隐藏工具栏', 'Hide toolbar')"
@@ -204,14 +315,34 @@ function save() {
       >
         <Eye />
       </button>
-      <section class="layout-tools">
-        <div class="layout-pick">
-          <button :aria-label="t('上一按键', 'Previous button')" @click="cycle(-1)"><ChevronLeft /></button>
+      <div class="layout-pick">
+        <button :aria-label="t('上一项', 'Previous item')" @click="cycle(-1)"><ChevronLeft /></button>
+        <button
+          class="pick-current"
+          data-default
+          :aria-label="t('选择界面元素', 'Choose an item')"
+          @click="togglePicker"
+        >
           <strong aria-live="polite">{{ names[selected] }}</strong>
-          <button data-default :aria-label="t('下一按键', 'Next button')" @click="cycle(1)">
-            <ChevronRight />
-          </button>
-        </div>
+          <ChevronDown />
+        </button>
+        <button :aria-label="t('下一项', 'Next item')" @click="cycle(1)">
+          <ChevronRight />
+        </button>
+      </div>
+      <button
+        class="icon-button"
+        :aria-label="t('恢复默认', 'Reset all')"
+        :title="t('恢复默认', 'Reset all')"
+        @click="restore(true)"
+      >
+        <RotateCcw />
+      </button>
+      <button class="action primary" :aria-label="t('保存布局', 'Save layout')" @click="save">
+        <Check />
+        <span>{{ t('保存布局', 'Save layout') }}</span>
+      </button>
+      <section class="layout-tools">
         <button
           class="icon-button"
           :aria-label="position ? t('调整大小和透明度', 'Size and opacity') : t('微调位置', 'Fine-tune position')"
@@ -224,8 +355,8 @@ function save() {
         </button>
         <button
           class="icon-button"
-          :aria-label="t('还原此键', 'Reset this button')"
-          :title="t('还原此键', 'Reset this button')"
+          :aria-label="t('还原此项', 'Reset item')"
+          :title="t('还原此项', 'Reset item')"
           :disabled="!draft[selected]"
           @click="restore(false)"
         >
@@ -244,29 +375,43 @@ function save() {
               :value="value"
               :style="{ '--level': ((value - min) / (max - min)) * 100 + '%' }"
               @input="adjust(index, $event)"
+              @change="placeTools"
             />
           </span>
         </label>
       </section>
-      <button
-        class="text-button"
-        :aria-label="t('恢复默认', 'Reset all')"
-        :title="t('恢复默认', 'Reset all')"
-        @click="restore(true)"
-      >
-        <RotateCcw />
-        <span>{{ t('恢复默认', 'Reset all') }}</span>
-      </button>
-      <button class="action primary" @click="save">
-        <Check />
-        {{ t('保存布局', 'Save layout') }}
-      </button>
     </header>
+    <section
+      v-else
+      class="layout-picker"
+      role="dialog"
+      aria-modal="true"
+      :aria-label="t('选择界面元素', 'Choose an item')"
+    >
+      <header>
+        <h1>{{ title }}</h1>
+        <button v-if="online" class="text-button acid" @click="useSolo">
+          {{ t('沿用单机布局', 'Use solo layout') }}
+        </button>
+        <span v-else>{{ t('选择后可拖动或微调位置', 'Select an item, then drag or fine-tune it') }}</span>
+        <button data-cancel class="icon-button" :aria-label="t('返回', 'Back')" @click="togglePicker"><X /></button>
+      </header>
+      <button
+        v-for="id in ids"
+        :key="id"
+        :data-default="id === selected ? true : undefined"
+        :aria-pressed="id === selected"
+        :class="{ edited: draft[id] }"
+        @click="select(id)"
+      >
+        {{ names[id] }}
+      </button>
+    </section>
   </main>
 </template>
 
 <style>
-/* Reserve the toolbar strip for race information on the HUD as well. */
+/* Preserve the original coordinate space of previously saved driving buttons. */
 .hud,
 .layout-editor {
   --layout-top: calc(env(safe-area-inset-top) + clamp(72px, 10vh, 98px));
@@ -300,44 +445,59 @@ function save() {
 }
 .show-layout-tools {
   position: absolute;
-  top: max(5px, env(safe-area-inset-top));
-  left: max(8px, env(safe-area-inset-left));
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
 }
-.layout-editor .hud-tr {
-  visibility: hidden;
-}
-.layout-editor .drive-controls [data-control] {
+.layout-editor .hud [data-control] {
+  pointer-events: auto;
+  touch-action: none;
   cursor: grab;
+  transition: none;
 }
-.layout-editor .drive-controls [data-control]:active {
+.layout-editor .hud [data-control]:active {
   cursor: grabbing;
 }
-.layout-editor:not(.preview-only) .drive-controls [aria-pressed='true'] {
+.layout-editor:not(.preview-only) .hud [data-control][aria-pressed='true'] {
   outline: 2px solid var(--acid);
   outline-offset: 4px;
   box-shadow: 0 0 22px #d4ff2038;
 }
-.layout-toolbar {
-  position: relative;
+.layout-editor .race-line::before {
+  content: '';
+  position: absolute;
+  inset: -12px 0;
+}
+.layout-editor .fps {
+  /* The progress bar has a larger touch target than its visible line. */
+  z-index: 1;
+}
+.layout-editor .turn,
+.layout-editor .ready b {
+  animation: none;
+}
+.layout-editor.moving :is(.layout-toolbar, .show-layout-tools) {
+  visibility: hidden;
+}
+.layout-toolbar,
+.layout-picker {
+  position: absolute;
   z-index: 3;
-  display: flex;
-  height: calc(var(--layout-top) - 6px);
-  padding: env(safe-area-inset-top) max(1.65vw, env(safe-area-inset-right)) 0 max(1.65vw, env(safe-area-inset-left));
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
   align-items: center;
-  gap: clamp(10px, 1.3vw, 26px);
-  background: #080d1bf5;
-  border-bottom: 1px solid var(--line);
-  box-shadow: 0 6px 25px #03081447;
+  grid-template-columns: auto auto 1fr auto auto;
+  gap: 10px 6px;
+  padding: 12px;
+  width: clamp(420px, 48vw, 590px);
+  max-width: calc(100% - 16px);
+  background: linear-gradient(120deg, #18223afa, #080d1bfa 75%);
+  border: 1px solid #8da7ce66;
+  border-radius: 10px;
+  box-shadow: 0 6px 25px #03081466;
   white-space: nowrap;
-}
-.layout-title h1 {
-  font-size: clamp(16px, 1.4vw, 26px);
-  font-weight: 820;
-  transform: skewX(-8deg);
-}
-.layout-title p {
-  color: var(--soft);
-  font-size: clamp(11px, 0.95vw, 15px);
 }
 .layout-tools,
 .layout-pick {
@@ -345,44 +505,51 @@ function save() {
   align-items: center;
 }
 .layout-tools {
-  flex: 1;
+  grid-column: 1 / -1;
   gap: 6px;
-  justify-content: center;
 }
 .layout-pick {
-  background: #1b253b;
+  background: #22324c;
   border-bottom: 2px solid var(--acid);
 }
-.layout-pick button {
+.layout-pick button,
+.layout-editor .icon-button {
   display: grid;
   place-items: center;
-  width: max(44px, calc(44 * var(--u)));
-  height: max(44px, calc(44 * var(--u)));
+  width: 44px;
+  height: 44px;
 }
-.layout-pick strong {
-  text-align: center;
-  width: 5em;
+.layout-pick .pick-current {
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  gap: 4px;
   color: var(--acid);
-  font-size: clamp(13px, 1.13vw, 18px);
+  font-size: clamp(13px, 1.2vw, 17px);
 }
-.layout-toolbar .text-button {
-  min-height: 44px;
+.layout-pick .pick-current svg {
+  width: 14px;
+}
+.layout-toolbar .action {
+  font-size: 14px;
+  padding: 0 12px;
+  height: 44px;
   min-width: 44px;
 }
-.layout-pick strong:lang(en) {
-  font: 700 clamp(15px, 1.3vw, 22px) var(--condensed);
-  width: 4.55em;
+.layout-pick strong:lang(en),
+.layout-picker > button:lang(en) {
+  font: 700 clamp(15px, 1.3vw, 21px) var(--condensed);
 }
 .layout-slider {
   display: flex;
   position: relative;
   justify-content: space-between;
   align-items: flex-start;
-  height: clamp(44px, 6.45vh, 63px);
+  height: 44px;
   flex: 1;
-  max-width: 16vw;
-  margin-left: clamp(8px, 1.2vw, 23px);
-  font-size: clamp(12px, 1.05vw, 17px);
+  min-width: 0;
+  margin-left: 10px;
+  font-size: clamp(12px, 1.05vw, 16px);
   font-weight: 650;
 }
 .layout-slider b {
@@ -408,15 +575,61 @@ function save() {
   transform: none;
   height: 23px;
 }
-.layout-toolbar :is(.layout-pick button, .text-button):active {
+.layout-pick button:active {
   background: #ffffff19;
 }
-.layout-title p {
-  font-size: clamp(12px, 1vw, 16px);
+.layout-picker {
+  width: min(92vw, 650px);
+  max-height: 96vh;
+  overflow-y: auto;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+  padding: 10px;
 }
-@media (max-width: 980px) {
-  .layout-slider {
-    font-size: 13px;
+.layout-picker header {
+  display: flex;
+  align-items: center;
+  grid-column: 1 / -1;
+  gap: 12px;
+}
+.layout-picker header span {
+  font-size: 12px;
+  color: var(--soft);
+  white-space: normal;
+}
+.layout-picker h1 {
+  font-size: 16px;
+}
+.layout-picker header .icon-button {
+  margin-left: auto;
+}
+.layout-picker > button {
+  position: relative;
+  background: #22304a;
+  height: 44px;
+  border-radius: 3px;
+  font-size: 14px;
+}
+.layout-picker > button.edited::before {
+  content: '';
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  top: 5px;
+  right: 5px;
+  background: var(--ice);
+  border-radius: 50%;
+}
+.layout-picker > button[aria-pressed='true'] {
+  box-shadow: inset 0 -2px var(--acid);
+}
+@media (max-width: 960px) {
+  .layout-toolbar {
+    padding: 8px;
+    gap: 6px;
+  }
+  .layout-toolbar .action svg {
+    display: none;
   }
   .layout-slider:lang(en) {
     font: 700 14px var(--condensed);
@@ -425,117 +638,53 @@ function save() {
     font-size: 12px;
   }
 }
-@media (max-width: 1200px) {
-  .layout-toolbar .action {
-    font-size: 14px;
-    padding-inline: 1em;
+@media (max-width: 759px) {
+  .layout-toolbar {
+    width: 362px;
+    gap: 6px 4px;
   }
-}
-@media (min-width: 820px) and (max-width: 1050px) {
-  .layout-title p,
-  .layout-toolbar .text-button svg,
+  .layout-toolbar .action {
+    padding: 0;
+  }
   .layout-toolbar .action svg {
+    display: block;
+  }
+  .layout-toolbar .action span {
     display: none;
   }
-  .layout-toolbar {
-    gap: 8px;
-  }
-  .layout-tools {
-    min-width: 0;
-  }
-  .layout-slider {
-    min-width: 0;
-  }
 }
-@media (max-width: 819px) {
+/* Leave both thumbs free on phones with a single row of pedals. */
+@media (min-width: 551px) and (max-width: 719px) and (orientation: landscape) {
   .layout-toolbar {
-    flex-wrap: wrap;
-    align-content: center;
-    gap: 4px 14px;
+    left: 60.5%;
+    width: clamp(204px, 36vw, 264px);
+    grid-template-columns: repeat(4, 1fr);
+    justify-items: center;
+    gap: 4px;
   }
-  .layout-toolbar .action {
-    height: 40px;
-  }
-  .layout-title {
-    flex: 1;
+  .layout-pick {
+    grid-area: 2 / 1 / 3 / -1;
+    width: 100%;
   }
   .layout-tools {
-    order: 1;
-    flex-basis: 100%;
-  }
-  .layout-slider {
-    max-width: 24vw;
+    width: 100%;
+    display: grid;
+    grid-template-columns: 44px 1fr;
+    grid-auto-flow: column;
+    grid-template-rows: 44px 44px;
+    gap: 4px;
   }
 }
 @media (max-width: 499px) {
-  .layout-toolbar {
-    gap: 5px 9px;
-    padding-inline: max(9px, env(safe-area-inset-left)) max(9px, env(safe-area-inset-right));
+  .layout-picker {
+    grid-template-columns: repeat(3, 1fr);
   }
-  .layout-tools {
-    display: grid;
-    grid-template-columns: 1fr auto auto;
-    grid-template-rows: 46px auto;
-    gap: 6px;
+  .layout-pick button,
+  .layout-toolbar .icon-button {
+    width: 35px;
   }
-  .layout-pick {
-    justify-content: space-between;
-  }
-  .layout-slider {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    margin: 0;
-    width: 47%;
-    max-width: none;
-  }
-  .layout-slider:last-child {
-    justify-self: end;
-  }
-  .layout-title p,
-  .layout-toolbar .text-button svg,
-  .layout-toolbar .action svg {
+  .layout-toolbar .pick-current svg {
     display: none;
-  }
-  .layout-toolbar .action {
-    padding-inline: 0.75em;
-    font-size: 13px;
-  }
-}
-@media (max-width: 375px) {
-  .layout-toolbar {
-    gap: 5px;
-  }
-  .layout-title h1 {
-    font-size: 13px;
-  }
-  .layout-toolbar .action {
-    padding-inline: 0.5em;
-    letter-spacing: 0;
-  }
-}
-@media (max-width: 460px), (min-width: 820px) and (max-width: 960px) {
-  .layout-toolbar:lang(en) .layout-title {
-    display: none;
-  }
-  .layout-toolbar:lang(en) .hide-layout-tools {
-    margin-right: auto;
-  }
-}
-@media (max-width: 520px), (min-width: 820px) and (max-width: 960px) {
-  .layout-toolbar .text-button svg {
-    display: block;
-  }
-  .layout-toolbar .text-button {
-    justify-content: center;
-  }
-  .layout-toolbar .text-button span {
-    display: none;
-  }
-}
-@media (max-height: 315px) and (max-width: 819px) {
-  .layout-toolbar {
-    height: auto;
-    padding-block: 4px;
   }
 }
 </style>

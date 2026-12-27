@@ -112,15 +112,19 @@ export class DriveParticles {
     skid: number,
     storm: boolean
   ) {
+    const { track, powered } = driver
+    const alpine = track.course.id === 'aurora' && !track.inTunnel(driver.s)
+    const tyres = skid || alpine || (rain && track.course.id === 'night')
+    const jets = powered && car.root.visible && !reduced
+    if (!tyres && !jets) return
     travelVector(this.travel, driver, car.root.quaternion)
-    this.up.set(0, 1, 0).applyQuaternion(car.root.quaternion)
     const base = slot * streams
     const speed = smooth(10, 78, driver.speed)
     // Keep the player's contact patches connected on low quality by
     // shortening the trail as well as lowering the emission rate.
     const detail = slot ? level : Math.sqrt(level)
     const amount = detail * car.visibility * (slot ? 0.56 : 1) * (reduced ? 0.32 : 1)
-    if (driver.powered && car.root.visible && !reduced) {
+    if (jets) {
       const rate = amount * (slot ? 0.33 : 1) * (15 + 46 * speed)
       const count = this.emissions(base + 4, dt, rate)
       const { outlets } = emitters[car.model]
@@ -157,9 +161,9 @@ export class DriveParticles {
       }
     }
 
-    const { track } = driver
-    const alpine = track.course.id === 'aurora' && !track.inTunnel(driver.s)
-    if (!skid && !alpine && (!rain || track.course.id !== 'night')) return
+    if (!tyres) return
+    this.up.set(0, 1, 0).applyQuaternion(car.root.quaternion)
+    const road = alpine ? track.node(driver.s) : null
     const front = rain && !reduced && level === 1 && track.course.id === 'night' && driver.speed > 16
     // A rolling tread lifts a thin sheet even at launch. Scale with the
     // distance swept, reserving peak throughput for the fastest straights.
@@ -181,8 +185,7 @@ export class DriveParticles {
       // Snow collects on the shoulder. On an icy bend only the tyres over
       // the actual frozen patch throw crystals, leaving the dry lane clear.
       let frost = 0
-      if (alpine) {
-        const road = track.node(driver.s)
+      if (road) {
         const offset = driver.offset + (at.x - driver.x) * road.rx + (at.z - driver.z) * road.rz
         const ice = storm ? iceAt(mod(driver.s - z, track.length), offset) : 0
         frost = Math.max(ice, smooth(1.35, 0.36, track.half - Math.abs(offset)))
@@ -233,7 +236,7 @@ export class DriveParticles {
           (fine ? 1.39 : water ? 0.27 + 0.052 * water : powder ? 0.28 : 0.26 + 0.13 * speed) * car.visibility
         f.kind = fine ? 2 : (water ? 4 : powder ? 5 : 3) + this.rng()
         f.gravity = fine ? 13 : loose ? 2 : 0
-        f.light = wheel < 2 ? (driver.powered ? slot + 1 : -0.57 * driver.brake) : 0
+        f.light = wheel < 2 ? (powered ? slot + 1 : -0.57 * driver.brake) : 0
       }
     }
   }
@@ -268,6 +271,10 @@ export class DriveParticles {
   }
 
   advance(dt: number, gravity: Vector3, rain: boolean, reduced: boolean) {
+    if (!this.live) return
+    // Every surviving cloud spans the same step. Only this frame's new
+    // particles need their own partial-step drag coefficient.
+    const frameDecay = Math.exp(-3 * dt)
     for (let j = this.live - 1; j >= 0; j--) {
       const f = this.pool[j]
       f.age += dt
@@ -284,7 +291,7 @@ export class DriveParticles {
       const step = Math.min(dt, f.age)
       if (!step) continue
       const cloud = f.kind > 2.5
-      const decay = cloud ? Math.exp(-3 * step) : 1
+      const decay = cloud ? (step === dt ? frameDecay : Math.exp(-3 * step)) : 1
       const travel = cloud ? (1 - decay) / 3 : step
       const fall = cloud ? (step - travel) / 3 : 0.5 * step * step
       f.p.addScaledVector(f.v, travel).addScaledVector(gravity, f.gravity * fall)

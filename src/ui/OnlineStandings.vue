@@ -10,6 +10,7 @@ import { describe } from '../net/client'
 import { courseIds, type Room } from '../net/protocol'
 import { raceSeed } from '../net/simulation'
 import { useSession } from '../session'
+import RoomVoiceMute from './RoomVoiceMute.vue'
 
 const props = defineProps<{ room: Room }>()
 const net = useSession().online
@@ -86,6 +87,7 @@ const winner = computed(() => props.room.standings?.find(r => r.total && !r.dnf)
       <span class="standings-driver">
         <b>{{ two(row.seat) }}</b>
         <span :title="row.name">{{ row.name }}</span>
+        <RoomVoiceMute v-if="room === net.state.room" :player-id="row.playerId" place="standing" />
         <em>{{ row.car }}</em>
       </span>
       <span class="standings-time">
@@ -230,6 +232,10 @@ const winner = computed(() => props.room.standings?.find(r => r.total && !r.dnf)
   font-size: 1em;
   margin-left: auto;
 }
+.standings-driver .voice-mute {
+  margin-block: -8px;
+  margin-inline: -0.3em;
+}
 .standings-driver b {
   border-left: 3px solid var(--seat);
   padding-left: 0.34em;
@@ -265,6 +271,10 @@ const winner = computed(() => props.room.standings?.find(r => r.total && !r.dnf)
   .net-standing {
     min-height: 45px;
     padding-block: 0.46em;
+  }
+  .standings-driver .voice-mute {
+    height: 44px;
+    margin-block: -0.4em;
   }
   .net-results .net-laps {
     display: flex;

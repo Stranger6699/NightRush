@@ -123,7 +123,7 @@ export function ribbonCoordinates(track: Track) {
   const tiles = new Map<number, number>()
   const { nodes, step, count } = track
   return (geometry: BufferGeometry, first = 0, size?: number) => {
-    // The road and fittings are immutable. Tyre marks instead write six
+    // The road and fittings are immutable. Tyre marks instead write eight
     // vertices at a time into a ring buffer shared with the effects pass.
     const dynamic = size !== undefined
     if (!dynamic && geometry.hasAttribute('aRibbon')) return

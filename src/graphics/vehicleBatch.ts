@@ -24,7 +24,7 @@ function stride(n: number, panel: boolean) {
 
 // A coarse chord must face the same way as the analytic normal at all
 // three ends. Otherwise the reflection would turn inside out over a lip.
-function aligned(p: number[], n: number[], a: number, b: number, c: number) {
+function aligned(p: Float64Array, n: Float64Array, a: number, b: number, c: number) {
   const ax = p[b] - p[a],
     ay = p[b + 1] - p[a + 1],
     az = p[b + 2] - p[a + 2]

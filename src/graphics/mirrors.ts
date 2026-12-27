@@ -1,4 +1,13 @@
-import { PerspectiveCamera, Vector3, Vector4, WebGLRenderTarget, type WebGLRenderer } from 'three'
+import {
+  type BufferGeometry,
+  Frustum,
+  type Matrix4,
+  PerspectiveCamera,
+  Vector3,
+  Vector4,
+  WebGLRenderTarget,
+  type WebGLRenderer,
+} from 'three'
 import { isHoverBike } from '../game/catalog'
 import { shell } from '../showroom/models/carShell'
 import { wingMount } from '../showroom/models/carTrim'
@@ -6,13 +15,39 @@ import { mirrorMount } from './carProfile'
 import { hoverRearCamera } from './hoverBike'
 import type { RenderGrade } from './pipeline'
 import type { Road } from './road'
+import { indexed } from './vehicleBatch'
 import type { CarModel, World } from './world'
+
+// A driving mirror and the body ride the same rigid frame, even when the
+// bike banks. Keep the full vertex data and discard only triangles wholly
+// outside a common plane of the fixed capture. Wheels move independently.
+function mirrorBody(body: BufferGeometry, eye: Vector3, project: Matrix4) {
+  const { position, surface } = body.attributes
+  const { planes } = new Frustum().setFromProjectionMatrix(project)
+  const point = new Vector3()
+  const outside = new Uint8Array(position.count)
+  for (let i = 0; i < position.count; i++) {
+    point.fromBufferAttribute(position, i).sub(eye)
+    // Leave room for world-space roundoff and the mesh shader's 71 mm dent.
+    const margin = surface.getW(i) === 23 ? 0.1 : 0.02
+    for (let j = 0; j < planes.length; j++) if (planes[j].distanceToPoint(point) < -margin) outside[i] |= 1 << j
+  }
+  const source = body.index!.array
+  const visible: number[] = []
+  for (let i = 0; i < source.length; i += 3) {
+    const a = source[i],
+      b = source[i + 1],
+      c = source[i + 2]
+    if (!(outside[a] & outside[b] & outside[c])) visible.push(a, b, c)
+  }
+  return indexed(body, visible)
+}
 
 // Aim the glass for the nominal eye. Each reflected ray samples the same
 // world angle, even when a seat change moves the observer off that axis.
 // The two convex side mirrors cover adjacent lanes and the car's own flank.
-export function mirrorViews(model: number) {
-  const body = isHoverBike(model) ? null : shell(model)
+export function mirrorViews(model: number, racingBody?: BufferGeometry) {
+  const mould = isHoverBike(model) ? null : shell(model)
   return ([0, -1, 1] as const).map(side => {
     const mount = mirrorMount(model, side)
     // The motorcycle's centre display is fed by a fixed tail camera.
@@ -23,20 +58,31 @@ export function mirrorViews(model: number) {
     const normal = new Vector3(...mount.normal)
     // The raised shoulders carry each convex mirror a little higher.
     // Reflect the actual eye ray about the glass at its installed height.
-    if (body && side) {
-      position.fromArray(wingMount(body, side).glass(0, 0))
+    if (mould && side) {
+      position.fromArray(wingMount(mould, side).glass(0, 0))
       center.y += position.y - mount.position[1]
     }
     const camera = side
       ? new PerspectiveCamera(27, 2, 0.065, 360)
       : new PerspectiveCamera(model === 2 || model === 4 || model === 6 ? 25.5 : 21, tail ? 3 : 2.4, 0.06, 360)
-    if (body && side) camera.lookAt(new Vector3(center.x, center.y, center.z).normalize().reflect(normal))
+    if (mould && side) camera.lookAt(new Vector3(center.x, center.y, center.z).normalize().reflect(normal))
     else camera.lookAt(...mount.axis)
     camera.updateMatrixWorld()
     const project = camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse)
     const rotation = camera.quaternion.clone()
-    return { position, center, normal, project, camera, rotation, tail }
+    const body = racingBody && mirrorBody(racingBody, position, project)
+    return { position, center, normal, project, camera, rotation, tail, body }
   })
+}
+
+export function disposeMirrorViews(views: ReturnType<typeof mirrorViews>) {
+  for (const { body } of views) {
+    if (!body) continue
+    // Only the index belongs to this race. Three.js also frees attached
+    // vertex buffers on dispose, so detach the fleet's shared attributes.
+    for (const name in body.attributes) body.deleteAttribute(name)
+    body.dispose()
+  }
 }
 
 // In the showroom the viewer can sit a full metre from the driving eye.
@@ -116,6 +162,7 @@ export class RearMirrors {
     const reflected = road.reflected.value
     const effects = world.fx.visible
     const exterior = car.root.visible
+    const body = car.body.geometry
     world.fx.visible = false
     car.root.visible = true
     road.reflected.value = 0
@@ -123,11 +170,14 @@ export class RearMirrors {
       for (let i = 0; i < count; i++) {
         const index = this.next % views
         this.next = (index + 1) % views
-        const camera = positionMirror(layout[index], car)
+        const view = layout[index]
+        const camera = positionMirror(view, car)
+        car.body.geometry = view.body ?? body
         renderer.setRenderTarget(index === 0 ? this.rear : index === 1 ? this.left : this.right)
         world.render(renderer, camera)
       }
     } finally {
+      car.body.geometry = body
       world.fx.visible = effects
       car.root.visible = exterior
       road.reflected.value = reflected

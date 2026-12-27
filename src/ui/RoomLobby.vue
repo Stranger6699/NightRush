@@ -24,11 +24,12 @@ import TopBar from './TopBar.vue'
 import RoomCarPicker from './RoomCarPicker.vue'
 import RoomSetup from './RoomSetup.vue'
 import RoomOverview from './RoomOverview.vue'
+import RoomVoiceButton from './RoomVoiceButton.vue'
 import OnlineStandings from './OnlineStandings.vue'
 import MenuScroll from './MenuScroll.vue'
 
 const props = defineProps<{ room: Room; me: Member }>()
-defineEmits<{ leave: [] }>()
+defineEmits<{ leave: []; voice: [] }>()
 const expanded = defineModel<boolean>('expanded', { required: true })
 const game = useSession()
 const net = game.online
@@ -211,9 +212,16 @@ function closeInvite() {
       {{ t('房间号', 'Room code') }}
       <strong class="numeric">{{ room.code }}</strong>
     </span>
-    <button ref="invite" v-if="!panel" class="action net-invite" @click="copy">
+    <RoomVoiceButton @open="$emit('voice')" />
+    <button
+      ref="invite"
+      v-if="!panel"
+      class="action net-invite"
+      :aria-label="t('复制邀请', 'Copy invite')"
+      @click="copy"
+    >
       <Copy />
-      {{ t('复制邀请', 'Copy invite') }}
+      <span>{{ t('复制邀请', 'Copy invite') }}</span>
     </button>
   </TopBar>
   <p v-if="s.error" class="net-warn net-error room-error" role="alert">

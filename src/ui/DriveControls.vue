@@ -1,19 +1,18 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { Camera, ChevronDown, ChevronUp } from '@lucide/vue'
 import { useSession } from '../session'
 import { t } from '../i18n'
 import type { Button } from '../game/controls'
-import type { ControlId, Layout } from '../game/controlLayout'
+import type { ControlId } from '../game/controlLayout'
 import { keyLabel, keyShortcut } from '../game/keyBindings'
-import { useControlLayout } from './useControlLayout'
 import DrivingIcon from './DrivingIcon.vue'
 import TouchSteering from './TouchSteering.vue'
 
 const props = defineProps<{
   touch: boolean
-  layout: Layout
   editing?: ControlId
+  online: boolean
   starting: boolean
   launch: boolean
   boost: boolean
@@ -23,15 +22,9 @@ const props = defineProps<{
 }>()
 const game = useSession()
 const { held, profile, state } = game
-const controls = ref<HTMLElement>()
 const pad = computed(() => !props.editing && state.device === 'pad')
 const folded = computed(() => !props.editing && !props.touch && state.driveKeysHidden)
 const steering = computed(() => (props.touch ? profile.settings.touchSteering : 'arrows'))
-const styles = useControlLayout(
-  controls,
-  () => props.layout,
-  () => [props.touch, pad.value, folded.value, steering.value].join('/')
-)
 const automatic = computed(() => !props.editing && profile.settings.autoGas && !props.starting)
 const foldLabel = computed(() =>
   state.driveKeysHidden ? t('展开驾驶按键', 'Show driving controls') : t('收起驾驶按键', 'Hide driving controls')
@@ -79,20 +72,13 @@ function slideSteering(e: PointerEvent) {
 
 <template>
   <div
-    ref="controls"
     class="drive-controls"
     :class="touch ? 'touch-controls' : 'desktop-controls'"
     role="group"
     :aria-label="t('驾驶操控', 'Driving controls')"
   >
-    <div class="control-area" aria-hidden="true"></div>
     <div class="drive-pad">
-      <TouchSteering
-        v-if="steering !== 'arrows'"
-        :mode="steering"
-        :editing="editing"
-        :control-style="styles.steer"
-      />
+      <TouchSteering v-if="steering !== 'arrows'" :mode="steering" :editing="editing" />
       <div
         v-for="group in groups"
         :key="group.side"
@@ -105,7 +91,6 @@ function slideSteering(e: PointerEvent) {
           :key="id"
           :tabindex="editing ? 0 : -1"
           :data-control="id"
-          :style="styles[id]"
           :aria-pressed="editing ? editing === id : undefined"
           :data-steer="group.side === 'left' ? id : undefined"
           :class="{
@@ -139,7 +124,8 @@ function slideSteering(e: PointerEvent) {
       <button
         v-if="!touch"
         class="fold-keys"
-        :disabled="!!editing"
+        data-control="fold"
+        :aria-pressed="editing ? editing === 'fold' : undefined"
         :aria-expanded="!state.driveKeysHidden"
         :aria-label="foldLabel"
         :title="foldLabel"
@@ -152,7 +138,6 @@ function slideSteering(e: PointerEvent) {
     <div :class="touch ? 'touch-extra' : 'drive-tools'">
       <button
         data-control="camera"
-        :style="styles.camera"
         :aria-pressed="editing ? editing === 'camera' : undefined"
         :aria-label="t('切换镜头', 'Switch camera')"
         :title="t('切换镜头', 'Switch camera')"
@@ -165,7 +150,6 @@ function slideSteering(e: PointerEvent) {
       </button>
       <button
         data-control="rear"
-        :style="styles.rear"
         :aria-pressed="editing ? editing === 'rear' : undefined"
         :class="{ held: !editing && held.rear }"
         :tabindex="editing ? 0 : -1"
@@ -181,7 +165,6 @@ function slideSteering(e: PointerEvent) {
       </button>
       <button
         data-control="reset"
-        :style="styles.reset"
         :aria-pressed="editing ? editing === 'reset' : undefined"
         :disabled="starting"
         :class="{ recover: wrong }"
@@ -195,9 +178,8 @@ function slideSteering(e: PointerEvent) {
         <kbd v-if="!touch">{{ pad ? 'View' : 'R' }}</kbd>
       </button>
       <button
-        v-if="!touch && (editing || !game.race.value?.online)"
+        v-if="!touch && !online"
         data-control="photo"
-        :style="styles.photo"
         :aria-pressed="editing ? editing === 'photo' : undefined"
         :aria-label="t('拍照模式', 'Photo Mode')"
         :title="t('拍照模式', 'Photo Mode') + ' (V)'"
@@ -213,18 +195,6 @@ function slideSteering(e: PointerEvent) {
 </template>
 
 <style>
-.control-area {
-  position: absolute;
-  inset: max(var(--layout-top), env(safe-area-inset-top)) max(5px, env(safe-area-inset-right))
-    max(5px, env(safe-area-inset-bottom)) max(5px, env(safe-area-inset-left));
-  pointer-events: none;
-}
-.drive-controls.measuring button {
-  transform: none !important;
-}
-.drive-controls [data-control] {
-  opacity: var(--control-opacity, 1);
-}
 .drive-controls [data-control]:disabled {
   opacity: calc(var(--control-opacity, 1) * 0.42);
 }

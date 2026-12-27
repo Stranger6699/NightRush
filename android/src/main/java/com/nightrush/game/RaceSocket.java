@@ -36,7 +36,8 @@ import okio.ByteString;
 /** Dedicated, text-only channel for the packaged game's main frame. */
 final class RaceSocket {
     private static final List<String> TYPES = Arrays.asList("hello", "ping", "create", "join", "resume", "leave",
-            "setPreference", "setSetup", "selectCar", "ready", "start", "loaded", "input", "reset", "return");
+            "setPreference", "setSetup", "selectCar", "ready", "start", "loaded", "input", "reset", "return",
+            "voiceState", "voice");
     private final Handler ui = new Handler(Looper.getMainLooper());
     private WebSocket current;
     private String activeId;
@@ -57,8 +58,11 @@ final class RaceSocket {
                     close();
                 } else if ("send".equals(action)) {
                     String text = object.getString("data");
-                    if (text.length() > 4096 || !TYPES.contains(new JSONObject(text).optString("type"))
-                            || current.queueSize() > 65536 || !current.send(text)) {
+                    String type = text.length() <= 4096 ? new JSONObject(text).optString("type") : "";
+                    long queued = current.queueSize();
+                    // Voice is expendable under congestion. State changes and driving input are not.
+                    if ("voice".equals(type) && queued >= 4096) return;
+                    if (!TYPES.contains(type) || queued > 65536 || !current.send(text)) {
                         close();
                         reply.postMessage(id + ":failed");
                     }

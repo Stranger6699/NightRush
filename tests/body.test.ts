@@ -8,6 +8,7 @@ import {
   PerspectiveCamera,
   Raycaster,
   Vector3,
+  Vector4,
   type BufferGeometry,
 } from 'three'
 import { cars, isHoverBike, isRoadster } from '../src/game/catalog'
@@ -17,6 +18,7 @@ import { bonnetGeometry, carGeometry, disposeModels, emitters, rearViewGeometry 
 import { cabinMounts, sideSteps, sillHeight, topSteps } from '../src/graphics/carProfile'
 import { garageCamera, orbitElevation, showroomFov } from '../src/graphics/garageCamera'
 import type { V } from '../src/graphics/mesh'
+import { disposeMirrorViews, mirrorViews } from '../src/graphics/mirrors'
 import { canopy } from '../src/showroom/models/carCabin'
 import { shell } from '../src/showroom/models/carShell'
 import { profiles } from '../src/showroom/models/chassis'
@@ -204,6 +206,61 @@ test('rear cockpit views share the skin without drawing the showroom seats or th
     const driver = (i: number) => body.attributes.surface.getW(i) === 24
     assert.ok(!body.index!.array.subarray(0, count).some(driver))
     assert.ok(body.index!.array.subarray(count).some(driver))
+  }
+})
+
+test('fixed mirrors retain all potentially visible body triangles in order, including dented doors', () => {
+  const point = new Vector4()
+  for (const model of cars.keys()) {
+    const { body } = carGeometry(model)
+    const { position, surface } = body.attributes
+    const full = body.index!.array
+    const layout = mirrorViews(model, body)
+    let released = 0
+    // The garage changes the reflection axis with the viewing preset.
+    assert.ok(mirrorViews(model).every(view => !view.body))
+    for (const [index, view] of layout.entries()) {
+      const subset = view.body!
+      subset.addEventListener('dispose', () => released++)
+      for (const name in body.attributes) assert.equal(subset.attributes[name], body.attributes[name])
+      const visible = subset.index!.array
+      assert.ok(visible.length < full.length / 2)
+      const outside = new Uint8Array(position.count)
+      const mask = (i: number, x: number) => {
+        const p = view.position
+        const clip = point
+          .set(x - p.x, position.getY(i) - p.y, position.getZ(i) - p.z, 1)
+          .applyMatrix4(view.project)
+        const w = clip.w
+        return (
+          (clip.x < -w ? 1 : 0) |
+          (clip.x > w ? 2 : 0) |
+          (clip.y < -w ? 4 : 0) |
+          (clip.y > w ? 8 : 0) |
+          (clip.z < -w ? 16 : 0) |
+          (clip.z > w ? 32 : 0)
+        )
+      }
+      for (let i = 0; i < position.count; i++) {
+        const x = position.getX(i)
+        outside[i] = mask(i, x)
+        if (surface.getW(i) === 23) outside[i] &= mask(i, x - Math.sign(x) * 0.071)
+      }
+      let j = 0
+      for (let i = 0; i < full.length; i += 3) {
+        const a = full[i],
+          b = full[i + 1],
+          c = full[i + 2]
+        if (visible[j] === a && visible[j + 1] === b && visible[j + 2] === c) j += 3
+        else if (!(outside[a] & outside[b] & outside[c]))
+          assert.fail(cars[model].code + ' mirror ' + index + ' omitted a visible triangle')
+      }
+      assert.equal(j, visible.length)
+    }
+    disposeMirrorViews(layout)
+    assert.equal(released, 3)
+    assert.equal(body.attributes.position, position)
+    assert.equal(body.index!.array, full)
   }
 })
 

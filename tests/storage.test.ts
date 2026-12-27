@@ -16,6 +16,7 @@ import {
   defaultProfile,
   drivingCamera,
   finishEvent,
+  frameLimits,
   getGhost,
   ghostKey,
   loadProfile,
@@ -323,6 +324,28 @@ test('the saved cockpit position survives rotation and independent input adjustm
   assert.equal(drivingCamera(s.camera, true), 3)
   assert.equal(defaultProfile().settings.seat, 1)
 })
+test('new, older and damaged profiles default to a 60 FPS limit without changing display preferences', () => {
+  const disk = memory()
+  assert.equal(loadProfile(false, disk).settings.frameLimit, 60)
+  assert.equal(defaultProfile(true).settings.frameLimit, 60)
+  for (const frameLimit of [undefined, null, false, '120', [90], -1, 29.9, 61, 144, 1000]) {
+    disk.setItem(profileKey, JSON.stringify({ xp: 841, settings: { frameLimit, quality: 'ultra', fps: true } }))
+    const p = loadProfile(false, disk)
+    assert.equal(p.settings.frameLimit, 60)
+    assert.equal(p.settings.fps, true)
+    assert.equal(p.settings.quality, 'ultra')
+    assert.equal(p.xp, 841)
+  }
+})
+test('every frame limit, including uncapped, survives a restart independently of the FPS counter', () => {
+  const disk = memory()
+  const p = defaultProfile()
+  for (const frameLimit of frameLimits) {
+    p.settings.frameLimit = frameLimit
+    assert.ok(saveProfile(p, disk))
+    assert.deepEqual(loadProfile(false, disk).settings, p.settings)
+  }
+})
 test('new and incomplete profiles default to auto throttle and the virtual stick', () => {
   const disk = memory()
   const p = loadProfile(false, disk)
@@ -413,6 +436,7 @@ test('a V1.1 save keeps its season, paint, XP, records and ghosts separate acros
   assert.equal(p.xp, 3220)
   assert.equal(p.garage[0].paint, 6)
   assert.equal(p.settings.steering, 80)
+  assert.equal(p.settings.frameLimit, 60)
   assert.equal(p.settings.autoGas, true)
   assert.equal(p.settings.touchSteering, 'stick')
   assert.equal(p.settings.camera, 2)

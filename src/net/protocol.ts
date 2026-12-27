@@ -24,6 +24,8 @@ export function sameSetup(a: Setup, b: Setup) {
   return a.courseId === b.courseId && a.mode === b.mode && a.laps === b.laps && a.danger === b.danger
 }
 export const defaultSetup: Setup = { courseId: 'night', mode: 'race', laps: 2 }
+export type VoiceFrame = { type: 'voice'; seq: number; data: string }
+export type RelayedVoice = VoiceFrame & { playerId: string; now: number }
 export type Member = CarSelection & {
   playerId: string
   name: string
@@ -33,6 +35,8 @@ export type Member = CarSelection & {
   ping: number
   loaded: boolean
   preference?: Setup | null
+  voice?: true
+  listening?: true
 }
 export type Command = { seq: number; step: number; input: Input; assist: number; reset?: boolean }
 export type Frame = {
@@ -84,6 +88,8 @@ export type Action =
 export type ClientMessage =
   | { type: 'hello'; protocol: number; rules: string }
   | { type: 'ping'; sent: number; ping: number }
+  | { type: 'voiceState'; enabled: boolean; listening?: boolean }
+  | VoiceFrame
   | (Action & { requestId: string })
   | { type: 'input' | 'reset'; raceId: string; commands: Command[] }
 export type ErrorCode =
@@ -100,8 +106,18 @@ export type ErrorCode =
   | 'phase'
   | 'busy'
 export type ServerMessage =
-  | (RaceSupport & { type: 'hello'; protocol: number; rules: string; name: string; now: number; garage?: true })
+  | (RaceSupport & {
+      type: 'hello'
+      protocol: number
+      rules: string
+      name: string
+      now: number
+      garage?: true
+      voice?: true
+      voiceListen?: true
+    })
   | { type: 'pong'; sent: number; now: number }
+  | RelayedVoice
   | { type: 'room'; room: Room; playerId: string; token?: string; requestId?: string }
   | { type: 'left'; requestId: string }
   | { type: 'error'; code: ErrorCode; requestId?: string; availableCars?: CarId[] }
@@ -115,6 +131,9 @@ const number = (v: unknown, lo = 0, hi = Number.MAX_SAFE_INTEGER): v is number =
   typeof v === 'number' && v >= lo && v <= hi
 const int = (v: unknown, lo = 0, hi = Number.MAX_SAFE_INTEGER) => number(v, lo, hi) && Number.isInteger(v)
 const id = (v: unknown) => typeof v === 'string' && /^[\w-]{1,128}$/.test(v)
+// One self-contained 40 ms IMA ADPCM block (324 bytes), unpadded Base64.
+const voiceFrame = (m: Record<string, unknown>) =>
+  int(m.seq) && typeof m.data === 'string' && /^[A-Za-z0-9+/]{432}$/.test(m.data)
 const code = (v: unknown) => typeof v === 'string' && /^\d{6}$/.test(v)
 const name = (v: unknown, size = 24) =>
   typeof v === 'string' && v.length <= size && !!v.trim() && !/[\p{Cc}\p{Cs}\u202a-\u202e\u2066-\u2069]/u.test(v)
@@ -180,6 +199,9 @@ function validClient(m: unknown, setup?: Setup): m is ClientMessage {
   if (!record(m)) return false
   if (m.type === 'hello') return only(m, 'type protocol rules') && int(m.protocol) && name(m.rules, 64)
   if (m.type === 'ping') return only(m, 'type sent ping') && number(m.sent) && number(m.ping, 0, 60000)
+  if (m.type === 'voiceState')
+    return only(m, 'type enabled listening') && bool(m.enabled) && (m.listening === undefined || bool(m.listening))
+  if (m.type === 'voice') return only(m, 'type seq data') && voiceFrame(m)
   if (m.type === 'input' || m.type === 'reset') {
     const reset = m.type === 'reset'
     const { ticks } = raceLimits(setup)
@@ -242,6 +264,8 @@ function validRoom(r: unknown, playerId: unknown) {
         validPaintJob(m.paintJob) &&
         bool(m.ready) &&
         bool(m.online) &&
+        (m.voice === undefined || (m.online && m.voice === true)) &&
+        (m.listening === undefined || (m.online && m.listening === true)) &&
         bool(m.loaded) &&
         number(m.ping, 0, 60000) &&
         (m.preference == null || isSetup(m.preference, !!r.aurora, !!r.danger, !!r.rift))
@@ -304,10 +328,14 @@ function validServer(m: unknown, setup?: Setup): m is ServerMessage {
         number(m.now) &&
         name(m.name, 96) &&
         validRaceSupport(m) &&
+        (m.voice === undefined || m.voice === true) &&
+        (m.voiceListen === undefined || (m.voice === true && m.voiceListen === true)) &&
         (m.garage === undefined || m.garage === true)
       )
     case 'pong':
       return number(m.now) && number(m.sent)
+    case 'voice':
+      return only(m, 'type seq data playerId now') && voiceFrame(m) && id(m.playerId) && number(m.now)
     case 'error':
       if (m.availableCars !== undefined && (m.code !== 'incompatible' || !carList(m.availableCars))) return false
       return [

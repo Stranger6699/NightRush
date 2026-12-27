@@ -95,6 +95,7 @@ function noise(ctx: BaseAudioContext, kind: 'white' | 'road' | 'rain') {
 
 export class Mixer {
   readonly master: GainNode
+  readonly chat: { input: AudioNode; background: AudioParam }
   readonly voice: GainNode
   readonly backing: GainNode
   readonly effects: GainNode
@@ -123,9 +124,13 @@ export class Mixer {
     guard.connect(ceiling)
     const mix = filter(ctx, guard, 'highpass', 26)
     this.voice = gain(ctx, mix, 0)
+    // Room chat and pace notes can overlap. Each controls a separate gain
+    // stage so neither speaker resets the other's background level.
+    const background = gain(ctx, mix, 1)
+    this.chat = { input: mix, background: background.gain }
     // Separate from event accents, so a boost or gear change can't release
     // the music duck in the middle of a spoken direction.
-    this.backing = gain(ctx, mix, 1)
+    this.backing = gain(ctx, background, 1)
     this.effects = gain(ctx, this.backing, 0)
     this.score = gain(ctx, this.backing, 0)
     this.scoreTone = filter(ctx, this.score, 'lowpass', Math.min(17000, ctx.sampleRate * 0.45))

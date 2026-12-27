@@ -182,7 +182,17 @@ class Connection implements Peer {
       this.version = version
       this.timeout = now + 10_000
       const pass = version.rules === RULES ? true : undefined
-      return this.send({ ...msg, name: this.lobby.name, now, aurora: pass, danger: pass, rift: pass, garage: true })
+      return this.send({
+        ...msg,
+        name: this.lobby.name,
+        now,
+        aurora: pass,
+        danger: pass,
+        rift: pass,
+        garage: true,
+        voice: pass,
+        voiceListen: pass,
+      })
     }
     if (!this.version) return this.error('incompatible')
     this.timeout = now + 10_000
@@ -190,6 +200,14 @@ class Connection implements Peer {
       this.ping = Math.round(msg.ping)
       if (this.seat) this.seat.member.ping = this.ping
       return this.send({ type: 'pong', sent: msg.sent, now })
+    }
+    // Voice never drives the race clock or consumes a pending action ID.
+    if (msg.type === 'voiceState' || msg.type === 'voice') {
+      if (this.version.rules !== RULES) return this.error('incompatible')
+      const seat = this.seat
+      if (!seat) return this.error('phase')
+      if (msg.type === 'voice') return seat.room.relayVoice(seat, msg, now)
+      return seat.room.setVoice(seat, msg.enabled, msg.listening, now)
     }
     this.seat?.room.advance(now)
     if (!('requestId' in msg)) {

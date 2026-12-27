@@ -9,6 +9,7 @@ import ServerSettings from './ServerSettings.vue'
 import RoomLobby from './RoomLobby.vue'
 import OnlineRaceMenu from './OnlineRaceMenu.vue'
 import RoomExit from './RoomExit.vue'
+import RoomVoice from './RoomVoice.vue'
 
 const game = useSession()
 const net = game.online
@@ -20,28 +21,30 @@ const configuring = computed(
 )
 const finished = computed(() => game.state.screen === 'onlineFinish')
 const content = ref<HTMLElement>()
-const leaving = ref(false)
+type Dialog = 'leave' | 'voice'
+const dialog = ref<Dialog>()
 const expanded = ref(false)
-const modal = computed(() => leaving.value || expanded.value)
+const modal = computed(() => !!dialog.value || expanded.value)
 const view = computed(() =>
   s.reconnecting ? 'lost' : room.value?.phase === 'waiting' ? 'room' : room.value ? game.state.screen : 'entry'
 )
 let previous: HTMLElement | null = null
-function leave() {
-  if (s.pending) return
+function showDialog(name: Dialog) {
+  if (modal.value || (name === 'leave' && s.pending)) return
   previous = document.activeElement as HTMLElement | null
-  leaving.value = true
+  dialog.value = name
   void nextTick(focusPrimary)
 }
-function stay() {
-  leaving.value = false
+function closeDialog() {
+  dialog.value = undefined
   void nextTick(() => {
     if (previous?.isConnected && previous.matches('button:enabled')) previous.focus({ preventScroll: true })
     else focusPrimary()
   })
 }
 watch(view, () => {
-  leaving.value = expanded.value = false
+  dialog.value = undefined
+  expanded.value = false
   void nextTick(focusPrimary)
 })
 // Browsers drop keyboard focus while a network request disables its button.
@@ -128,10 +131,19 @@ watch(
       v-model:expanded="expanded"
       :room="room"
       :me="me"
-      @leave="leave"
+      @leave="showDialog('leave')"
+      @voice="showDialog('voice')"
     />
-    <OnlineRaceMenu v-else :key="game.state.screen" :room="room" :finished="finished" @leave="leave" />
+    <OnlineRaceMenu
+      v-else
+      :key="game.state.screen"
+      :room="room"
+      :finished="finished"
+      @leave="showDialog('leave')"
+      @voice="showDialog('voice')"
+    />
   </main>
-  <RoomExit v-if="room && leaving" :room="room" @stay="stay" />
+  <RoomExit v-if="room && dialog === 'leave'" :room="room" @stay="closeDialog" />
+  <RoomVoice v-if="room && dialog === 'voice'" :room="room" @close="closeDialog" />
 </template>
 <style src="./multiplayer.css"></style>

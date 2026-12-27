@@ -18,25 +18,21 @@ import { cars, isHoverBike, isRoadster } from '../game/catalog'
 import { mod } from '../game/math'
 import type { Race } from '../game/race'
 import { trackFor, type Track } from '../game/track'
-import { Batch, hex } from './mesh'
+import { hex } from './mesh'
 import { canvasMap } from './textures'
 import type { CarModel, World } from './world'
 import { bonnetGeometry, carGeometry } from './body'
-import { shadeCabin } from './cabinOcclusion'
+import { buildCabin, type CabinGeometry } from './cabinGeometry'
 import { cabinGrain } from './cabinGrain'
 import { canopy } from '../showroom/models/carCabin'
 import { cabinMounts, instrumentScale, wheelMount } from './carProfile'
 import { shell } from '../showroom/models/carShell'
-import { cockpitShell } from './cockpitShell'
-import { cockpitRear } from './cockpitRear'
-import { bucketSeats, embroideryColor } from './cockpitSeats'
-import { clusters, cockpitInstruments } from './cockpitInstruments'
+import { embroideryColor } from './cockpitSeats'
+import { clusters } from './cockpitInstruments'
 import { displays } from './hoverControls'
-import { hoverCockpit } from './hoverCockpit'
-import { accent as interiorAccent, leftMirror, shoulderCheck } from './interior'
-import { mirrorViews } from './mirrors'
-import { steering } from './steering'
-import { bikeWindscreen, paneTexture, rearWindow, windscreen, wiperBlades } from './windscreen'
+import { accent as interiorAccent } from './interior'
+import { disposeMirrorViews, mirrorViews } from './mirrors'
+import { bikeWindscreen, paneTexture, rearWindow, windscreen } from './windscreen'
 import { wiperMotion } from './weather'
 import glazingVert from './shaders/glazing.vert?raw'
 import glazingFrag from './shaders/glazing.frag?raw'
@@ -44,6 +40,26 @@ import screenShader from './shaders/windscreen.glsl?raw'
 import vertexShader from './shaders/cockpit.vert?raw'
 import cabinMaterials from './shaders/cockpitTrim.glsl?raw'
 import fragmentShader from './shaders/cockpit.frag?raw'
+
+const interior = {
+  vertexShader: screenShader + vertexShader,
+  fragmentShader: cabinMaterials + '\n' + fragmentShader,
+  side: DoubleSide,
+} as const
+const glass = {
+  vertexShader: glazingVert,
+  fragmentShader: glazingFrag,
+  transparent: true,
+  side: DoubleSide,
+  forceSinglePass: true,
+  depthWrite: false,
+} as const
+
+// Hold just the two programs between cars, independent of their textures,
+// geometry and instruments. Both parked and racing cabins share this code.
+export function cabinPrograms() {
+  return [new ShaderMaterial(interior), new ShaderMaterial(glass)]
+}
 
 // The upper half holds the instrument glyphs. The lower half is a fixed map.
 // Only the car markers, progress bar and gauges need to change between frames.
@@ -180,12 +196,14 @@ function atlas(model: number, track: Track, parked: boolean) {
   })
 }
 
+type Glass = { size: Vector4; pane: ReturnType<typeof paneTexture> }
+
 /** A rigid assembly in the player's vehicle frame. Keep it in the effects
  * group so neither the mirrors nor the road reflection see the driver rig. */
 export class Cockpit {
-  readonly mirrors
-  private readonly frontGlass
-  private readonly backGlass
+  readonly mirrors: ReturnType<typeof mirrorViews>
+  private readonly frontGlass: Glass | null
+  private readonly backGlass: Glass | null
   private readonly bike
   private readonly inverse = new Matrix4()
   private readonly root = new Group()
@@ -195,29 +213,34 @@ export class Cockpit {
   private readonly dash: Mesh<BufferGeometry, ShaderMaterial>
   private readonly rear: Mesh<BufferGeometry, ShaderMaterial>
   private readonly wheel: Mesh<BufferGeometry, ShaderMaterial>
-  private readonly bareBars: number = Infinity
+  private readonly geometry: CabinGeometry
+  private readonly ownsResources: boolean
   private readonly ownsGeometry: boolean
   private readonly grain: ReturnType<typeof cabinGrain>
   private readonly atlas
-  private readonly rightGlass: number[] = []
   private readonly point = new Vector3()
 
   constructor(
     private world: World,
     car: CarModel,
     track?: Track,
-    source?: Cockpit
+    source?: Cockpit,
+    prepared?: CabinGeometry
   ) {
     const { model } = car
     const { eye } = cabinMounts[model]
-    this.mirrors = mirrorViews(model)
+    // The garage re-aims the cameras. Only racing mirrors have a fixed
+    // view of the car, shared by all worlds on the same rift route.
+    this.mirrors = source?.mirrors ?? mirrorViews(model, track ? car.body.geometry : undefined)
     this.bike = isHoverBike(model)
     const shape = this.bike ? null : canopy(shell(model))
     const windshield = shape && windscreen(model, shape)
     const screen = windshield ?? bikeWindscreen()
-    const back = shape && !isRoadster(model) ? rearWindow(shape) : null
-    this.frontGlass = { size: screen.glass, pane: paneTexture(screen, eye) }
-    this.backGlass = back && { size: back.glass, pane: paneTexture(back, eye) }
+    // The parked blades stay on their actual mesh. Only moving blades
+    // and lens droplets sample the position fields, shared across rifts.
+    const back = track && shape && !isRoadster(model) ? rearWindow(shape) : null
+    this.frontGlass = source?.frontGlass ?? (track ? { size: screen.glass, pane: paneTexture(screen, eye) } : null)
+    this.backGlass = source ? source.backGlass : back && { size: back.glass, pane: paneTexture(back, eye) }
     world.lens.spindles = screen.spindles
     this.bonnet = new Mesh(bonnetGeometry(model, !track), car.material)
     // The garage overlooks Neon Central. Its parked car has a route but
@@ -243,9 +266,7 @@ export class Cockpit {
       )
     }
     this.material = new ShaderMaterial({
-      vertexShader: screenShader + vertexShader,
-      fragmentShader: cabinMaterials + '\n' + fragmentShader,
-      side: DoubleSide,
+      ...interior,
       uniforms: {
         ...world.uniforms,
         uLeft: new Uniform<Texture | null>(null),
@@ -270,7 +291,7 @@ export class Cockpit {
         uRain: new Uniform(0),
         uDigitScale: new Uniform(instrumentScale(model)),
         uWipe: new Uniform(track ? world.lens.wipers : new Vector3()),
-        uPane: new Uniform(this.frontGlass.pane),
+        uPane: new Uniform(this.frontGlass?.pane ?? null),
         uGlass: new Uniform(screen.glass),
         uSpindles: new Uniform(screen.spindles),
         uWash: new Uniform(new Vector4()),
@@ -304,12 +325,7 @@ export class Cockpit {
     this.glazing = new Mesh(
       carGeometry(model).glass,
       new ShaderMaterial({
-        vertexShader: glazingVert,
-        fragmentShader: glazingFrag,
-        transparent: true,
-        side: DoubleSide,
-        forceSinglePass: true,
-        depthWrite: false,
+        ...glass,
         uniforms: {
           uEye: this.material.uniforms.uEye,
           uSeat: new Uniform(new Vector3(...eye)),
@@ -322,39 +338,23 @@ export class Cockpit {
         },
       })
     )
-    // Rift layers share one car. The first layer owns the static geometry
-    // and outlives the others. Each road still has its own map and uniforms.
-    this.ownsGeometry = !source
+    // The first rift layer owns all shared assets. In the garage the cache
+    // can own the meshes while this inspection owns its glass and textures.
+    this.ownsResources = !source
+    this.ownsGeometry = !source && !prepared
+    this.geometry = source?.geometry ?? prepared ?? buildCabin(model, !track, windshield)
+    this.dash = new Mesh(this.geometry.dash, this.material)
+    this.rear = new Mesh(this.geometry.rear, this.material)
+    this.wheel = new Mesh(this.geometry.wheel, this.material)
     const mount = wheelMount(model)
-    if (source) {
-      this.dash = new Mesh(source.dash.geometry, this.material)
-      this.rear = new Mesh(source.rear.geometry, this.material)
-      this.wheel = new Mesh(source.wheel.geometry, this.material)
-    } else {
-      const cabin = new Batch(),
-        backSeat = new Batch(),
-        rim = new Batch()
-      if (windshield) {
-        cockpitShell(cabin, model)
-        wiperBlades(cabin, windshield, eye)
-        cockpitInstruments(cabin, model)
-        cockpitRear(backSeat, model)
-        bucketSeats(backSeat, model, !!track)
-        steering(rim, model)
-      } else this.bareBars = hoverCockpit(cabin, backSeat, rim, !track)
-      this.dash = cabin.mesh(this.material)
-      this.rear = backSeat.mesh(this.material)
-      this.wheel = rim.mesh(this.material)
-      shadeCabin(this.dash.geometry)
-      shadeCabin(this.rear.geometry, [this.bike ? 0 : shoulderCheck.x, shoulderCheck.y[model], shoulderCheck.z])
-      const c = Math.cos(mount.tilt),
-        s = Math.sin(mount.tilt)
-      shadeCabin(this.wheel.geometry, [0, -mount.y * c - mount.z * s, mount.y * s - mount.z * c], 256)
-    }
     this.dash.position.set(...eye)
     this.rear.position.set(...eye)
-    const surfaces = this.dash.geometry.attributes.surface
-    for (let i = 0; i < surfaces.count; i++) if (surfaces.getW(i) === leftMirror + 23) this.rightGlass.push(i)
+    // Only the steering wheel moves relative to the rig. Reuse the other
+    // local transforms across the main, reflection and mirror passes.
+    for (const part of [this.dash, this.rear, this.bonnet, this.glazing]) {
+      part.updateMatrix()
+      part.matrixAutoUpdate = false
+    }
     this.wheel.position.set(eye[0], eye[1] + mount.y, eye[2] + mount.z)
     this.wheel.rotation.x = mount.tilt
     this.root.matrixAutoUpdate = false
@@ -368,7 +368,7 @@ export class Cockpit {
   // appearing during a turn must already have a freshly rendered reflection.
   get rightVisible() {
     const positions = this.dash.geometry.attributes.position
-    for (const i of this.rightGlass)
+    for (const i of this.geometry.rightGlass)
       if (this.point.fromBufferAttribute(positions, i).applyMatrix4(this.world.lens.glassToClip).x <= 1) return true
     return false
   }
@@ -382,7 +382,7 @@ export class Cockpit {
   prepare(renderer: WebGLRenderer) {
     renderer.initTexture(this.atlas)
     renderer.initTexture(this.grain)
-    renderer.initTexture(this.frontGlass.pane)
+    if (this.frontGlass) renderer.initTexture(this.frontGlass.pane)
     if (this.backGlass) renderer.initTexture(this.backGlass.pane)
   }
 
@@ -407,7 +407,7 @@ export class Cockpit {
     car.setDriverView(true, rear || this.bike)
     car.root.visible = false
     this.root.visible = true
-    if (this.bike) this.wheel.geometry.setDrawRange(0, overview ? this.bareBars : Infinity)
+    if (this.bike) this.wheel.geometry.setDrawRange(0, overview ? this.geometry.bareBars : Infinity)
     this.dash.visible = this.wheel.visible = !rear || !this.bike
     this.bonnet.visible = this.glazing.visible = true
     this.rear.visible = true
@@ -500,15 +500,18 @@ export class Cockpit {
   }
 
   dispose() {
-    this.frontGlass.pane.dispose()
-    this.backGlass?.pane.dispose()
-    this.world.lens.pane = null
+    if (this.frontGlass) this.world.lens.pane = null
     this.atlas.dispose()
     this.material.dispose()
     this.glazing.material.dispose()
     this.root.removeFromParent()
-    if (this.ownsGeometry) {
+    if (this.ownsResources) {
+      disposeMirrorViews(this.mirrors)
+      this.frontGlass?.pane.dispose()
+      this.backGlass?.pane.dispose()
       this.grain.dispose()
+    }
+    if (this.ownsGeometry) {
       this.dash.geometry.dispose()
       this.rear.geometry.dispose()
       this.wheel.geometry.dispose()

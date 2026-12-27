@@ -103,6 +103,7 @@ export async function startServer(options: ServerOptions) {
           message => {
             if (ws.readyState !== WebSocket.OPEN) return
             if (ws.bufferedAmount > 1_048_576) return ws.terminate()
+            if (message.type === 'voice' && ws.bufferedAmount > 8192) return
             if (message.type === 'snapshot' && ws.bufferedAmount > 32_768) return
             ws.send(JSON.stringify(message))
           },

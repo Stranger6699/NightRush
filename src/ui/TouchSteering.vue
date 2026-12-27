@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, type CSSProperties } from 'vue'
+import { computed, ref } from 'vue'
 import { ChevronLeft, ChevronRight } from '@lucide/vue'
 import type { ControlId } from '../game/controlLayout'
 import { t } from '../i18n'
@@ -8,7 +8,6 @@ import { useSession } from '../session'
 const props = defineProps<{
   mode: 'stick' | 'swipe'
   editing?: ControlId
-  controlStyle?: CSSProperties
 }>()
 const game = useSession()
 const pad = ref<HTMLButtonElement>()
@@ -36,7 +35,7 @@ function steer(e: PointerEvent) {
       ref="pad"
       class="steer-pad"
       :class="{ held: axis !== undefined }"
-      :style="[controlStyle, { '--axis': axis ?? 0 }]"
+      :style="{ '--axis': axis ?? 0 }"
       data-control="steer"
       :data-mode="mode"
       :data-axis="axis ?? 0"

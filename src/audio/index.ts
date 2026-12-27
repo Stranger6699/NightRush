@@ -90,6 +90,11 @@ export class GameAudio {
     this.driver?.stop()
   }
 
+  chatOutput() {
+    this.unlock()
+    if (this.context && this.mixer && !this.closed) return { ctx: this.context, ...this.mixer.chat }
+  }
+
   update(race: Race | null, phase: AudioPhase, dt: number, countdown = 0, live = true): void {
     const finale = phase === 'paused' ? this.finale : phase === 'race' && !!race?.finalStage
     if (this.phase === 'race' && phase !== 'race') this.stopVoice()

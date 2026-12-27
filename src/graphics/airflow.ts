@@ -1,17 +1,9 @@
-import {
-  BufferAttribute,
-  BufferGeometry,
-  DoubleSide,
-  DynamicDrawUsage,
-  Mesh,
-  Quaternion,
-  ShaderMaterial,
-  Vector3,
-} from 'three'
+import { BufferGeometry, DoubleSide, Mesh, Quaternion, ShaderMaterial, Vector3 } from 'three'
 import { clamp, smooth } from '../game/math'
 import type { Race } from '../game/race'
 import { leadsForward } from '../game/strategy'
 import { ribbonAngle, roadTangent } from './dreamFrame'
+import { effectStream } from './effectStream'
 import type { World } from './world'
 
 const steps = 12
@@ -30,16 +22,14 @@ const sweep = Array.from({ length: steps + 1 }, (_, i) => {
 // Thin ribbons follow the actual road, including the crest of a bridge.
 // A nearby car makes a faint wake. Only real fuel transfer lights it up.
 export class Airflow {
-  private readonly positions = new BufferAttribute(new Float32Array(points * 3), 3).setUsage(DynamicDrawUsage)
-  private readonly coordinates = new BufferAttribute(new Float32Array(points * 4), 4).setUsage(DynamicDrawUsage)
+  private readonly stream
   private readonly mesh: Mesh<BufferGeometry, ShaderMaterial>
   private readonly axis = new Vector3()
   private readonly point = new Vector3()
   private readonly bank = new Quaternion()
   constructor(private readonly world: World) {
     const geometry = new BufferGeometry()
-    geometry.setAttribute('position', this.positions)
-    geometry.setAttribute('ribbon', this.coordinates)
+    this.stream = effectStream(geometry, points, { position: 3, ribbon: 4 })
     const indices = []
     for (let i = 0; i < ribbons; i++)
       for (let j = 0; j < steps; j++) {
@@ -98,6 +88,7 @@ export class Airflow {
         if (gap <= 4 || gap > 55 || r.online?.dnf || !leadsForward(r)) continue
         const charge = r.id === race.draftTarget ? race.draft : 0
         const strength = (0.22 + 0.64 * charge) * smooth(20, 34, r.speed) * smooth(4, 9, gap) * smooth(55, 33, gap)
+        if (!strength) continue
         const length = Math.min(21, gap - 3.6)
         let m = n + 2 * (steps + 1)
         for (const { u, lane, width, height } of sweep) {
@@ -105,15 +96,15 @@ export class Airflow {
           const p = track.at(s)
           const angle = ribbonAngle(track, frame, s)
           if (angle) this.bank.setFromAxisAngle(roadTangent(this.axis, p), -angle)
-          for (const side of [-1, 1]) {
-            for (const edge of [-1, 1]) {
+          for (let side = -1; side <= 1; side += 2) {
+            for (let edge = -1; edge <= 1; edge += 2) {
               const shift = edge * width
               const offset = clamp(r.offset + side * (lane + shift), 0.04 - track.half, track.half - 0.04)
               const index = side === -1 ? n++ : m++
               const q = this.point.set(offset * p.rx, height + shift * 0.67, offset * p.rz)
               if (angle) q.applyQuaternion(this.bank)
-              this.positions.setXYZ(index, p.x + q.x, p.y + q.y, p.z + q.z)
-              this.coordinates.setXYZW(index, u, edge, strength, charge)
+              this.stream.position.setXYZ(index, p.x + q.x, p.y + q.y, p.z + q.z)
+              this.stream.ribbon.setXYZW(index, u, edge, strength, charge)
             }
           }
         }
@@ -123,7 +114,7 @@ export class Airflow {
     this.mesh.visible = n > 0
     if (!n) return
     this.mesh.geometry.setDrawRange(0, (n / 2 / (steps + 1)) * steps * 6)
-    this.positions.needsUpdate = this.coordinates.needsUpdate = true
+    this.stream.upload(n)
   }
   dispose() {
     this.mesh.removeFromParent()

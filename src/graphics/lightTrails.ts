@@ -1,17 +1,9 @@
-import {
-  DoubleSide,
-  DynamicDrawUsage,
-  Float32BufferAttribute,
-  InstancedBufferAttribute,
-  InstancedBufferGeometry,
-  Mesh,
-  ShaderMaterial,
-  Vector3,
-} from 'three'
+import { DoubleSide, Float32BufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, Vector3 } from 'three'
 import { damp, smooth } from '../game/math'
 import type { Race } from '../game/race'
 import { emitters } from './body'
 import { vehicleRange } from './boost'
+import { effectStream } from './effectStream'
 import type { CarModel, World } from './world'
 
 type Model = Pick<CarModel, 'root' | 'frame' | 'model' | 'hovering' | 'visibility' | 'boost'>
@@ -19,7 +11,6 @@ type Scene = Pick<World, 'fx' | 'theme'> & { uniforms: Pick<World['uniforms'], '
 
 const slots = 6
 const segments = 8
-const anchors = () => new InstancedBufferAttribute(new Float32Array(slots * 2 * 4), 4).setUsage(DynamicDrawUsage)
 
 // Keep the newest point on the lamp itself. Commit a sample every 20 cm
 // even in quarter-speed replay, so the buffer always spans the full trail.
@@ -113,9 +104,7 @@ export class LightTrails {
     paths: [new LampPath(), new LampPath()],
     load: 0,
   }))
-  private readonly head = anchors()
-  private readonly control = anchors()
-  private readonly tail = anchors()
+  private readonly stream
   private readonly mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>
   private readonly lamp = new Vector3()
   private readonly rearward = new Vector3()
@@ -135,9 +124,7 @@ export class LightTrails {
       for (let k = 0; k < segments * 2; k += step) indices.push(k, k + 1, k + step, k + step, k + 1, k + step + 1)
     g.setAttribute('position', new Float32BufferAttribute(points, 3))
     g.setIndex(indices)
-    g.setAttribute('aHead', this.head)
-    g.setAttribute('aControl', this.control)
-    g.setAttribute('aTail', this.tail)
+    this.stream = effectStream(g, slots * 2, { aHead: 4, aControl: 4, aTail: 4 })
     this.mesh = new Mesh(
       g,
       new ShaderMaterial({
@@ -217,16 +204,16 @@ export class LightTrails {
         if (span < 0.05) continue
         path.behind(this.mid, span * 0.5)
         this.mid.multiplyScalar(2).addScaledVector(p, -0.5).addScaledVector(this.end, -0.5)
-        this.head.setXYZW(count, p.x, p.y, p.z, alpha * smooth(0, 0.39, span))
-        this.control.setXYZW(count, this.mid.x, this.mid.y, this.mid.z, width)
-        this.tail.setXYZW(count++, this.end.x, this.end.y, this.end.z, 0.76 * power + 0.24 * ignition)
+        this.stream.aHead.setXYZW(count, p.x, p.y, p.z, alpha * smooth(0, 0.39, span))
+        this.stream.aControl.setXYZW(count, this.mid.x, this.mid.y, this.mid.z, width)
+        this.stream.aTail.setXYZW(count++, this.end.x, this.end.y, this.end.z, 0.76 * power + 0.24 * ignition)
       }
     }
     this.mesh.visible = count > 0
     this.mesh.geometry.instanceCount = count
     if (!count) return
     this.mesh.geometry.setDrawRange(low ? segments * 6 : 0, segments * (low ? 3 : 6))
-    this.head.needsUpdate = this.control.needsUpdate = this.tail.needsUpdate = true
+    this.stream.upload(count)
   }
 
   dispose() {

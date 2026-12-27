@@ -49,8 +49,12 @@ function grainTile() {
   return data
 }
 
+export function prepareCabinGrain() {
+  return (tile ??= grainTile())
+}
+
 export function cabinGrain() {
-  const texture = new DataTexture((tile ??= grainTile()), size, size)
+  const texture = new DataTexture(prepareCabinGrain(), size, size)
   texture.magFilter = LinearFilter
   texture.minFilter = LinearMipmapLinearFilter
   texture.wrapS = texture.wrapT = RepeatWrapping

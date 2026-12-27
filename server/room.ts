@@ -11,6 +11,7 @@ import {
   type Member,
   type Room,
   type ServerMessage,
+  type VoiceFrame,
 } from '../src/net/protocol'
 import { Heat } from './race'
 import type { ClientVersion } from './versions'
@@ -26,6 +27,9 @@ export class Seat {
   peer?: Peer
   token = ''
   expires = Infinity
+  voiceSeq = -1
+  voiceDue = 0
+  legacyVoice = false
 
   constructor(
     readonly room: RaceRoom,
@@ -35,6 +39,12 @@ export class Seat {
     readonly danger?: true,
     readonly rift?: true
   ) {}
+
+  clearVoice() {
+    this.legacyVoice = false
+    delete this.member.voice
+    delete this.member.listening
+  }
 }
 
 export class RaceRoom {
@@ -48,6 +58,7 @@ export class RaceRoom {
   private heat?: Heat
   private returnAt?: number
   private nextPingUpdate: number
+  private voiceNoticeDue = 0
 
   constructor(
     readonly code: string,
@@ -138,6 +149,8 @@ export class RaceRoom {
     }
     seat.token = crypto.randomUUID()
     seat.peer = peer
+    // The previous connection's consent never transfers with its seat.
+    seat.clearVoice()
     seat.expires = Infinity
     seat.member.online = true
     this.promote()
@@ -154,6 +167,7 @@ export class RaceRoom {
   leave(seat: Seat, now: number, voluntary: boolean) {
     seat.peer = undefined
     seat.member.online = false
+    seat.clearVoice()
     seat.expires = voluntary ? now : now + 15_000
     const cancelled = this.phase === 'loading' || this.phase === 'countdown'
     if (cancelled) this.wait()
@@ -194,6 +208,9 @@ export class RaceRoom {
     const members = this.seats.map(s => {
       const member = { ...s.member }
       if (seat !== this.host && seat !== s) delete member.preference
+      // The first voice client checks this single flag for both potential
+      // listeners and incoming speakers. Only adapt that client's roster.
+      if (seat.legacyVoice && seat !== s && member.listening) member.voice = true
       return member
     })
     seat.peer.send({
@@ -224,6 +241,39 @@ export class RaceRoom {
   private publish(sender?: Seat, requestId?: string, grant = false, cancelled?: string[]) {
     for (const seat of this.seats)
       this.reply(seat, seat === sender ? requestId : undefined, seat === sender && grant, cancelled)
+  }
+
+  setVoice(seat: Seat, enabled: boolean, listening: boolean | undefined, now: number) {
+    const { member } = seat
+    const legacy = enabled && listening === undefined
+    listening ??= enabled
+    if (!!member.voice === enabled && !!member.listening === listening && seat.legacyVoice === legacy) return
+    seat.legacyVoice = legacy
+    // A speaker change never starts a new outgoing microphone stream.
+    if (enabled && !member.voice) seat.voiceSeq = -1
+    if (enabled) member.voice = true
+    else delete member.voice
+    if (listening) member.listening = true
+    else delete member.listening
+    // Apply privacy changes immediately. Coalesce excessive toggles into the
+    // next roster update instead of sending a full room per message.
+    if (this.voiceNoticeDue > now + 1000) this.nextPingUpdate = Math.min(this.nextPingUpdate, now + 100)
+    else {
+      this.voiceNoticeDue = Math.max(now, this.voiceNoticeDue) + 100
+      this.publish()
+    }
+  }
+
+  relayVoice(seat: Seat, frame: VoiceFrame, now: number) {
+    if (!seat.member.voice || frame.seq <= seat.voiceSeq) return
+    seat.voiceSeq = frame.seq
+    // Allow four frames of jitter, then drop excess audio. Toggling voice
+    // resets sequence numbers but cannot replenish this seat's bandwidth.
+    if (seat.voiceDue > now + 120) return
+    seat.voiceDue = Math.max(now, seat.voiceDue) + 40
+    const message = { ...frame, playerId: seat.member.playerId, now }
+    for (const listener of this.seats)
+      if (listener !== seat && listener.member.listening) listener.peer?.send(message)
   }
 
   input(seat: Seat, id: string, commands: Command[]): ErrorCode | undefined {

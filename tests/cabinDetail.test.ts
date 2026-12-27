@@ -2,12 +2,13 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, RepeatWrapping, Vector3 } from 'three'
 import { cabinGrain } from '../src/graphics/cabinGrain'
+import { buildCabin } from '../src/graphics/cabinGeometry'
 import { hoverCockpit } from '../src/graphics/hoverCockpit'
 import { brakeArm, brakePin } from '../src/graphics/hoverHardware'
 import { Batch } from '../src/graphics/mesh'
 import { steering } from '../src/graphics/steering'
 import { outlet } from '../src/graphics/dashboard'
-import { brakeLevers, finish } from '../src/graphics/interior'
+import { brakeLevers, finish, leftMirror } from '../src/graphics/interior'
 import { cockpitInstruments, r7ClusterY } from '../src/graphics/cockpitInstruments'
 import { instrumentScale } from '../src/graphics/carProfile'
 
@@ -42,10 +43,25 @@ test('the GT and SP spokes have open slots and the S9 has filled recesses', () =
   material.dispose()
 })
 
+test('a parked cabin can be prepared without a renderer, including shadows and the far mirror', () => {
+  for (const model of [0, 8]) {
+    const { dash, rear, wheel, rightGlass } = buildCabin(model, true)
+    const { surface } = dash.attributes
+    const expected: number[] = []
+    for (let i = 0; i < surface.count; i++) if (surface.getW(i) === leftMirror + 23) expected.push(i)
+    assert.ok(expected.length > 0)
+    assert.deepEqual(rightGlass, expected)
+    for (const part of [dash, rear, wheel]) {
+      assert.equal(part.attributes.contact.count, part.attributes.position.count)
+      assert.ok(part.attributes.contact.normalized)
+      assert.ok(part.index!.count > 0)
+      part.dispose()
+    }
+  }
+})
+
 test('the parked H1 can show the complete bars without the rider in one draw', () => {
-  const bars = new Batch()
-  const count = hoverCockpit(new Batch(), new Batch(), bars, true)
-  const geometry = bars.geometry()
+  const { dash, rear, wheel: geometry, bareBars: count } = buildCabin(8, true)
   const hardware = geometry.index!.array.subarray(0, count)
   const rider = geometry.index!.array.subarray(count)
   const { surface, position } = geometry.attributes
@@ -56,6 +72,8 @@ test('the parked H1 can show the complete bars without the rider in one draw', (
     assert.ok(rider.some(i => fingertips(i) && side * position.getX(i) > 0.27))
     assert.ok(hardware.some(i => surface.getW(i) === brakeLevers + 1 && side * position.getX(i) > 0.29))
   }
+  dash.dispose()
+  rear.dispose()
   geometry.dispose()
 })
 

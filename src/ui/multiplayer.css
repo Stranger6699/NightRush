@@ -281,7 +281,7 @@
   .net-mode:hover .net-mode-label {
     color: var(--acid);
   }
-  button.net-member:hover,
+  .room-line:has(> button:hover),
   .net-select:hover,
   .net-keypad button:hover {
     background: #263852;
@@ -467,6 +467,7 @@
 
 /* Shared room frame. Keep the race actions available while the panel scrolls. */
 .net-roomhead {
+  container: room-head / inline-size;
   width: var(--net-span);
   margin-inline: auto;
 }
@@ -603,7 +604,46 @@
     --net-target: 44px;
   }
 }
+/* Fit the voice switch and invitation to the available room header width. */
+@container room-head (max-width: 69em) {
+  .net .net-roomhead .net-latency {
+    display: none;
+  }
+}
+@container room-head (max-width: 56em) {
+  .net-overview .net-code-tag {
+    margin-right: auto;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+}
+@container room-head (max-width: 43em) {
+  .net .net-invite {
+    width: var(--net-target);
+    padding: 0;
+  }
+  .net .net-invite span {
+    display: none;
+  }
+}
+@container room-head (max-width: 32em) {
+  .net .net-roomhead:not(.net-overview) .net-code-tag {
+    display: none;
+  }
+  .net .net-roomhead .voice-entry {
+    --net-target: 44px;
+  }
+  .net .net-roomhead h1 {
+    font-size: clamp(16px, 5.25cqw, 22px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
 @media (max-width: 760px) {
+  .net .net-roomhead {
+    gap: 8px;
+  }
   .net .net-host-heading .text-button svg {
     display: none;
   }
@@ -630,7 +670,8 @@
   .net .net-privacy .text-button {
     font-size: 13px;
   }
-  .net .net-roomhead .net-latency {
+  .net .net-overview h1,
+  .net .net-overview .top-line {
     display: none;
   }
   .net .room-actions p {
@@ -668,19 +709,6 @@
   .net .net-actions {
     gap: 6px;
   }
-  .net .net-roomhead {
-    gap: 8px;
-  }
-  .net .net-overview h1,
-  .net .net-overview .top-line {
-    display: none;
-  }
-  .net-overview .net-code-tag {
-    margin-right: auto;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0;
-  }
   .net-code-tag strong {
     font-size: 21px;
   }
@@ -707,6 +735,12 @@
     display: none;
   }
 }
+@media (max-width: 400px) {
+  .net .net-roomhead {
+    --net-target: 44px;
+    gap: 5px;
+  }
+}
 @media (max-width: 370px) {
   .net .net-count svg {
     display: none;
@@ -720,14 +754,18 @@
   .net .net-code-panel {
     padding-inline: 8px;
   }
-  .net .net-invite {
-    padding-inline: 0.7em;
+  .net .net-roomhead h1:lang(en) {
+    font-size: clamp(16px, 5.45vw, 20px);
+  }
+  .net-overview .net-code-tag {
+    font-size: 0;
+  }
+  .net-overview .net-code-tag strong {
+    font-size: clamp(15px, 4.9vw, 18px);
+    letter-spacing: 0.02em;
   }
   .net .room-actions:lang(en) button {
     font-size: 14px;
-  }
-  .net .net-roomhead:not(.net-overview) .net-code-tag {
-    display: none;
   }
 }
 

@@ -3,6 +3,8 @@ import { t, label, lapsText } from '../i18n'
 import { courses, modes, type PaintJob } from '../game/catalog'
 import { nativeAvailable, openNative } from './native'
 import { openHost } from './host'
+import { RoomVoice } from './roomVoice'
+import type { ChatOutput } from '../audio/chatAudio'
 import { discoverLan } from './discovery'
 import { normalizeAddress, localServer, validPin, type ServerEntry, loadServers, storeServers } from './address'
 import {
@@ -60,6 +62,8 @@ type Hooks = {
   frame: (frame: Frame) => void
   notice: (message: string) => void
   paintJob?: (car: CarId) => PaintJob
+  chatAudio?: () => ChatOutput | undefined
+  muted?: () => boolean
 }
 function browserSocket(url: string, callbacks: Parameters<typeof openNative>[2]) {
   const ws = new WebSocket(url)
@@ -67,8 +71,8 @@ function browserSocket(url: string, callbacks: Parameters<typeof openNative>[2])
   ws.onmessage = event => callbacks.message(event.data)
   ws.onclose = () => callbacks.close('failed')
   return {
-    send: (data: string) => {
-      if (ws.readyState === WebSocket.OPEN) ws.send(data)
+    send: (data: string, disposable = false) => {
+      if (ws.readyState === WebSocket.OPEN && (!disposable || ws.bufferedAmount < 8192)) ws.send(data)
     },
     close: () => ws.close(),
   }
@@ -98,7 +102,16 @@ export class OnlineClient {
     playerId: '',
     draft: undefined as Setup | undefined,
   })
-  private socket?: ReturnType<typeof openNative>
+  readonly voice = new RoomVoice({
+    send: message => {
+      const s = this.state
+      if (s.room && s.connected && !s.reconnecting && this.current?.type !== 'leave')
+        this.socket?.send(JSON.stringify(message), message.type === 'voice')
+    },
+    audio: () => this.hooks.chatAudio?.(),
+    muted: () => !!this.hooks.muted?.(),
+  })
+  private socket?: ReturnType<typeof browserSocket>
   private search?: AbortController
   private epoch = 0
   private timer = 0
@@ -107,6 +120,7 @@ export class OnlineClient {
   private danger?: true
   private rift?: true
   private garage?: true
+  private chat?: 'duplex' | 'independent'
   private retryUntil = 0
   private request = 0
   private offset = 0
@@ -219,6 +233,7 @@ export class OnlineClient {
   }
   private clearSocket() {
     this.epoch++
+    this.voice.interrupt()
     clearTimeout(this.timer)
     this.socket?.close()
     this.socket = undefined
@@ -226,10 +241,12 @@ export class OnlineClient {
     this.danger = undefined
     this.rift = undefined
     this.garage = undefined
+    this.chat = undefined
     this.current = this.queued = undefined
     Object.assign(this.state, { pending: false, busy: false, connected: false, draft: undefined })
   }
   private clearRoom() {
+    this.voice.reset()
     this.token = ''
     this.retryUntil = 0
     this.state.room = undefined
@@ -396,6 +413,7 @@ export class OnlineClient {
           this.danger = m.danger
           this.rift = m.rift
           this.garage = m.garage
+          this.chat = m.voice ? (m.voiceListen ? 'independent' : 'duplex') : undefined
           s.server = m.name
           // Back-to-back probes avoid three WebView round trips on low-frame-rate devices.
           for (let sample = 0; sample < 3; sample++) ping()
@@ -432,6 +450,10 @@ export class OnlineClient {
           return
         }
         if (!s.connected) return
+        if (m.type === 'voice') {
+          if (this.chat && s.room && !s.reconnecting) this.voice.receive(m, this.now)
+          return
+        }
         if (m.type === 'snapshot') {
           if (s.room?.raceId === m.raceId && !s.reconnecting) this.hooks.frame(m)
           return
@@ -460,6 +482,8 @@ export class OnlineClient {
         }
         s.room = m.room
         s.playerId = m.playerId
+        if (this.current?.type !== 'leave')
+          this.voice.sync(!!this.chat, m.room.members, m.playerId, this.chat === 'independent')
         if (
           s.error &&
           prev?.availableCars &&
@@ -519,6 +543,7 @@ export class OnlineClient {
   }
   act(action: Action) {
     if (!this.state.connected || this.current) return
+    if (action.type === 'leave') this.voice.leave()
     this.state.error = ''
     this.state.joinOption = undefined
     // Older servers reject unknown fields. Mirror only the advertised extensions.

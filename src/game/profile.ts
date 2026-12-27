@@ -23,8 +23,13 @@ import { FIELDS, SAMPLE_RATE, ghostsLimit, type GhostData, type RaceResult } fro
 import { trackFor } from './track'
 import type { RenderGrade } from '../graphics/pipeline'
 
+// Zero lets the display refresh rate set the pace.
+export const frameLimits = [30, 60, 90, 120, 0] as const
+export type FrameLimit = (typeof frameLimits)[number]
+
 export type Settings = {
   quality: RenderGrade
+  frameLimit: FrameLimit
   volume: number
   music: number
   sound: number
@@ -98,6 +103,7 @@ export function drivingCamera(camera: number, landscape: boolean) {
 export function defaultSettings(reduced = false): Settings {
   return {
     quality: 'auto',
+    frameLimit: 60,
     volume: 68,
     music: 43,
     sound: 74,
@@ -173,6 +179,7 @@ export function loadProfile(reduced = false, storage?: LocalData) {
   const s = p.settings
   const cfg = data.settings ?? {}
   if (['auto', 'low', 'medium', 'high', 'ultra'].includes(cfg.quality)) s.quality = cfg.quality
+  if (frameLimits.includes(cfg.frameLimit)) s.frameLimit = cfg.frameLimit
   if (['arrows', 'stick', 'swipe'].includes(cfg.touchSteering)) s.touchSteering = cfg.touchSteering
   for (const k of [
     'muted',

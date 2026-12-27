@@ -228,8 +228,18 @@ fn request(data: &str) -> bool {
                 | "input"
                 | "reset"
                 | "return"
+                | "voiceState"
+                | "voice"
         )
     )
+}
+
+// Both client and LAN host use bounded queues. Discard stale audio before it
+// can crowd out input, snapshots or the command to switch the microphone off.
+pub(super) fn skip_voice<T>(queue: &mpsc::Sender<T>, data: &str) -> bool {
+    queue.capacity() <= queue.max_capacity() * 3 / 4
+        && !queue.is_closed()
+        && serde_json::from_str::<serde_json::Value>(data).is_ok_and(|m| m["type"] == "voice")
 }
 
 #[cfg(test)]
@@ -307,7 +317,7 @@ pub fn race_send(
         .as_ref()
         .filter(|(active, _)| *active == id)
         .ok_or(FAILED)?;
-    if !request(&data) || sender.try_send(data).is_err() {
+    if !request(&data) || (!skip_voice(sender, &data) && sender.try_send(data).is_err()) {
         *current = None;
         return Err(FAILED);
     }
@@ -351,6 +361,33 @@ mod tests {
         assert!(request(r#"{"type":"hello"}"#));
         assert!(!request(r#"{"type":"navigate"}"#));
         assert!(!request(&" ".repeat(4097)));
+    }
+
+    #[test]
+    fn voice_frames_yield_to_controls_but_never_hide_a_closed_socket() {
+        let packet = format!(r#"{{"type":"voice","seq":1,"data":"{}"}}"#, "A".repeat(432));
+        let mute = r#"{"type":"voiceState","enabled":false}"#;
+        assert!(request(&packet));
+        assert!(request(mute));
+        assert!(!request(&format!(
+            r#"{{"type":"voice","data":"{}"}}"#,
+            "A".repeat(4096)
+        )));
+        assert!(!request(r#"{"type":"voiceAdmin"}"#));
+        let (tx, mut rx) = mpsc::channel(16);
+        assert!(!skip_voice(&tx, &packet));
+        for _ in 0..4 {
+            tx.try_send(()).unwrap();
+        }
+        assert!(skip_voice(&tx, &packet));
+        assert!(!skip_voice(&tx, mute));
+        assert!(!skip_voice(&tx, r#"{"type":"input"}"#));
+        assert!(!skip_voice(&tx, r#"{"type":"snapshot"}"#));
+        rx.try_recv().unwrap();
+        assert!(!skip_voice(&tx, &packet));
+        tx.try_send(()).unwrap();
+        rx.close();
+        assert!(!skip_voice(&tx, &packet));
     }
 
     #[test]

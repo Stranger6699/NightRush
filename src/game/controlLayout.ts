@@ -3,8 +3,8 @@ import { clamp } from './math'
 import type { Settings } from './profile'
 
 export type LayoutMode = 'touch' | 'desktop'
-export type ControlId = Button | 'steer' | 'camera' | 'reset' | 'photo'
-export const controlIds: ControlId[] = [
+type DriveId = Button | 'steer' | 'camera' | 'reset' | 'photo'
+const driveIds: DriveId[] = [
   'left',
   'right',
   'steer',
@@ -17,12 +17,39 @@ export const controlIds: ControlId[] = [
   'reset',
   'photo',
 ]
+const hudIds = [
+  'map',
+  'instrument',
+  'rank',
+  'roster',
+  'progress',
+  'timing',
+  'pause',
+  'voice',
+  'speaker',
+  'guidance',
+  'fps',
+  'drift',
+  'ready',
+  'coach',
+  'fold',
+] as const
+export type HudId = (typeof hudIds)[number]
+export type ControlId = DriveId | HudId
+const controlIds: ControlId[] = [...driveIds, ...hudIds]
+export function isHud(id: ControlId): id is HudId {
+  return !driveIds.includes(id as DriveId)
+}
 export const defaultControl = { size: 100, opacity: 100 }
+const onlineRoster = { ...defaultControl, size: 70 }
+export function controlDefault(id: ControlId, online: boolean) {
+  return online && id === 'roster' ? onlineRoster : defaultControl
+}
 export const limits = { size: [70, 160], opacity: [20, 100] } as const
 type Position = { x: number; y: number }
 export type Control = typeof defaultControl & { center?: Position }
 export type Layout = Partial<Record<ControlId, Control>>
-export type Layouts = Record<LayoutMode, Layout>
+export type Layouts = Record<LayoutMode, Layout> & { online?: Partial<Record<LayoutMode, Layout>> }
 export type Box = Position & { width: number; height: number }
 
 const storageKey = 'nightrush.controls.layout.v1'
@@ -30,7 +57,7 @@ const storageKey = 'nightrush.controls.layout.v1'
 // Keep the arrow positions when switching to the shared stick/swipe pad.
 export function layoutControls(mode: LayoutMode, steering: Settings['touchSteering']) {
   const analog = mode === 'touch' && steering !== 'arrows'
-  return controlIds.filter(id => {
+  return driveIds.filter(id => {
     if (id === 'photo') return mode === 'desktop'
     if (id === 'steer') return analog
     if (id === 'left' || id === 'right') return !analog
@@ -38,12 +65,29 @@ export function layoutControls(mode: LayoutMode, steering: Settings['touchSteeri
   })
 }
 
+export function layoutItems(mode: LayoutMode, steering: Settings['touchSteering'], online = false): ControlId[] {
+  return [...layoutControls(mode, steering), ...hudIds].filter(id => {
+    if (id === 'fold') return mode === 'desktop'
+    if (id === 'roster') return online || mode === 'desktop'
+    if (id === 'voice' || id === 'speaker') return online
+    if (id === 'photo' || id === 'coach') return !online
+    return true
+  })
+}
+
+// Multiplayer follows the player's existing settings until they save a
+// separate layout for this device. An explicit empty layout means defaults.
+export function activeLayout(layouts: Layouts, mode: LayoutMode, online: boolean) {
+  return (online && layouts.online?.[mode]) || layouts[mode]
+}
+
 function readLayout(raw: unknown, mode: LayoutMode): Layout {
   const layout: Layout = {}
   if (!raw || typeof raw !== 'object') return layout
   for (const [key, item] of Object.entries(raw)) {
     const id = key as ControlId
-    if (!controlIds.includes(id) || id === (mode === 'touch' ? 'photo' : 'steer') || !item) continue
+    if (!controlIds.includes(id) || !item) continue
+    if (mode === 'touch' ? id === 'photo' || id === 'fold' : id === 'steer') continue
     const { size, opacity, center } = item
     if (!Number.isFinite(size) || !Number.isFinite(opacity)) continue
     const control: Control = {
@@ -60,7 +104,17 @@ function readLayout(raw: unknown, mode: LayoutMode): Layout {
 export function loadLayouts(): Layouts {
   try {
     const raw = JSON.parse(localStorage.getItem(storageKey) ?? '{}')
-    return { touch: readLayout(raw?.touch, 'touch'), desktop: readLayout(raw?.desktop, 'desktop') }
+    const layouts: Layouts = {
+      touch: readLayout(raw?.touch, 'touch'),
+      desktop: readLayout(raw?.desktop, 'desktop'),
+    }
+    for (const mode of ['touch', 'desktop'] as const) {
+      const entry = raw?.online?.[mode]
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue
+      layouts.online ??= {}
+      layouts.online[mode] = readLayout(entry, mode)
+    }
+    return layouts
   } catch {
     return { touch: {}, desktop: {} }
   }
@@ -124,22 +178,37 @@ function place(base: Box, edit: Control, area: Box, others: Box[]): Box | undefi
 }
 
 export type Boxes = Partial<Record<ControlId, Box>>
-export function arrange(layout: Layout, bases: Boxes, area: Box, reserved: Box[]): Boxes {
+// Short-lived messages yield to the driving buttons, even when the driver
+// moved a button into the space a prompt would normally occupy.
+const transient: ControlId[] = ['guidance', 'drift', 'ready', 'coach']
+export function arrange(layout: Layout, bases: Boxes, area: Box, reserved: Box[], hudArea = area): Boxes {
   const placed: Boxes = {}
   const occupied = [...reserved]
   for (const id of controlIds) {
     const base = bases[id]
     const edit = layout[id]
-    if (base && !edit?.center && (!edit || edit.size === 100)) occupied.push(base)
+    if (base && !transient.includes(id) && !edit?.center && (!edit || edit.size === 100)) occupied.push(base)
   }
-  for (const id of Object.keys(layout) as ControlId[]) {
-    const base = bases[id],
-      edit = layout[id]!
-    if (!base || (!edit.center && edit.size === 100)) continue
-    const box = place(base, edit, area, occupied)
+  const edits = Object.keys(layout) as ControlId[]
+  for (const id of [...edits.filter(id => !transient.includes(id)), ...transient]) {
+    const base = bases[id]
+    if (!base) continue
+    const edit: Control = layout[id] ?? defaultControl
+    if (!edit.center && edit.size === 100) {
+      if (!transient.includes(id)) continue
+      if (fits(base, Object.values(placed))) {
+        occupied.push(base)
+        continue
+      }
+    }
+    const box = place(base, edit, isHud(id) ? hudArea : area, occupied)
     // An extremely small split window can run out of space. Keep the playable
     // default positions for that viewport, without erasing the saved layout.
-    if (!box) return {}
+    if (!box) {
+      if (!isHud(id)) return {}
+      occupied.push(base)
+      continue
+    }
     occupied.push(box)
     placed[id] = box
   }

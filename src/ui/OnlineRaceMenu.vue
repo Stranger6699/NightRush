@@ -9,12 +9,13 @@ import { describe } from '../net/client'
 import { carIds, type Room } from '../net/protocol'
 import { useSession } from '../session'
 import OnlineStandings from './OnlineStandings.vue'
+import RoomVoiceButton from './RoomVoiceButton.vue'
 import MenuScroll from './MenuScroll.vue'
 import TopBar from './TopBar.vue'
 import Flag from './Flag.vue'
 
 const props = defineProps<{ room: Room; finished: boolean }>()
-defineEmits<{ leave: [] }>()
+defineEmits<{ leave: []; voice: [] }>()
 const game = useSession()
 const net = game.online
 const s = net.state
@@ -75,6 +76,7 @@ function returnToRoom() {
       {{ t('房间号', 'Room code') }}
       <strong class="numeric">{{ room.code }}</strong>
     </span>
+    <RoomVoiceButton @open="$emit('voice')" />
   </TopBar>
   <div v-if="s.error" class="net-warn net-error room-error" role="alert">
     <TriangleAlert />
@@ -87,6 +89,7 @@ function returnToRoom() {
         {{ me.dnf ? t('比赛结束', 'Race over') : t('冲线', 'Finish') }}
         <i></i>
         <span>{{ room.code }}</span>
+        <RoomVoiceButton @open="$emit('voice')" />
       </div>
       <h1 role="status">
         <strong>{{ me.dnf ? 'DNF' : 'P' + me.rank }}</strong>
@@ -177,10 +180,15 @@ function returnToRoom() {
         {{ t('返回房间', 'Return to room') }}
       </button>
     </template>
-    <button class="action primary" v-else data-default data-cancel @click="game.resume()">
-      <Play />
-      {{ t('继续比赛', 'Resume') }}
-    </button>
+    <template v-else>
+      <button class="action" @click="game.editLayout(game.state.device === 'touch' ? 'touch' : 'desktop', true)">
+        {{ t('调整布局', 'Edit layout') }}
+      </button>
+      <button class="action primary" data-default data-cancel @click="game.resume()">
+        <Play />
+        {{ t('继续比赛', 'Resume') }}
+      </button>
+    </template>
   </footer>
 </template>
 
@@ -222,6 +230,7 @@ function returnToRoom() {
   gap: 0.65em;
 }
 .finish-flag {
+  container: room-head / inline-size;
   font-weight: 850;
   font-size: max(15px, calc(20 * var(--u)));
   color: var(--flair);
@@ -237,6 +246,20 @@ function returnToRoom() {
 .finish-flag span {
   font: 700 0.86em var(--mono);
   color: #dbe5fd;
+}
+@container room-head (max-width: 26em) {
+  .finish-flag > span {
+    display: none;
+  }
+}
+@container room-head (max-width: 19em) {
+  .finish-flag > svg,
+  .finish-flag > i {
+    display: none;
+  }
+  .finish-flag > .voice-entry {
+    margin-left: auto;
+  }
 }
 .finish-card h1 {
   align-items: baseline;
@@ -351,7 +374,7 @@ function returnToRoom() {
 }
 @media (max-height: 480px) and (min-aspect-ratio: 11/10) {
   .finish-card {
-    width: 48%;
+    width: max(48%, min(252px, 100%));
   }
   .finish-card dl {
     margin-top: 9px;

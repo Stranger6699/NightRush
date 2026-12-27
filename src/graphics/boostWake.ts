@@ -2,9 +2,7 @@ import {
   CustomBlending,
   DoubleSide,
   DstAlphaFactor,
-  DynamicDrawUsage,
   Float32BufferAttribute,
-  InstancedBufferAttribute,
   InstancedBufferGeometry,
   Mesh,
   OneFactor,
@@ -14,6 +12,7 @@ import {
 import { clamp, smooth } from '../game/math'
 import type { Race } from '../game/race'
 import { vehicleRange } from './boost'
+import { effectStream } from './effectStream'
 import { profiles } from '../showroom/models/chassis'
 import { airGlow } from './vehicleAir'
 import type { CarModel, World } from './world'
@@ -23,8 +22,6 @@ import fragmentShader from './shaders/boostWake.frag?raw'
 
 const segments = 32
 const ribs = 12
-const stream = (size: number) =>
-  new InstancedBufferAttribute(new Float32Array(6 * size), size).setUsage(DynamicDrawUsage)
 
 // Place more of the existing vertices on the rounded leading edge. The
 // long, nearly straight tail can span more distance between samples.
@@ -74,24 +71,20 @@ function barrier() {
 
 export class BoostWake {
   private readonly shell = barrier()
-  private readonly frames = stream(16)
-  private readonly shape = stream(4)
-  private readonly guide = stream(4)
-  private readonly pressure = stream(3)
-  private readonly thrust = stream(4)
-  private readonly pulse = stream(4)
-  private readonly tint = stream(3)
+  private readonly stream
   private readonly mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>
 
   constructor(world: World) {
     const { geometry } = this.shell
-    geometry.setAttribute('aFrame', this.frames)
-    geometry.setAttribute('aShape', this.shape)
-    geometry.setAttribute('aGuide', this.guide)
-    geometry.setAttribute('aPressure', this.pressure)
-    geometry.setAttribute('aThrust', this.thrust)
-    geometry.setAttribute('aPulse', this.pulse)
-    geometry.setAttribute('aTint', this.tint)
+    this.stream = effectStream(geometry, 6, {
+      aFrame: 16,
+      aShape: 4,
+      aGuide: 4,
+      aPressure: 3,
+      aThrust: 4,
+      aPulse: 4,
+      aTint: 3,
+    })
     this.mesh = new Mesh(
       geometry,
       new ShaderMaterial({
@@ -140,16 +133,18 @@ export class BoostWake {
       const { length, width, exit, crown } = car.air
       // Free air follows the grade, but doesn't roll with the suspension
       // or the rider. Only the flow next to the canopy follows the lean.
-      car.root.matrixWorld.toArray(this.frames.array, count * 16)
-      this.shape.setXYZW(count, length, width, exit, crown)
-      this.guide.setXYZW(count, p.hood * 0.64, p.roof[1], p.roof[2], Math.sin(car.frame.rotation.z))
-      barrier.toArray(this.pressure.array, count * 3)
+      const { aFrame, aShape, aGuide, aPressure, aThrust, aPulse, aTint } = this.stream
+      car.root.matrixWorld.toArray(aFrame.array, count * aFrame.data.stride + aFrame.offset)
+      aShape.setXYZW(count, length, width, exit, crown)
+      aGuide.setXYZW(count, p.hood * 0.64, p.roof[1], p.roof[2], Math.sin(car.frame.rotation.z))
+      aPressure.setXYZ(count, barrier.x, barrier.y, barrier.z)
       const surge = smooth(0, 0.45, barrier.x - barrier.z)
-      this.thrust.setXYZW(count, fade, surge, clamp(airspeed / 89), car.wind.z)
+      aThrust.setXYZW(count, fade, surge, clamp(airspeed / 89), car.wind.z)
       // Distance keeps the flowing segments continuous as speed changes.
       const release = smooth(0, 0.45, barrier.z - barrier.x)
-      this.pulse.setXYZW(count, front, travel * 0.024, release, Number(low))
-      car.boostTint.toArray(this.tint.array, count * 3)
+      aPulse.setXYZW(count, front, travel * 0.024, release, Number(low))
+      const tint = car.boostTint
+      aTint.setXYZ(count, tint.r, tint.g, tint.b)
       if (front < 3.6) burst = true
       count++
     }
@@ -158,9 +153,7 @@ export class BoostWake {
     this.mesh.visible = true
     geometry.instanceCount = count
     geometry.setDrawRange(low ? 0 : start, low ? start : burst ? full : steady)
-    this.frames.needsUpdate = this.shape.needsUpdate = this.pressure.needsUpdate = true
-    this.guide.needsUpdate = true
-    this.thrust.needsUpdate = this.pulse.needsUpdate = this.tint.needsUpdate = true
+    this.stream.upload(count)
   }
 
   dispose() {

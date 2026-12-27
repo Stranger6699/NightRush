@@ -1,6 +1,19 @@
+import type { FrameLimit } from '../game/profile'
+
 export type RenderGrade = 'auto' | 'low' | 'medium' | 'high' | 'ultra'
 
 const pixels = { auto: 2250000, low: 730000, medium: 1250000, high: 2350000, ultra: 4150000 }
+
+// Compare with the original 60 Hz budget. A deliberate lower cap isn't
+// GPU pressure, and opting into a high refresh rate shouldn't cost detail.
+export function autoBudget(fps: number, limit: FrameLimit, scale: number, msaa: boolean) {
+  const rate = fps * (60 / Math.min(limit || 60, 60))
+  // Once dropped, leave multisampling off to avoid toggling it every lap.
+  if (rate < 49) msaa = false
+  if (rate < 45) scale = Math.max(0.61, scale - (rate < 30 ? 0.21 : 0.105))
+  if (rate > 57) scale = Math.min(1, scale + 0.065)
+  return { scale, msaa }
+}
 
 // The adaptive meter starts after the countdown. Keep the first race load
 // and the showroom within budget too, before there are any frame timings.

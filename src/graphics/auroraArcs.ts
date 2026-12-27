@@ -1,15 +1,7 @@
-import {
-  DoubleSide,
-  DynamicDrawUsage,
-  Float32BufferAttribute,
-  InstancedBufferAttribute,
-  InstancedBufferGeometry,
-  Mesh,
-  ShaderMaterial,
-  Vector3,
-} from 'three'
+import { DoubleSide, Float32BufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, Vector3 } from 'three'
 import { lampPower } from '../game/auroraPower'
 import { randomSource, smooth } from '../game/math'
+import { effectStream } from './effectStream'
 import type { RouteLighting } from './routeLighting'
 import type { World } from './world'
 import vertexShader from './shaders/auroraArcs.vert?raw'
@@ -17,13 +9,11 @@ import fragmentShader from './shaders/auroraArcs.frag?raw'
 
 type Lamp = RouteLighting['lamps'][number][number]
 const limit = 512
-const endpoints = () => new InstancedBufferAttribute(new Float32Array(limit * 4), 4).setUsage(DynamicDrawUsage)
 
 // One bounded draw for the entire visible pass. World-space endpoints mean
 // a discharge remains attached to its housing in a photo or rear mirror.
 export class AuroraArcs {
-  private readonly start = endpoints()
-  private readonly end = endpoints()
+  private readonly stream
   private readonly mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>
   private readonly points = Array.from({ length: 11 }, () => new Vector3())
   private readonly spark = new Vector3()
@@ -37,8 +27,7 @@ export class AuroraArcs {
     const geometry = new InstancedBufferGeometry()
     geometry.setAttribute('position', new Float32BufferAttribute([0, -1, 0, 0, 1, 0, 1, 1, 0, 1, -1, 0], 3))
     geometry.setIndex([0, 1, 2, 0, 2, 3])
-    geometry.setAttribute('aStart', this.start)
-    geometry.setAttribute('aEnd', this.end)
+    this.stream = effectStream(geometry, limit, { aStart: 4, aEnd: 4 })
     geometry.instanceCount = 0
     this.mesh = new Mesh(
       geometry,
@@ -60,8 +49,8 @@ export class AuroraArcs {
 
   private line(a: Vector3, b: Vector3, width: number, glow: number) {
     if (this.count >= limit) return
-    this.start.setXYZW(this.count, a.x, a.y, a.z, width)
-    this.end.setXYZW(this.count, b.x, b.y, b.z, glow)
+    this.stream.aStart.setXYZW(this.count, a.x, a.y, a.z, width)
+    this.stream.aEnd.setXYZW(this.count, b.x, b.y, b.z, glow)
     this.count++
   }
 
@@ -145,7 +134,7 @@ export class AuroraArcs {
     if (!this.count) return
     this.mesh.visible = true
     this.mesh.geometry.instanceCount = this.count
-    this.start.needsUpdate = this.end.needsUpdate = true
+    this.stream.upload(this.count)
   }
 
   dispose() {

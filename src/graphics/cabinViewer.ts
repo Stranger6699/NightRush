@@ -1,6 +1,7 @@
 import { Vector3, type PerspectiveCamera } from 'three'
 import { clamp, damp, smooth } from '../game/math'
 import { cabinMounts } from './carProfile'
+import type { CabinGeometry } from './cabinGeometry'
 import { Cockpit } from './cockpit'
 import { aimParkedMirrors, RearMirrors } from './mirrors'
 import type { V } from './mesh'
@@ -40,9 +41,10 @@ export class CabinViewer {
 
   constructor(
     private world: World,
-    private car: CarModel
+    private car: CarModel,
+    prepared?: CabinGeometry
   ) {
-    this.cockpit = new Cockpit(world, car)
+    this.cockpit = new Cockpit(world, car, undefined, undefined, prepared)
   }
 
   pan(dx: number, dy: number, zoom: number) {

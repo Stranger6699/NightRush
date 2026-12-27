@@ -1,4 +1,15 @@
-import { type Camera, Matrix4, Mesh, type Texture, Uniform, Vector2, Vector4, type WebGLRenderer } from 'three'
+import {
+  type BufferGeometry,
+  type Camera,
+  Matrix4,
+  Mesh,
+  ShaderMaterial,
+  type Texture,
+  Uniform,
+  Vector2,
+  Vector4,
+  type WebGLRenderer,
+} from 'three'
 import { glows } from '../game/catalog'
 import { type Track } from '../game/track'
 import { Batch } from './mesh'
@@ -43,6 +54,7 @@ export class Road {
   readonly planarReflection: boolean
   private mat
   private mesh: Mesh
+  private readonly depth?: Mesh<BufferGeometry, ShaderMaterial>
   private dream?: Awaited<ReturnType<DreamDeck['buildDeck']>>
   private preparing?: Promise<void>
   constructor(
@@ -102,6 +114,25 @@ export class Road {
     this.mesh.renderOrder = 1
     this.mesh.frustumCulled = false
     world.road.add(this.mesh)
+    // Reject the city hidden behind the asphalt before shading its windows
+    // and lights. Keep the colour pass in its original order at road seams.
+    // A fractured dream deck can expose the space below the original mesh.
+    if (!deck) {
+      const depth = new ShaderMaterial({
+        vertexShader: this.mat.vertexShader,
+        fragmentShader: 'void main() { gl_FragColor = vec4(0.); }',
+        side: this.mat.side,
+        colorWrite: false,
+        // Bias away from the camera so the colour pass always wins depth ties.
+        polygonOffset: true,
+        polygonOffsetFactor: 1,
+        polygonOffsetUnits: 1,
+      })
+      this.depth = new Mesh(this.mesh.geometry, depth)
+      this.depth.renderOrder = -1
+      this.depth.frustumCulled = false
+      world.road.add(this.depth)
+    }
   }
   prepareDream(): Promise<void> {
     if (!this.track || !this.deck) return Promise.resolve()
@@ -117,11 +148,18 @@ export class Road {
     return this.track && this.deck ? this.deck.dreamCameraCeiling(this.track, lap, s) : 18
   }
   update(models: CarModel[], playerPresent = true) {
-    const count = Math.min(6, models.length)
+    const limit = Math.min(6, models.length)
+    let count = 0
     const sun = this.world.uniforms.uSceneSun.value
-    for (let i = 0; i < count; i++) {
-      const car = models[i],
+    for (let driver = 0; driver < limit; driver++) {
+      const car = models[driver],
         root = car.root
+      // Compact inactive rivals out of the per-pixel lighting loop. Slot
+      // zero keeps the player's longer beam, even with a hidden exterior.
+      const lit = ((!driver && playerPresent) || root.visible) && !car.material.uniforms.uBlackout.value
+      const opacity = lit ? car.visibility : 0
+      if (driver && opacity <= 0) continue
+      const i = count++
       const yaw = -root.rotation.y
       const p = profiles[car.model]
       const { front, rear } = emitters[car.model]
@@ -135,12 +173,9 @@ export class Road {
       }
       const glow = colors[car.paintJob.glow]
       this.glow[i].set(glow.r, glow.g, glow.b, car.material.uniforms.uBrake.value)
-      // The cockpit hides the player's exterior but keeps its headlamps.
-      // A missing rival or a car falling through the deck casts no light.
-      const lit = ((!i && playerPresent) || root.visible) && !car.material.uniforms.uBlackout.value
       const { front: sweep, barrier } = car.boost
       const glowStrength = airGlow(car.boost.airspeed)
-      this.body[i].set(lit ? car.visibility : 0, sweep, barrier.x * glowStrength, barrier.z * glowStrength)
+      this.body[i].set(opacity, sweep, barrier.x * glowStrength, barrier.z * glowStrength)
       this.wind[i] = car.wind
       this.tint[i] = car.boostTint
       this.leftJet[i] = car.leftJet
@@ -152,6 +187,8 @@ export class Road {
     renderer.render(this.mesh, camera)
   }
   dispose() {
+    this.depth?.removeFromParent()
+    this.depth?.material.dispose()
     this.mesh.removeFromParent()
     this.mesh.geometry.dispose()
     this.dream?.dispose()

@@ -1,32 +1,20 @@
-import {
-  DynamicDrawUsage,
-  Float32BufferAttribute,
-  InstancedBufferAttribute,
-  InstancedBufferGeometry,
-  Mesh,
-  ShaderMaterial,
-  Uniform,
-  Vector3,
-} from 'three'
+import { Float32BufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, Uniform, Vector3 } from 'three'
 import { clamp, smooth } from '../game/math'
 import type { Vehicle } from '../game/vehicle'
 import { emitters } from './body'
 import { backfire } from './boost'
+import { effectStream } from './effectStream'
 import { jetAxis } from './vehicleAir'
 import type { CarModel, World } from './world'
 import vertexShader from './shaders/exhaust.vert?raw'
 import fragmentShader from './shaders/exhaust.frag?raw'
 
 const capacity = 6 * 2 * Math.max(...emitters.map(m => m.outlets.length))
-const stream = () => new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(DynamicDrawUsage)
 
 // Each instance encloses one jet. The last four vertices are the soft glow
 // on its lip, so even a grid of six quad-exhaust cars uses a single draw.
 export class Exhaust {
-  private readonly source = stream()
-  private readonly flow = stream()
-  private readonly flame = stream()
-  private readonly tint = stream()
+  private readonly stream
   private readonly mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>
   private readonly origin = new Vector3()
   private readonly axis = new Vector3()
@@ -46,10 +34,7 @@ export class Exhaust {
     }
     geometry.setIndex(index)
     geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
-    geometry.setAttribute('aSource', this.source)
-    geometry.setAttribute('aFlow', this.flow)
-    geometry.setAttribute('aFlame', this.flame)
-    geometry.setAttribute('aTint', this.tint)
+    this.stream = effectStream(geometry, capacity, { aSource: 4, aFlow: 4, aFlame: 4, aTint: 4 })
     this.mesh = new Mesh(
       geometry,
       new ShaderMaterial({
@@ -103,10 +88,10 @@ export class Exhaust {
           ? 0.71
           : 1 + 0.056 * Math.sin(21 * time + phase) + 0.033 * Math.sin(37 * time + 3 * phase)
         const origin = this.origin.set(side * x, y, z - 0.006).applyMatrix4(frame)
-        this.source.setXYZW(this.count, origin.x, origin.y, origin.z, radius)
-        this.flow.setXYZW(this.count, axis.x, axis.y, axis.z, reach * pulse)
-        this.flame.setXYZW(this.count, energy, phase, shift ? -1 : Number(bike), kick)
-        this.tint.setXYZW(this.count, tint.r, tint.g, tint.b, dye)
+        this.stream.aSource.setXYZW(this.count, origin.x, origin.y, origin.z, radius)
+        this.stream.aFlow.setXYZW(this.count, axis.x, axis.y, axis.z, reach * pulse)
+        this.stream.aFlame.setXYZW(this.count, energy, phase, shift ? -1 : Number(bike), kick)
+        this.stream.aTint.setXYZW(this.count, tint.r, tint.g, tint.b, dye)
         this.count++
       }
     }
@@ -115,8 +100,7 @@ export class Exhaust {
   end() {
     this.mesh.visible = this.count > 0
     this.mesh.geometry.instanceCount = this.count
-    if (this.count)
-      this.source.needsUpdate = this.flow.needsUpdate = this.flame.needsUpdate = this.tint.needsUpdate = true
+    this.stream.upload(this.count)
   }
 
   reset() {

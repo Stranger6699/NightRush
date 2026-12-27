@@ -6,14 +6,15 @@ const props = defineProps<{
   speed: number
   gear: number
   directDrive?: boolean
-  rpm: number
-  nitro: number
+  rpm?: number
+  charge: number
   boost: boolean
   draft: boolean
   fuel?: string
 }>()
 const ticks = Array.from({ length: 55 }, (_, i) => ({ angle: -118 + i * 4.45, long: i % 6 === 0, red: i > 45 }))
-const charge = computed(() => Math.round(props.nitro))
+// The needle moves continuously. The scale only changes at a tick boundary or when boost toggles.
+const lastLit = computed(() => Math.floor((props.rpm ?? 0) * ticks.length))
 </script>
 <template>
   <div
@@ -23,7 +24,7 @@ const charge = computed(() => Math.round(props.nitro))
       t('车速 ' + speed + ' 公里每小时，氮气 ' + charge + '%', 'Speed ' + speed + ' km/h, nitro ' + charge + '%')
     "
   >
-    <svg viewBox="0 0 280 250" class="dial">
+    <svg v-if="rpm !== undefined" viewBox="0 0 280 250" class="dial">
       <defs>
         <radialGradient id="dial-halo">
           <stop offset="0" stop-color="#040714" stop-opacity=".72" />
@@ -34,14 +35,16 @@ const charge = computed(() => Math.round(props.nitro))
       <circle cx="140" cy="136" r="135" fill="url(#dial-halo)" />
       <g transform="translate(140,136)">
         <path d="M-96.7 51.4 A109.5 109.5 0 1 1 92.2 59" stroke="#d4d9fb55" stroke-width="1" fill="none" />
-        <g v-for="(t, i) in ticks" :key="i" :transform="'rotate(' + t.angle + ')'">
-          <path
-            :d="'M0 -122 V' + (t.long ? -102 : -108)"
-            :stroke="t.red ? '#ff4861' : boost ? '#57efff' : '#d5ff22'"
-            :opacity="rpm * 55 >= i ? 1 : t.red ? 0.52 : 0.18"
-            :stroke-width="t.long ? 6.5 : 4.9"
-          />
-          <path v-if="t.long" d="M0 -98V-91" stroke="#dbe8ffbc" stroke-width="2" />
+        <g v-memo="[lastLit, boost]">
+          <g v-for="(t, i) in ticks" :key="i" :transform="'rotate(' + t.angle + ')'">
+            <path
+              :d="'M0 -122 V' + (t.long ? -102 : -108)"
+              :stroke="t.red ? '#ff4861' : boost ? '#57efff' : '#d5ff22'"
+              :opacity="lastLit >= i ? 1 : t.red ? 0.52 : 0.18"
+              :stroke-width="t.long ? 6.5 : 4.9"
+            />
+            <path v-if="t.long" d="M0 -98V-91" stroke="#dbe8ffbc" stroke-width="2" />
+          </g>
         </g>
         <g :transform="'rotate(' + (-118 + rpm * 240) + ')'"><path d="M-5 -133H5L0 -124Z" fill="#fff" /></g>
       </g>
@@ -60,7 +63,7 @@ const charge = computed(() => Math.round(props.nitro))
         <span>{{ fuel || (draft ? t('尾流充能', 'Charging') : boost ? t('加速中', 'Boost') : 'NITRO') }}</span>
         <b>{{ charge }}%</b>
       </div>
-      <div class="nitro-meter">
+      <div class="nitro-meter" v-memo="[charge]">
         <i v-for="n in 12" :key="n">
           <em :style="{ transform: 'scaleX(' + Math.max(0, Math.min(1, charge * 0.12 - (n - 1))) + ')' }"></em>
         </i>

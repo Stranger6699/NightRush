@@ -1,8 +1,9 @@
 import { type Camera, Mesh, type ShaderMaterial, type Texture, Uniform, type WebGLRenderer } from 'three'
 import { randomSource, TAU } from '../game/math'
-import { Batch, type Surface, type V } from './mesh'
+import { Batch, compileMesh, type Surface, type V } from './mesh'
 import { signalUV, signMap } from './signs'
 import { storeAtlas } from './storeAtlas'
+import { cityMesh } from './visibility'
 import { createMaterial, type World } from './world'
 import barrierLights from './shaders/barrierLights.glsl?raw'
 import trackside from './shaders/trackside.glsl?raw'
@@ -223,11 +224,11 @@ export class City {
   // No batches exist yet. Three can compile the program on an empty mesh
   // while the CPU builds the district, before we photograph it for the paint.
   prepare(renderer: WebGLRenderer, camera: Camera) {
-    return renderer.compileAsync(new Mesh(undefined, this.material), camera)
+    return renderer.compileAsync(compileMesh(this.material), camera)
   }
   batch(b: Batch) {
     if (!b.count) return
-    const mesh = b.mesh(this.material, this.compact)
+    const mesh = cityMesh(b.geometry(this.compact), this.material)
     this.meshes.push(mesh)
     this.world.city.add(mesh)
     return mesh

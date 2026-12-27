@@ -13,17 +13,16 @@ import { hoverRider } from './hoverRider'
 import type { V } from './mesh'
 import { indexed, VehicleBatch } from './vehicleBatch'
 
-const models = new Map<
-  number,
-  {
-    near: Geometry
-    far: Geometry
-    bonnet: BufferGeometry
-    parked?: BufferGeometry
-    exterior: BufferGeometry
-    air: ReturnType<typeof airBounds>
-  }
->()
+export interface BodyGeometry {
+  near: Geometry
+  far: Geometry
+  bonnet: BufferGeometry
+  parked?: BufferGeometry
+  exterior: BufferGeometry
+  air: ReturnType<typeof airBounds>
+}
+
+const models = new Map<number, BodyGeometry>()
 
 // Measure once on the detailed model. Splitters and mirrors extend past
 // the design dimensions, and some rear wings sit higher than the roof.
@@ -109,9 +108,21 @@ export const emitters = profiles.map((_, m) => {
 // Local -Z is forward. The same moulds are used by the showroom, races,
 // opponents, ghosts and replays. Only the finish varies per instance.
 export function carGeometry(model: number, distant = false) {
-  const level = distant ? 'far' : 'near'
-  const cached = models.get(model)
-  if (cached) return cached[level]
+  if (!models.has(model)) models.set(model, buildBody(model))
+  return models.get(model)![distant ? 'far' : 'near']
+}
+
+export function hasBody(model: number) {
+  return models.has(model)
+}
+
+export function cacheBody(model: number, geometry: BodyGeometry) {
+  // A race or a one-off room cover may have needed this car synchronously.
+  // Never replace the attributes already bound to a live mesh.
+  if (!models.has(model)) models.set(model, geometry)
+}
+
+export function buildBody(model: number): BodyGeometry {
   const b = new VehicleBatch(),
     windows = new VehicleBatch(),
     wheels = new VehicleBatch(true)
@@ -142,9 +153,7 @@ export function carGeometry(model: number, distant = false) {
   }
   const exterior = indexed(body, body.index)
   exterior.setDrawRange(0, exteriorEnd)
-  const geometry = { near, far, exterior, bonnet: frontDeck(body, model, panels), air: airBounds(model, near) }
-  models.set(model, geometry)
-  return geometry[level]
+  return { near, far, exterior, bonnet: frontDeck(body, model, panels), air: airBounds(model, near) }
 }
 
 export function bonnetGeometry(model: number, parked = false) {

@@ -80,7 +80,9 @@ Open **Settings → Controls → Touch steering** from the main menu or pause me
 
 Both the stick and swipe pad recenter when you lift your thumb. Under **Settings → Driving**, use **Stick sensitivity** to fine-tune small turns in either mode. **Button sensitivity** controls how quickly you reach full steering lock when you hold an arrow.
 
-Open **Settings → Controls → Touch layout**. Drag the throttle and steering controls within easy reach of your thumbs. Select a control to adjust its size (70% to 160%) and opacity (20% to 100%). The stick and swipe pad share these settings and their position. Switching back to arrows restores your previous arrow layout. Tap the four-way arrow to fine-tune the position, then tap **Save layout**. Pressing the system Back button discards unsaved edits.
+In landscape, the map sits near the upper left beside the standings, above your steering thumb. Open **Settings → Controls → Touch layout** to move the map, gauges, timer and driving controls. Adjust each item's size (70% to 160%) and opacity (20% to 100%). Tap the item name in the toolbar to select the countdown, voice chat and other items. Tap the four-way arrow to fine-tune the position, then tap **Save layout**. Leaving the editor with the system Back button discards unsaved edits.
+
+The stick and swipe pad share their position, size and opacity. Switching back to arrows restores your previous arrow layout. In Cockpit view, the built-in map and gauges stay on the vehicle's dashboard.
 
 To accelerate manually, turn off **Auto throttle** under **Settings → Driving** and hold **Throttle** during the race.
 

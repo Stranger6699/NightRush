@@ -28,31 +28,61 @@ export function asphaltMap() {
   const size = 512
   const data = new Uint8Array(size * size * 4)
   const layers = [5, 10, 20, 40, 80, 160, 320].map(n => {
-    const grid = Float32Array.from({ length: n * n }, rand)
-    return (x: number, y: number) => {
-      const fx = (x * n) / size,
-        fy = (y * n) / size
-      const i = fx | 0,
-        j = fy | 0
-      const u = fx - i,
-        v = fy - j
-      const h = u * u * (3 - 2 * u),
-        k = v * v * (3 - 2 * v)
-      return (
-        (1 - k) * ((1 - h) * grid[j * n + i] + h * grid[j * n + ((i + 1) % n)]) +
-        k * ((1 - h) * grid[((j + 1) % n) * n + i] + h * grid[((j + 1) % n) * n + ((i + 1) % n)])
-      )
+    const grid = new Float32Array(n * n)
+    for (let i = 0; i < grid.length; i++) grid[i] = rand()
+
+    // Both axes use the same periodic indices and smoothstep weights.
+    const lo = new Uint16Array(size)
+    const hi = new Uint16Array(size)
+    const weight = new Float64Array(size)
+    for (let i = 0; i < size; i++) {
+      const t = (i * n) / size
+      lo[i] = Math.floor(t)
+      hi[i] = (lo[i] + 1) % n
+      const u = t - lo[i]
+      weight[i] = u * u * (3 - 2 * u)
+    }
+    function expand(row: number, out: Float64Array) {
+      const start = row * n
+      for (let x = 0; x < size; x++) {
+        const h = weight[x]
+        out[x] = (1 - h) * grid[start + lo[x]] + h * grid[start + hi[x]]
+      }
+    }
+
+    // Scanlines advance at most one grid row at a time. Keep interpolated
+    // rows at JS number precision so rounding only happens at the final byte.
+    const top = new Float64Array(size)
+    const bottom = new Float64Array(size)
+    const values = new Float64Array(size)
+    expand(0, bottom)
+    return {
+      values,
+      sample(y: number) {
+        if (y === 0 || lo[y] !== lo[y - 1]) {
+          top.set(bottom)
+          expand(hi[y], bottom)
+        }
+        const k = weight[y]
+        for (let x = 0; x < size; x++) values[x] = (1 - k) * top[x] + k * bottom[x]
+      },
     }
   })
-  for (let j = 0; j < size; j++)
-    for (let i = 0; i < size; i++) {
-      const k = 4 * (j * size + i)
-      const [a, b, c, d, e, f, g] = layers.map(l => l(i, j))
-      data[k] = (a * 0.38 + b * 0.26 + c * 0.16 + d * 0.1 + e * 0.064 + f * 0.025 + g * 0.015) * 255
-      data[k + 1] = (d * 0.21 + e * 0.29 + f * 0.25 + g * 0.25) * 255
+  const [a, b, c, d, e, f, g] = layers.map(layer => layer.values)
+  function packRow(y: number) {
+    for (let x = 0; x < size; x++) {
+      const k = 4 * (y * size + x)
+      data[k] =
+        (a[x] * 0.38 + b[x] * 0.26 + c[x] * 0.16 + d[x] * 0.1 + e[x] * 0.064 + f[x] * 0.025 + g[x] * 0.015) * 255
+      data[k + 1] = (d[x] * 0.21 + e[x] * 0.29 + f[x] * 0.25 + g[x] * 0.25) * 255
       data[k + 2] = rand() * 255
       data[k + 3] = rand() * 255
     }
+  }
+  for (let y = 0; y < size; y++) {
+    for (const layer of layers) layer.sample(y)
+    packRow(y)
+  }
   const map = new DataTexture(data, size, size, RGBAFormat)
   map.magFilter = LinearFilter
   map.minFilter = LinearMipmapLinearFilter

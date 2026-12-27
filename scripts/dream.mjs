@@ -345,6 +345,9 @@ try {
   await snapshot('fall')
   assert.equal((await drive({ ticks: 40 })).remaining, 0)
   assert.ok((await field()).every((s, i) => s > beforeFall[i]))
+  // The test drives physics without requestAnimationFrame. Present the
+  // recovered pose before reading the HUD that belongs to that frame.
+  await snapshot('recovered')
   assert.match(await page.locator('.dream-gap').innerText(), /靠右|Keep right/)
   await step(3, first.start - 16, 'gap-1')
   await snapshot('gap-pad', 0, 800, 360, false, 'low', 'pad')

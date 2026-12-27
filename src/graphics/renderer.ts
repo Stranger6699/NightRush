@@ -14,6 +14,7 @@ import { Circuit } from './circuit'
 import { fallProgress, rollDrivingCamera } from './dreamFrame'
 import { projectDriverTags } from './driverTags'
 import { Cockpit } from './cockpit'
+import { prepareCabinGrain } from './cabinGrain'
 import { CabinViewer, type CabinView } from './cabinViewer'
 import { EffectsSystem } from './effects'
 import { cockpitOffset, cockpitSeats, cockpitZoom, shoulderCheck } from './interior'
@@ -27,6 +28,7 @@ import { RoomStage, roomCarCover } from './roomStage'
 import { buildShowroom } from './showroom'
 import { clearDecals, loadWorldTextures } from './textures'
 import { travelVector } from './vehicleAir'
+import { VehiclePreloader } from './vehiclePreloader'
 import { CarModel, World } from './world'
 
 export interface View {
@@ -63,6 +65,10 @@ export class GameRenderer {
   private storm?: AuroraStorm
   private cockpit?: Cockpit
   private inspection?: CabinViewer
+  private readonly studioCars = new Map<number, CarModel>()
+  private vehicles?: VehiclePreloader
+  private selection?: { model: number; job: PaintJob; area?: GarageArea }
+  private waiting: number | null = null
   private mirrors?: RearMirrors
   private apex = 0
   private effects: EffectsSystem
@@ -94,14 +100,30 @@ export class GameRenderer {
   private studioIdle = 0
   private lowPower = false
 
-  static async create(canvas: HTMLCanvasElement, profile: Profile) {
-    const textures = await loadWorldTextures()
-    const renderer = new GameRenderer(canvas, new World(textures))
-    renderer.resize(profile.settings)
-    renderer.buildStudio(profile)
-    await renderer.output.prepareStudio(renderer.world, renderer.camera)
-    renderer.world.captureCity(renderer.output.renderer)
-    return renderer
+  static async create(canvas: HTMLCanvasElement, profile: Profile, preloadCars = false) {
+    // Interactive sessions can build the other models while shaders link.
+    // One-shot exporters still have a synchronous showCar/draw pair.
+    const vehicles = preloadCars ? new VehiclePreloader() : undefined
+    vehicles?.focus(profile.car, false, true)
+    try {
+      const textures = await loadWorldTextures()
+      const renderer = new GameRenderer(canvas, new World(textures))
+      renderer.resize(profile.settings)
+      renderer.buildStudio(profile)
+      renderer.vehicles = vehicles
+      const studio = renderer.output.prepareStudio(renderer.world, renderer.camera)
+      // Generate the shared leather tile while the studio shaders link.
+      // Its GPU texture remains local to each cockpit.
+      if (vehicles) prepareCabinGrain()
+      await studio
+      renderer.world.captureCity(renderer.output.renderer)
+      if (vehicles && renderer.output.renderer.extensions.has('KHR_parallel_shader_compile'))
+        void renderer.output.prepareCabin(renderer.camera)
+      return renderer
+    } catch (e) {
+      vehicles?.clear()
+      throw e
+    }
   }
 
   private constructor(
@@ -131,6 +153,9 @@ export class GameRenderer {
 
   private clear() {
     this.closeInspection()
+    this.vehicles?.clear()
+    this.selection = undefined
+    this.waiting = null
     this.closeRoomStage()
     if (this.world.theme === 1 || this.rift) this.output.releaseSea()
     if (this.rift) {
@@ -151,7 +176,8 @@ export class GameRenderer {
     this.city.clear()
     this.city.compact = false
     this.road?.dispose()
-    for (const car of this.cars) car.dispose()
+    for (const car of this.studioCars.size ? this.studioCars.values() : this.cars) car.dispose()
+    this.studioCars.clear()
     this.cars = []
     this.ghost?.dispose()
     this.ghost = undefined
@@ -175,19 +201,53 @@ export class GameRenderer {
     this.normal.set(0, 1, 0)
     buildShowroom(this.city)
     this.road = new Road(this.world)
-    this.showCar(profile)
+    this.setStudioCar(profile.car, profile.garage[profile.car])
   }
 
   showCar(profile: Profile) {
     if (this.race) return
-    this.setStudioCar(profile.car, profile.garage[profile.car])
+    this.selectCar(profile.car, profile.garage[profile.car])
+  }
+
+  private selectCar(model: number, job: PaintJob) {
+    // A paint edit during loading must preserve the viewport already
+    // measured for this selection, even if we haven't attached its mesh.
+    if (this.selection?.model === model) {
+      this.selection.job = job
+      return
+    }
+    const inspecting = !!this.inspection
+    // Unbind before focus can evict a parked mesh on a small device.
+    if (this.cars[0]?.model !== model) this.closeInspection()
+    this.selection = undefined
+    this.waiting = null
+    this.vehicles?.focus(model, this.lastView === 'garage' && !this.roomStage)
+    // Bind a new model only when a frame can present it. Multiple selections
+    // between refreshes never allocate materials or upload obsolete meshes.
+    if (this.vehicles && (!this.studioCars.has(model) || !this.vehicles.ready(model, inspecting))) {
+      this.selection = { model, job }
+      return
+    }
+    this.setStudioCar(model, job)
+  }
+
+  get loadingCar() {
+    return this.selection?.model ?? this.waiting
   }
 
   private setStudioCar(model: number, job: PaintJob) {
     if (this.cars[0]?.model !== model) {
       this.closeInspection()
-      this.cars[0]?.dispose()
-      this.cars[0] = new CarModel(this.world, model, job)
+      // Only one root belongs to the scene. Keeping its peers detached until
+      // the race starts avoids deleting and re-linking both shared programs.
+      this.cars[0]?.root.removeFromParent()
+      let car = this.studioCars.get(model)
+      if (car) this.world.fleet.add(car.root)
+      else {
+        car = new CarModel(this.world, model, job)
+        this.studioCars.set(model, car)
+      }
+      this.cars[0] = car
     }
     this.cars[0].setPaint(job)
     this.road.update(this.cars)
@@ -196,6 +256,33 @@ export class GameRenderer {
   private closeInspection() {
     this.inspection?.dispose()
     this.inspection = undefined
+  }
+
+  private studioReady(view: View) {
+    if (!this.vehicles) return true
+    const next = this.selection
+    const model = next?.model ?? this.cars[0].model
+    const garage = view.mode === 'garage' && !this.roomStage
+    this.vehicles.focus(model, garage)
+    if (garage && !this.output.cabinReady) void this.output.prepareCabin(this.camera)
+    // If no worker is available, give the UI a frame to show the load
+    // status before falling back to the same synchronous builder.
+    const needsCabin = garage && !!view.cabin && !this.inspection
+    if (
+      (needsCabin && !this.output.cabinReady) ||
+      (!this.vehicles.ready(model, needsCabin) && (this.vehicles.working || this.waiting !== model))
+    ) {
+      this.waiting = model
+      return false
+    }
+    this.waiting = null
+    if (next) {
+      this.selection = undefined
+      this.setStudioCar(model, next.job)
+      this.roomStage?.fit(this.cars[0])
+      if (next.area) this.frameGarage(next.area)
+    }
+    return true
   }
 
   roomCarCover(model: number, job: PaintJob, profile: Profile) {
@@ -220,8 +307,8 @@ export class GameRenderer {
   showRoomCar(model: number, job: PaintJob, entering: boolean) {
     if (this.race) return
     this.roomStage ??= new RoomStage(this.world)
-    this.setStudioCar(model, job)
-    this.roomStage.fit(this.cars[0])
+    this.selectCar(model, job)
+    if (!this.selection) this.roomStage.fit(this.cars[0])
     if (entering) {
       this.resetOrbit('front')
       this.rotation = { ...this.orbit }
@@ -230,14 +317,14 @@ export class GameRenderer {
     this.frameGarage({ left: 0, top: 0, width: this.width, height: this.height })
   }
 
-  // An idle parked car has no animation. Leave its last frame on the
-  // canvas until a selection, gesture, or resize makes the view dirty.
+  // Parked previews and frozen shots can keep their last frame until a
+  // selection, gesture or resize makes the camera move again.
   previewMoving(settings: Settings) {
+    if (this.loadingCar !== null) return true
     if (settings.minimalMotion) return false
     if (this.inspection) return this.inspection.moving
-    if (!this.roomStage) return false
     return (
-      this.cars[0].hovering ||
+      (this.roomStage && this.cars[0].hovering) ||
       Math.abs(angleDiff(this.rotation.azimuth, this.orbit.azimuth)) > 0.0001 ||
       Math.abs(this.rotation.elevation - this.orbit.elevation) > 0.0001 ||
       Math.abs(this.rotation.zoom - this.orbit.zoom) > 0.0001
@@ -318,6 +405,9 @@ export class GameRenderer {
       this.cockpit.dispose()
       this.cockpit = undefined
     }
+    // Water, street haze and weather attach during the build. Link their
+    // programs while the starting grid and instruments are assembled.
+    const ready = !restart && this.output.prepareSurfaces(this.camera, this.world.road, this.world.fx)
     this.race = race
     this.cameraReady = false
     for (const [i, d] of race.all.entries()) {
@@ -326,6 +416,7 @@ export class GameRenderer {
       this.cars.push(new CarModel(this.world, d.model, finish, role))
     }
     this.cockpit ??= new Cockpit(this.world, this.cars[0], race.track)
+    if (ready) await ready
     if (race.rift) {
       const { RiftScene } = await import('./riftScene')
       this.rift = new RiftScene(
@@ -421,6 +512,10 @@ export class GameRenderer {
     this.studioIdle = 0
   }
   frameGarage(area: GarageArea) {
+    if (this.selection) {
+      this.selection.area = area
+      return
+    }
     this.garageView = garageCamera(this.cars[0].model, area, this.width, this.height, this.roomStage?.bounds)
   }
   resetOrbit(view?: 'front' | 'side' | 'rear') {
@@ -457,7 +552,7 @@ export class GameRenderer {
     }
     if (garage && view.cabin && !this.roomStage) {
       if (car.hovering) poseBike(car.frame, 0, true)
-      this.inspection ??= new CabinViewer(this.world, car)
+      this.inspection ??= new CabinViewer(this.world, car, this.vehicles?.cabin(car.model))
       this.inspection.draw(view.cabin, c, this.output, this.road, dt, s.minimalMotion)
       return
     }
@@ -701,6 +796,7 @@ export class GameRenderer {
   }
 
   draw(view: View, settings: Settings, dt: number) {
+    if (!this.race && !this.studioReady(view)) return
     this.output.renderer.info.reset()
     const race = this.race
     if (this.rift && race && race.track !== this.circuit?.track) this.crossRift(race)
@@ -847,7 +943,7 @@ export class GameRenderer {
             Math.max(smooth(0, 0.81, fall), 1 - smooth(0, 0.15, race.elapsed - dream.lastRescueAt))
           : 0,
     })
-    if (view.mode === 'play' && view.countdown === 0 && step > 0 && !view.frozen) this.output.meter(step)
+    if (view.mode === 'play' && view.countdown === 0 && step > 0) this.output.meter(step, settings.frameLimit)
   }
 
   snapshot(settings: Settings, view?: View['replay'], countdown = 0) {

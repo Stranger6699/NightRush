@@ -1,7 +1,7 @@
 {
   "name": "nightrush",
   "productName": "NightRush",
-  "version": "1.2.8",
+  "version": "1.2.9",
   "license": "MIT",
   "private": true,
   "description": "极夜狂飙 · A neon street racing game",
@@ -14,6 +14,7 @@
     "server": "tsx scripts/server.ts",
     "package:server": "npm run build && node scripts/package-server.mjs",
     "smoke:online": "npm run build && tsx scripts/online-smoke.ts",
+    "smoke:voice": "npm run build && tsx scripts/voice-smoke.ts",
     "format": "prettier --write \"src/**/*.{ts,vue,css}\" \"server/**/*.ts\" \"tests/**/*.ts\" \"scripts/*.{ts,mjs}\" vite.config.ts && node scripts/cargo.mjs fmt",
     "format:check": "prettier --check \"src/**/*.{ts,vue,css}\" \"server/**/*.ts\" \"tests/**/*.ts\" \"scripts/*.{ts,mjs}\" vite.config.ts && node scripts/cargo.mjs fmt --check",
     "typecheck": "vue-tsc --noEmit",

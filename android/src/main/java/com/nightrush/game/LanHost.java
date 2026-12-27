@@ -88,8 +88,15 @@ final class LanHost {
                 else if ("send".equals(action)) {
                     Channel peer = active.peers.get(message.getString("peer"));
                     if (peer == null) return;
-                    if (!(message.opt("data") instanceof String text) || !peer.isWritable()
-                            || text.getBytes(StandardCharsets.UTF_8).length > 65536) peer.close();
+                    if (!(message.opt("data") instanceof String text)
+                            || text.getBytes(StandardCharsets.UTF_8).length > 65536) {
+                        peer.close();
+                        return;
+                    }
+                    // Leave headroom for snapshots and control messages on a slow guest's socket.
+                    if (peer.bytesBeforeUnwritable() <= 32768
+                            && "voice".equals(new JSONObject(text).optString("type"))) return;
+                    if (!peer.isWritable()) peer.close();
                     else peer.writeAndFlush(new TextWebSocketFrame(text));
                 }
             }

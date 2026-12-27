@@ -69,10 +69,12 @@ const waitDriver = async (page: Page, car: string) => {
   await page.locator('.net-member .room-spec b').filter({ hasText: car }).first().waitFor()
 }
 const checkFit = async (page: Page) => {
+  // Chromium can report the new viewport before applying its container queries.
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   const clipped = await page.evaluate(() =>
     Array.from(
       document.querySelectorAll(
-        '.net, .net-content, .room-actions, .room-car-picker, .net-settings, .danger-switch'
+        '.net, .net-roomhead, .net-content, .room-actions, .room-car-picker, .net-settings, .danger-switch'
       )
     )
       .filter(el => el.scrollWidth > el.clientWidth + 2)
@@ -158,7 +160,12 @@ async function driver(name: string, english = false) {
     key: profileKey,
     data: JSON.stringify(save),
   })
-  await page.goto(server.webUrl!)
+  // The websocket and the page can work even if the LAN asset whitelist
+  // rejects the worker and car changes silently fall back to the UI thread.
+  const [worker] = await Promise.all([page.waitForEvent('worker'), page.goto(server.webUrl!)])
+  const script = await fetch(worker.url(), { method: 'HEAD' })
+  assert.ok(script.ok, worker.url())
+  assert.match(script.headers.get('content-type') ?? '', /javascript/)
   await page.locator('.home').waitFor()
   return page
 }

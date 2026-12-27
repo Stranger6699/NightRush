@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, provide, ref } from 'vue'
 import { t } from './i18n'
-import { trackCover } from './game/catalog'
+import { cars, trackCover } from './game/catalog'
 import { Session, sessionKey } from './session'
 import { isAndroidApp } from './android'
 import Home from './ui/Home.vue'
@@ -10,6 +10,7 @@ import { describe } from './net/client'
 import EventPicker from './ui/EventPicker.vue'
 import Championship from './ui/Championship.vue'
 import Hud from './ui/Hud.vue'
+import RaceVoice from './ui/RaceVoice.vue'
 import Garage from './ui/Garage.vue'
 import Settings from './ui/Settings.vue'
 import Guide from './ui/Guide.vue'
@@ -26,8 +27,14 @@ import Replay from './ui/Replay.vue'
 const game = new Session()
 provide(sessionKey, game)
 const canvas = ref<HTMLCanvasElement>()
-const { state, profile, previewTarget } = game
+const { state, profile, previewTarget, loadingCar } = game
 const online = game.online.state
+// Use the same viewport as the car, including when the garage stacks in portrait.
+const carStage = computed(() => {
+  if (state.screen === 'home') return '.home-viewer'
+  if (state.screen === 'garage') return game.cabinView.value ? '.cabin-viewer' : '.garage-viewport'
+  if (state.screen === 'online') return previewTarget.value
+})
 const waitingInRoom = computed(
   () => state.screen === 'online' && online.room?.phase === 'waiting' && !online.reconnecting
 )
@@ -63,6 +70,10 @@ const reload = () => location.reload()
       />
       <Logo />
       <template v-if="state.screen === 'loading'">
+        <div v-if="online.room && game.online.voice.state.available" class="loading-voice">
+          <RaceVoice />
+          <RaceVoice speaker />
+        </div>
         <section v-if="online.room && state.loadingCourse !== undefined" class="load-race">
           <TrackMap :index="state.loadingCourse" />
           <div>
@@ -129,6 +140,15 @@ const reload = () => location.reload()
     <PauseMenu v-else-if="state.screen === 'pause'" />
     <Photo v-else-if="state.screen === 'photo'" />
     <ConfirmExit v-else-if="state.screen === 'exit' || state.screen === 'leave' || state.screen === 'resetCup'" />
+    <Teleport v-if="carStage" :key="typeof carStage === 'string' ? carStage : 'room'" :to="carStage" defer>
+      <Transition name="car-loading" :css="!profile.settings.minimalMotion">
+        <p v-if="loadingCar !== null" class="car-loading" role="status" aria-atomic="true">
+          {{ t('正在加载', 'Loading') }}
+          <b>{{ cars[loadingCar].code }}</b>
+          <i aria-hidden="true"></i>
+        </p>
+      </Transition>
+    </Teleport>
     <div v-if="state.toast && state.screen !== 'playing' && !waitingInRoom" role="status" class="toast">
       {{ state.toast }}
     </div>
@@ -180,6 +200,19 @@ const reload = () => location.reload()
 .loading .nightrush {
   width: min(90%, var(--logo-width));
   filter: drop-shadow(0 4px 17px #0207179e);
+}
+.loading-voice {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  right: max(10px, env(safe-area-inset-right));
+  display: flex;
+  gap: 6px;
+  z-index: 1;
+}
+.loading-voice .icon-button {
+  margin: 0;
+  min-height: 44px;
+  min-width: 44px;
 }
 .load-race {
   display: flex;
@@ -256,6 +289,58 @@ const reload = () => location.reload()
 }
 .load-failed .nightrush {
   width: min(48vw, 40vh, 280px);
+}
+.car-loading {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 2;
+  pointer-events: none;
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  gap: 0.4em 0.6em;
+  padding: 0.55em 1.12em 0.65em 0.9em;
+  background: #080f20f2;
+  border-left: 3px solid var(--acid);
+  clip-path: var(--corners);
+  font-size: clamp(14px, calc(17 * var(--u)), 24px);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.car-loading b {
+  font: 900 italic 1.25em/1 var(--display);
+  color: var(--acid);
+}
+.car-loading i {
+  grid-column: 1/-1;
+  height: 3px;
+  overflow: hidden;
+  background: #a8bce04f;
+  transform: skewX(-23deg);
+  mask-image: repeating-linear-gradient(90deg, black 0 calc(10% - 2px), transparent calc(10% - 2px) 10%);
+}
+.car-loading i::after {
+  content: '';
+  display: block;
+  width: 40%;
+  height: 100%;
+  background: var(--acid);
+}
+.game-shell:not(.reduced) .car-loading i::after {
+  animation: car-loading-sweep 0.7s ease-in-out infinite alternate;
+}
+.car-loading-leave-active {
+  transition: opacity 0.12s ease-out;
+}
+.car-loading-leave-to {
+  opacity: 0;
+}
+@keyframes car-loading-sweep {
+  to {
+    transform: translateX(150%);
+  }
 }
 .toast {
   position: absolute;

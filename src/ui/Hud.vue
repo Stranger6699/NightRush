@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { Timer, Trophy, Wind, Siren, AlertTriangle, LifeBuoy, ZapOff } from '@lucide/vue'
 import { useSession } from '../session'
 import { isEnglish, label, playerName, t } from '../i18n'
 import { clamp, intText, timeText, two } from '../game/math'
 import { isHoverBike, paints, ranked } from '../game/catalog'
-import { cutTimes, lastCut } from '../game/race'
+import { cutTimes, lastCut, type Race } from '../game/race'
+import { activeLayout, controlDefault, type ControlId, type HudId, type Layout } from '../game/controlLayout'
+import { useControlLayout } from './useControlLayout'
 import { seatPaint } from '../game/vehicle'
 import { bestFor } from '../game/profile'
 import { keyLabel } from '../game/keyBindings'
@@ -15,6 +17,8 @@ import Tacho from './Tacho.vue'
 import Flag from './Flag.vue'
 import DriveControls from './DriveControls.vue'
 import DrivingIcon from './DrivingIcon.vue'
+import RaceVoice from './RaceVoice.vue'
+import RoomVoiceMute from './RoomVoiceMute.vue'
 import DreamCalls from './DreamCalls.vue'
 import DreamSurface from './DreamSurface.vue'
 import HazardCall from './HazardCall.vue'
@@ -22,11 +26,33 @@ import { dreamReadout } from './dreamHud'
 import RiftIcon from './RiftIcon.vue'
 import RiftCall from './RiftCall.vue'
 import { riftReadout } from './riftHud'
+const props = defineProps<{
+  preview?: {
+    race: Race
+    touch: boolean
+    layout: Layout
+    selected: ControlId
+    names: Record<ControlId, string>
+  }
+}>()
 const game = useSession()
 const { profile: p, state, pulse } = game
-const race = game.race.value!
+const race = props.preview?.race ?? game.race.value!
+const root = ref<HTMLElement>()
+const editing = computed(() => props.preview?.selected)
+function item(id: HudId) {
+  if (!props.preview) return { 'data-control': id }
+  return {
+    'data-control': id,
+    role: 'button',
+    tabindex: 0,
+    'aria-label': props.preview.names[id],
+    'aria-pressed': editing.value === id,
+  }
+}
 const field = race.online || race.rivals.length > 0
-const messages = computed(() => state.messages)
+const voiceRanks = computed(() => race.online && (!!props.preview || game.online.voice.state.available))
+const messages = computed<typeof state.messages>(() => (props.preview ? {} : state.messages))
 const arrows = [
   '',
   'M9 32V22Q9 17 13 13L24 3M13 3H24V14',
@@ -48,7 +74,8 @@ function turnText(left: boolean, grade: number) {
   return isEnglish.value ? bend + (left ? ' left' : ' right') : (left ? '左' : '右') + bend
 }
 const best = !ranked(mode) || race.online ? undefined : bestFor(p, race.setup.course, mode)
-const touch = computed(() => state.device === 'touch')
+const cockpit = computed(() => !props.preview && game.drivingCamera === 3)
+const touch = computed(() => props.preview?.touch ?? state.device === 'touch')
 const lessons = computed(() => {
   const boostKey = state.device === 'pad' ? 'LB' : touch.value ? t('氮气', 'Nitro') : keyLabel('nitro')
   return {
@@ -61,23 +88,26 @@ const lessons = computed(() => {
   }
 })
 const hud = computed(() => {
-  const frame = pulse.value
+  const frame = props.preview ? 0 : pulse.value
   const car = race.player
   const speed = car.kmh
   const ranks = race.order
   const index = race.online ? ranks.indexOf(car) : race.position - 1
-  const offset = clamp(index - 1, 0, Math.max(0, ranks.length - 3))
+  const offset = voiceRanks.value ? 0 : clamp(index - 1, 0, Math.max(0, ranks.length - 3))
   const danger = race.danger
   const hazard = race.hazard
   const rift = riftReadout(race)
   const travelled = race.distance()
-  const practice =
-    p.settings.coach &&
-    !state.skipped &&
-    !race.wrongWay &&
-    !hazard &&
-    !rift?.approach &&
-    !(danger && danger.seconds <= 5)
+  const practice = props.preview
+    ? editing.value === 'coach'
+      ? 'follow'
+      : undefined
+    : p.settings.coach &&
+        !state.skipped &&
+        !race.wrongWay &&
+        !hazard &&
+        !rift?.approach &&
+        !(danger && danger.seconds <= 5)
       ? race.practice
       : undefined
   const gap = race.duel ? Math.round(car.s - race.rivals[0].s) : 0
@@ -85,17 +115,17 @@ const hud = computed(() => {
     frame,
     track: race.track,
     rift,
-    tags: race.online ? game.driverTags : [],
+    tags: race.online && !props.preview ? game.driverTags : [],
     metres: car.s,
     dream: dreamReadout(race, p.settings.minimalMotion),
-    signal: game.launchSignal,
+    signal: props.preview ? ('wait' as const) : game.launchSignal,
     weak: race.onlineWeak,
     pos: race.position,
     lap: race.lap,
     speed,
     gear: car.gear,
     rpm: car.rpm,
-    nitro: car.nitro,
+    charge: Math.round(car.nitro),
     boost: car.powered,
     draft: race.draft > 0 && !car.powered && car.nitro < 100,
     lesson: practice && lessons.value[practice],
@@ -115,14 +145,15 @@ const hud = computed(() => {
     progress: race.elimination ? clamp(race.elapsed / lastCut) : clamp(car.s / race.length),
     distance: Math.max(0, (race.rift?.length ?? race.length) - travelled),
     score: race.score,
-    chain: Math.round(race.chain * race.combo),
+    chain: editing.value === 'drift' ? 1250 : Math.round(race.chain * race.combo),
     combo: race.combo.toFixed(1),
     bank: race.driftTimer / 1.35,
     ghost: race.ghostActive ? (race.ghostDelta >= 0 ? '+' : '') + race.ghostDelta.toFixed(2) + ' s' : '',
     guide: race.turn,
     wrong: race.wrongWay,
-    ranks: ranks.slice(offset, offset + 3).map((v, i) => ({
+    ranks: (voiceRanks.value ? ranks : ranks.slice(offset, offset + 3)).map((v, i) => ({
       id: v.id,
+      teammateId: v.id !== 0 ? v.online?.playerId : undefined,
       name: v.online ? two(v.online.seat) + ' ' + v.name : v.id === 0 ? playerName(p.name) : label(v.name),
       color: v.online ? paints[seatPaint[v.online.seat - 1]].hex : undefined,
       n: v.online?.rank ?? offset + i + 1,
@@ -135,7 +166,42 @@ const hud = computed(() => {
     })),
   }
 })
-const count = computed(() => Math.min(3, Math.ceil(state.countdown)))
+const count = computed(() =>
+  props.preview ? (editing.value === 'ready' ? 3 : 0) : Math.min(3, Math.ceil(state.countdown))
+)
+const ready = computed(() => count.value > 0 || (!props.preview && state.go > 0))
+const showPace = computed(() => !count.value || (!props.preview && !!state.toast))
+const showFps = computed(() => p.settings.fps || editing.value === 'fps')
+const showDrift = computed(() => !count.value && !hud.value.wrong && !race.dream && !race.rift)
+const showCoach = computed(() => !!hud.value.lesson)
+const rosterScale = controlDefault('roster', race.online).size / 100
+useControlLayout(
+  root,
+  () => {
+    const layout =
+      props.preview?.layout ?? activeLayout(game.layouts, touch.value ? 'touch' : 'desktop', race.online)
+    const { roster } = layout
+    if (!roster || rosterScale === 1) return layout
+    // The measured slot already includes the default scale. Saved percentages
+    // are relative to the original list, including when it has been dragged.
+    return { ...layout, roster: { ...roster, size: roster.size / rosterScale } }
+  },
+  () =>
+    [
+      touch.value,
+      p.settings.touchSteering,
+      state.device,
+      state.driveKeysHidden,
+      cockpit.value,
+      game.held.rear,
+      voiceRanks.value,
+      ready.value,
+      showPace.value,
+      showFps.value,
+      showDrift.value,
+      showCoach.value,
+    ].join('/')
+)
 // A second finger doesn't generate a compatibility click while a pedal is held.
 // Only activate a tap if it ends on the same button. Captured pedals are holds.
 function secondaryTap(e: PointerEvent) {
@@ -148,14 +214,15 @@ function secondaryTap(e: PointerEvent) {
 </script>
 <template>
   <main
-    data-page
+    ref="root"
+    :data-page="preview ? undefined : true"
     class="page hud"
-    @pointerup="secondaryTap"
+    @pointerup="!preview && secondaryTap($event)"
     :class="{
       touch,
       'hud-ready': count > 0,
-      cockpit: game.drivingCamera === 3,
-      'look-back': game.held.rear,
+      cockpit,
+      'look-back': !preview && game.held.rear,
       knockout: race.elimination,
       dream: race.dream,
       rift: race.rift,
@@ -163,6 +230,8 @@ function secondaryTap(e: PointerEvent) {
     }"
     @contextmenu.prevent
   >
+    <div class="control-area" aria-hidden="true"></div>
+    <div class="hud-area" aria-hidden="true"></div>
     <div v-if="race.online" class="driver-tags">
       <div
         v-for="tag in hud.tags"
@@ -181,50 +250,73 @@ function secondaryTap(e: PointerEvent) {
       </div>
     </div>
     <section class="hud-rank">
-      <div v-if="field" class="counters">
-        <div>
-          <small>{{ t('排名', 'POS') }}</small>
-          <b>{{ hud.pos }}</b>
-          <em>/ {{ hud.survivors }}</em>
+      <div v-bind="item('rank')">
+        <div v-if="field" class="counters">
+          <div>
+            <small>{{ t('排名', 'POS') }}</small>
+            <b>{{ hud.pos }}</b>
+            <em>/ {{ hud.survivors }}</em>
+          </div>
+          <div v-if="hud.danger" class="cut-timer" :class="{ urgent: hud.danger.seconds <= 5 }">
+            <small>{{ hud.danger.final ? t('最后淘汰', 'Final cut') : t('下次淘汰', 'Next cut') }}</small>
+            <b>{{ two(hud.danger.seconds) }}</b>
+            <em>s</em>
+          </div>
+          <div v-else>
+            <small>{{ t('圈数', 'LAP') }}</small>
+            <b>{{ hud.lap }}</b>
+            <em>/ {{ race.laps }}</em>
+          </div>
         </div>
-        <div v-if="hud.danger" class="cut-timer" :class="{ urgent: hud.danger.seconds <= 5 }">
-          <small>{{ hud.danger.final ? t('最后淘汰', 'Final cut') : t('下次淘汰', 'Next cut') }}</small>
-          <b>{{ two(hud.danger.seconds) }}</b>
-          <em>s</em>
+        <div v-else class="solo-figure">
+          <small>{{ mode === 'time' ? label('计时挑战') : label('漂移挑战') }}</small>
+          <b v-if="mode === 'time'">
+            {{ Math.floor(100 * hud.progress) }}
+            <em>%</em>
+          </b>
+          <b v-else>
+            {{ intText(hud.score) }}
+            <em>PTS</em>
+          </b>
         </div>
-        <div v-else>
-          <small>{{ t('圈数', 'LAP') }}</small>
-          <b>{{ hud.lap }}</b>
-          <em>/ {{ race.laps }}</em>
+        <div v-if="hud.dream" class="dream-lap">
+          <DreamSurface :angle="hud.dream.angle" />
+          <b>{{ hud.dream.angle }}°</b>
+          <strong>{{ hud.dream.stage }}</strong>
+          <span>
+            <LifeBuoy :aria-label="t('救援次数', 'Rescues')" />
+            {{ hud.dream.rescues }}
+          </span>
+        </div>
+        <div v-if="hud.rift" class="rift-lap">
+          <RiftIcon />
+          <strong>{{ label(hud.track.course.name) }}</strong>
+          <b>{{ hud.rift.percent }}%</b>
+        </div>
+        <div v-if="!field && hud.ghost" class="time-gap" :class="{ ahead: race.ghostDelta <= 0 }">
+          {{ t('幽灵车', 'Ghost') }} {{ hud.ghost }}
+        </div>
+        <div v-else-if="!field" class="target-goal">
+          <Trophy />
+          {{ t('金牌', 'Gold') }}
+          {{ mode === 'time' ? timeText(hud.track.course.targets[0]) : intText(hud.track.course.scores[0]) }}
         </div>
       </div>
-      <div v-else class="solo-figure">
-        <small>{{ mode === 'time' ? label('计时挑战') : label('漂移挑战') }}</small>
-        <b v-if="mode === 'time'">
-          {{ Math.floor(100 * hud.progress) }}
-          <em>%</em>
-        </b>
-        <b v-else>
-          {{ intText(hud.score) }}
-          <em>PTS</em>
-        </b>
-      </div>
-      <div v-if="hud.dream" class="dream-lap">
-        <DreamSurface :angle="hud.dream.angle" />
-        <b>{{ hud.dream.angle }}°</b>
-        <strong>{{ hud.dream.stage }}</strong>
-        <span>
-          <LifeBuoy :aria-label="t('救援次数', 'Rescues')" />
-          {{ hud.dream.rescues }}
-        </span>
-      </div>
-      <div v-if="hud.rift" class="rift-lap">
-        <RiftIcon />
-        <strong>{{ label(hud.track.course.name) }}</strong>
-        <b>{{ hud.rift.percent }}%</b>
-      </div>
-      <div v-if="field" class="rankings">
-        <div v-for="v in hud.ranks" :key="v.id" :class="{ self: v.id === 0 }">
+      <div
+        v-if="field"
+        class="rankings"
+        v-bind="item('roster')"
+        :class="{ 'voice-ranks': voiceRanks }"
+        :style="rosterScale !== 1 ? { scale: rosterScale, transformOrigin: 'top left' } : undefined"
+      >
+        <div
+          v-for="v in hud.ranks"
+          :key="v.id"
+          :class="{
+            self: v.id === 0,
+            talking: v.teammateId && game.online.voice.state.speaking.has(v.teammateId),
+          }"
+        >
           <i :style="v.color ? { borderLeft: '3px solid ' + v.color, paddingLeft: '4px' } : {}">
             {{ v.retired ? '––' : two(v.n) }}
           </i>
@@ -234,41 +326,36 @@ function secondaryTap(e: PointerEvent) {
           <small v-else-if="v.rescuing">{{ t('救援', 'SOS') }}</small>
           <small v-else-if="v.id !== 0">{{ v.delta > 0 ? '+' : '' }}{{ Math.round(v.delta) }} m</small>
           <span v-else class="you">{{ label('你') }}</span>
+          <RoomVoiceMute v-if="v.teammateId" :player-id="v.teammateId" place="rank" :preview="!!preview" />
         </div>
       </div>
-      <div v-else-if="hud.ghost" class="time-gap" :class="{ ahead: race.ghostDelta <= 0 }">
-        {{ t('幽灵车', 'Ghost') }} {{ hud.ghost }}
-      </div>
-      <div v-else class="target-goal">
-        <Trophy />
-        {{ t('金牌', 'Gold') }}
-        {{ mode === 'time' ? timeText(hud.track.course.targets[0]) : intText(hud.track.course.scores[0]) }}
-      </div>
-      <div v-if="race.duel" class="duel-gap" :class="{ ahead: hud.pos === 1 }">
-        {{ hud.gap === 0 ? t('与', 'Vs.') : hud.gap > 0 ? t('领先', 'Ahead of') : t('落后', 'Behind') }}
-        {{ label(race.rivals[0].name) }}
-        <b>{{ hud.gap === 0 ? t('并排', 'Even') : Math.abs(hud.gap) + ' m' }}</b>
-      </div>
-      <div v-if="messages.pass && !hud.wrong && !hud.dream?.rescue" class="pass-call event-call">
-        {{ messages.pass.text }}
-        <b>{{ messages.pass.detail }}</b>
-      </div>
-      <div v-if="!count && !hud.wrong && !hud.dream && !hud.rift" class="drift-area">
-        <div v-if="hud.chain" class="drifting">
-          <b>+{{ intText(hud.chain) }}</b>
-          <em>×{{ hud.combo }}</em>
-          <i :style="{ transform: 'scaleX(' + hud.bank + ')' }"></i>
+      <div v-bind="item('drift')">
+        <div v-if="race.duel" class="duel-gap" :class="{ ahead: hud.pos === 1 }">
+          {{ hud.gap === 0 ? t('与', 'Vs.') : hud.gap > 0 ? t('领先', 'Ahead of') : t('落后', 'Behind') }}
+          {{ label(race.rivals[0].name) }}
+          <b>{{ hud.gap === 0 ? t('并排', 'Even') : Math.abs(hud.gap) + ' m' }}</b>
         </div>
-        <div v-else-if="messages.drift" class="event-call drift-call">
-          {{ messages.drift.text }}
-          <b>{{ messages.drift.detail }}</b>
+        <div v-if="messages.pass && !hud.wrong && !hud.dream?.rescue" class="pass-call event-call">
+          {{ messages.pass.text }}
+          <b>{{ messages.pass.detail }}</b>
         </div>
-        <small v-if="hud.align">{{ hud.align }}</small>
+        <div v-if="showDrift" class="drift-area">
+          <div v-if="hud.chain" class="drifting">
+            <b>+{{ intText(hud.chain) }}</b>
+            <em>×{{ hud.combo }}</em>
+            <i :style="{ transform: 'scaleX(' + hud.bank + ')' }"></i>
+          </div>
+          <div v-else-if="messages.drift" class="event-call drift-call">
+            {{ messages.drift.text }}
+            <b>{{ messages.drift.detail }}</b>
+          </div>
+          <small v-if="hud.align">{{ hud.align }}</small>
+        </div>
       </div>
     </section>
     <div class="hud-progress">
-      <span v-if="p.settings.fps" class="fps">{{ state.fps }} FPS</span>
-      <div class="race-line">
+      <span v-if="showFps" class="fps" v-bind="item('fps')">{{ preview ? 60 : state.fps }} FPS</span>
+      <div class="race-line" v-bind="item('progress')">
         <i :style="{ transform: 'scaleX(' + hud.progress + ')' }"></i>
         <span
           v-for="n in race.elimination ? cutTimes.length - 1 : race.laps - 1"
@@ -285,7 +372,7 @@ function secondaryTap(e: PointerEvent) {
         <em :style="{ left: 100 * hud.progress + '%' }"></em>
         <Flag />
       </div>
-      <section v-if="!count || state.toast" class="pace-stack" :class="{ 'dream-calls': hud.dream }">
+      <section v-if="showPace" class="pace-stack" v-bind="item('guidance')" :class="{ 'dream-calls': hud.dream }">
         <div v-if="hud.weak" class="notice race-status" role="status">{{ t('网络不稳定', 'Weak connection') }}</div>
         <button
           v-if="hud.wrong"
@@ -351,12 +438,12 @@ function secondaryTap(e: PointerEvent) {
             <strong>{{ messages.notice.text }}</strong>
             <span>{{ messages.notice.detail }}</span>
           </div>
-          <div v-else-if="state.toast" role="status" class="notice race-status">{{ state.toast }}</div>
+          <div v-else-if="!preview && state.toast" role="status" class="notice race-status">{{ state.toast }}</div>
         </template>
       </section>
     </div>
     <section class="hud-tr">
-      <div class="timing">
+      <div class="timing" v-bind="item('timing')">
         <div class="race-clock">
           <Timer />
           {{ hud.clock }}
@@ -374,8 +461,13 @@ function secondaryTap(e: PointerEvent) {
           <b>{{ best ? (mode === 'time' ? timeText(best.time) : intText(best.value)) : '––' }}</b>
         </span>
       </div>
+      <template v-if="voiceRanks">
+        <RaceVoice v-bind="item('voice')" />
+        <RaceVoice speaker v-bind="item('speaker')" />
+      </template>
       <button
         class="icon-button"
+        v-bind="item('pause')"
         :title="
           (race.online ? t('比赛菜单', 'Race menu') : t('暂停', 'Pause')) +
           (state.device === 'pad' ? ' (Menu)' : ' (Esc / P)')
@@ -387,9 +479,9 @@ function secondaryTap(e: PointerEvent) {
         <DrivingIcon name="pause" />
       </button>
     </section>
-    <div v-if="game.drivingCamera !== 3" class="hud-map">
-      <ElevationProfile v-if="hud.track.course.id === 'aurora'" :track="hud.track" :distance="hud.metres" />
+    <div v-if="!cockpit" class="hud-map" v-bind="item('map')">
       <TrackMap :index="hud.track.index" :race="race" :pulse="hud.frame" />
+      <ElevationProfile v-if="hud.track.course.id === 'aurora'" :track="hud.track" :distance="hud.metres" />
       <div class="road-info">
         <ZapOff v-if="race.storm" />
         <Flag v-else />
@@ -398,21 +490,26 @@ function secondaryTap(e: PointerEvent) {
         <span v-else>{{ (hud.distance / 1000).toFixed(2) }} km</span>
       </div>
     </div>
-    <div class="instrument" :class="{ 'show-nitro': messages.fuel || hud.draft || hud.boost }">
+    <div
+      class="instrument"
+      v-bind="item('instrument')"
+      :class="{ 'show-nitro': messages.fuel || hud.draft || hud.boost }"
+    >
       <Tacho
         :speed="hud.speed"
-        :rpm="hud.rpm"
+        :rpm="cockpit ? undefined : hud.rpm"
         :gear="hud.gear"
         :direct-drive="isHoverBike(race.player.model)"
-        :nitro="hud.nitro"
+        :charge="hud.charge"
         :boost="hud.boost"
         :draft="hud.draft"
         :fuel="messages.fuel?.detail"
       />
     </div>
     <div
-      v-if="count > 0 || state.go > 0"
+      v-if="ready"
       class="ready"
+      v-bind="item('ready')"
       :class="{ start: !count, window: count === 1 && (hud.signal === 'press' || hud.signal === 'held') }"
     >
       <div class="start-lights"><i v-for="n in 3" :key="n" :class="{ lit: n <= 4 - count }"></i></div>
@@ -425,12 +522,13 @@ function secondaryTap(e: PointerEvent) {
         {{ messages.skill.text }} · {{ messages.skill.detail }}
       </div>
     </div>
-    <div v-if="hud.lesson" class="draft-coach">
+    <div v-if="showCoach" class="draft-coach" v-bind="item('coach')">
       <Wind />
       <span>{{ t('尾流练习', 'Slipstream') }}</span>
       <b>{{ hud.lesson }}</b>
       <button
         v-if="hud.practice !== 'passed'"
+        :inert="!!preview"
         :aria-label="t('跳过练习', 'Skip practice')"
         :title="t('跳过练习', 'Skip practice') + (state.device === 'pad' ? ' (↑)' : ' (H)')"
         aria-keyshortcuts="H"
@@ -443,11 +541,12 @@ function secondaryTap(e: PointerEvent) {
     </div>
     <DriveControls
       :touch="touch"
-      :layout="game.layouts[touch ? 'touch' : 'desktop']"
-      :starting="count > 0"
+      :online="race.online"
+      :editing="editing"
+      :starting="!preview && count > 0"
       :launch="count === 1 && hud.signal === 'press'"
       :boost="hud.practice === 'boost'"
-      :charge="Math.round(hud.nitro)"
+      :charge="hud.charge"
       :wrong="hud.wrong"
       :reverse="hud.gear < 0"
     />
@@ -469,6 +568,19 @@ function secondaryTap(e: PointerEvent) {
 }
 .hud button {
   pointer-events: auto;
+}
+.control-area,
+.hud-area {
+  position: absolute;
+  inset: max(5px, env(safe-area-inset-top)) max(5px, env(safe-area-inset-right))
+    max(5px, env(safe-area-inset-bottom)) max(5px, env(safe-area-inset-left));
+  pointer-events: none;
+}
+.control-area {
+  top: var(--layout-top);
+}
+.hud [data-control] {
+  opacity: var(--control-opacity, 1);
 }
 .hud button:not(:disabled):active {
   scale: 1;
@@ -518,6 +630,9 @@ function secondaryTap(e: PointerEvent) {
 .hud-rank {
   top: var(--edge);
   left: var(--pad);
+}
+.hud-rank :is([data-control='rank'], [data-control='drift']) {
+  width: max-content;
 }
 .rift-lap {
   display: flex;
@@ -712,6 +827,101 @@ function secondaryTap(e: PointerEvent) {
   color: #090c14;
   text-shadow: none;
 }
+.rankings .talking:not(.self) {
+  color: var(--acid);
+}
+/* Keep the entire team reachable, including touch layouts that normally
+   hide the three-car standings. A button stays with its driver on overtakes. */
+.hud .hud-rank .rankings.voice-ranks {
+  --voice-row: clamp(32px, 4.6vh, 48px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: clamp(196px, 256 * var(--u), 345px);
+  max-width: none;
+  gap: 2px;
+}
+.hud.touch .hud-rank .voice-ranks {
+  --voice-row: 44px;
+}
+.hud .rankings.voice-ranks > div {
+  min-width: 0;
+  height: var(--voice-row);
+  padding: 0 0 0 max(5px, 8 * var(--u));
+  gap: 0.5em;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  background-color: #07101e9e;
+}
+.hud .rankings.voice-ranks > .self {
+  background: var(--acid);
+}
+.hud .rankings.voice-ranks > div:not(:has(button)) {
+  padding-right: 1em;
+}
+.rankings.voice-ranks span {
+  max-width: none;
+  min-width: 0;
+}
+@media (min-aspect-ratio: 27/25) and (max-height: 565px) {
+  .hud .rankings.voice-ranks small {
+    display: none;
+  }
+  .rankings.voice-ranks button {
+    margin-left: auto;
+  }
+  .hud .hud-rank .rankings.voice-ranks {
+    --voice-row: clamp(26px, calc(20vh - 40px - var(--rank-offset, 0px)), 40px);
+    width: min(27vw, 158px);
+    margin-top: 6px;
+  }
+  .hud.touch:is(.dream, .rift) .voice-ranks {
+    --rank-offset: 4px;
+  }
+  .hud .hud-rank .rankings.voice-ranks:not(:has(> div:nth-child(4))) {
+    --voice-row: clamp(28px, calc(33vh - 60px), 42px);
+  }
+}
+@media (min-aspect-ratio: 27/25) and (max-height: 345px) {
+  .hud .hud-rank .rankings.voice-ranks {
+    --voice-row: clamp(24px, calc(20vh - 34px - var(--rank-offset, 0px)), 28px);
+    max-height: max(48px, calc(100vh - 158px - 6 * var(--rank-offset, 0px)));
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: none;
+    pointer-events: auto;
+    touch-action: pan-y;
+  }
+  .hud .voice-ranks .rank-mute {
+    touch-action: pan-y;
+  }
+}
+@media (orientation: landscape) and (max-height: 259px) {
+  .hud .hud-rank .rankings.voice-ranks {
+    --voice-row: clamp(24px, calc(20vh - 23px), 28px);
+    max-height: max(40px, calc(100vh - 106px - 6 * var(--rank-offset, 0px)));
+  }
+  .hud.touch:not(.cockpit):has(.rankings.voice-ranks) .instrument {
+    left: auto;
+    right: var(--tool-right);
+    top: calc(21vh + 48px);
+    transform-origin: top right;
+  }
+}
+@media (orientation: landscape) and (max-height: 214px) {
+  .hud.touch:not(.cockpit):has(.rankings.voice-ranks) .instrument {
+    top: 94px;
+    right: calc(var(--tool-right) + 48px);
+  }
+}
+@media (orientation: landscape) and (min-width: 640px) and (max-height: 259px) {
+  .hud.touch:not(.cockpit):has(.rankings.voice-ranks) .instrument {
+    right: calc(var(--tool-right) + 96px);
+  }
+}
+@media (orientation: landscape) and (max-width: 450px) and (max-height: 259px) {
+  .hud.dream.touch:has(.voice-ranks) .unit {
+    top: 65%;
+  }
+}
 .time-gap,
 .target-goal {
   display: flex;
@@ -774,10 +984,17 @@ function secondaryTap(e: PointerEvent) {
   letter-spacing: 0.01em;
 }
 .hud-map {
-  bottom: calc(var(--edge) + 32 * var(--u));
-  left: var(--pad);
-  width: calc(183 * var(--u));
-  height: calc(183 * var(--u));
+  /* Share the top inset with the counters and stop before the progress bar. */
+  --map-left: calc(var(--pad) + max(224 * var(--u), 150px));
+  --map-size: min(183 * var(--u), 34vw - var(--map-left));
+  top: var(--edge);
+  left: var(--map-left);
+  width: max-content;
+}
+.hud-map .track-map {
+  display: block;
+  width: var(--map-size);
+  height: var(--map-size);
 }
 .hud-map:before {
   content: '';
@@ -787,9 +1004,7 @@ function secondaryTap(e: PointerEvent) {
   z-index: -1;
 }
 .hud-map .elevation {
-  position: absolute;
-  bottom: 100%;
-  width: 100%;
+  width: var(--map-size);
   filter: drop-shadow(0 1px 3px #010810);
 }
 @media (max-height: 620px), (max-aspect-ratio: 27/25) {
@@ -1010,11 +1225,6 @@ function secondaryTap(e: PointerEvent) {
     opacity: 1;
   }
 }
-.touch .hud-map {
-  bottom: calc(max(22px, env(safe-area-inset-bottom)) + var(--pedal-height) + 68px);
-  scale: 0.75;
-  transform-origin: bottom left;
-}
 .touch .instrument {
   bottom: calc(2 * var(--pedal-height) + max(22px, env(safe-area-inset-bottom)) + 26px);
   transform-origin: bottom right;
@@ -1217,7 +1427,7 @@ function secondaryTap(e: PointerEvent) {
 .cockpit .tacho {
   height: calc(60 * var(--u));
 }
-.cockpit .tacho :is(.dial, .speed, .gear, .unit) {
+.cockpit .tacho :is(.speed, .gear, .unit) {
   display: none;
 }
 .cockpit .tacho .nitro {

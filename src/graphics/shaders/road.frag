@@ -131,6 +131,7 @@ vec3 streetLight(float cover,float daylight){
 #else
   float pools=hotspot(vec2(x+uStreetLayout.z,left),size)+hotspot(vec2(x-uStreetLayout.z,right),size);
   vec3 exterior=uPole.rgb*pools*mix(.128,.05,daylight);
+  if(cover==0.) return exterior;
   float bay=repeatAt(s,uStreetLayout.y);
   float lamps=hotspot(vec2(abs(x)-4.18,bay),vec2(4.8,3.75));
   float strips=exp(-sq((uWidth-abs(x)-2.)*.26));
